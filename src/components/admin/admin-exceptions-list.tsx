@@ -151,7 +151,9 @@ export function AdminExceptionsList({
                         aria-label="예외 날짜 수정"
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rsvd-bg hover:text-rsvd-text"
                       >
-                        <IconEdit />
+                        <IconEdit
+                          className={isOwner ? "h-[1.2rem] w-[1.2rem]" : "h-4 w-4"}
+                        />
                       </Link>
                       <button
                         type="button"
@@ -159,7 +161,9 @@ export function AdminExceptionsList({
                         onClick={() => setPendingDeleteId(item.id)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rsvd-bg hover:text-rsvd-danger"
                       >
-                        <IconTrash />
+                        <IconTrash
+                          className={isOwner ? "h-[1.4rem] w-[1.4rem]" : "h-4 w-4"}
+                        />
                       </button>
                     </div>
                   </td>
