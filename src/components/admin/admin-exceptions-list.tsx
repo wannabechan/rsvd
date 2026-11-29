@@ -153,6 +153,7 @@ export function AdminExceptionsList({
                       >
                         <IconEdit
                           className={isOwner ? "h-[1.2rem] w-[1.2rem]" : "h-4 w-4"}
+                          strokeWidth={isOwner ? 1.6 * (1.4 / 1.2) : 1.6}
                         />
                       </Link>
                       <button
@@ -163,6 +164,7 @@ export function AdminExceptionsList({
                       >
                         <IconTrash
                           className={isOwner ? "h-[1.4rem] w-[1.4rem]" : "h-4 w-4"}
+                          strokeWidth={1.6}
                         />
                       </button>
                     </div>

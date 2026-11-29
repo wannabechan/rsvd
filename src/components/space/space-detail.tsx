@@ -42,14 +42,21 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   );
   const isFavorite = Boolean(patchedSpace.likedByCurrentUser);
   const showFilledHeart = !isLoggedIn || isFavorite;
-  const isChatOpen = Boolean(isLoggedIn && activeChat?.spaceId === patchedSpace.id);
+  const showMessenger = isFavorite;
+  const isChatOpen = Boolean(
+    isLoggedIn && showMessenger && activeChat?.spaceId === patchedSpace.id,
+  );
 
   useEffect(() => {
+    if (!showMessenger) {
+      setDetailSpace(null);
+      return;
+    }
     setDetailSpace({ spaceId: patchedSpace.id, spaceName: patchedSpace.name });
     return () => {
       setDetailSpace(null);
     };
-  }, [patchedSpace.id, patchedSpace.name, setDetailSpace]);
+  }, [patchedSpace.id, patchedSpace.name, setDetailSpace, showMessenger]);
 
   if (!isReady) {
     return (
@@ -64,6 +71,9 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   }
 
   function openMessenger() {
+    if (!showMessenger) {
+      return;
+    }
     if (!isLoggedIn) {
       saveAuthIntent({
         type: "open-chat",
@@ -140,10 +150,14 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">
-        <h1 className="min-w-0 text-[1.18125rem] font-medium break-words text-rsvd-text">
+        <h1 className="min-w-0 flex-1 text-[1.18125rem] font-medium break-words text-rsvd-text">
           {patchedSpace.name}
         </h1>
-        <div className="flex shrink-0 items-center gap-1">
+        <div
+          className={`flex shrink-0 items-center gap-1 ${
+            showMessenger ? "" : "justify-end"
+          }`}
+        >
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
             <button
               type="button"
@@ -175,21 +189,23 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
               {displayLikeCount(patchedSpace.totalLikeCount)}
             </span>
           </div>
-          <button
-            type="button"
-            aria-label={`${patchedSpace.name} 메신저 예약`}
-            className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
-            onClick={openMessenger}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={brandLogos.symbol}
-              alt=""
-              width={800}
-              height={800}
-              className="h-[2.0625rem] w-[2.0625rem]"
-            />
-          </button>
+          {showMessenger ? (
+            <button
+              type="button"
+              aria-label={`${patchedSpace.name} 메신저 예약`}
+              className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+              onClick={openMessenger}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={brandLogos.symbol}
+                alt=""
+                width={800}
+                height={800}
+                className="h-[2.0625rem] w-[2.0625rem]"
+              />
+            </button>
+          ) : null}
         </div>
       </div>
 

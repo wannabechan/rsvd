@@ -84,7 +84,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
             rsvd.에서 사랑받는 매장들
           </h2>
           <div className="mt-[17px]">
-            <SpaceGrid spaces={otherSpaces} heartOutline />
+            <SpaceGrid spaces={otherSpaces} heartOutline showMessenger={false} />
           </div>
         </section>
       </div>
@@ -96,14 +96,21 @@ export function SpaceList({ spaces }: SpaceListProps) {
 function SpaceGrid({
   spaces,
   heartOutline = false,
+  showMessenger = true,
 }: {
   spaces: SpaceItem[];
   heartOutline?: boolean;
+  showMessenger?: boolean;
 }) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-[26px]">
       {spaces.map((space) => (
-        <SpaceCard key={space.id} space={space} heartOutline={heartOutline} />
+        <SpaceCard
+          key={space.id}
+          space={space}
+          heartOutline={heartOutline}
+          showMessenger={showMessenger}
+        />
       ))}
     </div>
   );

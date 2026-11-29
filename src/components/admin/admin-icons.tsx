@@ -1,8 +1,15 @@
-type IconProps = { className?: string };
+type IconProps = { className?: string; strokeWidth?: number };
 
-export function IconEdit({ className = "h-4 w-4" }: IconProps) {
+export function IconEdit({ className = "h-4 w-4", strokeWidth = 1.6 }: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      aria-hidden
+    >
       <path d="M12 20h9" strokeLinecap="round" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" strokeLinejoin="round" />
     </svg>
@@ -36,9 +43,16 @@ export function IconPerson({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
-export function IconTrash({ className = "h-4 w-4" }: IconProps) {
+export function IconTrash({ className = "h-4 w-4", strokeWidth = 1.6 }: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      aria-hidden
+    >
       <path d="M5 7h14M9 7V5h6v2M8 7l1 12h6l1-12" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

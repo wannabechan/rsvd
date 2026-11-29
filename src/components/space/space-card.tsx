@@ -18,9 +18,15 @@ type SpaceCardProps = {
   space: SpaceItem;
   /** Outline-only heart (e.g. feed below my favorites). Default filled. */
   heartOutline?: boolean;
+  /** Messenger CTA — hidden for non-liked feed cards. Default shown. */
+  showMessenger?: boolean;
 };
 
-export function SpaceCard({ space, heartOutline = false }: SpaceCardProps) {
+export function SpaceCard({
+  space,
+  heartOutline = false,
+  showMessenger = true,
+}: SpaceCardProps) {
   const router = useRouter();
   const { isLoggedIn, isReady } = useAuth();
   const { startChat } = useReservationChat();
@@ -30,7 +36,7 @@ export function SpaceCard({ space, heartOutline = false }: SpaceCardProps) {
   const recentReservers = space.recentReservers.slice(0, MAX_RESERVER_AVATARS);
 
   function openReservationChat() {
-    if (!isReady) {
+    if (!showMessenger || !isReady) {
       return;
     }
     if (!isLoggedIn) {
@@ -77,21 +83,23 @@ export function SpaceCard({ space, heartOutline = false }: SpaceCardProps) {
         >
           {space.name}
         </h2>
-        <button
-          type="button"
-          aria-label={`${space.name} 메신저 예약`}
-          onClick={openReservationChat}
-          className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/img/rsvd_logo_symbol.png"
-            alt=""
-            width={800}
-            height={800}
-            className="h-[1.875rem] w-[1.875rem]"
-          />
-        </button>
+        {showMessenger ? (
+          <button
+            type="button"
+            aria-label={`${space.name} 메신저 예약`}
+            onClick={openReservationChat}
+            className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/img/rsvd_logo_symbol.png"
+              alt=""
+              width={800}
+              height={800}
+              className="h-[1.875rem] w-[1.875rem]"
+            />
+          </button>
+        ) : null}
       </div>
 
       <SpaceAddressCopy
