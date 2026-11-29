@@ -4,7 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
-import { isValidEmail, type LoginStep } from "@/domain/auth";
+import {
+  isValidEmail,
+  PASSWORD_LOGIN_LOCKED_PLACEHOLDER,
+  PASSWORD_LOGIN_MAX_ATTEMPTS,
+  PASSWORD_RESET_LABEL,
+  type LoginStep,
+} from "@/domain/auth";
 import { consumeAuthIntent } from "@/lib/auth-intent";
 import { routes } from "@/lib/routes";
 
@@ -25,10 +31,12 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordFailCount, setPasswordFailCount] = useState(0);
+  const [passwordLocked, setPasswordLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    "request-code" | "choose-password" | null
+    "request-code" | "choose-password" | "password-reset" | null
   >(null);
   const errorTimerRef = useRef<number | null>(null);
 
@@ -108,6 +116,8 @@ export function LoginForm() {
       setPending(false);
       setPendingAction(null);
       setPassword("");
+      setPasswordFailCount(0);
+      setPasswordLocked(false);
       setStep("password");
       return;
     }
@@ -141,17 +151,50 @@ export function LoginForm() {
   }
 
   async function handlePasswordLogin() {
+    if (passwordLocked) {
+      return;
+    }
     clearError();
     setPending(true);
     const result = await loginByPassword(email, password);
     setPending(false);
 
     if (!result.ok) {
+      if (result.code === "invalid_password") {
+        const nextFails = passwordFailCount + 1;
+        setPasswordFailCount(nextFails);
+        if (nextFails >= PASSWORD_LOGIN_MAX_ATTEMPTS) {
+          setPasswordLocked(true);
+          setPassword("");
+        }
+      }
       showError(result.error);
       return;
     }
 
+    setPasswordFailCount(0);
+    setPasswordLocked(false);
     finishLogin();
+  }
+
+  async function handlePasswordReset() {
+    clearError();
+    setPending(true);
+    setPendingAction("password-reset");
+    const result = await requestCode(email);
+    setPending(false);
+    setPendingAction(null);
+
+    if (!result.ok) {
+      showError(result.error);
+      return;
+    }
+
+    setCode("");
+    setPassword("");
+    setPasswordFailCount(0);
+    setPasswordLocked(false);
+    setStep("password-setup");
   }
 
   async function handlePasswordSetup() {
@@ -216,16 +259,36 @@ export function LoginForm() {
             <label className="block text-sm font-medium text-rsvd-text" htmlFor="login-password">
               비밀번호
             </label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              disabled={pending}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="비밀번호 입력"
-              className="auth-input mt-2 w-full rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-3 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
-            />
+            <div className="relative mt-2">
+              <input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                disabled={pending || passwordLocked}
+                onChange={(event) => setPassword(event.target.value)}
+                onFocus={clearError}
+                placeholder={
+                  passwordLocked
+                    ? PASSWORD_LOGIN_LOCKED_PLACEHOLDER
+                    : "비밀번호 입력"
+                }
+                className={`auth-input w-full rounded-2xl border border-rsvd-border bg-rsvd-surface py-3 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:bg-rsvd-bg disabled:text-rsvd-text-muted ${
+                  passwordLocked ? "pl-3.5 pr-24" : "px-3.5"
+                }`}
+              />
+              {passwordLocked ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  aria-busy={pendingAction === "password-reset"}
+                  onClick={handlePasswordReset}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-xs font-medium text-rsvd-brand transition hover:text-rsvd-brand-strong disabled:text-rsvd-disabled-text"
+                >
+                  {PASSWORD_RESET_LABEL}
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -340,7 +403,7 @@ export function LoginForm() {
             <>
               <button
                 type="button"
-                disabled={pending || !password}
+                disabled={pending || passwordLocked || !password}
                 onClick={handlePasswordLogin}
                 className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
               >
@@ -352,6 +415,8 @@ export function LoginForm() {
                 onClick={() => {
                   setStep("email");
                   setPassword("");
+                  setPasswordFailCount(0);
+                  setPasswordLocked(false);
                   clearError();
                 }}
                 className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"

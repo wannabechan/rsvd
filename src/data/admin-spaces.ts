@@ -31,6 +31,7 @@ export function buildSeedAdminSpaces(): AdminSpace[] {
       totalReservationCount: space.totalReservationCount ?? 0,
       active: true,
       createdFromCandidate: false,
+      foundingApplicantEmail: "",
       createdAt: new Date(Date.UTC(2026, 0, 1 + index)).toISOString(),
       weeklyHours: createEmptyWeekSchedule(),
       exceptions:

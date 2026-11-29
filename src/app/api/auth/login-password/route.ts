@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { isValidEmail, isValidPassword, normalizeEmail } from "@/domain/auth";
+import {
+  INVALID_PASSWORD_ERROR,
+  isValidEmail,
+  isValidPassword,
+  normalizeEmail,
+} from "@/domain/auth";
 import { resolveAuthUser } from "@/lib/auth-user";
 import { verifyPassword } from "@/lib/password-hash";
 import { attachSessionCookie } from "@/lib/session";
@@ -49,7 +54,11 @@ export async function POST(request: Request) {
     const matched = await verifyPassword(password, stored);
     if (!matched) {
       return NextResponse.json(
-        { ok: false, error: "비밀번호가 올바르지 않습니다." },
+        {
+          ok: false,
+          error: INVALID_PASSWORD_ERROR,
+          code: "invalid_password",
+        },
         { status: 401 },
       );
     }

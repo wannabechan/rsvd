@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  isValidEmail,
-  normalizeEmail,
-} from "@/domain/auth";
 import { normalizeInterestRegions } from "@/domain/interest-region";
+import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
   isUserStoreConfigured,
@@ -19,21 +16,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
-      email?: string;
-      interestRegions?: unknown;
-    };
-    const email = normalizeEmail(body.email ?? "");
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
     }
 
+    const body = (await request.json()) as {
+      interestRegions?: unknown;
+    };
     const interestRegions = normalizeInterestRegions(body.interestRegions);
-    await updateInterestRegions(email, interestRegions);
-    const user = await buildAuthUser(email);
+    await updateInterestRegions(auth.email, interestRegions);
+    const user = await buildAuthUser(auth.email);
     return NextResponse.json({
       ok: true,
       user,

@@ -42,6 +42,15 @@ export type LoginStep = "email" | "code" | "password" | "password-setup";
 
 export const NICKNAME_MAX_LENGTH = 20;
 
+/** Wrong-password attempts before the login field locks. */
+export const PASSWORD_LOGIN_MAX_ATTEMPTS = 5;
+
+export const PASSWORD_LOGIN_LOCKED_PLACEHOLDER = "비밀번호 오류 제한 도달";
+
+export const PASSWORD_RESET_LABEL = "비밀번호 재설정";
+
+export const INVALID_PASSWORD_ERROR = "비밀번호가 올바르지 않습니다.";
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }

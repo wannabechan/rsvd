@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import {
-  isValidEmail,
-  normalizeEmail,
-} from "@/domain/auth";
+import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
   clearPhone,
   isUserStoreConfigured,
 } from "@/lib/user-store";
 
-export async function DELETE(request: Request) {
+export async function DELETE() {
   try {
     if (!isUserStoreConfigured()) {
       return NextResponse.json(
@@ -18,18 +15,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const email = normalizeEmail(
-      new URL(request.url).searchParams.get("e") ?? "",
-    );
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
     }
 
-    await clearPhone(email);
-    const user = await buildAuthUser(email);
+    await clearPhone(auth.email);
+    const user = await buildAuthUser(auth.email);
     return NextResponse.json({
       ok: true,
       user,

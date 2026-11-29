@@ -113,6 +113,11 @@ export type AdminSpace = {
    * Inactive drafts may omit otherwise-required fields until activated.
    */
   createdFromCandidate: boolean;
+  /**
+   * Email of the member who requested 단골 매장 등록 (founding liker).
+   * Distinct from adminEmail (store owner / 매장 계정).
+   */
+  foundingApplicantEmail: string;
   /** ISO timestamp when the catalog space was created. */
   createdAt: string;
 };
@@ -242,8 +247,9 @@ export function adminSpaceRequiredFieldValuesFromEditable(fields: {
 }
 
 /**
- * Candidate-created stores always count the founding applicant as a 단골(liker),
+ * Candidate-created stores always count the 단골 등록 요청자 as a liker,
  * even while the space is still an inactive draft (not publicly exposed).
+ * Do not use the store adminEmail here — that is the 매장 계정.
  */
 export function withCandidateApplicantAsLiker(
   space: AdminSpace,
@@ -443,6 +449,10 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
   const notices = normalizeNoticesText(withInvite.notices);
   const createdFromCandidate = Boolean(withInvite.createdFromCandidate);
   const createdAt = normalizeSpaceCreatedAt(withInvite);
+  const foundingApplicantEmail =
+    typeof withInvite.foundingApplicantEmail === "string"
+      ? withInvite.foundingApplicantEmail.trim().toLowerCase()
+      : "";
   const members = Array.isArray(withInvite.regularMembers)
     ? withInvite.regularMembers
     : [];
@@ -451,6 +461,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
       ...withInvite,
       notices,
       createdFromCandidate,
+      foundingApplicantEmail,
       createdAt,
       regularUserIds: withInvite.regularUserIds ?? [],
       regularMembers: withInvite.regularMembers ?? [],
@@ -461,6 +472,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     ...withInvite,
     notices,
     createdFromCandidate,
+    foundingApplicantEmail,
     createdAt,
     regularMembers: members,
     regularUserIds: members.map((member) => member.userId),
@@ -662,6 +674,7 @@ export function createBlankAdminSpace(): AdminSpace {
     minPartySize: 1,
     maxPartySize: 6,
     createdFromCandidate: false,
+    foundingApplicantEmail: "",
     createdAt: "",
     currentReservationCount: 0,
     totalReservationCount: 0,

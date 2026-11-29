@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/domain/auth";
 import { resolveUserRole } from "@/lib/admin";
+import { getAuthSecret } from "@/lib/auth-secret";
 import { buildAuthUser } from "@/lib/user-store";
 
 /** HttpOnly signed session cookie (web + future WebView). */
@@ -16,23 +17,13 @@ type SessionPayload = {
   exp: number;
 };
 
-function getSessionSecret() {
-  const secret = process.env.AUTH_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
-  if (!secret) {
-    throw new Error(
-      "Missing AUTH_SECRET (or GOOGLE_CLIENT_SECRET) for session signing",
-    );
-  }
-  return secret;
-}
-
 export function createSessionCookieValue(email: string): string {
   const payload: SessionPayload = {
     email: normalizeEmail(email),
     exp: Date.now() + SESSION_TTL_MS,
   };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const sig = createHmac("sha256", getSessionSecret())
+  const sig = createHmac("sha256", getAuthSecret())
     .update(body)
     .digest("base64url");
   return `${body}.${sig}`;
@@ -50,7 +41,7 @@ export function verifySessionCookieValue(
     return { ok: false, error: "세션이 올바르지 않습니다." };
   }
 
-  const expectedSig = createHmac("sha256", getSessionSecret())
+  const expectedSig = createHmac("sha256", getAuthSecret())
     .update(body)
     .digest("base64url");
   const sigBuf = Buffer.from(sig);
@@ -149,7 +140,7 @@ export async function requireAdminSession(): Promise<
   if (!auth.ok) {
     return auth;
   }
-  if (resolveUserRole(auth.email) !== "admin" && auth.user.role !== "admin") {
+  if (resolveUserRole(auth.email) !== "admin") {
     return {
       ok: false,
       response: NextResponse.json(
@@ -190,8 +181,7 @@ export async function requireAdminOrOwnerSession(): Promise<
   if (!auth.ok) {
     return auth;
   }
-  const isAdmin =
-    resolveUserRole(auth.email) === "admin" || auth.user.role === "admin";
+  const isAdmin = resolveUserRole(auth.email) === "admin";
   if (!isAdmin && !auth.user.ownerVerified) {
     return {
       ok: false,

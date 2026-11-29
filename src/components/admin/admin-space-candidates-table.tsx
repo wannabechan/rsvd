@@ -6,6 +6,7 @@ import {
   IconPlus,
   IconSearch,
 } from "@/components/admin/admin-icons";
+import { AdminSpaceCandidateRequestsModal } from "@/components/admin/admin-space-candidate-requests-modal";
 import { AdminUserMatchModal } from "@/components/admin/admin-user-match-modal";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
@@ -85,6 +86,9 @@ export function AdminSpaceCandidatesTable({
   const [generatingCodeId, setGeneratingCodeId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [matchCandidateId, setMatchCandidateId] = useState<string | null>(null);
+  const [requestsCandidateId, setRequestsCandidateId] = useState<string | null>(
+    null,
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -132,6 +136,11 @@ export function AdminSpaceCandidatesTable({
         mergeCandidate(candidate, drafts[candidate.id]),
       ),
     [savedCandidates, drafts],
+  );
+
+  const requestsCandidate = useMemo(
+    () => rows.find((row) => row.id === requestsCandidateId) ?? null,
+    [rows, requestsCandidateId],
   );
 
   const dirtyUpdates = useMemo(() => {
@@ -445,7 +454,14 @@ export function AdminSpaceCandidatesTable({
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-rsvd-text">
-                      {candidateRequestCount(item)}
+                      <button
+                        type="button"
+                        aria-label={`${item.handle} 요청자 목록`}
+                        onClick={() => setRequestsCandidateId(item.id)}
+                        className="tabular-nums text-rsvd-brand underline-offset-2 transition hover:underline"
+                      >
+                        {candidateRequestCount(item)}
+                      </button>
                     </td>
                     <td className="px-4 py-3.5">
                       <button
@@ -571,6 +587,13 @@ export function AdminSpaceCandidatesTable({
             });
             setMatchCandidateId(null);
           }}
+        />
+      ) : null}
+
+      {requestsCandidate ? (
+        <AdminSpaceCandidateRequestsModal
+          candidate={requestsCandidate}
+          onClose={() => setRequestsCandidateId(null)}
         />
       ) : null}
     </div>

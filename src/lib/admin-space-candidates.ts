@@ -10,6 +10,7 @@ import {
   isSpaceCandidateChannel,
   isVerifyCodeActive,
   normalizeCandidateHandle,
+  normalizeSpaceCandidateRequestHistory,
   withFreshVerifyCode,
   type AdminSpaceCandidate,
   type SpaceCandidateChannel,
@@ -22,13 +23,21 @@ const CANDIDATES_KEY = "rsvd:catalog:space-candidates:v1";
 const PROFILE_KEY_PREFIX = "rsvd:user:profile:";
 
 function normalizeCandidate(row: AdminSpaceCandidate): AdminSpaceCandidate {
+  const requestHistory = normalizeSpaceCandidateRequestHistory(row);
+  const requesterEmail =
+    normalizeEmail(row.requesterEmail) || requestHistory[0]?.email || "";
   return withFreshVerifyCode({
     ...row,
+    requesterEmail,
+    requestHistory,
     email: typeof row.email === "string" ? row.email : "",
     verifyCode: typeof row.verifyCode === "string" ? row.verifyCode : "",
     verifyCodeExpiresAt:
       typeof row.verifyCodeExpiresAt === "string" ? row.verifyCodeExpiresAt : "",
-    requestCount: candidateRequestCount(row),
+    requestCount: candidateRequestCount({
+      requestCount: row.requestCount,
+      requestHistory,
+    }),
     registrationComplete: Boolean(row.registrationComplete),
     spaceId: typeof row.spaceId === "string" ? row.spaceId : "",
   });
@@ -123,6 +132,7 @@ async function ensureSpacesForCompletedCandidates(
         channel: normalized.channel,
         handle: normalized.handle,
         spaceId: normalized.spaceId || undefined,
+        foundingApplicantEmail: normalized.requesterEmail || undefined,
       });
       if (normalized.spaceId !== space.id) {
         changed = true;
@@ -179,6 +189,8 @@ export async function findSpaceCandidate(
 export async function createSpaceCandidate(input: {
   channel: string;
   handle: string;
+  /** Required for member (+) requests; empty when admin creates the row. */
+  requesterEmail?: string;
 }): Promise<AdminSpaceCandidate> {
   if (!isRedisConfigured()) {
     throw new Error("Catalog store is not configured.");
@@ -191,17 +203,24 @@ export async function createSpaceCandidate(input: {
   if (!isSpaceCandidateChannel(input.channel)) {
     throw new Error("channel-invalid");
   }
+  const requesterEmail = normalizeEmail(input.requesterEmail ?? "");
 
   const channel: SpaceCandidateChannel = input.channel;
+  const appliedAt = new Date().toISOString();
+  const requestHistory = requesterEmail
+    ? [{ email: requesterEmail, requestedAt: appliedAt }]
+    : [];
   const candidate: AdminSpaceCandidate = {
     id: createSpaceCandidateId(),
     channel,
     handle,
-    appliedAt: new Date().toISOString(),
+    appliedAt,
+    requesterEmail,
+    requestHistory,
     email: "",
     verifyCode: "",
     verifyCodeExpiresAt: "",
-    requestCount: 1,
+    requestCount: Math.max(1, requestHistory.length),
     registrationComplete: false,
     spaceId: "",
   };
@@ -215,6 +234,7 @@ export async function createSpaceCandidate(input: {
 export async function incrementSpaceCandidateRequest(input: {
   channel: string;
   handle: string;
+  requesterEmail?: string;
 }): Promise<AdminSpaceCandidate | null> {
   if (!isRedisConfigured()) {
     throw new Error("Catalog store is not configured.");
@@ -239,8 +259,19 @@ export async function incrementSpaceCandidateRequest(input: {
   }
 
   const existing = normalizeCandidate(current[index]);
+  const requesterEmail = normalizeEmail(input.requesterEmail ?? "");
+  const requestedAt = new Date().toISOString();
+  const requestHistory = requesterEmail
+    ? [
+        ...existing.requestHistory,
+        { email: requesterEmail, requestedAt },
+      ]
+    : existing.requestHistory;
   const next: AdminSpaceCandidate = {
     ...existing,
+    // Keep the first requester as founding liker identity.
+    requesterEmail: existing.requesterEmail || requesterEmail,
+    requestHistory,
     requestCount: existing.requestCount + 1,
   };
   const updated = [...current];
@@ -256,17 +287,40 @@ export async function incrementSpaceCandidateRequest(input: {
 export async function submitSpaceCandidateRequest(input: {
   channel: string;
   handle: string;
+  requesterEmail: string;
 }): Promise<{ candidate: AdminSpaceCandidate; created: boolean }> {
+  const requesterEmail = normalizeEmail(input.requesterEmail);
+  if (!requesterEmail) {
+    throw new Error("requester-required");
+  }
   const existing = await findSpaceCandidate(input.channel, input.handle);
   if (existing) {
-    const candidate = await incrementSpaceCandidateRequest(input);
+    const candidate = await incrementSpaceCandidateRequest({
+      ...input,
+      requesterEmail,
+    });
     if (!candidate) {
       throw new Error("increment-failed");
     }
     return { candidate, created: false };
   }
-  const candidate = await createSpaceCandidate(input);
+  const candidate = await createSpaceCandidate({
+    ...input,
+    requesterEmail,
+  });
   return { candidate, created: true };
+}
+
+/** Find candidate linked to a catalog space id (for founding liker repair). */
+export async function findSpaceCandidateBySpaceId(
+  spaceId: string,
+): Promise<AdminSpaceCandidate | null> {
+  if (!isRedisConfigured() || !spaceId.trim()) {
+    return null;
+  }
+  const rows = (await getRedis().get<AdminSpaceCandidate[]>(CANDIDATES_KEY)) ?? [];
+  const found = rows.find((row) => row.spaceId === spaceId);
+  return found ? normalizeCandidate(found) : null;
 }
 
 export type SpaceCandidateEditableFields = {

@@ -63,6 +63,8 @@ const IMAGES_STORED_KEY = "rsvd:catalog:images-stored:v1";
 const INVITE_FIELDS_KEY = "rsvd:catalog:space-invite-fields:v1";
 const PROFILE_KEY_PREFIX = "rsvd:user:profile:";
 const PASSWORD_KEY_PREFIX = "rsvd:user:password:";
+/** Same key as admin-space-candidates — read-only founding-liker repair. */
+const CANDIDATES_KEY = "rsvd:catalog:space-candidates:v1";
 
 function mulberry32(seed: number) {
   return function next() {
@@ -358,26 +360,128 @@ async function resolveApplicantLikerImageUrl(
   return sampleAvatarForUserId(userId);
 }
 
-/** Persist founding applicant as 단골 when missing on candidate-created spaces. */
+async function lookupRequesterEmailForSpace(
+  spaceId: string,
+): Promise<string> {
+  if (!isRedisConfigured() || !spaceId.trim()) {
+    return "";
+  }
+  try {
+    const rows =
+      (await getRedis().get<Array<{ spaceId?: string; requesterEmail?: string }>>(
+        CANDIDATES_KEY,
+      )) ?? [];
+    const match = rows.find((row) => row.spaceId === spaceId);
+    return normalizeEmail(match?.requesterEmail ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Persist 단골 등록 요청자 as liker on candidate-created spaces.
+ * Never treat adminEmail (매장 계정) as the founding liker.
+ */
 async function ensureApplicantLikerPersisted(
   space: AdminSpace,
 ): Promise<AdminSpace> {
-  if (!space.createdFromCandidate || !space.adminEmail.trim()) {
+  if (!space.createdFromCandidate) {
     return syncAdminSpaceStats(space);
   }
-  const email = normalizeEmail(space.adminEmail);
-  const userId = userIdFromEmail(email);
-  const imageUrl = await resolveApplicantLikerImageUrl(email, userId);
-  const next = withCandidateApplicantAsLiker(space, { userId, imageUrl });
+
+  let foundingEmail = normalizeEmail(space.foundingApplicantEmail || "");
+  if (!foundingEmail) {
+    foundingEmail = await lookupRequesterEmailForSpace(space.id);
+  }
+  if (!foundingEmail) {
+    // No requester on record — drop mistaken store-owner-only auto liker.
+    return persistSpaceIfChanged(
+      space,
+      stripOwnerOnlyAutoLiker(syncAdminSpaceStats(space)),
+    );
+  }
+
+  const foundingUserId = userIdFromEmail(foundingEmail);
+  const imageUrl = await resolveApplicantLikerImageUrl(
+    foundingEmail,
+    foundingUserId,
+  );
+  const withFounding: AdminSpace = {
+    ...stripMistakenOwnerAutoLiker(space),
+    foundingApplicantEmail: foundingEmail,
+  };
+  const next = withCandidateApplicantAsLiker(withFounding, {
+    userId: foundingUserId,
+    imageUrl,
+  });
+  return persistSpaceIfChanged(space, next);
+}
+
+/** Remove auto-seeded 매장 계정 liker when founding requester is someone else. */
+function stripMistakenOwnerAutoLiker(space: AdminSpace): AdminSpace {
+  const adminEmail = normalizeEmail(space.adminEmail);
+  const foundingEmail = normalizeEmail(space.foundingApplicantEmail || "");
+  if (!adminEmail || !foundingEmail || adminEmail === foundingEmail) {
+    return space;
+  }
+  const adminUserId = userIdFromEmail(adminEmail);
+  const members = (space.regularMembers ?? []).filter((member) => {
+    if (member.userId !== adminUserId) {
+      return true;
+    }
+    // Keep owner only if they have a real reservation on record.
+    return Boolean(member.lastReservedAt?.trim());
+  });
+  if (members.length === (space.regularMembers ?? []).length) {
+    return space;
+  }
+  return syncAdminSpaceStats({
+    ...space,
+    regularMembers: members,
+    lastLikedAt:
+      members.length > 0
+        ? space.lastLikedAt
+        : "",
+  });
+}
+
+/** When requester is unknown, clear sole auto-liker that is the store admin. */
+function stripOwnerOnlyAutoLiker(space: AdminSpace): AdminSpace {
+  const adminEmail = normalizeEmail(space.adminEmail);
+  if (!adminEmail) {
+    return space;
+  }
+  const adminUserId = userIdFromEmail(adminEmail);
+  const members = space.regularMembers ?? [];
+  if (
+    members.length === 1 &&
+    members[0].userId === adminUserId &&
+    !members[0].lastReservedAt?.trim()
+  ) {
+    return syncAdminSpaceStats({
+      ...space,
+      regularMembers: [],
+      lastLikedAt: "",
+    });
+  }
+  return space;
+}
+
+async function persistSpaceIfChanged(
+  before: AdminSpace,
+  next: AdminSpace,
+): Promise<AdminSpace> {
   const beforeKey = JSON.stringify({
-    members: space.regularMembers ?? [],
-    ids: space.regularUserIds ?? [],
-    lastLikedAt: space.lastLikedAt ?? "",
+    members: before.regularMembers ?? [],
+    ids: before.regularUserIds ?? [],
+    lastLikedAt: before.lastLikedAt ?? "",
+    foundingApplicantEmail: before.foundingApplicantEmail ?? "",
   });
   const afterKey = JSON.stringify({
     members: next.regularMembers ?? [],
     ids: next.regularUserIds ?? [],
     lastLikedAt: next.lastLikedAt ?? "",
+    foundingApplicantEmail: next.foundingApplicantEmail ?? "",
   });
   if (beforeKey === afterKey) {
     return next;
@@ -387,7 +491,7 @@ async function ensureApplicantLikerPersisted(
   }
   const redis = getRedis();
   const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
-  const index = spaces.findIndex((row) => row.id === space.id);
+  const index = spaces.findIndex((row) => row.id === next.id);
   if (index < 0) {
     return next;
   }
@@ -593,6 +697,8 @@ export async function createCatalogSpace(
     inviteChannel?: string;
     inviteHandle?: string;
     createdFromCandidate?: boolean;
+    /** 단골 매장 등록 요청자 — founding liker (not adminEmail). */
+    foundingApplicantEmail?: string;
   },
 ): Promise<AdminSpace> {
   await ensureAdminCatalogSeeded();
@@ -612,15 +718,17 @@ export async function createCatalogSpace(
     options?.inviteHandle?.trim() ||
     inviteHandleFromSpaceName(normalized.name);
   const createdFromCandidate = Boolean(options?.createdFromCandidate);
+  const foundingApplicantEmail = normalizeEmail(
+    options?.foundingApplicantEmail ?? "",
+  );
   const createdAt = new Date().toISOString();
   let regularMembers: SpaceRegularMember[] = [];
   let regularUserIds: string[] = [];
   let lastLikedAt = "";
-  if (createdFromCandidate && normalized.adminEmail.trim()) {
-    const applicantEmail = normalizeEmail(normalized.adminEmail);
-    const applicantId = userIdFromEmail(applicantEmail);
+  if (createdFromCandidate && foundingApplicantEmail) {
+    const applicantId = userIdFromEmail(foundingApplicantEmail);
     const imageUrl = await resolveApplicantLikerImageUrl(
-      applicantEmail,
+      foundingApplicantEmail,
       applicantId,
     );
     regularMembers = [
@@ -640,6 +748,7 @@ export async function createCatalogSpace(
     inviteChannel,
     inviteHandle,
     createdFromCandidate,
+    foundingApplicantEmail,
     createdAt,
     currentReservationCount: 0,
     totalReservationCount: 0,
@@ -660,6 +769,7 @@ export async function ensureCatalogSpaceForCandidate(input: {
   channel: string;
   handle: string;
   spaceId?: string;
+  foundingApplicantEmail?: string;
 }): Promise<AdminSpace> {
   await ensureAdminCatalogSeeded();
   if (!isRedisConfigured()) {
@@ -671,11 +781,18 @@ export async function ensureCatalogSpaceForCandidate(input: {
   const email = input.email.trim().toLowerCase();
   const channel = input.channel.trim();
   const handle = input.handle.trim();
+  const foundingApplicantEmail = normalizeEmail(
+    input.foundingApplicantEmail ?? "",
+  );
 
   if (input.spaceId) {
     const byId = spaces.find((space) => space.id === input.spaceId);
     if (byId) {
-      return ensureApplicantLikerPersisted(byId);
+      const withFounding =
+        foundingApplicantEmail && !byId.foundingApplicantEmail
+          ? { ...byId, foundingApplicantEmail }
+          : byId;
+      return ensureApplicantLikerPersisted(withFounding);
     }
   }
 
@@ -689,7 +806,11 @@ export async function ensureCatalogSpaceForCandidate(input: {
     );
   });
   if (existing) {
-    return ensureApplicantLikerPersisted(existing);
+    const withFounding =
+      foundingApplicantEmail && !existing.foundingApplicantEmail
+        ? { ...existing, foundingApplicantEmail }
+        : existing;
+    return ensureApplicantLikerPersisted(withFounding);
   }
 
   return createCatalogSpace(
@@ -712,6 +833,7 @@ export async function ensureCatalogSpaceForCandidate(input: {
       inviteChannel: channel,
       inviteHandle: handle,
       createdFromCandidate: true,
+      foundingApplicantEmail,
     },
   );
 }

@@ -6,7 +6,7 @@ alwaysApply: true
 # RSVD Domain Semantics
 
 - **Like count (하트 숫자)**: 단골(라이크) 승인된 사용자 수. 공간에 노출되면 최소 1 (`displayLikeCount`).
-- **Candidate draft founder**: 매장후보(신청)로 생성이 시작된 매장은 미노출 초안이더라도 **신청자(adminEmail)를 단골(라이크)로 인정**한다. 하트·아바타 스택에 포함.
+- **Candidate draft founder**: 매장후보로 생성이 시작된 매장은 미노출 초안이더라도 **단골 매장 등록 요청자(`foundingApplicantEmail` / candidate `requesterEmail`)를 단골(라이크)로 인정**한다. 하트·아바타 스택에 포함. **매장 계정(`adminEmail`)과 동일시하지 말 것.**
 - **Profile avatars (원형 프로필)**: **라이크한 사용자** 중에서 표시. 정렬은
   1) 최근 예약순
   2) 최근 라이크순

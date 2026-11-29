@@ -1,13 +1,10 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import {
-  isValidEmail,
-  isValidLoginCode,
-  normalizeEmail,
-} from "@/domain/auth";
+import { isValidLoginCode } from "@/domain/auth";
 import { setCatalogUserGrade } from "@/lib/admin-catalog";
 import { completeOwnerVerifyOnCandidates } from "@/lib/admin-space-candidates";
 import { routes } from "@/lib/routes";
+import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
   isUserStoreConfigured,
@@ -23,19 +20,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
-      email?: string;
-      code?: string;
-    };
-    const email = normalizeEmail(body.email ?? "");
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const body = (await request.json()) as { code?: string };
     const code = typeof body.code === "string" ? body.code.trim() : "";
 
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
-    }
     if (!isValidLoginCode(code)) {
       return NextResponse.json(
         { ok: false, error: "인증 코드 6자리를 입력해 주세요." },
@@ -43,7 +35,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const completed = await completeOwnerVerifyOnCandidates(email, code);
+    const completed = await completeOwnerVerifyOnCandidates(auth.email, code);
     if (!completed) {
       return NextResponse.json(
         { ok: false, error: "유효한 인증코드가 아닙니다." },
@@ -51,14 +43,14 @@ export async function POST(request: Request) {
       );
     }
 
-    await markOwnerVerified(email);
-    await setCatalogUserGrade(email, "manager");
+    await markOwnerVerified(auth.email);
+    await setCatalogUserGrade(auth.email, "manager");
     revalidatePath(routes.adminSpaceCandidates);
     revalidatePath(routes.adminSpaces);
     revalidatePath(routes.adminUsers);
     revalidatePath(routes.spaceList);
 
-    const user = await buildAuthUser(email);
+    const user = await buildAuthUser(auth.email);
     return NextResponse.json({ ok: true, user });
   } catch (error) {
     console.error("owner-verify POST failed", error);

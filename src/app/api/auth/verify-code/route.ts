@@ -31,7 +31,23 @@ export async function POST(request: Request) {
     const jar = await cookies();
     const verified = verifyOtpCookieValue(jar.get(OTP_COOKIE)?.value, email, code);
     if (!verified.ok) {
-      return NextResponse.json({ ok: false, error: verified.error }, { status: 401 });
+      const response = NextResponse.json(
+        { ok: false, error: verified.error },
+        { status: 401 },
+      );
+      if (verified.clearCookie) {
+        response.cookies.set(OTP_COOKIE, "", {
+          ...otpCookieOptions(0),
+          maxAge: 0,
+        });
+      } else if (verified.nextCookie) {
+        response.cookies.set(
+          OTP_COOKIE,
+          verified.nextCookie,
+          otpCookieOptions(),
+        );
+      }
+      return response;
     }
 
     const user = await resolveAuthUser(email);

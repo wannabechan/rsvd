@@ -83,7 +83,7 @@ export const MY_LIKED_SPACES_EMPTY_MESSAGE =
 
 /**
  * Heart count shown in UI.
- * Minimum 1 once a space has any 단골 — including the founding applicant on
+ * Minimum 1 once a space has any 단골 — including the founding 등록 요청자 on
  * candidate-created drafts that are not yet publicly exposed.
  */
 export function displayLikeCount(totalLikeCount: number): number {
@@ -94,6 +94,21 @@ export function displayLikeCount(totalLikeCount: number): number {
 export function toTelHref(contact: string): string {
   const digits = contact.replace(/\D/g, "");
   return digits ? `tel:${digits}` : "";
+}
+
+/** Shown for 1s on the address line after a successful clipboard copy. */
+export const SPACE_ADDRESS_COPIED_MESSAGE = "주소가 복사되었습니다.";
+
+/** Clipboard payload: `[매장명] 주소 | 상세 URL` */
+export function formatSpaceAddressClipboardText(input: {
+  name: string;
+  address: string;
+  pageUrl: string;
+}): string {
+  const name = input.name.trim() || "매장";
+  const address = input.address.trim();
+  const pageUrl = input.pageUrl.trim();
+  return `[${name}] ${address} | ${pageUrl}`;
 }
 
 /**

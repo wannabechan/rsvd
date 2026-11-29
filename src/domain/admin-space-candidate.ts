@@ -7,6 +7,13 @@ export const SPACE_CANDIDATE_CHANNELS = ["인스타그램"] as const;
 
 export type SpaceCandidateChannel = (typeof SPACE_CANDIDATE_CHANNELS)[number];
 
+/** One “단골 매장 등록 요청” submission. */
+export type SpaceCandidateRequestEntry = {
+  email: string;
+  /** ISO timestamp of this request. */
+  requestedAt: string;
+};
+
 export type AdminSpaceCandidate = {
   id: string;
   channel: SpaceCandidateChannel;
@@ -14,7 +21,17 @@ export type AdminSpaceCandidate = {
   handle: string;
   /** ISO timestamp when the candidate row was created. */
   appliedAt: string;
-  /** Matched platform user email (empty until admin matches). */
+  /**
+   * First member who submitted “단골 매장 등록 요청” (+ button).
+   * Founding 단골(liker) — not the store adminEmail.
+   */
+  requesterEmail: string;
+  /**
+   * Chronological request log (email + date). Length aligns with requestCount
+   * when fully recorded; legacy rows may have fewer entries than the count.
+   */
+  requestHistory: SpaceCandidateRequestEntry[];
+  /** Matched store-owner email (empty until admin matches). */
   email: string;
   /** 6-digit verification code while active; empty when none / expired. */
   verifyCode: string;
@@ -133,9 +150,51 @@ export function candidateHandlesMatch(a: string, b: string): boolean {
   );
 }
 
-export function candidateRequestCount(candidate: AdminSpaceCandidate): number {
+export function candidateRequestCount(
+  candidate: Pick<AdminSpaceCandidate, "requestCount" | "requestHistory">,
+): number {
+  const historyLen = Array.isArray(candidate.requestHistory)
+    ? candidate.requestHistory.length
+    : 0;
   const count = Number(candidate.requestCount);
-  return Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1;
+  const stored = Number.isFinite(count) && count >= 1 ? Math.floor(count) : 0;
+  const max = Math.max(historyLen, stored);
+  return max >= 1 ? max : 1;
+}
+
+/** Normalize / backfill request history from legacy requesterEmail rows. */
+export function normalizeSpaceCandidateRequestHistory(
+  row: Pick<
+    AdminSpaceCandidate,
+    "requestHistory" | "requesterEmail" | "appliedAt"
+  >,
+): SpaceCandidateRequestEntry[] {
+  if (Array.isArray(row.requestHistory) && row.requestHistory.length > 0) {
+    return row.requestHistory
+      .map((entry) => {
+        const email =
+          typeof entry?.email === "string" ? entry.email.trim().toLowerCase() : "";
+        const requestedAt =
+          typeof entry?.requestedAt === "string" ? entry.requestedAt.trim() : "";
+        if (!email || !requestedAt) {
+          return null;
+        }
+        return { email, requestedAt };
+      })
+      .filter((entry): entry is SpaceCandidateRequestEntry => entry !== null);
+  }
+  const email =
+    typeof row.requesterEmail === "string"
+      ? row.requesterEmail.trim().toLowerCase()
+      : "";
+  if (!email) {
+    return [];
+  }
+  const requestedAt =
+    typeof row.appliedAt === "string" && row.appliedAt.trim()
+      ? row.appliedAt.trim()
+      : new Date().toISOString();
+  return [{ email, requestedAt }];
 }
 
 /** User home: title for the + button request modal. */

@@ -18,7 +18,9 @@ import { normalizeInterestRegions } from "@/domain/interest-region";
 
 const SESSION_KEY = "rsvd:auth-session";
 
-type ApiResult<T> = { ok: true } & T | { ok: false; error: string };
+type ApiResult<T> =
+  | ({ ok: true } & T)
+  | { ok: false; error: string; code?: string };
 
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") {
@@ -204,7 +206,10 @@ export async function setupPasswordLogin(
 export async function loginWithPassword(
   email: string,
   password: string,
-): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; user: AuthUser }
+  | { ok: false; error: string; code?: string }
+> {
   if (!isValidEmail(email)) {
     return { ok: false, error: "올바른 이메일을 입력해 주세요." };
   }
@@ -228,13 +233,13 @@ export async function loginWithPassword(
 }
 
 export async function fetchProfile(
-  email: string,
+  _email?: string,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   try {
-    const response = await fetch(
-      `/api/profile?e=${encodeURIComponent(normalizeEmail(email))}`,
-      { credentials: "same-origin" },
-    );
+    const response = await fetch("/api/profile", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
     const data = (await response.json()) as ApiResult<{ user: AuthUser }>;
     if (!data.ok) {
       return data;
@@ -251,11 +256,10 @@ export async function fetchProfile(
 }
 
 export async function saveNickname(
-  email: string,
+  _email: string,
   nickname: string,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   const result = await postJson<{ user: AuthUser }>("/api/profile", {
-    email: normalizeEmail(email),
     nickname,
   });
   if (!result.ok) {
@@ -270,13 +274,12 @@ export async function saveNickname(
 }
 
 export async function saveInterestRegions(
-  email: string,
+  _email: string,
   interestRegions: string[],
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   const result = await postJson<{ user: AuthUser }>(
     "/api/profile/interest-regions",
     {
-      email: normalizeEmail(email),
       interestRegions: normalizeInterestRegions(interestRegions),
     },
   );
@@ -292,11 +295,10 @@ export async function saveInterestRegions(
 }
 
 export async function verifyOwnerCode(
-  email: string,
+  _email: string,
   code: string,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   const result = await postJson<{ user: AuthUser }>("/api/profile/owner-verify", {
-    email: normalizeEmail(email),
     code,
   });
   if (!result.ok) {
@@ -311,25 +313,23 @@ export async function verifyOwnerCode(
 }
 
 export async function requestPhoneCode(
-  email: string,
+  _email: string,
   phone: string,
 ): Promise<{ ok: true; debugCode?: string } | { ok: false; error: string }> {
   if (!isValidPhone(phone)) {
     return { ok: false, error: "올바른 휴대폰 번호를 입력해 주세요." };
   }
   return postJson<{ debugCode?: string }>("/api/profile/phone/request-code", {
-    email: normalizeEmail(email),
     phone: normalizePhone(phone),
   });
 }
 
 export async function verifyPhoneCode(
-  email: string,
+  _email: string,
   phone: string,
   code: string,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   const result = await postJson<{ user: AuthUser }>("/api/profile/phone/verify", {
-    email: normalizeEmail(email),
     phone: normalizePhone(phone),
     code,
   });
@@ -345,13 +345,13 @@ export async function verifyPhoneCode(
 }
 
 export async function clearPhone(
-  email: string,
+  _email?: string,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   try {
-    const response = await fetch(
-      `/api/profile/phone?e=${encodeURIComponent(normalizeEmail(email))}`,
-      { method: "DELETE", credentials: "same-origin" },
-    );
+    const response = await fetch("/api/profile/phone", {
+      method: "DELETE",
+      credentials: "same-origin",
+    });
     const data = (await response.json()) as ApiResult<{ user: AuthUser }>;
     if (!data.ok) {
       return data;
@@ -368,12 +368,11 @@ export async function clearPhone(
 }
 
 export async function uploadAvatar(
-  email: string,
+  _email: string,
   webpBlob: Blob,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   try {
     const form = new FormData();
-    form.set("email", normalizeEmail(email));
     form.set("avatar", webpBlob, "avatar.webp");
     const response = await fetch("/api/profile/avatar", {
       method: "POST",
@@ -396,13 +395,13 @@ export async function uploadAvatar(
 }
 
 export async function removeAvatar(
-  email: string,
+  _email?: string,
 ): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
   try {
-    const response = await fetch(
-      `/api/profile/avatar?e=${encodeURIComponent(normalizeEmail(email))}`,
-      { method: "DELETE", credentials: "same-origin" },
-    );
+    const response = await fetch("/api/profile/avatar", {
+      method: "DELETE",
+      credentials: "same-origin",
+    });
     const data = (await response.json()) as ApiResult<{ user: AuthUser }>;
     if (!data.ok) {
       return data;

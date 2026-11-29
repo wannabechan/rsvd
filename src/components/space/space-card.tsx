@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
+import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { displayLikeCount, type SpaceItem } from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
 import { routes } from "@/lib/routes";
@@ -93,7 +94,12 @@ export function SpaceCard({ space }: SpaceCardProps) {
         </button>
       </div>
 
-      <p className="-mt-[2px] truncate text-[0.84rem] font-normal text-rsvd-text">{space.address}</p>
+      <SpaceAddressCopy
+        spaceId={space.id}
+        name={space.name}
+        address={space.address}
+        className="-mt-[2px] truncate text-[0.84rem] font-normal text-rsvd-text"
+      />
 
       <div className="flex min-w-0 items-center justify-between gap-2 pt-1">
         {recentReservers.length > 0 ? (

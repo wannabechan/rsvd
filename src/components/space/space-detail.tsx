@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatPanel } from "@/components/reservation-chat/reservation-chat-panel";
+import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
@@ -102,9 +103,12 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
 
       <SpaceHoursBox lines={space.weeklyHoursLines} />
 
-      <p className="mt-3 text-[0.84rem] font-bold break-words text-rsvd-text">
-        {space.address}
-      </p>
+      <SpaceAddressCopy
+        spaceId={space.id}
+        name={space.name}
+        address={space.address}
+        className="mt-[17px] text-[0.84rem] font-bold break-words text-rsvd-text"
+      />
 
       <section className="mt-5" aria-label="매장 공지사항">
         <SpaceNoticeText

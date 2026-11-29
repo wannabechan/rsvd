@@ -5,6 +5,7 @@ import {
   submitSpaceCandidateRequest,
 } from "@/lib/admin-space-candidates";
 import { routes } from "@/lib/routes";
+import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 /** Lookup whether channel+handle already exists (for confirm copy). */
@@ -15,6 +16,11 @@ export async function GET(request: Request) {
         { ok: false, error: "저장소가 연결되지 않았습니다." },
         { status: 503 },
       );
+    }
+
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     const { searchParams } = new URL(request.url);
@@ -51,6 +57,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const body = (await request.json()) as {
       channel?: unknown;
       handle?: unknown;
@@ -66,7 +77,11 @@ export async function POST(request: Request) {
     }
 
     try {
-      const result = await submitSpaceCandidateRequest({ channel, handle });
+      const result = await submitSpaceCandidateRequest({
+        channel,
+        handle,
+        requesterEmail: auth.email,
+      });
       revalidatePath(routes.adminSpaceCandidates);
       return NextResponse.json({
         ok: true,
@@ -84,6 +99,12 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { ok: false, error: "아이디를 입력해 주세요." },
           { status: 400 },
+        );
+      }
+      if (error instanceof Error && error.message === "requester-required") {
+        return NextResponse.json(
+          { ok: false, error: "로그인이 필요합니다." },
+          { status: 401 },
         );
       }
       throw error;

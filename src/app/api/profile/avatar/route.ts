@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  isValidEmail,
-  normalizeEmail,
-} from "@/domain/auth";
+import { isValidEmail, normalizeEmail } from "@/domain/auth";
+import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
   clearAvatar,
@@ -32,6 +30,7 @@ function isWebp(bytes: Uint8Array): boolean {
   return true;
 }
 
+/** Public avatar bytes for list/detail stacks (no PII beyond image). */
 export async function GET(request: Request) {
   try {
     if (!isUserStoreConfigured()) {
@@ -50,13 +49,16 @@ export async function GET(request: Request) {
       return new NextResponse(null, { status: 404 });
     }
 
-    return new NextResponse(new Blob([Buffer.from(bytes)], { type: "image/webp" }), {
-      status: 200,
-      headers: {
-        "Content-Type": "image/webp",
-        "Cache-Control": "public, max-age=31536000, immutable",
+    return new NextResponse(
+      new Blob([Buffer.from(bytes)], { type: "image/webp" }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "image/webp",
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
       },
-    });
+    );
   } catch (error) {
     console.error("avatar GET failed", error);
     return new NextResponse(null, { status: 500 });
@@ -72,16 +74,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const form = await request.formData();
-    const email = normalizeEmail(String(form.get("email") ?? ""));
     const file = form.get("avatar");
 
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
-    }
     if (!(file instanceof File)) {
       return NextResponse.json(
         { ok: false, error: "이미지 파일이 필요합니다." },
@@ -103,8 +103,8 @@ export async function POST(request: Request) {
       );
     }
 
-    await saveAvatarWebp(email, buffer);
-    const user = await buildAuthUser(email);
+    await saveAvatarWebp(auth.email, buffer);
+    const user = await buildAuthUser(auth.email);
     return NextResponse.json({
       ok: true,
       user,
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
+export async function DELETE() {
   try {
     if (!isUserStoreConfigured()) {
       return NextResponse.json(
@@ -127,18 +127,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const email = normalizeEmail(
-      new URL(request.url).searchParams.get("e") ?? "",
-    );
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
     }
 
-    await clearAvatar(email);
-    const user = await buildAuthUser(email);
+    await clearAvatar(auth.email);
+    const user = await buildAuthUser(auth.email);
     return NextResponse.json({
       ok: true,
       user,

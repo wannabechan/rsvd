@@ -65,7 +65,9 @@ type AuthContextValue = {
   loginByPassword: (
     email: string,
     password: string,
-  ) => Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }>;
+  ) => Promise<
+    { ok: true; user: AuthUser } | { ok: false; error: string; code?: string }
+  >;
   setupPassword: (
     email: string,
     code: string,

@@ -10,7 +10,7 @@ export function SpaceHoursBox({ lines }: SpaceHoursBoxProps) {
 
   return (
     <section
-      className="mt-4 rounded-xl px-4 py-3 [background-color:color-mix(in_srgb,var(--rsvd-border)_55%,var(--rsvd-surface))]"
+      className="mt-4 rounded-xl bg-[#F3F3F3] px-4 py-3"
       aria-label="영업 시간"
     >
       <ul className="space-y-1">

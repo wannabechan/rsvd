@@ -1,10 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
-  isValidEmail,
   isValidLoginCode,
   isValidPhone,
-  normalizeEmail,
   normalizePhone,
 } from "@/domain/auth";
 import {
@@ -12,6 +10,7 @@ import {
   phoneOtpCookieOptions,
   verifyPhoneOtpCookieValue,
 } from "@/lib/phone-otp";
+import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
   isUserStoreConfigured,
@@ -27,21 +26,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const body = (await request.json()) as {
-      email?: string;
       phone?: string;
       code?: string;
     };
-    const email = normalizeEmail(body.email ?? "");
     const phone = normalizePhone(body.phone ?? "");
     const code = (body.code ?? "").trim();
 
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
-    }
     if (!isValidPhone(phone)) {
       return NextResponse.json(
         { ok: false, error: "올바른 휴대폰 번호를 입력해 주세요." },
@@ -58,19 +54,32 @@ export async function POST(request: Request) {
     const jar = await cookies();
     const verified = verifyPhoneOtpCookieValue(
       jar.get(PHONE_OTP_COOKIE)?.value,
-      email,
+      auth.email,
       phone,
       code,
     );
     if (!verified.ok) {
-      return NextResponse.json(
+      const response = NextResponse.json(
         { ok: false, error: verified.error },
         { status: 400 },
       );
+      if (verified.clearCookie) {
+        response.cookies.set(PHONE_OTP_COOKIE, "", {
+          ...phoneOtpCookieOptions(0),
+          maxAge: 0,
+        });
+      } else if (verified.nextCookie) {
+        response.cookies.set(
+          PHONE_OTP_COOKIE,
+          verified.nextCookie,
+          phoneOtpCookieOptions(),
+        );
+      }
+      return response;
     }
 
-    await updatePhone(email, phone);
-    const user = await buildAuthUser(email);
+    await updatePhone(auth.email, phone);
+    const user = await buildAuthUser(auth.email);
     const response = NextResponse.json({
       ok: true,
       user,

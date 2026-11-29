@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
-import {
-  isValidEmail,
-  isValidNickname,
-  normalizeEmail,
-} from "@/domain/auth";
+import { isValidNickname } from "@/domain/auth";
+import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
   isUserStoreConfigured,
   updateNickname,
 } from "@/lib/user-store";
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
     if (!isUserStoreConfigured()) {
       return NextResponse.json(
@@ -19,20 +16,14 @@ export async function GET(request: Request) {
       );
     }
 
-    const email = normalizeEmail(
-      new URL(request.url).searchParams.get("e") ?? "",
-    );
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
     }
 
-    const user = await buildAuthUser(email);
     return NextResponse.json({
       ok: true,
-      user,
+      user: auth.user,
     });
   } catch (error) {
     console.error("profile GET failed", error);
@@ -52,19 +43,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
-      email?: string;
-      nickname?: string;
-    };
-    const email = normalizeEmail(body.email ?? "");
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const body = (await request.json()) as { nickname?: string };
     const nickname = body.nickname ?? "";
 
-    if (!isValidEmail(email)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      );
-    }
     if (!isValidNickname(nickname)) {
       return NextResponse.json(
         { ok: false, error: "닉네임은 1–20자로 입력해 주세요." },
@@ -72,8 +58,8 @@ export async function POST(request: Request) {
       );
     }
 
-    await updateNickname(email, nickname);
-    const user = await buildAuthUser(email);
+    await updateNickname(auth.email, nickname);
+    const user = await buildAuthUser(auth.email);
     return NextResponse.json({
       ok: true,
       user,
