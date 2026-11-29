@@ -110,7 +110,8 @@ export function SiteHeader() {
     clearAnimTimers();
     setOwnerAnim("to-owner-1");
     const t1 = window.setTimeout(() => {
-      router.push(routes.owner);
+      // replace so owner routes don't sit under profile in history (X = pre-profile).
+      router.replace(routes.owner);
       setOwnerAnim("to-owner-2");
       const t2 = window.setTimeout(() => {
         setOwnerAnim("idle");
@@ -132,7 +133,7 @@ export function SiteHeader() {
     setOwnerAnim("to-profile-1");
     const t1 = window.setTimeout(() => {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
-      router.push(routes.profile);
+      router.replace(routes.profile);
       setOwnerAnim("to-profile-2");
       const t2 = window.setTimeout(() => {
         setOwnerAnim("idle");
@@ -148,7 +149,11 @@ export function SiteHeader() {
     }
     setProfileMode(mode);
     if (mode === "setting") {
-      router.push(routes.profile);
+      if (onOwner) {
+        router.replace(routes.profile);
+      } else if (pathname !== routes.profile) {
+        router.push(routes.profile);
+      }
       return;
     }
     if (mode === "lock") {
@@ -173,7 +178,7 @@ export function SiteHeader() {
     if (ownerAnim !== "idle") {
       return;
     }
-    router.push(ownerPathForMode(mode));
+    router.replace(ownerPathForMode(mode));
   }
 
   const ownerChromeVisible =
