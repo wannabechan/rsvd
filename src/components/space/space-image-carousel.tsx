@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HeartIcon } from "@/components/ui/heart-icon";
 import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 
@@ -11,11 +10,6 @@ type SpaceImageCarouselProps = {
   spaceName: string;
   phoneHref: string;
   onPhoneClick?: () => void;
-  showFavorite?: boolean;
-  favoriteSelected?: boolean;
-  favoriteDisabled?: boolean;
-  favoriteBlinking?: boolean;
-  onFavoriteClick?: () => void;
   /** Detail page shows ←; owner home omits it. */
   showBackLink?: boolean;
   /** Owner home hides the top-right phone control. */
@@ -34,11 +28,6 @@ export function SpaceImageCarousel({
   spaceName,
   phoneHref,
   onPhoneClick,
-  showFavorite = false,
-  favoriteSelected = false,
-  favoriteDisabled = false,
-  favoriteBlinking = false,
-  onFavoriteClick,
   showBackLink = true,
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
@@ -47,7 +36,7 @@ export function SpaceImageCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
-  const showOverlay = showBackLink || showFavorite || showPhone;
+  const showOverlay = showBackLink || showPhone;
 
   const syncActiveIndex = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -129,26 +118,6 @@ export function SpaceImageCarousel({
           ) : null}
 
           <div className="pointer-events-auto flex items-center gap-1">
-            {showFavorite ? (
-              <button
-                type="button"
-                disabled={favoriteDisabled}
-                onClick={onFavoriteClick}
-                aria-label={
-                  favoriteSelected ? `${spaceName} 단골집 저장됨` : `${spaceName} 단골집 저장`
-                }
-                className={`inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand drop-shadow ${
-                  favoriteDisabled ? "opacity-75" : "opacity-75"
-                } ${favoriteBlinking ? "rsvd-heart-blink" : ""}`}
-              >
-                <HeartIcon
-                  filled={favoriteSelected}
-                  strokeWidth={1}
-                  className="h-[2.13215625rem] w-[2.13215625rem] text-rsvd-on-brand"
-                />
-              </button>
-            ) : null}
-
             {showPhone ? (
               onPhoneClick ? (
                 <button

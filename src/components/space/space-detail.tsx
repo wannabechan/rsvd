@@ -41,6 +41,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     MAX_DETAIL_RESERVER_AVATARS,
   );
   const isFavorite = Boolean(patchedSpace.likedByCurrentUser);
+  const showFilledHeart = !isLoggedIn || isFavorite;
   const isChatOpen = Boolean(isLoggedIn && activeChat?.spaceId === patchedSpace.id);
 
   useEffect(() => {
@@ -134,13 +135,6 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         images={patchedSpace.images}
         spaceName={patchedSpace.name}
         phoneHref={phoneHref}
-        showFavorite={isLoggedIn}
-        favoriteSelected={isFavorite}
-        favoriteDisabled={favoriteBusy || isFavorite}
-        favoriteBlinking={favoriteBlinking}
-        onFavoriteClick={() => {
-          void saveFavorite();
-        }}
         onPhoneClick={!isLoggedIn ? openPhone : undefined}
         showBackLink={isLoggedIn}
         showPhone
@@ -152,13 +146,32 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         </h1>
         <div className="flex shrink-0 items-center gap-1">
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
-            <span
-              className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS}`}
+            <button
+              type="button"
+              disabled={isLoggedIn && (favoriteBusy || isFavorite)}
+              onClick={() => {
+                if (!isLoggedIn) {
+                  router.push(routes.login);
+                  return;
+                }
+                void saveFavorite();
+              }}
+              aria-label={
+                isFavorite
+                  ? `${patchedSpace.name} 단골집 저장됨`
+                  : `${patchedSpace.name} 단골집 저장`
+              }
+              className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS} ${
+                favoriteBlinking ? "rsvd-heart-blink" : ""
+              }`}
             >
               <HeartIcon
-                className={`fill-rsvd-danger text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
+                filled={showFilledHeart}
+                strokeWidth={showFilledHeart ? 1.5 : 3}
+                nonScalingStroke={!showFilledHeart}
+                className={`text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
               />
-            </span>
+            </button>
             <span className="translate-y-[4px] text-[1.05rem] font-medium">
               {displayLikeCount(patchedSpace.totalLikeCount)}
             </span>
