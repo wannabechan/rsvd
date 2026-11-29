@@ -23,6 +23,8 @@ const PROFILE_MODE_ICON_NUDGE_Y = `calc(${HEADER_SYMBOL_NUDGE_Y} * ${PROFILE_MOD
 /** Enter/exit choreography timings (keep in sync with site-header timeouts). */
 export const PROFILE_OWNER_PRIMARY_MS = 300;
 export const PROFILE_OWNER_SUB_MS = 340;
+/** Per-icon stagger: enter L→R from manager; exit R→L into manager. */
+export const PROFILE_OWNER_SUB_STAGGER_MS = 55;
 
 export type ProfileOwnerAnim =
   | "idle"
@@ -137,14 +139,20 @@ export function ProfileHeaderModes({
                   ? "profile-modes-sub-out"
                   : ""
             }
-            style={{ animationDelay: "0ms" }}
+            style={{
+              // Enter: anchor first. Exit: last, after sub-icons fold in.
+              animationDelay: ownerCollapsing
+                ? `${ownerModes.length * PROFILE_OWNER_SUB_STAGGER_MS}ms`
+                : "0ms",
+            }}
             onClick={() => {}}
           />
           {ownerModes.map((mode, index) => {
             const isSelected = mode === ownerSelected;
+            // Enter: cascade right from manager. Exit: reverse — rightmost first.
             const stagger = ownerCollapsing
-              ? (ownerModes.length - index) * 55
-              : (index + 1) * 55;
+              ? (ownerModes.length - 1 - index) * PROFILE_OWNER_SUB_STAGGER_MS
+              : (index + 1) * PROFILE_OWNER_SUB_STAGGER_MS;
             return (
               <ModeButton
                 key={mode}

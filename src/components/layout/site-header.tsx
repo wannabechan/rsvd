@@ -15,6 +15,7 @@ import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import {
   PROFILE_OWNER_PRIMARY_MS,
   PROFILE_OWNER_SUB_MS,
+  PROFILE_OWNER_SUB_STAGGER_MS,
   ProfileHeaderModes,
   type ProfileOwnerAnim,
 } from "@/components/layout/profile-header-modes";
@@ -199,6 +200,11 @@ export function SiteHeader() {
     }
     clearAnimTimers();
     setOwnerAnim("to-profile-1");
+    // Wait for rightmost→manager fold (last delay = modes.length * stagger).
+    const collapseMs =
+      PROFILE_OWNER_SUB_MS +
+      OWNER_PAGE_MODES.length * PROFILE_OWNER_SUB_STAGGER_MS +
+      40;
     const t1 = window.setTimeout(() => {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
       router.replace(routes.profile);
@@ -207,7 +213,7 @@ export function SiteHeader() {
         setOwnerAnim("idle");
       }, PROFILE_OWNER_PRIMARY_MS);
       animTimersRef.current.push(t2);
-    }, PROFILE_OWNER_SUB_MS + 120);
+    }, collapseMs);
     animTimersRef.current.push(t1);
   }, [router]);
 

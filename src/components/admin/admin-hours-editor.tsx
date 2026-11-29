@@ -176,6 +176,7 @@ function DayCard({
   const [draft, setDraft] = useState<TimeSlot>(() => createEmptySlot());
   const [addWarning, setAddWarning] = useState<string | null>(null);
   const warningTimerRef = useRef<number | null>(null);
+  const addFormRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     return () => {
@@ -184,6 +185,13 @@ function DayCard({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!adding) {
+      return;
+    }
+    addFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [adding]);
 
   function showAddWarning(message: string) {
     if (warningTimerRef.current !== null) {
@@ -286,35 +294,42 @@ function DayCard({
         )}
 
         {adding ? (
-          <div className="rounded-xl border border-rsvd-border bg-rsvd-bg p-3">
+          <div
+            ref={addFormRef}
+            className="scroll-mt-3 rounded-xl border border-rsvd-border bg-rsvd-bg p-3"
+          >
             <div className="space-y-3">
               <label className="block">
                 <span className="mb-1 block text-sm text-rsvd-text">시작시간</span>
-                <input
-                  type="time"
-                  value={draft.start}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      start: event.target.value,
-                    }))
-                  }
-                  className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
-                />
+                <span className="auth-combo">
+                  <input
+                    type="time"
+                    value={draft.start}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        start: event.target.value,
+                      }))
+                    }
+                    className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+                  />
+                </span>
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm text-rsvd-text">끝시간</span>
-                <input
-                  type="time"
-                  value={draft.end}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      end: event.target.value,
-                    }))
-                  }
-                  className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
-                />
+                <span className="auth-combo">
+                  <input
+                    type="time"
+                    value={draft.end}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        end: event.target.value,
+                      }))
+                    }
+                    className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+                  />
+                </span>
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm text-rsvd-text">

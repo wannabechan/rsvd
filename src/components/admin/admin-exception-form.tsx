@@ -59,17 +59,19 @@ function ExceptionDateField({
             className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3 py-2.5 text-sm text-rsvd-disabled-text"
           />
         ) : (
-          <input
-            type="date"
-            value={value}
-            min={min || undefined}
-            onChange={(event) => onChange(event.target.value)}
-            className={`auth-input w-full rounded-xl border border-rsvd-border px-3 py-2.5 text-sm ${
-              empty
-                ? "bg-rsvd-surface text-transparent"
-                : "bg-rsvd-surface text-rsvd-text"
-            }`}
-          />
+          <span className="auth-combo">
+            <input
+              type="date"
+              value={value}
+              min={min || undefined}
+              onChange={(event) => onChange(event.target.value)}
+              className={`auth-input w-full rounded-xl border border-rsvd-border px-3 py-2.5 text-sm ${
+                empty
+                  ? "bg-rsvd-surface text-transparent"
+                  : "bg-rsvd-surface text-rsvd-text"
+              }`}
+            />
+          </span>
         )}
       </span>
     </label>
