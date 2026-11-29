@@ -81,6 +81,37 @@ body {
   border-color: var(--rsvd-brand);
 }
 
+/* Date/time combo fields: filled ▼ instead of default chevron, nudged left 3px */
+.auth-input[type="date"]::-webkit-calendar-picker-indicator,
+.auth-input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 1;
+  width: 0.75rem;
+  height: 0.75rem;
+  padding: 0;
+  margin: 0;
+  transform: translateX(-3px);
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%2364716A' d='M1.2 1.5h9.6L6 6.5 1.2 1.5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0.65rem 0.4rem;
+  color: transparent;
+}
+
+/* Disabled date/time (e.g. exception end before start): not a combo — hide ▼ */
+.auth-input[type="date"]:disabled::-webkit-calendar-picker-indicator,
+.auth-input[type="time"]:disabled::-webkit-calendar-picker-indicator {
+  display: none;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+}
+
 .auth-input-email:-webkit-autofill,
 .auth-input-email:-webkit-autofill:hover,
 .auth-input-email:-webkit-autofill:focus {
