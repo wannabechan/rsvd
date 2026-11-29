@@ -215,7 +215,7 @@ function FavoriteIcon({ selected }: { selected: boolean }) {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="h-[2.1375rem] w-[2.1375rem] -translate-y-[2px]"
+      className="h-[2.244375rem] w-[2.244375rem] -translate-y-[1px]"
       fill={selected ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth="1"
