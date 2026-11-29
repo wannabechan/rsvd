@@ -44,6 +44,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
   }
 
   const myLikedSpaces = patchedSpaces.filter((space) => space.likedByCurrentUser);
+  const otherSpaces = platformSpaces.filter((space) => !space.likedByCurrentUser);
   const needsFavoriteAttention = myLikedSpaces.length === 0;
 
   return (
@@ -76,7 +77,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
         </div>
 
         <section aria-label="플랫폼에 라이크가 발생된 공간">
-          <SpaceGrid spaces={platformSpaces} heartOutline />
+          <SpaceGrid spaces={otherSpaces} heartOutline />
         </section>
       </div>
       <FloatingAddButton attention={needsFavoriteAttention} />

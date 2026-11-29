@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconCopy, IconPlus } from "@/components/admin/admin-icons";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
+  addOneHourToTimeString,
   cloneDaySlots,
   createEmptySlot,
   formatSlotSummary,
+  isTimeRangeEndBeforeStart,
+  sortTimeSlotsByStart,
+  timeSlotOverlapsAny,
   WEEKDAY_KEYS,
   WEEKDAY_LABELS,
   type AdminSpace,
@@ -18,22 +22,48 @@ import { routes } from "@/lib/routes";
 
 type AdminHoursEditorProps = {
   space: AdminSpace;
+  /** Defaults to admin hours API. */
+  savePath?: string;
+  /** Admin list chrome; owner pages supply their own title. */
+  showHeader?: boolean;
 };
+
+const SLOT_ADD_WARNING_MS = 3000;
 
 function slotsEqual(a: TimeSlot[], b: TimeSlot[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function AdminHoursEditor({ space }: AdminHoursEditorProps) {
-  const [savedHours, setSavedHours] = useState(space.weeklyHours);
-  const [draftHours, setDraftHours] = useState(space.weeklyHours);
+function withSortedDayHours(
+  hours: AdminSpace["weeklyHours"],
+): AdminSpace["weeklyHours"] {
+  const next = { ...hours };
+  for (const day of WEEKDAY_KEYS) {
+    next[day] = { slots: sortTimeSlotsByStart(hours[day]?.slots ?? []) };
+  }
+  return next;
+}
+
+export function AdminHoursEditor({
+  space,
+  savePath,
+  showHeader = true,
+}: AdminHoursEditorProps) {
+  const hoursSavePath =
+    savePath ?? `/api/admin/spaces/${space.id}/hours`;
+  const [savedHours, setSavedHours] = useState(() =>
+    withSortedDayHours(space.weeklyHours),
+  );
+  const [draftHours, setDraftHours] = useState(() =>
+    withSortedDayHours(space.weeklyHours),
+  );
   const [error, setError] = useState<string | null>(null);
   const [savingDay, setSavingDay] = useState<WeekdayKey | null>(null);
 
   function updateDaySlots(day: WeekdayKey, slots: TimeSlot[]) {
     setDraftHours((current) => ({
       ...current,
-      [day]: { slots },
+      [day]: { slots: sortTimeSlotsByStart(slots) },
     }));
   }
 
@@ -50,13 +80,13 @@ export function AdminHoursEditor({ space }: AdminHoursEditorProps) {
     setError(null);
     setSavingDay(day);
     try {
-      const response = await fetch(`/api/admin/spaces/${space.id}/hours`, {
+      const response = await fetch(hoursSavePath, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
           day,
-          slots: draftHours[day].slots,
+          slots: sortTimeSlotsByStart(draftHours[day].slots),
         }),
       });
       const data = (await response.json()) as {
@@ -69,11 +99,11 @@ export function AdminHoursEditor({ space }: AdminHoursEditorProps) {
         setSavingDay(null);
         return;
       }
-      const savedDay = data.space.weeklyHours[day];
-      setSavedHours(data.space.weeklyHours);
+      const sortedHours = withSortedDayHours(data.space.weeklyHours);
+      setSavedHours(sortedHours);
       setDraftHours((current) => ({
         ...current,
-        [day]: savedDay,
+        [day]: sortedHours[day],
       }));
       setSavingDay(null);
     } catch {
@@ -84,18 +114,20 @@ export function AdminHoursEditor({ space }: AdminHoursEditorProps) {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-lg font-medium text-rsvd-text">
-          영업 시간{" "}
-          <span className="font-normal text-rsvd-text-muted">/ {space.name}</span>
-        </h1>
-        <Link
-          href={routes.adminSpaces}
-          className="text-sm text-rsvd-text-muted transition hover:text-rsvd-brand"
-        >
-          ← 공간 목록
-        </Link>
-      </div>
+      {showHeader ? (
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <h1 className="text-lg font-medium text-rsvd-text">
+            영업 시간{" "}
+            <span className="font-normal text-rsvd-text-muted">/ {space.name}</span>
+          </h1>
+          <Link
+            href={routes.adminSpaces}
+            className="text-sm text-rsvd-text-muted transition hover:text-rsvd-brand"
+          >
+            ← 공간 목록
+          </Link>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="mb-4 text-sm text-rsvd-danger" role="alert">
@@ -142,18 +174,58 @@ function DayCard({
 }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<TimeSlot>(() => createEmptySlot());
+  const [addWarning, setAddWarning] = useState<string | null>(null);
+  const warningTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current !== null) {
+        window.clearTimeout(warningTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showAddWarning(message: string) {
+    if (warningTimerRef.current !== null) {
+      window.clearTimeout(warningTimerRef.current);
+    }
+    setAddWarning(message);
+    warningTimerRef.current = window.setTimeout(() => {
+      setAddWarning(null);
+      warningTimerRef.current = null;
+    }, SLOT_ADD_WARNING_MS);
+  }
 
   function openAddForm() {
+    setAddWarning(null);
     setDraft(createEmptySlot());
     setAdding(true);
   }
 
   function cancelAdd() {
+    setAddWarning(null);
     setAdding(false);
   }
 
   function confirmAdd() {
-    onChangeSlots([...slots, { ...draft, extraBufferDays: 0 }]);
+    if (isTimeRangeEndBeforeStart(draft.start, draft.end)) {
+      setDraft((current) => ({
+        ...current,
+        end: addOneHourToTimeString(current.start),
+      }));
+      showAddWarning("시간 설정이 잘못되었습니다.");
+      return;
+    }
+
+    const candidate = { ...draft, extraBufferDays: 0 };
+    if (timeSlotOverlapsAny(candidate, slots)) {
+      setDraft(createEmptySlot());
+      showAddWarning("중복된 시간대입니다.");
+      return;
+    }
+
+    setAddWarning(null);
+    onChangeSlots([...slots, candidate]);
     setAdding(false);
   }
 
@@ -277,7 +349,12 @@ function DayCard({
                 />
               </label>
             </div>
-            <div className="mt-3 flex justify-end gap-2">
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+              {addWarning ? (
+                <p className="mr-auto text-sm text-rsvd-danger" role="alert">
+                  {addWarning}
+                </p>
+              ) : null}
               <button
                 type="button"
                 onClick={cancelAdd}

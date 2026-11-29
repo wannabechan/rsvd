@@ -488,6 +488,68 @@ export function formatExceptionKind(kind: ExceptionKind): string {
   return kind === "closed" ? "예외휴무" : "예외영업";
 }
 
+export function isExceptionKind(value: unknown): value is ExceptionKind {
+  return value === "closed" || value === "open";
+}
+
+/** YYYY-MM-DD calendar date. */
+export function isExceptionDateString(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+export function createExceptionId(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return `ex-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function exceptionDateRangeError(input: {
+  startDate: string;
+  endDate: string;
+  kind: ExceptionKind | null | undefined;
+}): string | null {
+  if (!isExceptionDateString(input.startDate)) {
+    return "시작일을 선택해 주세요.";
+  }
+  if (!isExceptionDateString(input.endDate)) {
+    return "종료일을 선택해 주세요.";
+  }
+  if (input.endDate < input.startDate) {
+    return "종료일은 시작일 이후여야 합니다.";
+  }
+  if (!isExceptionKind(input.kind)) {
+    return "예외 유형을 선택해 주세요.";
+  }
+  return null;
+}
+
+export function normalizeExceptionDateRange(
+  input: {
+    id?: string;
+    startDate: string;
+    endDate: string;
+    kind: ExceptionKind;
+  },
+): ExceptionDateRange {
+  return {
+    id: input.id?.trim() || createExceptionId(),
+    startDate: input.startDate,
+    endDate: input.endDate,
+    kind: input.kind,
+  };
+}
+
 export function formatSlotSummary(slot: TimeSlot): string {
   return `${slot.start} - ${slot.end} · 간격 ${slot.intervalMinutes}분 · 예약 허용 ${slot.maxReservations}회`;
 }
@@ -575,6 +637,123 @@ export function createEmptySlot(): TimeSlot {
     maxReservations: 1,
     extraBufferDays: 0,
   };
+}
+
+/** Parse API/client weekly-hour slot payloads; null when invalid. */
+export function parseWeeklyHourSlots(value: unknown): TimeSlot[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const slots: TimeSlot[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      return null;
+    }
+    const raw = item as Partial<TimeSlot>;
+    const start = typeof raw.start === "string" ? raw.start.trim() : "";
+    const end = typeof raw.end === "string" ? raw.end.trim() : "";
+    const intervalMinutes = Number(raw.intervalMinutes);
+    const maxReservations = Number(raw.maxReservations);
+    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) {
+      return null;
+    }
+    if (!Number.isFinite(intervalMinutes) || intervalMinutes < 1) {
+      return null;
+    }
+    if (!Number.isFinite(maxReservations) || maxReservations < 1) {
+      return null;
+    }
+    slots.push({
+      id:
+        typeof raw.id === "string" && raw.id.trim()
+          ? raw.id.trim()
+          : `slot-${Date.now()}-${slots.length}`,
+      start,
+      end,
+      intervalMinutes: Math.floor(intervalMinutes),
+      maxReservations: Math.floor(maxReservations),
+      extraBufferDays: 0,
+    });
+  }
+  return slots;
+}
+
+/** Minutes from midnight for `HH:MM` (invalid → NaN). */
+export function timeStringToMinutes(value: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) {
+    return Number.NaN;
+  }
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) {
+    return Number.NaN;
+  }
+  return hours * 60 + minutes;
+}
+
+function minutesToTimeString(totalMinutes: number): string {
+  const clamped = Math.min(Math.max(totalMinutes, 0), 23 * 60 + 59);
+  const hours = Math.floor(clamped / 60);
+  const minutes = clamped % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+/** End time one hour after start (clamped to 23:59). */
+export function addOneHourToTimeString(start: string): string {
+  const minutes = timeStringToMinutes(start);
+  if (!Number.isFinite(minutes)) {
+    return "10:00";
+  }
+  return minutesToTimeString(minutes + 60);
+}
+
+/** True when end is strictly earlier than start. */
+export function isTimeRangeEndBeforeStart(start: string, end: string): boolean {
+  const startMinutes = timeStringToMinutes(start);
+  const endMinutes = timeStringToMinutes(end);
+  if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) {
+    return false;
+  }
+  return endMinutes < startMinutes;
+}
+
+/** Inclusive-start / exclusive-end style overlap on the same day. */
+export function timeSlotsOverlap(
+  a: Pick<TimeSlot, "start" | "end">,
+  b: Pick<TimeSlot, "start" | "end">,
+): boolean {
+  const aStart = timeStringToMinutes(a.start);
+  const aEnd = timeStringToMinutes(a.end);
+  const bStart = timeStringToMinutes(b.start);
+  const bEnd = timeStringToMinutes(b.end);
+  if (
+    !Number.isFinite(aStart) ||
+    !Number.isFinite(aEnd) ||
+    !Number.isFinite(bStart) ||
+    !Number.isFinite(bEnd)
+  ) {
+    return false;
+  }
+  return aStart < bEnd && bStart < aEnd;
+}
+
+export function timeSlotOverlapsAny(
+  candidate: Pick<TimeSlot, "start" | "end">,
+  existing: readonly Pick<TimeSlot, "start" | "end">[],
+): boolean {
+  return existing.some((slot) => timeSlotsOverlap(candidate, slot));
+}
+
+/** Earlier start first; tie-break by end. */
+export function sortTimeSlotsByStart(slots: readonly TimeSlot[]): TimeSlot[] {
+  return [...slots].sort((a, b) => {
+    const startCompared = a.start.localeCompare(b.start);
+    if (startCompared !== 0) {
+      return startCompared;
+    }
+    return a.end.localeCompare(b.end);
+  });
 }
 
 export function cloneDaySlots(

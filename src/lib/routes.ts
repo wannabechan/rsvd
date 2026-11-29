@@ -20,6 +20,9 @@ export const routes = {
   ownerEdit: "/owner/edit",
   ownerHours: "/owner/hours",
   ownerExceptions: "/owner/exceptions",
+  ownerExceptionNew: "/owner/exceptions/new",
+  ownerExceptionEdit: (exceptionId: string) =>
+    `/owner/exceptions/${exceptionId}`,
   admin: "/admin",
   adminSettings: "/admin",
   adminSpaces: "/admin/spaces",
@@ -68,7 +71,10 @@ export function ownerModeForPath(pathname: string): OwnerPageMode | null {
   if (pathname === routes.ownerHours) {
     return "open";
   }
-  if (pathname === routes.ownerExceptions) {
+  if (
+    pathname === routes.ownerExceptions ||
+    pathname.startsWith(`${routes.ownerExceptions}/`)
+  ) {
     return "exception";
   }
   if (pathname === routes.owner) {

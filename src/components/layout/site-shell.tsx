@@ -25,6 +25,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
 function ShellByPath({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  // Desktop layout is admin-only. Owner + member surfaces stay mobile-width
+  // (max 480px) on every viewport, including large desktop windows.
   if (isAdminPath(pathname)) {
     return <div className="min-h-dvh w-full bg-rsvd-bg text-rsvd-text">{children}</div>;
   }

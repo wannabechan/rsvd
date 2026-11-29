@@ -1,8 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
+  parseWeeklyHourSlots,
   WEEKDAY_KEYS,
-  type TimeSlot,
   type WeekdayKey,
 } from "@/domain/admin-space";
 import { updateCatalogSpaceDayHours } from "@/lib/admin-catalog";
@@ -16,44 +16,6 @@ type RouteContext = {
 
 function isWeekdayKey(value: unknown): value is WeekdayKey {
   return typeof value === "string" && (WEEKDAY_KEYS as readonly string[]).includes(value);
-}
-
-function parseSlots(value: unknown): TimeSlot[] | null {
-  if (!Array.isArray(value)) {
-    return null;
-  }
-  const slots: TimeSlot[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object") {
-      return null;
-    }
-    const raw = item as Partial<TimeSlot>;
-    const start = typeof raw.start === "string" ? raw.start.trim() : "";
-    const end = typeof raw.end === "string" ? raw.end.trim() : "";
-    const intervalMinutes = Number(raw.intervalMinutes);
-    const maxReservations = Number(raw.maxReservations);
-    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) {
-      return null;
-    }
-    if (!Number.isFinite(intervalMinutes) || intervalMinutes < 1) {
-      return null;
-    }
-    if (!Number.isFinite(maxReservations) || maxReservations < 1) {
-      return null;
-    }
-    slots.push({
-      id:
-        typeof raw.id === "string" && raw.id.trim()
-          ? raw.id.trim()
-          : `slot-${Date.now()}-${slots.length}`,
-      start,
-      end,
-      intervalMinutes: Math.floor(intervalMinutes),
-      maxReservations: Math.floor(maxReservations),
-      extraBufferDays: 0,
-    });
-  }
-  return slots;
 }
 
 export async function PUT(request: Request, context: RouteContext) {
@@ -88,7 +50,7 @@ export async function PUT(request: Request, context: RouteContext) {
         { status: 400 },
       );
     }
-    const slots = parseSlots(body.slots);
+    const slots = parseWeeklyHourSlots(body.slots);
     if (!slots) {
       return NextResponse.json(
         { ok: false, error: "시간대 값이 올바르지 않습니다." },
@@ -106,6 +68,8 @@ export async function PUT(request: Request, context: RouteContext) {
 
     revalidatePath(routes.adminSpaces);
     revalidatePath(routes.adminSpaceHours(id));
+    revalidatePath(routes.owner);
+    revalidatePath(routes.ownerHours);
     revalidatePath(routes.spaceList);
     revalidatePath(routes.spaceDetail(id));
 

@@ -22,6 +22,7 @@ import {
   withCandidateApplicantAsLiker,
   withInviteFields,
   type AdminSpace,
+  type ExceptionDateRange,
   type WeekdayKey,
   type WeekdaySchedule,
 } from "@/domain/admin-space";
@@ -986,6 +987,68 @@ export async function updateCatalogSpaceDayHours(
   const next = syncAdminSpaceStats({
     ...current,
     weeklyHours,
+  });
+  const updated = [...spaces];
+  updated[index] = next;
+  await redis.set(SPACES_KEY, updated);
+  return next;
+}
+
+export async function upsertCatalogSpaceException(
+  spaceId: string,
+  exception: ExceptionDateRange,
+): Promise<AdminSpace | null> {
+  await ensureAdminCatalogSeeded();
+  if (!isRedisConfigured()) {
+    throw new Error("Catalog store is not configured.");
+  }
+
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const index = spaces.findIndex((space) => space.id === spaceId);
+  if (index < 0) {
+    return null;
+  }
+
+  const current = syncAdminSpaceStats(spaces[index]);
+  const existing = Array.isArray(current.exceptions) ? current.exceptions : [];
+  const nextExceptions = existing.some((item) => item.id === exception.id)
+    ? existing.map((item) => (item.id === exception.id ? exception : item))
+    : [...existing, exception];
+  const next = syncAdminSpaceStats({
+    ...current,
+    exceptions: nextExceptions,
+  });
+  const updated = [...spaces];
+  updated[index] = next;
+  await redis.set(SPACES_KEY, updated);
+  return next;
+}
+
+export async function deleteCatalogSpaceException(
+  spaceId: string,
+  exceptionId: string,
+): Promise<AdminSpace | null> {
+  await ensureAdminCatalogSeeded();
+  if (!isRedisConfigured()) {
+    throw new Error("Catalog store is not configured.");
+  }
+
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const index = spaces.findIndex((space) => space.id === spaceId);
+  if (index < 0) {
+    return null;
+  }
+
+  const current = syncAdminSpaceStats(spaces[index]);
+  const existing = Array.isArray(current.exceptions) ? current.exceptions : [];
+  if (!existing.some((item) => item.id === exceptionId)) {
+    return null;
+  }
+  const next = syncAdminSpaceStats({
+    ...current,
+    exceptions: existing.filter((item) => item.id !== exceptionId),
   });
   const updated = [...spaces];
   updated[index] = next;
