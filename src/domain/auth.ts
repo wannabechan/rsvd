@@ -51,8 +51,8 @@ export const PASSWORD_RESET_LABEL = "비밀번호 재설정";
 
 export const INVALID_PASSWORD_ERROR = "비밀번호가 올바르지 않습니다.";
 
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
+export function normalizeEmail(email: string | null | undefined): string {
+  return (email ?? "").trim().toLowerCase();
 }
 
 export function isValidEmail(email: string): boolean {

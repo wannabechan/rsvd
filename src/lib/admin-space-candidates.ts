@@ -23,9 +23,18 @@ const CANDIDATES_KEY = "rsvd:catalog:space-candidates:v1";
 const PROFILE_KEY_PREFIX = "rsvd:user:profile:";
 
 function normalizeCandidate(row: AdminSpaceCandidate): AdminSpaceCandidate {
-  const requestHistory = normalizeSpaceCandidateRequestHistory(row);
+  const requestHistory = normalizeSpaceCandidateRequestHistory({
+    requestHistory: Array.isArray(row.requestHistory) ? row.requestHistory : [],
+    requesterEmail:
+      typeof row.requesterEmail === "string" ? row.requesterEmail : "",
+    appliedAt: typeof row.appliedAt === "string" ? row.appliedAt : "",
+  });
   const requesterEmail =
-    normalizeEmail(row.requesterEmail) || requestHistory[0]?.email || "";
+    normalizeEmail(
+      typeof row.requesterEmail === "string" ? row.requesterEmail : "",
+    ) ||
+    requestHistory[0]?.email ||
+    "";
   return withFreshVerifyCode({
     ...row,
     requesterEmail,
