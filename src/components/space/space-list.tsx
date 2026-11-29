@@ -76,8 +76,16 @@ export function SpaceList({ spaces }: SpaceListProps) {
           <hr className="m-0 border-0 border-t border-rsvd-border" />
         </div>
 
-        <section aria-label="플랫폼에 라이크가 발생된 공간">
-          <SpaceGrid spaces={otherSpaces} heartOutline />
+        <section aria-labelledby="loved-spaces-heading">
+          <h2
+            id="loved-spaces-heading"
+            className="mt-[3px] text-sm font-medium text-rsvd-text"
+          >
+            rsvd.에서 사랑받는 매장들
+          </h2>
+          <div className="mt-3">
+            <SpaceGrid spaces={otherSpaces} heartOutline />
+          </div>
         </section>
       </div>
       <FloatingAddButton attention={needsFavoriteAttention} />
