@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { brandLogos } from "@/lib/brand-assets";
 import {
   HEADER_SYMBOL_HEIGHT,
@@ -15,27 +15,21 @@ import {
 } from "@/domain/profile-header-modes";
 
 /** Profile mode icons are 80% of the space-detail header symbol size. */
-const PROFILE_MODE_ICON_SCALE = 0.8;
-const PROFILE_MODE_ICON_HEIGHT = `calc(${HEADER_SYMBOL_HEIGHT} * ${PROFILE_MODE_ICON_SCALE})`;
-const PROFILE_MODE_ICON_GAP = `calc(19px * ${PROFILE_MODE_ICON_SCALE})`;
+export const PROFILE_MODE_ICON_SCALE = 0.8;
+export const PROFILE_MODE_ICON_HEIGHT = `calc(${HEADER_SYMBOL_HEIGHT} * ${PROFILE_MODE_ICON_SCALE})`;
+export const PROFILE_MODE_ICON_GAP = `calc(19px * ${PROFILE_MODE_ICON_SCALE})`;
 const PROFILE_MODE_ICON_NUDGE_Y = `calc(${HEADER_SYMBOL_NUDGE_Y} * ${PROFILE_MODE_ICON_SCALE})`;
-const PROFILE_MODE_STRIDE = `calc(${PROFILE_MODE_ICON_HEIGHT} + ${PROFILE_MODE_ICON_GAP})`;
 
-const SLIDE_MS = 380;
-const HOLD_MS = 90;
-const SUBS_MS = 340;
+/** Enter/exit choreography timings (keep in sync with site-header timeouts). */
+export const PROFILE_OWNER_PRIMARY_MS = 300;
+export const PROFILE_OWNER_SUB_MS = 340;
 
-export type OwnerChromeAnim = "off" | "enter" | "on" | "exit";
-
-type Phase =
-  | "profile"
-  | "enter-slide"
-  | "enter-hold"
-  | "enter-subs"
-  | "owner"
-  | "exit-subs"
-  | "exit-hold"
-  | "exit-slide";
+export type ProfileOwnerAnim =
+  | "idle"
+  | "to-owner-1"
+  | "to-owner-2"
+  | "to-profile-1"
+  | "to-profile-2";
 
 const MODE_ICON: Record<ProfileHeaderMode, string> = {
   symbol: brandLogos.symbol,
@@ -56,242 +50,117 @@ type ProfileHeaderModesProps = {
   modes: readonly ProfileHeaderMode[];
   selected: ProfileHeaderMode;
   onSelect: (mode: ProfileHeaderMode) => void;
-  ownerAnim?: OwnerChromeAnim;
+  ownerChrome?: boolean;
   ownerModes?: readonly OwnerPageMode[];
   ownerSelected?: OwnerPageMode;
   onOwnerSelect?: (mode: OwnerPageMode) => void;
-  onOwnerAnimComplete?: (anim: "enter" | "exit") => void;
+  anim?: ProfileOwnerAnim;
 };
 
 export function ProfileHeaderModes({
   modes,
   selected,
   onSelect,
-  ownerAnim = "off",
+  ownerChrome = false,
   ownerModes = [],
   ownerSelected,
   onOwnerSelect,
-  onOwnerAnimComplete,
+  anim = "idle",
 }: ProfileHeaderModesProps) {
   const active = modes.includes(selected)
     ? selected
     : DEFAULT_PROFILE_HEADER_MODE;
-  const managerIndex = Math.max(0, modes.indexOf("manager"));
-  const [phase, setPhase] = useState<Phase>(() =>
-    ownerAnim === "on" ? "owner" : "profile",
-  );
-  const [shifted, setShifted] = useState(ownerAnim === "on");
-  const [subsOpen, setSubsOpen] = useState(ownerAnim === "on");
 
-  useEffect(() => {
-    if (ownerAnim === "off") {
-      setPhase("profile");
-      setShifted(false);
-      setSubsOpen(false);
-      return;
-    }
-    if (ownerAnim === "on") {
-      setPhase("owner");
-      setShifted(true);
-      setSubsOpen(true);
-      return;
-    }
-
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (ownerAnim === "enter") {
-      if (reduceMotion) {
-        setPhase("owner");
-        setShifted(true);
-        setSubsOpen(true);
-        onOwnerAnimComplete?.("enter");
-        return;
-      }
-
-      setPhase("enter-slide");
-      setSubsOpen(false);
-      const start = window.requestAnimationFrame(() => {
-        setShifted(true);
-      });
-      const t1 = window.setTimeout(() => {
-        // Snap manager to the first slot after the slide (collapse leading icons).
-        setPhase("enter-hold");
-        setShifted(false);
-      }, SLIDE_MS);
-      const t2 = window.setTimeout(() => {
-        setPhase("enter-subs");
-        setSubsOpen(true);
-      }, SLIDE_MS + HOLD_MS);
-      const t3 = window.setTimeout(() => {
-        setPhase("owner");
-        onOwnerAnimComplete?.("enter");
-      }, SLIDE_MS + HOLD_MS + SUBS_MS);
-      return () => {
-        window.cancelAnimationFrame(start);
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-        window.clearTimeout(t3);
-      };
-    }
-
-    if (ownerAnim === "exit") {
-      if (reduceMotion) {
-        setPhase("profile");
-        setShifted(false);
-        setSubsOpen(false);
-        onOwnerAnimComplete?.("exit");
-        return;
-      }
-
-      setPhase("exit-subs");
-      setSubsOpen(false);
-      const t1 = window.setTimeout(() => setPhase("exit-hold"), SUBS_MS);
-      const t2 = window.setTimeout(() => {
-        // Restore leading icons off-canvas, then slide them back in.
-        setShifted(true);
-        setPhase("exit-slide");
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            setShifted(false);
-          });
-        });
-      }, SUBS_MS + HOLD_MS);
-      const t3 = window.setTimeout(() => {
-        setPhase("profile");
-        onOwnerAnimComplete?.("exit");
-      }, SUBS_MS + HOLD_MS + SLIDE_MS);
-      return () => {
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-        window.clearTimeout(t3);
-      };
-    }
-  }, [ownerAnim, onOwnerAnimComplete]);
-
-  const collapseLeading =
-    phase === "enter-hold" ||
-    phase === "enter-subs" ||
-    phase === "owner" ||
-    phase === "exit-subs" ||
-    phase === "exit-hold";
-  const managerFaded =
-    phase === "enter-hold" ||
-    phase === "enter-subs" ||
-    phase === "owner" ||
-    phase === "exit-subs" ||
-    phase === "exit-hold" ||
-    phase === "enter-slide";
-  const slideTransition =
-    phase === "enter-slide" || phase === "exit-slide"
-      ? `transform ${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
-      : "none";
-  const animating = ownerAnim === "enter" || ownerAnim === "exit";
-  const ownerStripMax = `calc(${ownerModes.length} * ${PROFILE_MODE_ICON_HEIGHT} + ${Math.max(ownerModes.length - 1, 0)} * ${PROFILE_MODE_ICON_GAP})`;
+  const showPrimaryRow =
+    !ownerChrome || anim === "to-owner-1" || anim === "to-profile-2";
+  const showOwnerRow =
+    ownerChrome || anim === "to-owner-2" || anim === "to-profile-1";
+  const primaryLeaving = anim === "to-owner-1";
+  const primaryEntering = anim === "to-profile-2";
+  const ownerExpanding = anim === "to-owner-2";
+  const ownerCollapsing = anim === "to-profile-1";
 
   return (
-    <div
-      className="flex h-10 min-w-0 items-center overflow-hidden"
-      role="tablist"
-      aria-label="프로필 모드"
-    >
-      <div
-        className="flex h-10 shrink-0 items-center will-change-transform"
-        style={{
-          gap: PROFILE_MODE_ICON_GAP,
-          transform: shifted
-            ? `translateX(calc(-1 * ${PROFILE_MODE_STRIDE} * ${managerIndex}))`
-            : "translateX(0)",
-          transition: slideTransition,
-        }}
-      >
-        {modes.map((mode, index) => {
-          const isManager = mode === "manager";
-          const isLeading = index < managerIndex;
-          const collapsed = collapseLeading && isLeading;
-          const isSelected =
-            phase === "profile" && !shifted && mode === active;
-          let opacity = 1;
-          if (collapsed) {
-            opacity = 0;
-          } else if (isManager && managerFaded && phase !== "enter-slide") {
-            opacity = 0.4;
-          } else if (isLeading && (phase === "enter-slide" || shifted)) {
-            opacity = phase === "enter-slide" ? 0 : collapsed ? 0 : 1;
-          }
-          if (isLeading && phase === "enter-slide") {
-            opacity = 0;
-          }
-          if (isLeading && phase === "exit-slide") {
-            opacity = 1;
-          }
+    <div className="relative flex h-10 min-w-0 items-center overflow-visible">
+      {showPrimaryRow ? (
+        <div
+          className={`flex h-10 items-center ${
+            primaryLeaving
+              ? "profile-modes-primary-out"
+              : primaryEntering
+                ? "profile-modes-primary-in"
+                : ""
+          }`}
+          style={{ gap: PROFILE_MODE_ICON_GAP }}
+          role="tablist"
+          aria-label="프로필 모드"
+          aria-hidden={ownerChrome && !primaryEntering}
+        >
+          {modes.map((mode) => {
+            const isSelected = !ownerChrome && mode === active;
+            return (
+              <ModeButton
+                key={mode}
+                label={PROFILE_HEADER_MODE_LABEL[mode]}
+                src={MODE_ICON[mode]}
+                selected={isSelected}
+                faded={false}
+                disabled={primaryLeaving}
+                onClick={() => {
+                  onSelect(mode);
+                }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
 
-          return (
-            <ModeButton
-              key={mode}
-              label={PROFILE_HEADER_MODE_LABEL[mode]}
-              src={MODE_ICON[mode]}
-              selected={isSelected}
-              opacity={opacity}
-              widthCollapsed={collapsed}
-              disabled={animating || (Boolean(shifted) && !isManager)}
-              onClick={() => {
-                if (animating) {
-                  return;
+      {showOwnerRow ? (
+        <div
+          className={`flex h-10 items-center ${
+            showPrimaryRow ? "absolute inset-y-0 left-0" : ""
+          }`}
+          style={{ gap: PROFILE_MODE_ICON_GAP }}
+          role="tablist"
+          aria-label="사장님페이지 모드"
+        >
+          <ModeButton
+            label={PROFILE_HEADER_MODE_LABEL.manager}
+            src={MODE_ICON.manager}
+            selected={false}
+            faded
+            disabled
+            onClick={() => {}}
+          />
+          {ownerModes.map((mode, index) => {
+            const isSelected = mode === ownerSelected;
+            const stagger = ownerCollapsing
+              ? (ownerModes.length - 1 - index) * 55
+              : index * 55;
+            return (
+              <ModeButton
+                key={mode}
+                label={OWNER_PAGE_MODE_LABEL[mode]}
+                src={OWNER_MODE_ICON[mode]}
+                selected={isSelected}
+                faded={false}
+                disabled={ownerCollapsing}
+                className={
+                  ownerExpanding
+                    ? "profile-modes-sub-in"
+                    : ownerCollapsing
+                      ? "profile-modes-sub-out"
+                      : ""
                 }
-                onSelect(mode);
-              }}
-            />
-          );
-        })}
-      </div>
-
-      <div
-        className="flex h-10 shrink-0 items-center overflow-hidden"
-        style={{
-          gap: PROFILE_MODE_ICON_GAP,
-          marginLeft: subsOpen ? PROFILE_MODE_ICON_GAP : 0,
-          maxWidth: subsOpen ? ownerStripMax : "0px",
-          opacity: subsOpen ? 1 : 0,
-          transition:
-            phase === "enter-subs" || phase === "exit-subs"
-              ? `max-width ${SUBS_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${SUBS_MS}ms ease, margin-left ${SUBS_MS}ms ease`
-              : "none",
-        }}
-        aria-hidden={!subsOpen}
-      >
-        {ownerModes.map((mode, index) => {
-          const isSelected =
-            (phase === "owner" || phase === "enter-subs") &&
-            mode === ownerSelected;
-          const stagger = index * 55;
-          return (
-            <ModeButton
-              key={mode}
-              label={OWNER_PAGE_MODE_LABEL[mode]}
-              src={OWNER_MODE_ICON[mode]}
-              selected={isSelected}
-              opacity={subsOpen ? 1 : 0}
-              style={{
-                transitionDelay:
-                  phase === "enter-subs"
-                    ? `${stagger}ms`
-                    : phase === "exit-subs"
-                      ? `${(ownerModes.length - 1 - index) * 55}ms`
-                      : "0ms",
-              }}
-              disabled={animating}
-              onClick={() => {
-                if (animating) {
-                  return;
-                }
-                onOwnerSelect?.(mode);
-              }}
-            />
-          );
-        })}
-      </div>
+                style={{ animationDelay: `${stagger}ms` }}
+                onClick={() => {
+                  onOwnerSelect?.(mode);
+                }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -300,20 +169,20 @@ function ModeButton({
   label,
   src,
   selected,
-  opacity = 1,
-  widthCollapsed = false,
-  disabled = false,
-  style,
+  faded,
+  disabled,
   onClick,
+  className = "",
+  style,
 }: {
   label: string;
   src: string;
   selected: boolean;
-  opacity?: number;
-  widthCollapsed?: boolean;
+  faded: boolean;
   disabled?: boolean;
-  style?: CSSProperties;
   onClick: () => void;
+  className?: string;
+  style?: CSSProperties;
 }) {
   return (
     <button
@@ -323,15 +192,8 @@ function ModeButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="relative inline-flex h-10 shrink-0 items-center justify-center overflow-hidden"
-      style={{
-        width: widthCollapsed ? 0 : PROFILE_MODE_ICON_HEIGHT,
-        margin: 0,
-        padding: 0,
-        opacity,
-        transition: "opacity 280ms ease, width 280ms ease",
-        ...style,
-      }}
+      className={`relative inline-flex h-10 shrink-0 items-center justify-center ${className}`}
+      style={{ width: PROFILE_MODE_ICON_HEIGHT, ...style }}
     >
       {selected ? (
         <span
@@ -345,11 +207,12 @@ function ModeButton({
         alt=""
         width={800}
         height={800}
-        className="absolute top-1/2 left-1/2 w-auto"
+        className={`absolute top-1/2 left-1/2 w-auto transition-opacity ${
+          faded ? "opacity-40" : "opacity-100"
+        }`}
         style={{
           height: PROFILE_MODE_ICON_HEIGHT,
           transform: `translate(-50%, calc(-50% + ${PROFILE_MODE_ICON_NUDGE_Y}))`,
-          minWidth: PROFILE_MODE_ICON_HEIGHT,
         }}
         aria-hidden="true"
       />

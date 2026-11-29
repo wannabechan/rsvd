@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconNotice } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
@@ -12,8 +12,10 @@ import {
 } from "@/components/auth/user-avatar";
 import { HeaderLogo } from "@/components/layout/header-logo";
 import {
+  PROFILE_OWNER_PRIMARY_MS,
+  PROFILE_OWNER_SUB_MS,
   ProfileHeaderModes,
-  type OwnerChromeAnim,
+  type ProfileOwnerAnim,
 } from "@/components/layout/profile-header-modes";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
@@ -55,52 +57,38 @@ export function SiteHeader() {
     DEFAULT_PROFILE_HEADER_MODE,
   );
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
-  const [ownerAnim, setOwnerAnim] = useState<OwnerChromeAnim>(() =>
-    isOwnerPath(pathname) ? "on" : "off",
-  );
+  const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
+  const animTimersRef = useRef<number[]>([]);
+
+  function clearAnimTimers() {
+    for (const id of animTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    animTimersRef.current = [];
+  }
 
   useEffect(() => {
-    if (onOwner && ownerAnim === "off") {
-      // Hard landing / refresh on owner routes — skip enter choreography.
-      setOwnerAnim("on");
-    }
-    if (!onOwner && !onProfile && ownerAnim !== "off" && ownerAnim !== "exit") {
-      setOwnerAnim("off");
-    }
-  }, [onOwner, onProfile, ownerAnim]);
+    return () => {
+      clearAnimTimers();
+    };
+  }, []);
 
   useEffect(() => {
     if (!onProfile) {
       return;
     }
-    // Home notice → profile + lock modal (same as tapping the lock symbol).
     if (searchParams.get(OWNER_VERIFY_QUERY) === "1") {
       setProfileMode("lock");
       setOwnerVerifyOpen(true);
       router.replace(routes.profile);
       return;
     }
-    if (!ownerVerifyOpen && ownerAnim === "off") {
+    if (!ownerVerifyOpen && ownerAnim === "idle") {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
     }
   }, [onProfile, searchParams, router, ownerVerifyOpen, ownerAnim]);
 
-  const handleOwnerAnimComplete = useCallback(
-    (anim: "enter" | "exit") => {
-      if (anim === "enter") {
-        setOwnerAnim("on");
-        router.push(routes.owner);
-        return;
-      }
-      setOwnerAnim("off");
-      setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
-      router.push(routes.profile);
-    },
-    [router],
-  );
-
   function openInitialLogin() {
-    // Bump remounts LoginForm to the email step even if /login was cached.
     bumpLoginBoot();
     if (pathname !== routes.login) {
       router.push(routes.login);
@@ -115,28 +103,51 @@ export function SiteHeader() {
     router.replace(routes.spaceList);
   }
 
-  function leaveOwnerToProfileSettings() {
-    if (ownerAnim === "enter" || ownerAnim === "exit") {
+  function enterOwnerChrome() {
+    if (ownerAnim !== "idle") {
       return;
     }
-    if (ownerAnim === "off") {
+    clearAnimTimers();
+    setOwnerAnim("to-owner-1");
+    const t1 = window.setTimeout(() => {
+      router.push(routes.owner);
+      setOwnerAnim("to-owner-2");
+      const t2 = window.setTimeout(() => {
+        setOwnerAnim("idle");
+      }, PROFILE_OWNER_SUB_MS + 120);
+      animTimersRef.current.push(t2);
+    }, PROFILE_OWNER_PRIMARY_MS);
+    animTimersRef.current.push(t1);
+  }
+
+  function leaveOwnerToProfileSettings() {
+    if (
+      ownerAnim === "to-owner-1" ||
+      ownerAnim === "to-profile-1" ||
+      ownerAnim === "to-profile-2"
+    ) {
+      return;
+    }
+    clearAnimTimers();
+    setOwnerAnim("to-profile-1");
+    const t1 = window.setTimeout(() => {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
       router.push(routes.profile);
-      return;
-    }
-    setOwnerAnim("exit");
+      setOwnerAnim("to-profile-2");
+      const t2 = window.setTimeout(() => {
+        setOwnerAnim("idle");
+      }, PROFILE_OWNER_PRIMARY_MS);
+      animTimersRef.current.push(t2);
+    }, PROFILE_OWNER_SUB_MS + 120);
+    animTimersRef.current.push(t1);
   }
 
   function handleProfileModeSelect(mode: ProfileHeaderMode) {
-    if (ownerAnim === "enter" || ownerAnim === "exit") {
+    if (ownerAnim !== "idle") {
       return;
     }
     setProfileMode(mode);
     if (mode === "setting") {
-      if (ownerAnim === "on" || onOwner) {
-        setOwnerAnim("exit");
-        return;
-      }
       router.push(routes.profile);
       return;
     }
@@ -153,43 +164,46 @@ export function SiteHeader() {
       return;
     }
     if (mode === "manager") {
-      if (ownerAnim === "off") {
-        setOwnerAnim("enter");
-      }
+      enterOwnerChrome();
       return;
     }
-    // symbol / calendar — pages wired later.
   }
 
   function handleOwnerModeSelect(mode: OwnerPageMode) {
-    if (ownerAnim !== "on") {
+    if (ownerAnim !== "idle") {
       return;
     }
     router.push(ownerPathForMode(mode));
   }
 
-  const showOwnerChrome =
-    ownerAnim === "enter" || ownerAnim === "on" || ownerAnim === "exit";
+  const ownerChromeVisible =
+    onOwner || ownerAnim === "to-owner-2" || ownerAnim === "to-profile-1";
+  const showBackAction =
+    onOwner ||
+    ownerAnim === "to-owner-1" ||
+    ownerAnim === "to-owner-2" ||
+    ownerAnim === "to-profile-1";
 
   return (
     <header className="relative z-50 shrink-0">
-      {/* Fixed action row (h-10) + py-4 keeps header height identical across modes. */}
       <div
         className={`flex h-[4.5rem] w-full items-center justify-between border-b border-rsvd-border px-4 ${
-          onProfileChrome || showOwnerChrome ? "bg-rsvd-bg" : "bg-rsvd-surface"
+          onProfileChrome || ownerAnim !== "idle"
+            ? "bg-rsvd-bg"
+            : "bg-rsvd-surface"
         }`}
       >
-        <div className="flex h-10 min-w-0 items-center">
-          {(onProfileChrome || showOwnerChrome) && isLoggedIn && user ? (
+        <div className="flex h-10 min-w-0 items-center overflow-hidden">
+          {onProfileChrome && isLoggedIn && user ? (
             <ProfileHeaderModes
               modes={profileModes}
-              selected={showOwnerChrome ? "manager" : profileMode}
+              selected={ownerChromeVisible ? "manager" : profileMode}
               onSelect={handleProfileModeSelect}
-              ownerAnim={ownerAnim}
+              ownerChrome={ownerChromeVisible}
               ownerModes={OWNER_PAGE_MODES}
               ownerSelected={ownerMode ?? "edit"}
               onOwnerSelect={handleOwnerModeSelect}
-              onOwnerAnimComplete={handleOwnerAnimComplete}
+              anim={ownerAnim}
             />
           ) : needsOwnerVerify ? (
             <button
@@ -218,7 +232,7 @@ export function SiteHeader() {
             >
               <HeaderActionIcon asBack={false} />
             </button>
-          ) : showOwnerChrome ? (
+          ) : showBackAction ? (
             <button
               type="button"
               aria-label="프로필 설정으로 돌아가기"
@@ -285,7 +299,6 @@ export function SiteHeader() {
   );
 }
 
-/** X ↔ ← morph: counterclockwise rotate while crossfading paths. */
 function HeaderActionIcon({ asBack }: { asBack: boolean }) {
   return (
     <span className="relative inline-flex h-[1.65rem] w-[1.65rem]">
