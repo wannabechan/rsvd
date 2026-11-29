@@ -22,6 +22,9 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
+  // Explicit theme-color: without this, Android Whale/Chrome often tint the
+  // status bar from the green favicon heuristically (on/off between paints).
+  themeColor: "#FFFFFF",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
