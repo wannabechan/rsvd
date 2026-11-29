@@ -67,10 +67,16 @@ export function SpaceList({ spaces }: SpaceListProps) {
           )}
         </section>
 
-        <hr className="my-6 border-0 border-t border-rsvd-border" />
+        <div
+          className="my-[10px] flex flex-col gap-1"
+          aria-hidden="true"
+        >
+          <hr className="m-0 border-0 border-t border-rsvd-border" />
+          <hr className="m-0 border-0 border-t border-rsvd-border" />
+        </div>
 
         <section aria-label="플랫폼에 라이크가 발생된 공간">
-          <SpaceGrid spaces={platformSpaces} />
+          <SpaceGrid spaces={platformSpaces} heartOutline />
         </section>
       </div>
       <FloatingAddButton attention={needsFavoriteAttention} />
@@ -78,11 +84,17 @@ export function SpaceList({ spaces }: SpaceListProps) {
   );
 }
 
-function SpaceGrid({ spaces }: { spaces: SpaceItem[] }) {
+function SpaceGrid({
+  spaces,
+  heartOutline = false,
+}: {
+  spaces: SpaceItem[];
+  heartOutline?: boolean;
+}) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-[26px]">
       {spaces.map((space) => (
-        <SpaceCard key={space.id} space={space} />
+        <SpaceCard key={space.id} space={space} heartOutline={heartOutline} />
       ))}
     </div>
   );

@@ -167,7 +167,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
             >
               <HeartIcon
                 filled={showFilledHeart}
-                strokeWidth={showFilledHeart ? 1.5 : 3}
+                strokeWidth={showFilledHeart ? 1.5 : 2}
                 nonScalingStroke={!showFilledHeart}
                 className={`text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
               />

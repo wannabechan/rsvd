@@ -15,9 +15,11 @@ const MAX_RESERVER_AVATARS = 7;
 
 type SpaceCardProps = {
   space: SpaceItem;
+  /** Outline-only heart (e.g. feed below my favorites). Default filled. */
+  heartOutline?: boolean;
 };
 
-export function SpaceCard({ space }: SpaceCardProps) {
+export function SpaceCard({ space, heartOutline = false }: SpaceCardProps) {
   const router = useRouter();
   const { isLoggedIn, isReady } = useAuth();
   const { startChat } = useReservationChat();
@@ -119,7 +121,12 @@ export function SpaceCard({ space }: SpaceCardProps) {
           <span
             className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
           >
-            <HeartIcon className={`fill-rsvd-danger text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`} />
+            <HeartIcon
+              filled={!heartOutline}
+              strokeWidth={heartOutline ? 1 : 1.5}
+              nonScalingStroke={heartOutline}
+              className={`text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
+            />
           </span>
           <span className="translate-y-[2px] text-[0.72rem]">
             {displayLikeCount(space.totalLikeCount)}
