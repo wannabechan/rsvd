@@ -58,11 +58,11 @@ export function SpaceList({ spaces }: SpaceListProps) {
             내가 애정하는 단골집
           </h2>
           {myLikedSpaces.length > 0 ? (
-            <div className="mt-3">
+            <div className="mt-[17px]">
               <SpaceGrid spaces={myLikedSpaces} />
             </div>
           ) : (
-            <p className="mt-3 whitespace-pre-line text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
+            <p className="mt-[17px] whitespace-pre-line text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
               {MY_LIKED_SPACES_EMPTY_MESSAGE}
             </p>
           )}
@@ -83,7 +83,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
           >
             rsvd.에서 사랑받는 매장들
           </h2>
-          <div className="mt-3">
+          <div className="mt-[17px]">
             <SpaceGrid spaces={otherSpaces} heartOutline />
           </div>
         </section>

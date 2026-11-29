@@ -25,17 +25,21 @@ function ExceptionDateField({
   label,
   value,
   onChange,
+  min,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
+  min?: string;
+  disabled?: boolean;
 }) {
   const empty = !value.trim();
   return (
     <label className="block text-sm">
       <span className="font-medium text-rsvd-text">{label}</span>
       <span className="relative mt-2 block">
-        {empty ? (
+        {empty && !disabled ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-rsvd-text-muted"
@@ -46,9 +50,13 @@ function ExceptionDateField({
         <input
           type="date"
           value={value}
+          min={min || undefined}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 py-2.5 text-sm ${
-            empty ? "text-transparent" : "text-rsvd-text"
+          className={`auth-input w-full rounded-xl border border-rsvd-border px-3 py-2.5 text-sm disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text ${
+            empty && !disabled
+              ? "bg-rsvd-surface text-transparent"
+              : "bg-rsvd-surface text-rsvd-text"
           }`}
         />
       </span>
@@ -148,12 +156,20 @@ export function AdminExceptionForm({
         <ExceptionDateField
           label="시작일"
           value={startDate}
-          onChange={setStartDate}
+          onChange={(next) => {
+            setStartDate(next);
+            // Drop end if it would fall before the new start (same day stays valid).
+            if (endDate && next && endDate < next) {
+              setEndDate("");
+            }
+          }}
         />
         <ExceptionDateField
           label="종료일"
           value={endDate}
           onChange={setEndDate}
+          min={startDate || undefined}
+          disabled={!startDate.trim()}
         />
       </div>
 

@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isOwnerPath, routes } from "@/lib/routes";
+import { isOwnerPath, isProfilePath, routes } from "@/lib/routes";
 
 type ProfileEnterContextValue = {
   /** Profile header should slide down from the top. */
@@ -32,7 +32,7 @@ export function useProfileEnter() {
 
 /**
  * External → /profile: header slides down, then body shows.
- * /owner* → /profile: no header enter (submenu return).
+ * /profile/* ↔ /profile and /owner* → /profile: no header enter.
  * Refresh/deep-link on /profile: no enter anim.
  */
 export function ProfileEnterProvider({ children }: { children: ReactNode }) {
@@ -58,7 +58,10 @@ export function ProfileEnterProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (prev === routes.profile) {
+    // Staying inside profile chrome (symbol/calendar ↔ profile) — no enter anim.
+    if (isProfilePath(prev)) {
+      setHeaderEntering(false);
+      setShowProfileBody(true);
       return;
     }
 
