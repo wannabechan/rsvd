@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconNotice } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
@@ -18,6 +18,7 @@ import {
   ProfileHeaderModes,
   type ProfileOwnerAnim,
 } from "@/components/layout/profile-header-modes";
+import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import {
@@ -45,6 +46,7 @@ export function SiteHeader() {
   const { user, isLoggedIn } = useAuth();
   const { activeChat, endChat } = useReservationChat();
   const { headerEntering, completeHeaderEnter } = useProfileEnter();
+  const { setLeaveHandler } = useOwnerExit();
   const onProfile = pathname === routes.profile;
   const onOwner = isOwnerPath(pathname);
   const ownerMode = ownerModeForPath(pathname);
@@ -59,6 +61,8 @@ export function SiteHeader() {
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
   const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
   const animTimersRef = useRef<number[]>([]);
+  const ownerAnimRef = useRef(ownerAnim);
+  ownerAnimRef.current = ownerAnim;
 
   function clearAnimTimers() {
     for (const id of animTimersRef.current) {
@@ -121,11 +125,12 @@ export function SiteHeader() {
     animTimersRef.current.push(t1);
   }
 
-  function leaveOwnerToProfileSettings() {
+  const leaveOwnerToProfileSettings = useCallback(() => {
+    const anim = ownerAnimRef.current;
     if (
-      ownerAnim === "to-owner-1" ||
-      ownerAnim === "to-profile-1" ||
-      ownerAnim === "to-profile-2"
+      anim === "to-owner-1" ||
+      anim === "to-profile-1" ||
+      anim === "to-profile-2"
     ) {
       return;
     }
@@ -141,7 +146,12 @@ export function SiteHeader() {
       animTimersRef.current.push(t2);
     }, PROFILE_OWNER_SUB_MS + 120);
     animTimersRef.current.push(t1);
-  }
+  }, [router]);
+
+  useEffect(() => {
+    setLeaveHandler(leaveOwnerToProfileSettings);
+    return () => setLeaveHandler(null);
+  }, [leaveOwnerToProfileSettings, setLeaveHandler]);
 
   function handleProfileModeSelect(mode: ProfileHeaderMode) {
     if (ownerAnim !== "idle") {

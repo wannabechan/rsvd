@@ -36,9 +36,9 @@ export function OwnerPageShell({ children }: OwnerPageShellProps) {
     );
   }
 
+  // Height follows content (no min-h-full) so main only scrolls until
+  // the last controls reach the bottom of the viewport — not past empty space.
   return (
-    <div className="min-h-full bg-rsvd-surface px-4 pb-10 pt-4">
-      {children}
-    </div>
+    <div className="bg-rsvd-surface px-4 pb-4 pt-4">{children}</div>
   );
 }

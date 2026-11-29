@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
 import { useAuth } from "@/components/auth/auth-context";
+import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
@@ -103,6 +104,7 @@ function applySnapshot(
 /** Mobile 매장정보관리 — one attribute per row; cancel resets, save persists. */
 export function OwnerSpaceEditForm() {
   const { user, isReady, isLoggedIn } = useAuth();
+  const { leaveToProfile } = useOwnerExit();
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<FormSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -243,12 +245,8 @@ export function OwnerSpaceEditForm() {
   }
 
   function handleCancel() {
-    if (!baseline) {
-      return;
-    }
-    setError(null);
-    setFieldErrors({});
-    applySnapshot(baseline, setters);
+    // Same choreography as the owner header ← back arrow.
+    leaveToProfile();
   }
 
   async function handleSave() {
@@ -317,7 +315,12 @@ export function OwnerSpaceEditForm() {
 
   return (
     <div className="space-y-5">
-      <Field id={fieldDomId("name")} label="공간명칭" error={fieldErrors.name}>
+      <Field
+        id={fieldDomId("name")}
+        label="공간명칭"
+        required
+        error={fieldErrors.name}
+      >
         <input
           value={name}
           onChange={(event) => {
@@ -331,7 +334,7 @@ export function OwnerSpaceEditForm() {
 
       <div id={fieldDomId("address")}>
         <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
-          주소
+          주소 <span className="font-normal text-rsvd-text-muted">(필수)</span>
         </span>
         <AdminAddressSearchField
           value={address}
@@ -350,6 +353,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("contact")}
         label="연락처"
+        required
         error={fieldErrors.contact}
       >
         <input
@@ -365,6 +369,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("adminEmail")}
         label="관리자 이메일"
+        required
         error={fieldErrors.adminEmail}
       >
         <input
@@ -380,6 +385,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("inviteChannel")}
         label="초대채널"
+        required
         error={fieldErrors.inviteChannel}
       >
         <input
@@ -394,6 +400,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("inviteHandle")}
         label="초대아이디"
+        required
         error={fieldErrors.inviteHandle}
       >
         <input
@@ -408,6 +415,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("notices")}
         label="공지사항"
+        required
         error={fieldErrors.notices}
       >
         <textarea
@@ -455,6 +463,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("bookingBufferDays")}
         label="몇일 전까지 예약 가능?"
+        required
         error={fieldErrors.bookingBufferDays}
       >
         <input
@@ -472,6 +481,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("maxBookingDays")}
         label="몇일 후까지 예약 가능?"
+        required
         error={fieldErrors.maxBookingDays}
       >
         <input
@@ -489,6 +499,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("minPartySize")}
         label="예약 가능 최소 인원?"
+        required
         error={fieldErrors.minPartySize}
       >
         <input
@@ -506,6 +517,7 @@ export function OwnerSpaceEditForm() {
       <Field
         id={fieldDomId("maxPartySize")}
         label="예약 가능 최대 인원?"
+        required
         error={fieldErrors.maxPartySize}
       >
         <input
@@ -520,24 +532,48 @@ export function OwnerSpaceEditForm() {
         />
       </Field>
 
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
-        <p className="text-sm font-medium text-rsvd-text">활성 상태</p>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={active}
-          aria-label="활성 여부"
-          onClick={() => setActive((value) => !value)}
-          className={`relative h-6 w-11 rounded-full transition ${
-            active ? "bg-rsvd-brand" : "bg-rsvd-border"
-          }`}
-        >
-          <span
-            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
-              active ? "translate-x-5" : "translate-x-0"
-            }`}
-          />
-        </button>
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-rsvd-text">
+          활성 상태를 켜고 단골 예약을 받으세요!
+        </p>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
+          <p className="text-sm font-medium text-rsvd-text">
+            활성 상태{" "}
+            <span className="font-normal text-rsvd-text-muted">(필수)</span>
+          </p>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`w-[1.5rem] text-right text-[0.6875rem] leading-none ${
+                active ? "text-rsvd-text-muted" : "text-rsvd-text"
+              }`}
+            >
+              Off
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={active}
+              aria-label="활성 여부"
+              onClick={() => setActive((value) => !value)}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                active ? "bg-rsvd-brand" : "bg-rsvd-border"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                  active ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+            <span
+              className={`w-[1.5rem] text-left text-[0.6875rem] leading-none ${
+                active ? "text-rsvd-text" : "text-rsvd-text-muted"
+              }`}
+            >
+              On
+            </span>
+          </div>
+        </div>
       </div>
 
       {error ? (
@@ -549,7 +585,7 @@ export function OwnerSpaceEditForm() {
       <div className="flex justify-end gap-2 pt-1">
         <button
           type="button"
-          disabled={saving || !baseline}
+          disabled={saving}
           onClick={handleCancel}
           className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-4 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
         >
@@ -578,11 +614,13 @@ export function OwnerSpaceEditForm() {
 function Field({
   id,
   label,
+  required = false,
   error,
   children,
 }: {
   id?: string;
   label: string;
+  required?: boolean;
   error?: string;
   children: ReactNode;
 }) {
@@ -591,6 +629,12 @@ function Field({
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
           {label}
+          {required ? (
+            <>
+              {" "}
+              <span className="font-normal text-rsvd-text-muted">(필수)</span>
+            </>
+          ) : null}
         </span>
         {children}
       </label>
