@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/auth/auth-context";
 import {
   formatSpaceAddressClipboardText,
   SPACE_ADDRESS_COPIED_MESSAGE,
@@ -23,6 +24,7 @@ export function SpaceAddressCopy({
   address,
   className = "",
 }: SpaceAddressCopyProps) {
+  const { user, isLoggedIn } = useAuth();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -39,11 +41,15 @@ export function SpaceAddressCopy({
   }
 
   async function handleCopy() {
-    const pageUrl = `${window.location.origin}${routes.spaceDetail(spaceId)}`;
+    const pageUrl = new URL(routes.spaceDetail(spaceId), window.location.origin);
+    const sharerNickname = user?.nickname?.trim();
+    if (isLoggedIn && sharerNickname) {
+      pageUrl.searchParams.set("from", sharerNickname);
+    }
     const text = formatSpaceAddressClipboardText({
       name,
       address,
-      pageUrl,
+      pageUrl: pageUrl.toString(),
     });
     try {
       await navigator.clipboard.writeText(text);

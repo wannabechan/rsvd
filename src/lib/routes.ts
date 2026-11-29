@@ -11,6 +11,8 @@ export const routes = {
   calendar: "/calendar",
   login: "/login",
   profile: "/profile",
+  profileSymbol: "/profile/symbol",
+  profileCalendar: "/profile/calendar",
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */
   profileOwnerVerify: "/profile?ownerVerify=1",
   /** Owner (사장님) mobile pages — default lands on 사장님홈. */
@@ -40,6 +42,10 @@ export function isAdminPath(pathname: string): boolean {
 
 export function isOwnerPath(pathname: string): boolean {
   return pathname === routes.owner || pathname.startsWith(`${routes.owner}/`);
+}
+
+export function isProfilePath(pathname: string): boolean {
+  return pathname === routes.profile || pathname.startsWith(`${routes.profile}/`);
 }
 
 export function ownerPathForMode(mode: OwnerPageMode): string {

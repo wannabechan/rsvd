@@ -9,16 +9,25 @@ import { readSessionEmail } from "@/lib/session";
 
 type SpacePageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: SpacePageProps): Promise<Metadata> {
   const { id } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
   const space = await getPublicSpaceById(id);
-  const title = space?.name?.trim() ? `${space.name} · rsvd` : "rsvd";
-  const description =
-    space?.address?.trim() || space?.notice?.trim() || "애정하는 단골 예약 rsvd.";
+  const fromRaw = resolvedSearchParams.from;
+  const sharerName =
+    (Array.isArray(fromRaw) ? fromRaw[0] : fromRaw)?.trim().slice(0, 20) || "";
+  const title = "rsvd. 내가 애정하는 단골집 예약";
+  const description = space?.name?.trim()
+    ? sharerName
+      ? `${sharerName} 님이 애정하는 ${space.name}`
+      : space.name
+    : "애정하는 단골 예약 rsvd.";
 
   return {
     title,

@@ -128,7 +128,7 @@ export function toTelHref(contact: string): string {
 /** Shown for 1s on the address line after a successful clipboard copy. */
 export const SPACE_ADDRESS_COPIED_MESSAGE = "주소가 복사되었습니다.";
 
-/** Clipboard payload: `[매장명] 주소` then blank line then detail URL. */
+/** Clipboard payload: `[매장명] 주소 - detailUrl`. */
 export function formatSpaceAddressClipboardText(input: {
   name: string;
   address: string;
@@ -137,7 +137,7 @@ export function formatSpaceAddressClipboardText(input: {
   const name = input.name.trim() || "매장";
   const address = input.address.trim();
   const pageUrl = input.pageUrl.trim();
-  return `[${name}] ${address}\n\n${pageUrl}`;
+  return `[${name}] ${address} - ${pageUrl}`;
 }
 
 /**

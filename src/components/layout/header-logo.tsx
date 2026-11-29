@@ -13,7 +13,7 @@ import {
 } from "@/lib/header-logo-layout";
 import { routes } from "@/lib/routes";
 
-const SWAP_INTERVAL_MS = 5000;
+const SWAP_INTERVAL_MS = 3000;
 const DISSOLVE_MS = 700;
 const START_CHAT_LABEL = "을 눌러 예약챗을 시작하세요.";
 

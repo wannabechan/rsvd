@@ -1,5 +1,7 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { addCatalogSpaceLike } from "@/lib/admin-catalog";
+import { routes } from "@/lib/routes";
 import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
@@ -34,6 +36,8 @@ export async function POST(request: Request) {
       );
     }
 
+    revalidatePath(routes.spaceList);
+    revalidatePath(routes.spaceDetail(spaceId));
     return NextResponse.json({ ok: true, space });
   } catch (error) {
     console.error("space likes POST failed", error);

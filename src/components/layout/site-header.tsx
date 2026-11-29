@@ -34,6 +34,7 @@ import {
   type ProfileHeaderMode,
 } from "@/domain/profile-header-modes";
 import {
+  isProfilePath,
   isOwnerPath,
   ownerModeForPath,
   ownerPathForMode,
@@ -45,6 +46,16 @@ const OWNER_LANDING_FETCH_MS = 1500;
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";
 
+function profileModeForPath(pathname: string): ProfileHeaderMode {
+  if (pathname === routes.profileSymbol) {
+    return "symbol";
+  }
+  if (pathname === routes.profileCalendar) {
+    return "calendar";
+  }
+  return DEFAULT_PROFILE_HEADER_MODE;
+}
+
 export function SiteHeader() {
   const router = useRouter();
   const pathname = usePathname();
@@ -54,7 +65,7 @@ export function SiteHeader() {
   const { activeChat, endChat } = useReservationChat();
   const { headerEntering, completeHeaderEnter } = useProfileEnter();
   const { setLeaveHandler } = useOwnerExit();
-  const onProfile = pathname === routes.profile;
+  const onProfile = isProfilePath(pathname);
   const onOwner = isOwnerPath(pathname);
   const ownerMode = ownerModeForPath(pathname);
   const onProfileChrome = onProfile || onOwner;
@@ -102,11 +113,11 @@ export function SiteHeader() {
     }
     if (!ownerVerifyOpen && ownerAnim === "idle") {
       const timer = window.setTimeout(() => {
-        setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
+        setProfileMode(profileModeForPath(pathname));
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [onProfile, searchParams, router, ownerVerifyOpen, ownerAnim]);
+  }, [onProfile, searchParams, router, ownerVerifyOpen, ownerAnim, pathname]);
 
   function openInitialLogin() {
     bumpLoginBoot();
@@ -215,11 +226,11 @@ export function SiteHeader() {
     }
     setProfileMode(mode);
     if (mode === "symbol") {
-      router.push(routes.spaceList);
+      router.push(routes.profileSymbol);
       return;
     }
     if (mode === "calendar") {
-      router.push(routes.calendar);
+      router.push(routes.profileCalendar);
       return;
     }
     if (mode === "setting") {
