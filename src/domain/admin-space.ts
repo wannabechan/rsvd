@@ -69,7 +69,10 @@ export type AdminSpace = {
    * Legacy Redis rows may still be string[]; normalize with normalizeNoticesText().
    */
   notices: string;
+  /** Kakao search base address (road/jibun + building extras). */
   address: string;
+  /** Optional unit line (동·호수 등); joined for public display. */
+  addressDetail: string;
   contact: string;
   /** Invite channel used when the store was onboarded (read-only in admin UI). */
   inviteChannel: string;
@@ -447,6 +450,7 @@ export function sortAdminSpaces(
 export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
   const withInvite = withInviteFields(space);
   const notices = normalizeNoticesText(withInvite.notices);
+  const addressDetail = normalizeAddressDetail(withInvite.addressDetail);
   const createdFromCandidate = Boolean(withInvite.createdFromCandidate);
   const createdAt = normalizeSpaceCreatedAt(withInvite);
   const foundingApplicantEmail =
@@ -460,6 +464,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     return {
       ...withInvite,
       notices,
+      addressDetail,
       createdFromCandidate,
       foundingApplicantEmail,
       createdAt,
@@ -471,6 +476,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
   return {
     ...withInvite,
     notices,
+    addressDetail,
     createdFromCandidate,
     foundingApplicantEmail,
     createdAt,
@@ -835,6 +841,18 @@ export function withInviteFields(space: AdminSpace): AdminSpace {
   };
 }
 
+/** Join Kakao base + optional detail for list/detail/clipboard display. */
+export function formatSpaceAddress(
+  address: string,
+  addressDetail: string = "",
+): string {
+  return [address.trim(), addressDetail.trim()].filter(Boolean).join(" ");
+}
+
+export function normalizeAddressDetail(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 export function createBlankAdminSpace(): AdminSpace {
   return {
     id: "",
@@ -842,6 +860,7 @@ export function createBlankAdminSpace(): AdminSpace {
     adminEmail: "",
     notices: "",
     address: "",
+    addressDetail: "",
     contact: "",
     inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
     inviteHandle: "",

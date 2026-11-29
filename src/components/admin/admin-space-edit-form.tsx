@@ -37,6 +37,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
   const router = useRouter();
   const [name, setName] = useState(space.name);
   const [address, setAddress] = useState(space.address);
+  const [addressDetail, setAddressDetail] = useState(space.addressDetail || "");
   const [contact, setContact] = useState(space.contact);
   const [adminEmail, setAdminEmail] = useState(space.adminEmail);
   const [noticesText, setNoticesText] = useState(
@@ -124,6 +125,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
       const payload = {
         name,
         address,
+        addressDetail,
         contact,
         adminEmail,
         notices: noticesText,
@@ -208,10 +210,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
             주소
           </span>
           <AdminAddressSearchField
-            value={address}
+            address={address}
+            addressDetail={addressDetail}
             onChange={(next) => {
               clearFieldError("address");
-              setAddress(next);
+              setAddress(next.address);
+              setAddressDetail(next.addressDetail);
             }}
           />
           {fieldErrors.address ? (

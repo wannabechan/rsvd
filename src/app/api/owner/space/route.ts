@@ -131,12 +131,15 @@ export async function PUT(request: Request) {
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const address = typeof body.address === "string" ? body.address.trim() : "";
+    const addressDetail =
+      typeof body.addressDetail === "string" ? body.addressDetail.trim() : "";
     const heroImage =
       typeof body.heroImage === "string" ? body.heroImage.trim() : "";
 
     const fields: AdminSpaceEditableFields = {
       name,
       address,
+      addressDetail,
       contact: typeof body.contact === "string" ? body.contact.trim() : "",
       // Owner cannot reassign admin email — keep matched account.
       adminEmail: byId.adminEmail,

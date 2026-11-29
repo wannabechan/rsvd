@@ -11,6 +11,7 @@ import {
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   adminSpaceRegularCount,
+  formatSpaceAddress,
   adminSpaceReservationCount,
   formatSpaceCreatedAt,
   openWeekdays,
@@ -193,7 +194,10 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                     {formatSpaceCreatedAt(space.createdAt)}
                   </td>
                   <td className="max-w-[9rem] px-4 py-3.5 text-rsvd-text-muted">
-                    <span className="line-clamp-2">{space.address || "—"}</span>
+                    <span className="line-clamp-2">
+                      {formatSpaceAddress(space.address, space.addressDetail) ||
+                        "—"}
+                    </span>
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex gap-1.5 font-medium tracking-wide">

@@ -17,6 +17,7 @@ export function buildSeedAdminSpaces(): AdminSpace[] {
         index === 0 ? "host@example.com" : `host+${space.id}@example.com`,
       notices: space.notice,
       address: space.address,
+      addressDetail: "",
       contact: space.contact,
       inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
       inviteHandle: inviteHandleFromSpaceName(space.name),

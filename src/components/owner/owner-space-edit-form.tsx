@@ -26,6 +26,7 @@ type FieldErrors = Partial<Record<AdminSpaceRequiredFieldKey, string>>;
 type FormSnapshot = {
   name: string;
   address: string;
+  addressDetail: string;
   contact: string;
   adminEmail: string;
   inviteChannel: string;
@@ -49,6 +50,7 @@ function snapshotFromSpace(space: AdminSpace): FormSnapshot {
   return {
     name: space.name,
     address: space.address,
+    addressDetail: space.addressDetail || "",
     contact: space.contact,
     adminEmail: space.adminEmail,
     inviteChannel: space.inviteChannel || SPACE_INVITE_CHANNEL_DEFAULT,
@@ -70,6 +72,7 @@ function applySnapshot(
   setters: {
     setName: (v: string) => void;
     setAddress: (v: string) => void;
+    setAddressDetail: (v: string) => void;
     setContact: (v: string) => void;
     setAdminEmail: (v: string) => void;
     setInviteChannel: (v: string) => void;
@@ -87,6 +90,7 @@ function applySnapshot(
 ) {
   setters.setName(snap.name);
   setters.setAddress(snap.address);
+  setters.setAddressDetail(snap.addressDetail);
   setters.setContact(snap.contact);
   setters.setAdminEmail(snap.adminEmail);
   setters.setInviteChannel(snap.inviteChannel);
@@ -112,6 +116,7 @@ export function OwnerSpaceEditForm() {
 
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [addressDetail, setAddressDetail] = useState("");
   const [contact, setContact] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [inviteChannel, setInviteChannel] = useState(
@@ -135,6 +140,7 @@ export function OwnerSpaceEditForm() {
   const setters = {
     setName,
     setAddress,
+    setAddressDetail,
     setContact,
     setAdminEmail,
     setInviteChannel,
@@ -305,6 +311,7 @@ export function OwnerSpaceEditForm() {
           id: spaceId,
           name,
           address,
+          addressDetail,
           contact,
           adminEmail,
           notices: noticesText,
@@ -377,10 +384,12 @@ export function OwnerSpaceEditForm() {
           <span className="text-xs font-normal text-rsvd-text-muted">*필수</span>
         </span>
         <AdminAddressSearchField
-          value={address}
+          address={address}
+          addressDetail={addressDetail}
           onChange={(next) => {
             clearFieldError("address");
-            setAddress(next);
+            setAddress(next.address);
+            setAddressDetail(next.addressDetail);
           }}
         />
         {fieldErrors.address ? (

@@ -19,6 +19,43 @@ type AdminExceptionFormProps = {
   variant?: "admin" | "owner";
 };
 
+const DATE_PLACEHOLDER = "년. 월. 일";
+
+function ExceptionDateField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const empty = !value.trim();
+  return (
+    <label className="block text-sm">
+      <span className="font-medium text-rsvd-text">{label}</span>
+      <span className="relative mt-2 block">
+        {empty ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-rsvd-text-muted"
+          >
+            {DATE_PLACEHOLDER}
+          </span>
+        ) : null}
+        <input
+          type="date"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 py-2.5 text-sm ${
+            empty ? "text-transparent" : "text-rsvd-text"
+          }`}
+        />
+      </span>
+    </label>
+  );
+}
+
 export function AdminExceptionForm({
   space,
   exception,
@@ -30,10 +67,15 @@ export function AdminExceptionForm({
   const listHref = isOwner
     ? routes.ownerExceptions
     : routes.adminSpaceExceptions(space.id);
-  const [startDate, setStartDate] = useState(exception?.startDate ?? "");
-  const [endDate, setEndDate] = useState(exception?.endDate ?? "");
+  // Add flow always opens blank dates; edit keeps the saved range.
+  const [startDate, setStartDate] = useState(
+    isEdit ? (exception?.startDate ?? "") : "",
+  );
+  const [endDate, setEndDate] = useState(isEdit ? (exception?.endDate ?? "") : "");
   // New entries start with no kind selected; edit keeps the saved value.
-  const [kind, setKind] = useState<ExceptionKind | null>(exception?.kind ?? null);
+  const [kind, setKind] = useState<ExceptionKind | null>(
+    isEdit ? (exception?.kind ?? null) : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -103,24 +145,16 @@ export function AdminExceptionForm({
       <div
         className={`grid grid-cols-1 gap-4 ${isOwner ? "" : "sm:grid-cols-2"}`}
       >
-        <label className="block text-sm">
-          <span className="font-medium text-rsvd-text">시작일</span>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
-            className="mt-2 w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 py-2.5 text-sm text-rsvd-text"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-rsvd-text">종료일</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
-            className="mt-2 w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 py-2.5 text-sm text-rsvd-text"
-          />
-        </label>
+        <ExceptionDateField
+          label="시작일"
+          value={startDate}
+          onChange={setStartDate}
+        />
+        <ExceptionDateField
+          label="종료일"
+          value={endDate}
+          onChange={setEndDate}
+        />
       </div>
 
       <fieldset className="mt-6">
@@ -150,6 +184,12 @@ export function AdminExceptionForm({
       </fieldset>
 
       <div className="mt-8 flex gap-2">
+        <Link
+          href={listHref}
+          className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-5 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"
+        >
+          취소
+        </Link>
         <button
           type="button"
           onClick={() => {
@@ -161,12 +201,6 @@ export function AdminExceptionForm({
           {saving ? <ButtonSpinner /> : null}
           저장
         </button>
-        <Link
-          href={listHref}
-          className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-5 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"
-        >
-          취소
-        </Link>
       </div>
     </div>
   );

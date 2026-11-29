@@ -9,8 +9,8 @@ import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
-  adminSpaceRegularCount,
   createEmptyWeekSchedule,
+  formatSpaceAddress,
   formatWeeklyHoursLines,
   isOwnerSpaceInfoComplete,
   normalizeNoticesText,
@@ -20,6 +20,7 @@ import {
   displayLikeCount,
   spaceRegularsToAvatarStack,
   type SpaceRegularMember,
+  type SpaceReserver,
 } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
@@ -35,7 +36,7 @@ type OwnerHomeView = {
   contact: string;
   likeCount: number;
   weeklyHoursLines: string[];
-  recentReservers: { id: string; imageUrl: string }[];
+  recentReservers: SpaceReserver[];
 };
 
 function regularMembersForDisplay(space: AdminSpace): SpaceRegularMember[] {
@@ -60,6 +61,7 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
   ]
     .map((url) => url.trim())
     .filter(Boolean);
+  // Same source as public detail: regularMembers → avatar stack / like count.
   const members = regularMembersForDisplay(space);
   const recentReservers = spaceRegularsToAvatarStack(members).slice(
     0,
@@ -68,15 +70,11 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
   return {
     complete,
     name: space.name,
-    address: space.address,
+    address: formatSpaceAddress(space.address, space.addressDetail),
     notice: normalizeNoticesText(space.notices),
     images,
     contact: space.contact,
-    likeCount: adminSpaceRegularCount({
-      ...space,
-      regularMembers: members,
-      regularUserIds: members.map((member) => member.userId),
-    }),
+    likeCount: members.length,
     weeklyHoursLines: formatWeeklyHoursLines(
       space.weeklyHours ?? createEmptyWeekSchedule(),
     ),

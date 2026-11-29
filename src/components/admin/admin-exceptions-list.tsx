@@ -177,10 +177,10 @@ export function AdminExceptionsList({
               ? routes.ownerExceptionNew
               : routes.adminSpaceExceptionNew(space.id)
           }
-          aria-label="예외 날짜 추가"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rsvd-border bg-rsvd-surface text-rsvd-text shadow-sm transition hover:bg-rsvd-tint"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text transition hover:bg-rsvd-bg"
         >
-          <IconPlus />
+          <IconPlus className="h-3.5 w-3.5" />
+          예외 날짜 지정
         </Link>
       </div>
 

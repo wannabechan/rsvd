@@ -64,12 +64,15 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Partial<AdminSpaceEditableFields>;
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const address = typeof body.address === "string" ? body.address.trim() : "";
+    const addressDetail =
+      typeof body.addressDetail === "string" ? body.addressDetail.trim() : "";
     const heroImage =
       typeof body.heroImage === "string" ? body.heroImage.trim() : "";
 
     const fields: AdminSpaceEditableFields = {
       name,
       address,
+      addressDetail,
       contact: typeof body.contact === "string" ? body.contact.trim() : "",
       adminEmail:
         typeof body.adminEmail === "string" ? body.adminEmail.trim() : "",

@@ -1,46 +1,30 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { openKakaoPostcodeSearch } from "@/lib/kakao-postcode";
 
 type AdminAddressSearchFieldProps = {
-  value: string;
-  onChange: (next: string) => void;
+  address: string;
+  addressDetail: string;
+  onChange: (next: { address: string; addressDetail: string }) => void;
 };
 
-function joinAddress(base: string, detail: string): string {
-  return [base.trim(), detail.trim()].filter(Boolean).join(" ");
-}
-
 export function AdminAddressSearchField({
-  value,
+  address,
+  addressDetail,
   onChange,
 }: AdminAddressSearchFieldProps) {
   const baseId = useId();
   const detailId = useId();
-  const [base, setBase] = useState(value);
-  const [detail, setDetail] = useState("");
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const joined = joinAddress(base, detail);
-    if (value !== joined) {
-      setBase(value);
-      setDetail("");
-    }
-    // Sync only when parent value diverges (e.g. loaded space / Kakao replace).
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- base/detail are local mirrors
-  }, [value]);
 
   async function handleSearch() {
     setError(null);
     setOpening(true);
     try {
-      await openKakaoPostcodeSearch((address) => {
-        setBase(address);
-        setDetail("");
-        onChange(address);
+      await openKakaoPostcodeSearch((nextAddress) => {
+        onChange({ address: nextAddress, addressDetail: "" });
         window.setTimeout(() => {
           document.getElementById(detailId)?.focus();
         }, 0);
@@ -57,7 +41,7 @@ export function AdminAddressSearchField({
       <div className="flex gap-2">
         <input
           id={baseId}
-          value={base}
+          value={address}
           readOnly
           placeholder="주소 검색으로 입력"
           className="auth-input min-w-0 flex-1 rounded-xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
@@ -76,14 +60,15 @@ export function AdminAddressSearchField({
       </div>
       <input
         id={detailId}
-        value={detail}
+        value={addressDetail}
         onChange={(event) => {
-          const nextDetail = event.target.value;
-          setDetail(nextDetail);
-          onChange(joinAddress(base, nextDetail));
+          onChange({
+            address,
+            addressDetail: event.target.value,
+          });
         }}
         placeholder="상세주소 (동·호수 등)"
-        disabled={!base.trim()}
+        disabled={!address.trim()}
         className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text"
       />
       {error ? (

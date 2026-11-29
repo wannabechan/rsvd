@@ -11,8 +11,10 @@ import {
   adminSpaceRequiredFieldValuesFromEditable,
   adminSpaceReservationCount,
   createEmptyWeekSchedule,
+  formatSpaceAddress,
   formatWeeklyHoursLines,
   inviteHandleFromSpaceName,
+  normalizeAddressDetail,
   normalizeNoticesText,
   normalizeSpaceCreatedAt,
   SPACE_INVITE_CHANNEL_DEFAULT,
@@ -477,6 +479,20 @@ async function enrichRegularMembersForPublic(
   );
 }
 
+/** Same liker avatar enrichment used for public stacks (owner home parity). */
+async function enrichAdminSpaceLikerImages(
+  space: AdminSpace,
+): Promise<AdminSpace> {
+  const members = await enrichRegularMembersForPublic(
+    normalizeRegularMembers(space),
+  );
+  return syncAdminSpaceStats({
+    ...space,
+    regularMembers: members,
+    regularUserIds: members.map((member) => member.userId),
+  });
+}
+
 async function lookupRequesterEmailForSpace(
   spaceId: string,
 ): Promise<string> {
@@ -632,7 +648,9 @@ export async function getCatalogSpaceByAdminEmail(
     return null;
   }
   if (matches.length === 1) {
-    return ensureApplicantLikerPersisted(matches[0]);
+    return enrichAdminSpaceLikerImages(
+      await ensureApplicantLikerPersisted(matches[0]),
+    );
   }
   matches.sort((a, b) => {
     if (a.active !== b.active) {
@@ -642,7 +660,9 @@ export async function getCatalogSpaceByAdminEmail(
     const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
     return bMs - aMs;
   });
-  return ensureApplicantLikerPersisted(matches[0]);
+  return enrichAdminSpaceLikerImages(
+    await ensureApplicantLikerPersisted(matches[0]),
+  );
 }
 
 export async function saveCatalogSpaces(spaces: AdminSpace[]): Promise<void> {
@@ -655,6 +675,7 @@ export type AdminSpaceEditableFields = Pick<
   | "adminEmail"
   | "notices"
   | "address"
+  | "addressDetail"
   | "contact"
   | "heroImage"
   | "menuImages"
@@ -673,6 +694,8 @@ function normalizeImageFields(
   return {
     ...fields,
     notices: normalizeNoticesText(fields.notices),
+    address: fields.address.trim(),
+    addressDetail: normalizeAddressDetail(fields.addressDetail),
     heroImage,
     menuImages: fields.menuImages
       .map((url) => url.trim())
@@ -936,6 +959,7 @@ export async function ensureCatalogSpaceForCandidate(input: {
     {
       name: "",
       address: "",
+      addressDetail: "",
       contact: "",
       adminEmail: input.email.trim(),
       notices: "",
@@ -1291,7 +1315,7 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
   return {
     id: space.id,
     name: space.name,
-    address: space.address,
+    address: formatSpaceAddress(space.address, space.addressDetail),
     tagline: (normalizeNoticesText(space.notices).trim().slice(0, 48) || space.name),
     description: normalizeNoticesText(space.notices),
     images,
