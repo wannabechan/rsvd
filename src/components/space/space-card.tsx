@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
+import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import { displayLikeCount, type SpaceItem } from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
@@ -104,12 +105,11 @@ export function SpaceCard({ space, heartOutline = false }: SpaceCardProps) {
         {recentReservers.length > 0 ? (
           <div className="flex min-w-0 items-center" aria-label="단골 사용자">
             {recentReservers.map((reserver, index) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <SpaceLikerAvatar
                 key={reserver.id}
-                src={reserver.imageUrl}
-                alt=""
-                className="h-[1.05rem] w-[1.05rem] rounded-full object-cover ring-1 ring-rsvd-surface"
+                reserver={reserver}
+                className="h-[1.05rem] w-[1.05rem] ring-1 ring-rsvd-surface"
+                textClassName="text-[0.5rem]"
                 style={{ marginLeft: index === 0 ? 0 : -4 }}
               />
             ))}

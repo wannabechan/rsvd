@@ -72,6 +72,16 @@ export function userIdFromEmail(email: string): string {
   return `user:${normalizeEmail(email)}`;
 }
 
+/** Reverse of userIdFromEmail for catalog likers; null for sample/legacy ids. */
+export function emailFromUserId(userId: string): string | null {
+  const prefix = "user:";
+  if (!userId.startsWith(prefix)) {
+    return null;
+  }
+  const email = normalizeEmail(userId.slice(prefix.length));
+  return email.includes("@") ? email : null;
+}
+
 /** Local-part before @ (display label). */
 export function emailLocalPart(email: string): string {
   const normalized = normalizeEmail(email);

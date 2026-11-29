@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
+import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
   adminSpaceRegularCount,
@@ -205,25 +206,13 @@ export function OwnerHome() {
           className="mt-5 flex min-w-0 flex-wrap items-center gap-1.5"
           aria-label="단골 사용자"
         >
-          {view.recentReservers.map((reserver) =>
-            reserver.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={reserver.id}
-                src={reserver.imageUrl}
-                alt=""
-                className="h-7 w-7 rounded-full object-cover ring-1 ring-rsvd-border"
-              />
-            ) : (
-              <span
-                key={reserver.id}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-rsvd-tint text-[0.65rem] font-medium text-rsvd-brand ring-1 ring-rsvd-border"
-                aria-hidden
-              >
-                ·
-              </span>
-            ),
-          )}
+          {view.recentReservers.map((reserver) => (
+            <SpaceLikerAvatar
+              key={reserver.id}
+              reserver={reserver}
+              className="h-7 w-7 ring-1 ring-rsvd-border"
+            />
+          ))}
         </div>
       ) : null}
     </article>

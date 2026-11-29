@@ -9,8 +9,8 @@ import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
+import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
-import { sampleAvatarForUserId } from "@/data/spaces";
 import { displayLikeCount, toTelHref, type SpaceItem } from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
 import { brandLogos } from "@/lib/brand-assets";
@@ -92,13 +92,12 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     }
 
     const previousSpace = patchedSpace;
-    const imageUrl = user.avatarUrl || sampleAvatarForUserId(user.id);
     patchSpaceLike(patchedSpace.id, {
       likedByCurrentUser: true,
       totalLikeCount: patchedSpace.totalLikeCount + 1,
       lastLikedAt: new Date().toISOString(),
       recentReservers: [
-        { id: user.id, imageUrl },
+        { id: user.id, imageUrl: user.avatarUrl || "" },
         ...patchedSpace.recentReservers.filter((member) => member.id !== user.id),
       ],
     });
@@ -215,12 +214,10 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         aria-label="단골 사용자"
       >
         {recentReservers.map((reserver) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <SpaceLikerAvatar
             key={reserver.id}
-            src={reserver.imageUrl}
-            alt=""
-            className="h-7 w-7 rounded-full object-cover ring-1 ring-rsvd-border"
+            reserver={reserver}
+            className="h-7 w-7 ring-1 ring-rsvd-border"
           />
         ))}
       </div>

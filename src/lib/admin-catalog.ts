@@ -35,6 +35,7 @@ import {
 import {
   avatarPublicPath,
   defaultNickname,
+  emailFromUserId,
   normalizeEmail,
   userIdFromEmail,
 } from "@/domain/auth";
@@ -437,7 +438,7 @@ export async function findCatalogSpaceByInvite(
 /** Space owned by this admin email (owner-verified manager match). */
 async function resolveApplicantLikerImageUrl(
   email: string,
-  userId: string,
+  _userId: string,
 ): Promise<string> {
   if (isRedisConfigured()) {
     try {
@@ -449,10 +450,30 @@ async function resolveApplicantLikerImageUrl(
         return avatarPublicPath(email, Number(stored.avatarVersion) || 0);
       }
     } catch {
-      // Fall through to sample avatar.
+      // Fall through to empty — UI shows email initial, not a sample photo.
     }
   }
-  return sampleAvatarForUserId(userId);
+  // Never invent Unsplash stand-ins for real accounts.
+  return "";
+}
+
+/** Refresh real-user avatar URLs from profiles; keep sample ids unchanged. */
+async function enrichRegularMembersForPublic(
+  members: SpaceRegularMember[],
+): Promise<SpaceRegularMember[]> {
+  return Promise.all(
+    members.map(async (member) => {
+      const email = emailFromUserId(member.userId);
+      if (!email) {
+        return member;
+      }
+      const imageUrl = await resolveApplicantLikerImageUrl(email, member.userId);
+      if (imageUrl === member.imageUrl) {
+        return member;
+      }
+      return { ...member, imageUrl };
+    }),
+  );
 }
 
 async function lookupRequesterEmailForSpace(
@@ -1226,13 +1247,21 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
   };
 }
 
-function publicItemForViewer(space: AdminSpace, viewerEmail?: string): SpaceItem {
-  const item = adminSpaceToPublicItem(space);
+async function publicItemForViewer(
+  space: AdminSpace,
+  viewerEmail?: string,
+): Promise<SpaceItem> {
+  const members = await enrichRegularMembersForPublic(
+    normalizeRegularMembers(space),
+  );
+  const item = adminSpaceToPublicItem({
+    ...space,
+    regularMembers: members,
+  });
   const viewerId = viewerEmail ? userIdFromEmail(viewerEmail) : "";
   if (!viewerId) {
     return item;
   }
-  const members = normalizeRegularMembers(space);
   return {
     ...item,
     likedByCurrentUser: members.some((member) => member.userId === viewerId),
@@ -1254,12 +1283,23 @@ export async function addCatalogSpaceLike(
 
   const userId = userIdFromEmail(normalizedEmail);
   const members = normalizeRegularMembers(space);
-  if (members.some((member) => member.userId === userId)) {
+  const imageUrl = await resolveApplicantLikerImageUrl(normalizedEmail, userId);
+  const existing = members.find((member) => member.userId === userId);
+  if (existing) {
+    if (existing.imageUrl !== imageUrl) {
+      const repaired = syncAdminSpaceStats({
+        ...space,
+        regularMembers: members.map((member) =>
+          member.userId === userId ? { ...member, imageUrl } : member,
+        ),
+      });
+      const saved = await persistSpaceIfChanged(space, repaired);
+      return publicItemForViewer(saved, normalizedEmail);
+    }
     return publicItemForViewer(space, normalizedEmail);
   }
 
   const likedAt = new Date().toISOString();
-  const imageUrl = await resolveApplicantLikerImageUrl(normalizedEmail, userId);
   const next = syncAdminSpaceStats({
     ...space,
     regularMembers: [
@@ -1280,9 +1320,11 @@ export async function addCatalogSpaceLike(
 export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[]> {
   const spaces = await listCatalogSpaces();
   // Auth-agnostic: inactive stores stay hidden for guests and logged-in users.
-  return spaces
-    .filter((space) => space.active === true)
-    .map((space) => publicItemForViewer(space, viewerEmail));
+  return Promise.all(
+    spaces
+      .filter((space) => space.active === true)
+      .map((space) => publicItemForViewer(space, viewerEmail)),
+  );
 }
 
 export async function getPublicSpaceById(

@@ -68,7 +68,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
         </section>
 
         <div
-          className="my-[10px] flex flex-col gap-1"
+          className="my-[30px] flex flex-col gap-1"
           aria-hidden="true"
         >
           <hr className="m-0 border-0 border-t border-rsvd-border" />
