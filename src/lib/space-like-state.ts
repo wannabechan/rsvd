@@ -7,8 +7,10 @@ type SpaceLikePatch = Partial<SpaceItem>;
 
 const listeners = new Set<() => void>();
 const patches = new Map<string, SpaceLikePatch>();
+let version = 0;
 
 function emit() {
+  version += 1;
   for (const listener of listeners) {
     listener();
   }
@@ -19,22 +21,18 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function snapshotVersion() {
-  return Array.from(patches.entries());
-}
-
 function mergedSpace(space: SpaceItem): SpaceItem {
   const patch = patches.get(space.id);
   return patch ? { ...space, ...patch } : space;
 }
 
 export function usePatchedSpace(space: SpaceItem): SpaceItem {
-  useSyncExternalStore(subscribe, snapshotVersion, snapshotVersion);
+  useSyncExternalStore(subscribe, () => version, () => version);
   return mergedSpace(space);
 }
 
 export function usePatchedSpaces(spaces: readonly SpaceItem[]): SpaceItem[] {
-  useSyncExternalStore(subscribe, snapshotVersion, snapshotVersion);
+  useSyncExternalStore(subscribe, () => version, () => version);
   return spaces.map(mergedSpace);
 }
 
