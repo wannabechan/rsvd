@@ -11,6 +11,10 @@ export const brandLogos = {
   symbolAdmin: "/img/rsvd_logo_symbol_admin.png",
   symbolManager: "/img/rsvd_logo_symbol_manager.png",
   symbolLock: "/img/rsvd_logo_symbol_lock.png",
+  symbolEdit: "/img/rsvd_logo_symbol_edit.png",
+  symbolOpen: "/img/rsvd_logo_symbol_open.png",
+  /** Filename keeps the source typo (`exceptiion`). */
+  symbolException: "/img/rsvd_logo_symbol_exceptiion.png",
 } as const;
 
 export const brandFavicons = {

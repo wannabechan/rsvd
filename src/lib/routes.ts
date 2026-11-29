@@ -10,6 +10,10 @@ export const routes = {
   profile: "/profile",
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */
   profileOwnerVerify: "/profile?ownerVerify=1",
+  /** Owner (사장님) mobile pages — default lands on 매장정보관리. */
+  owner: "/owner",
+  ownerHours: "/owner/hours",
+  ownerExceptions: "/owner/exceptions",
   admin: "/admin",
   adminSettings: "/admin",
   adminSpaces: "/admin/spaces",
@@ -28,6 +32,37 @@ export const routes = {
 
 export function isAdminPath(pathname: string): boolean {
   return pathname === routes.admin || pathname.startsWith(`${routes.admin}/`);
+}
+
+export function isOwnerPath(pathname: string): boolean {
+  return pathname === routes.owner || pathname.startsWith(`${routes.owner}/`);
+}
+
+export function ownerPathForMode(
+  mode: "edit" | "open" | "exception",
+): string {
+  if (mode === "open") {
+    return routes.ownerHours;
+  }
+  if (mode === "exception") {
+    return routes.ownerExceptions;
+  }
+  return routes.owner;
+}
+
+export function ownerModeForPath(
+  pathname: string,
+): "edit" | "open" | "exception" | null {
+  if (pathname === routes.ownerHours) {
+    return "open";
+  }
+  if (pathname === routes.ownerExceptions) {
+    return "exception";
+  }
+  if (pathname === routes.owner) {
+    return "edit";
+  }
+  return null;
 }
 
 export function isSpaceDetailPath(pathname: string, spaceId: string): boolean {

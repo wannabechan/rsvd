@@ -154,3 +154,37 @@ body {
     animation: none;
   }
 }
+
+/* Profile header close (X) ↔ back (←): counterclockwise rotate + fade */
+.header-action-icon {
+  transition:
+    opacity 280ms ease,
+    transform 280ms ease;
+  transform-origin: center;
+}
+
+.header-action-icon-in {
+  opacity: 1;
+  transform: rotate(0deg);
+}
+
+.header-action-icon-out {
+  opacity: 0;
+  transform: rotate(-90deg);
+}
+
+.header-action-icon-prep {
+  opacity: 0;
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-action-icon {
+    transition: opacity 120ms ease;
+  }
+
+  .header-action-icon-out,
+  .header-action-icon-prep {
+    transform: none;
+  }
+}

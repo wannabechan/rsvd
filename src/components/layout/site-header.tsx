@@ -16,10 +16,18 @@ import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import {
   DEFAULT_PROFILE_HEADER_MODE,
+  OWNER_PAGE_MODES,
   profileHeaderModesForUser,
+  type OwnerPageMode,
   type ProfileHeaderMode,
 } from "@/domain/profile-header-modes";
-import { isSpaceDetailPathname, routes } from "@/lib/routes";
+import {
+  isOwnerPath,
+  isSpaceDetailPathname,
+  ownerModeForPath,
+  ownerPathForMode,
+  routes,
+} from "@/lib/routes";
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";
@@ -32,6 +40,9 @@ export function SiteHeader() {
   const { user, isLoggedIn } = useAuth();
   const { activeChat, endChat } = useReservationChat();
   const onProfile = pathname === routes.profile;
+  const onOwner = isOwnerPath(pathname);
+  const ownerMode = ownerModeForPath(pathname);
+  const onProfileChrome = onProfile || onOwner;
   const onSpaceDetail = isSpaceDetailPathname(pathname);
   const needsOwnerVerify = Boolean(
     isLoggedIn && user?.canOwnerVerify && !user?.ownerVerified,
@@ -74,15 +85,22 @@ export function SiteHeader() {
     router.replace(routes.spaceList);
   }
 
+  function leaveOwnerToProfileSettings() {
+    setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
+    router.push(routes.profile);
+  }
+
   function handleProfileModeSelect(mode: ProfileHeaderMode) {
     setProfileMode(mode);
     if (mode === "setting") {
-      if (pathname !== routes.profile) {
-        router.push(routes.profile);
-      }
+      router.push(routes.profile);
       return;
     }
     if (mode === "lock") {
+      if (!onProfile) {
+        router.push(routes.profileOwnerVerify);
+        return;
+      }
       setOwnerVerifyOpen(true);
       return;
     }
@@ -90,7 +108,15 @@ export function SiteHeader() {
       router.push(routes.admin);
       return;
     }
-    // symbol / calendar / manager — pages wired later.
+    if (mode === "manager") {
+      router.push(routes.owner);
+      return;
+    }
+    // symbol / calendar — pages wired later.
+  }
+
+  function handleOwnerModeSelect(mode: OwnerPageMode) {
+    router.push(ownerPathForMode(mode));
   }
 
   return (
@@ -98,15 +124,19 @@ export function SiteHeader() {
       {/* Fixed action row (h-10) + py-4 keeps header height identical across modes. */}
       <div
         className={`flex h-[4.5rem] w-full items-center justify-between border-b border-rsvd-border px-4 ${
-          onProfile ? "bg-rsvd-bg" : "bg-rsvd-surface"
+          onProfileChrome ? "bg-rsvd-bg" : "bg-rsvd-surface"
         }`}
       >
         <div className="flex h-10 min-w-0 items-center">
-          {onProfile && isLoggedIn && user ? (
+          {onProfileChrome && isLoggedIn && user ? (
             <ProfileHeaderModes
               modes={profileModes}
-              selected={profileMode}
+              selected={onOwner ? "manager" : profileMode}
               onSelect={handleProfileModeSelect}
+              ownerChrome={onOwner}
+              ownerModes={onOwner ? OWNER_PAGE_MODES : undefined}
+              ownerSelected={ownerMode ?? undefined}
+              onOwnerSelect={handleOwnerModeSelect}
             />
           ) : needsOwnerVerify ? (
             <button
@@ -133,7 +163,16 @@ export function SiteHeader() {
               onClick={endChat}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
             >
-              <CloseIcon />
+              <HeaderActionIcon asBack={false} />
+            </button>
+          ) : onOwner ? (
+            <button
+              type="button"
+              aria-label="프로필 설정으로 돌아가기"
+              onClick={leaveOwnerToProfileSettings}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
+            >
+              <HeaderActionIcon asBack />
             </button>
           ) : onProfile ? (
             <button
@@ -142,7 +181,7 @@ export function SiteHeader() {
               onClick={leaveProfile}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
             >
-              <CloseIcon />
+              <HeaderActionIcon asBack={false} />
             </button>
           ) : isLoggedIn && user ? (
             <Link
@@ -193,18 +232,38 @@ export function SiteHeader() {
   );
 }
 
-function CloseIcon() {
+/** X ↔ ← morph: counterclockwise rotate while crossfading paths. */
+function HeaderActionIcon({ asBack }: { asBack: boolean }) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className={HEADER_ICON_CLASS}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-    >
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
+    <span className="relative inline-flex h-[1.65rem] w-[1.65rem]">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className={`header-action-icon absolute inset-0 ${HEADER_ICON_CLASS} ${
+          asBack ? "header-action-icon-out" : "header-action-icon-in"
+        }`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      >
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className={`header-action-icon absolute inset-0 ${HEADER_ICON_CLASS} ${
+          asBack ? "header-action-icon-in" : "header-action-icon-prep"
+        }`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M19 12H5" />
+        <path d="M12 5l-7 7 7 7" />
+      </svg>
+    </span>
   );
 }
