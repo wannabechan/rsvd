@@ -14,10 +14,10 @@ import {
   type ProfileHeaderMode,
 } from "@/domain/profile-header-modes";
 
-/** Profile mode icons are 80% of the space-detail header symbol size. */
-export const PROFILE_MODE_ICON_SCALE = 0.8;
+/** Profile mode icons are 90% of the space-detail header symbol size. */
+export const PROFILE_MODE_ICON_SCALE = 0.9;
 export const PROFILE_MODE_ICON_HEIGHT = `calc(${HEADER_SYMBOL_HEIGHT} * ${PROFILE_MODE_ICON_SCALE})`;
-export const PROFILE_MODE_ICON_GAP = `calc(19px * ${PROFILE_MODE_ICON_SCALE})`;
+export const PROFILE_MODE_ICON_GAP = "19px";
 const PROFILE_MODE_ICON_NUDGE_Y = `calc(${HEADER_SYMBOL_NUDGE_Y} * ${PROFILE_MODE_ICON_SCALE})`;
 
 /** Enter/exit choreography timings (keep in sync with site-header timeouts). */
