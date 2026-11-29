@@ -47,18 +47,30 @@ function ExceptionDateField({
             {DATE_PLACEHOLDER}
           </span>
         ) : null}
-        <input
-          type="date"
-          value={value}
-          min={min || undefined}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
-          className={`auth-input w-full rounded-xl border border-rsvd-border px-3 py-2.5 text-sm disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text ${
-            empty && !disabled
-              ? "bg-rsvd-surface text-transparent"
-              : "bg-rsvd-surface text-rsvd-text"
-          }`}
-        />
+        {disabled ? (
+          // Plain text field — Whale still paints a chevron on disabled type=date.
+          <input
+            type="text"
+            value=""
+            disabled
+            readOnly
+            tabIndex={-1}
+            aria-disabled="true"
+            className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3 py-2.5 text-sm text-rsvd-disabled-text"
+          />
+        ) : (
+          <input
+            type="date"
+            value={value}
+            min={min || undefined}
+            onChange={(event) => onChange(event.target.value)}
+            className={`auth-input w-full rounded-xl border border-rsvd-border px-3 py-2.5 text-sm ${
+              empty
+                ? "bg-rsvd-surface text-transparent"
+                : "bg-rsvd-surface text-rsvd-text"
+            }`}
+          />
+        )}
       </span>
     </label>
   );
