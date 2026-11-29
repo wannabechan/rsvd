@@ -1,10 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
 import { useAuth } from "@/components/auth/auth-context";
-import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
@@ -19,6 +19,7 @@ import {
   type AdminSpace,
   type AdminSpaceRequiredFieldKey,
 } from "@/domain/admin-space";
+import { routes } from "@/lib/routes";
 
 type FieldErrors = Partial<Record<AdminSpaceRequiredFieldKey, string>>;
 
@@ -103,8 +104,8 @@ function applySnapshot(
 
 /** Mobile 매장정보관리 — one attribute per row; cancel resets, save persists. */
 export function OwnerSpaceEditForm() {
+  const router = useRouter();
   const { user, isReady, isLoggedIn } = useAuth();
-  const { leaveToProfile } = useOwnerExit();
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<FormSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,6 +131,7 @@ export function OwnerSpaceEditForm() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const setters = {
     setName,
@@ -245,11 +247,21 @@ export function OwnerSpaceEditForm() {
   }
 
   function handleCancel() {
-    // Same choreography as the owner header ← back arrow.
-    leaveToProfile();
+    // Stay in owner chrome — go to 사장님홈 (header ← still leaves to profile).
+    router.replace(routes.owner);
   }
 
-  async function handleSave() {
+  function scrollEditPageToTop() {
+    const main = document.querySelector("main");
+    if (main instanceof HTMLElement) {
+      main.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  /** Validate first; confirm modal before writing. */
+  function requestSave() {
     if (!user?.email || !spaceId) {
       return;
     }
@@ -257,7 +269,20 @@ export function OwnerSpaceEditForm() {
     if (showRequiredFieldErrors()) {
       return;
     }
+    setConfirmOpen(true);
+  }
+
+  function handleCloseConfirm() {
+    setConfirmOpen(false);
+    scrollEditPageToTop();
+  }
+
+  async function confirmSave() {
+    if (!user?.email || !spaceId) {
+      return;
+    }
     setSaving(true);
+    setError(null);
     try {
       const response = await fetch("/api/owner/space", {
         method: "PUT",
@@ -287,6 +312,7 @@ export function OwnerSpaceEditForm() {
         error?: string;
       };
       if (!response.ok || !data.ok || !data.space) {
+        setConfirmOpen(false);
         setError(data.error ?? "저장에 실패했습니다.");
         setSaving(false);
         return;
@@ -294,8 +320,11 @@ export function OwnerSpaceEditForm() {
       const snap = snapshotFromSpace(data.space);
       setBaseline(snap);
       applySnapshot(snap, setters);
+      setConfirmOpen(false);
       setSaving(false);
+      router.replace(routes.owner);
     } catch {
+      setConfirmOpen(false);
       setError("네트워크 오류가 발생했습니다.");
       setSaving(false);
     }
@@ -538,11 +567,13 @@ export function OwnerSpaceEditForm() {
         <p className="mb-1.5 text-sm font-medium text-rsvd-text">
           활성 상태를 켜고 단골 예약을 받으세요!
         </p>
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
-          <p className="text-sm font-medium text-rsvd-text">활성 상태</p>
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
+          <p className="shrink-0 text-sm font-medium text-rsvd-text">
+            활성 상태
+          </p>
+          <div className="ml-auto flex items-center justify-end gap-1.5">
             <span
-              className={`w-[1.5rem] text-right text-[0.6875rem] leading-none ${
+              className={`text-[0.6875rem] leading-none ${
                 active ? "text-rsvd-text-muted" : "text-rsvd-text"
               }`}
             >
@@ -565,7 +596,7 @@ export function OwnerSpaceEditForm() {
               />
             </button>
             <span
-              className={`w-[1.5rem] text-left text-[0.6875rem] leading-none ${
+              className={`text-[0.6875rem] leading-none ${
                 active ? "text-rsvd-text" : "text-rsvd-text-muted"
               }`}
             >
@@ -592,20 +623,56 @@ export function OwnerSpaceEditForm() {
         </button>
         <button
           type="button"
-          disabled={saving || !spaceId}
-          aria-busy={saving}
-          onClick={() => {
-            void handleSave();
-          }}
-          className={`inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong ${
-            saving
-              ? "disabled:bg-rsvd-brand disabled:text-rsvd-on-brand disabled:hover:bg-rsvd-brand"
-              : "disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-          }`}
+          disabled={saving || !spaceId || confirmOpen}
+          onClick={requestSave}
+          className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
         >
-          {saving ? <ButtonSpinner /> : "저장"}
+          저장
         </button>
       </div>
+
+      {confirmOpen ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="owner-space-save-confirm-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+            <p
+              id="owner-space-save-confirm-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              정보를 저장하시겠습니까?
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleCloseConfirm}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                닫기
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                aria-busy={saving}
+                onClick={() => {
+                  void confirmSave();
+                }}
+                className={`inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong ${
+                  saving
+                    ? "disabled:bg-rsvd-brand disabled:text-rsvd-on-brand disabled:hover:bg-rsvd-brand"
+                    : "disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                }`}
+              >
+                {saving ? <ButtonSpinner /> : "저장"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

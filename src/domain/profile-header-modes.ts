@@ -26,14 +26,18 @@ export const PROFILE_HEADER_MODE_LABEL: Record<ProfileHeaderMode, string> = {
   admin: "관리자페이지",
 };
 
-/** 사장님페이지 sub-modes shown after tapping manager. */
-export const OWNER_PAGE_MODES = ["edit", "open", "exception"] as const;
+/**
+ * 사장님페이지 modes (first = home / manager symbol).
+ * Shown after tapping manager on the profile chrome.
+ */
+export const OWNER_PAGE_MODES = ["home", "edit", "open", "exception"] as const;
 
 export type OwnerPageMode = (typeof OWNER_PAGE_MODES)[number];
 
-export const DEFAULT_OWNER_PAGE_MODE: OwnerPageMode = "edit";
+export const DEFAULT_OWNER_PAGE_MODE: OwnerPageMode = "home";
 
 export const OWNER_PAGE_MODE_LABEL: Record<OwnerPageMode, string> = {
+  home: "사장님홈",
   edit: "매장정보관리",
   open: "영업시간설정",
   exception: "예외영업시간설정",

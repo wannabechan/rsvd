@@ -8,12 +8,18 @@ type SpaceImageCarouselProps = {
   images: string[];
   spaceName: string;
   phoneHref: string;
+  /** Detail page shows ←; owner home omits it. */
+  showBackLink?: boolean;
+  /** Empty-slide fill when no images (default tint). */
+  emptyClassName?: string;
 };
 
 export function SpaceImageCarousel({
   images,
   spaceName,
   phoneHref,
+  showBackLink = true,
+  emptyClassName = "bg-rsvd-tint",
 }: SpaceImageCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -58,20 +64,29 @@ export function SpaceImageCarousel({
                 draggable={false}
               />
             ) : (
-              <div aria-hidden="true" className="aspect-[3/4] w-full bg-rsvd-tint" />
+              <div
+                aria-hidden="true"
+                className={`aspect-[3/4] w-full ${emptyClassName}`}
+              />
             )}
           </div>
         ))}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center justify-between px-3">
-        <Link
-          href={routes.spaceList}
-          aria-label="공간 리스트로 돌아가기"
-          className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
-        >
-          ←
-        </Link>
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center px-3 ${
+          showBackLink ? "justify-between" : "justify-end"
+        }`}
+      >
+        {showBackLink ? (
+          <Link
+            href={routes.spaceList}
+            aria-label="공간 리스트로 돌아가기"
+            className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
+          >
+            ←
+          </Link>
+        ) : null}
 
         {phoneHref ? (
           <a

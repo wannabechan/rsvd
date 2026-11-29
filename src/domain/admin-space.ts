@@ -241,6 +241,28 @@ export function adminSpaceRequiredFieldValuesFromEditable(fields: {
   };
 }
 
+/** Owner store-info registration complete (all required fields filled). */
+export function isOwnerSpaceInfoComplete(space: AdminSpace): boolean {
+  return (
+    adminSpaceMissingRequiredFields(
+      adminSpaceRequiredFieldValuesFromEditable({
+        name: space.name,
+        address: space.address,
+        contact: space.contact,
+        adminEmail: space.adminEmail,
+        inviteChannel: space.inviteChannel,
+        inviteHandle: space.inviteHandle,
+        notices: normalizeNoticesText(space.notices),
+        heroImage: space.heroImage,
+        bookingBufferDays: space.bookingBufferDays,
+        maxBookingDays: space.maxBookingDays,
+        minPartySize: space.minPartySize,
+        maxPartySize: space.maxPartySize,
+      }),
+    ).length === 0
+  );
+}
+
 /** 단골수 from stored regularMembers (fallback: regularUserIds). */
 export function adminSpaceRegularCount(space: AdminSpace): number {
   if (Array.isArray(space.regularMembers) && space.regularMembers.length > 0) {
@@ -397,6 +419,28 @@ export function formatExceptionKind(kind: ExceptionKind): string {
 
 export function formatSlotSummary(slot: TimeSlot): string {
   return `${slot.start} - ${slot.end} · 간격 ${slot.intervalMinutes}분 · 예약 허용 ${slot.maxReservations}회`;
+}
+
+/** One display line per weekday (e.g. `월요일 09:00 - 18:00` / `월요일 휴무`). */
+export function formatWeekdayHoursLine(
+  day: WeekdayKey,
+  schedule: WeekdaySchedule | undefined,
+): string {
+  const label = WEEKDAY_LABELS[day];
+  const slots = schedule?.slots ?? [];
+  if (slots.length === 0) {
+    return `${label} 휴무`;
+  }
+  const ranges = slots.map((slot) => `${slot.start} - ${slot.end}`).join(", ");
+  return `${label} ${ranges}`;
+}
+
+export function formatWeeklyHoursLines(
+  weeklyHours: Record<WeekdayKey, WeekdaySchedule>,
+): string[] {
+  return WEEKDAY_KEYS.map((day) =>
+    formatWeekdayHoursLine(day, weeklyHours[day]),
+  );
 }
 
 /** Display like `08-20 (목)`. */

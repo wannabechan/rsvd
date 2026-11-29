@@ -196,6 +196,7 @@ export async function PUT(request: Request) {
       }
 
       revalidatePath(routes.owner);
+      revalidatePath(routes.ownerEdit);
       revalidatePath(routes.adminSpaces);
       revalidatePath(routes.spaceList);
       revalidatePath(routes.spaceDetail(owned.id));

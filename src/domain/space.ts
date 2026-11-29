@@ -45,6 +45,8 @@ export type SpaceItem = {
   recentReservers: SpaceReserver[];
   /** Full notice text; blank lines are significant. */
   notice: string;
+  /** Weekly hours, one display line per weekday (월…일). */
+  weeklyHoursLines: string[];
 };
 
 /** Avatar order among likers: recent reservation → recent like → userId. */

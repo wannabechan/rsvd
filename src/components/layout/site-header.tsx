@@ -22,6 +22,10 @@ import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import {
+  isOwnerSpaceInfoComplete,
+  type AdminSpace,
+} from "@/domain/admin-space";
+import {
   DEFAULT_PROFILE_HEADER_MODE,
   OWNER_PAGE_MODES,
   profileHeaderModesForUser,
@@ -113,14 +117,46 @@ export function SiteHeader() {
     }
     clearAnimTimers();
     setOwnerAnim("to-owner-1");
+
+    // Resolve landing: draft → 매장정보, complete → 사장님홈.
+    const landingPromise = (async (): Promise<string> => {
+      const email = user?.email;
+      if (!email) {
+        return routes.owner;
+      }
+      try {
+        const response = await fetch(
+          `/api/owner/space?e=${encodeURIComponent(email)}`,
+          { credentials: "same-origin" },
+        );
+        const data = (await response.json()) as {
+          ok: boolean;
+          space?: AdminSpace;
+        };
+        if (
+          response.ok &&
+          data.ok &&
+          data.space &&
+          !isOwnerSpaceInfoComplete(data.space)
+        ) {
+          return routes.ownerEdit;
+        }
+      } catch {
+        // Fall through to home.
+      }
+      return routes.owner;
+    })();
+
     const t1 = window.setTimeout(() => {
-      // replace so owner routes don't sit under profile in history (X = pre-profile).
-      router.replace(routes.owner);
-      setOwnerAnim("to-owner-2");
-      const t2 = window.setTimeout(() => {
-        setOwnerAnim("idle");
-      }, PROFILE_OWNER_SUB_MS + 120);
-      animTimersRef.current.push(t2);
+      void landingPromise.then((dest) => {
+        // replace so owner routes don't sit under profile in history (X = pre-profile).
+        router.replace(dest);
+        setOwnerAnim("to-owner-2");
+        const t2 = window.setTimeout(() => {
+          setOwnerAnim("idle");
+        }, PROFILE_OWNER_SUB_MS + 120);
+        animTimersRef.current.push(t2);
+      });
     }, PROFILE_OWNER_PRIMARY_MS);
     animTimersRef.current.push(t1);
   }
@@ -234,7 +270,7 @@ export function SiteHeader() {
               onSelect={handleProfileModeSelect}
               ownerChrome={ownerChromeVisible}
               ownerModes={OWNER_PAGE_MODES}
-              ownerSelected={ownerMode ?? "edit"}
+              ownerSelected={ownerMode ?? "home"}
               onOwnerSelect={handleOwnerModeSelect}
               anim={ownerAnim}
             />

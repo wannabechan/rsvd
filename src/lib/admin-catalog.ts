@@ -11,6 +11,7 @@ import {
   adminSpaceRequiredFieldValuesFromEditable,
   adminSpaceReservationCount,
   createEmptyWeekSchedule,
+  formatWeeklyHoursLines,
   inviteHandleFromSpaceName,
   normalizeNoticesText,
   normalizeSpaceCreatedAt,
@@ -915,6 +916,9 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     lastLikedAt: space.lastLikedAt || "",
     recentReservers,
     notice: normalizeNoticesText(space.notices),
+    weeklyHoursLines: formatWeeklyHoursLines(
+      space.weeklyHours ?? createEmptyWeekSchedule(),
+    ),
   };
 }
 

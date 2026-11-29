@@ -41,6 +41,7 @@ const MODE_ICON: Record<ProfileHeaderMode, string> = {
 };
 
 const OWNER_MODE_ICON: Record<OwnerPageMode, string> = {
+  home: brandLogos.symbolManager,
   edit: brandLogos.symbolEdit,
   open: brandLogos.symbolOpen,
   exception: brandLogos.symbolException,
@@ -124,14 +125,6 @@ export function ProfileHeaderModes({
           role="tablist"
           aria-label="사장님페이지 모드"
         >
-          <ModeButton
-            label={PROFILE_HEADER_MODE_LABEL.manager}
-            src={MODE_ICON.manager}
-            selected={false}
-            faded
-            disabled
-            onClick={() => {}}
-          />
           {ownerModes.map((mode, index) => {
             const isSelected = mode === ownerSelected;
             const stagger = ownerCollapsing
