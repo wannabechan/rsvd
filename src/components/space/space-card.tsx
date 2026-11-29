@@ -58,17 +58,13 @@ export function SpaceCard({ space }: SpaceCardProps) {
 
   return (
     <article className="min-w-0 space-y-2">
-      {isReady && isLoggedIn ? (
-        <Link
-          href={detailHref}
-          className="block pb-1"
-          aria-label={`${space.name} 상세 보기`}
-        >
-          {thumbnailMedia}
-        </Link>
-      ) : (
-        <div className="block pb-1">{thumbnailMedia}</div>
-      )}
+      <Link
+        href={detailHref}
+        className="block pb-1"
+        aria-label={`${space.name} 상세 보기`}
+      >
+        {thumbnailMedia}
+      </Link>
 
       <div className="flex min-w-0 items-center gap-2">
         <h2
