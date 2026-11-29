@@ -334,6 +334,34 @@ export async function getCatalogSpaceById(
   return spaces.find((space) => space.id === id) ?? null;
 }
 
+/** Space owned by this admin email (owner-verified manager match). */
+export async function getCatalogSpaceByAdminEmail(
+  email: string,
+): Promise<AdminSpace | null> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return null;
+  }
+  const matches = (await listCatalogSpaces()).filter(
+    (space) => normalizeEmail(space.adminEmail) === normalized,
+  );
+  if (matches.length === 0) {
+    return null;
+  }
+  if (matches.length === 1) {
+    return matches[0];
+  }
+  matches.sort((a, b) => {
+    if (a.active !== b.active) {
+      return a.active ? -1 : 1;
+    }
+    const aMs = Date.parse(normalizeSpaceCreatedAt(a)) || 0;
+    const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
+    return bMs - aMs;
+  });
+  return matches[0];
+}
+
 export async function saveCatalogSpaces(spaces: AdminSpace[]): Promise<void> {
   await getRedis().set(SPACES_KEY, spaces);
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/components/auth/auth-context";
@@ -109,28 +108,19 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         />
       </section>
 
-      <div className="mt-5 flex items-center gap-1.5">
-        <div
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
-          aria-label="단골 사용자"
-        >
-          {recentReservers.map((reserver) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={reserver.id}
-              src={reserver.imageUrl}
-              alt=""
-              className="h-7 w-7 rounded-full object-cover ring-1 ring-rsvd-border"
-            />
-          ))}
-        </div>
-        <Link
-          href={routes.spaceList}
-          aria-label="공간 리스트로 돌아가기"
-          className="inline-flex h-[2.25rem] w-[2.25rem] shrink-0 items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-disabled-bg"
-        >
-          ←
-        </Link>
+      <div
+        className="mt-5 flex min-w-0 flex-wrap items-center gap-1.5"
+        aria-label="단골 사용자"
+      >
+        {recentReservers.map((reserver) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={reserver.id}
+            src={reserver.imageUrl}
+            alt=""
+            className="h-7 w-7 rounded-full object-cover ring-1 ring-rsvd-border"
+          />
+        ))}
       </div>
     </article>
   );

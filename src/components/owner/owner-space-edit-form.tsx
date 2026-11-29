@@ -1,0 +1,604 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
+import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
+import { useAuth } from "@/components/auth/auth-context";
+import { ButtonSpinner } from "@/components/ui/button-spinner";
+import {
+  ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
+  adminSpaceMissingRequiredFields,
+  noticesToEditableText,
+  SPACE_HERO_IMAGE_MAX,
+  SPACE_INVITE_CHANNEL_DEFAULT,
+  SPACE_MENU_IMAGES_MAX,
+  SPACE_NAME_PLACEHOLDER,
+  SPACE_NOTICE_PLACEHOLDER,
+  SPACE_OTHER_IMAGES_MAX,
+  type AdminSpace,
+  type AdminSpaceRequiredFieldKey,
+} from "@/domain/admin-space";
+
+type FieldErrors = Partial<Record<AdminSpaceRequiredFieldKey, string>>;
+
+type FormSnapshot = {
+  name: string;
+  address: string;
+  contact: string;
+  adminEmail: string;
+  inviteChannel: string;
+  inviteHandle: string;
+  noticesText: string;
+  heroImages: string[];
+  menuImages: string[];
+  otherImages: string[];
+  bookingBufferDays: string;
+  maxBookingDays: string;
+  minPartySize: string;
+  maxPartySize: string;
+  active: boolean;
+};
+
+function fieldDomId(key: AdminSpaceRequiredFieldKey): string {
+  return `owner-space-field-${key}`;
+}
+
+function snapshotFromSpace(space: AdminSpace): FormSnapshot {
+  return {
+    name: space.name,
+    address: space.address,
+    contact: space.contact,
+    adminEmail: space.adminEmail,
+    inviteChannel: space.inviteChannel || SPACE_INVITE_CHANNEL_DEFAULT,
+    inviteHandle: space.inviteHandle || "",
+    noticesText: noticesToEditableText(space.notices),
+    heroImages: space.heroImage ? [space.heroImage] : [],
+    menuImages: [...space.menuImages],
+    otherImages: [...space.otherImages],
+    bookingBufferDays: String(space.bookingBufferDays),
+    maxBookingDays: String(space.maxBookingDays),
+    minPartySize: String(space.minPartySize),
+    maxPartySize: String(space.maxPartySize),
+    active: space.active,
+  };
+}
+
+function applySnapshot(
+  snap: FormSnapshot,
+  setters: {
+    setName: (v: string) => void;
+    setAddress: (v: string) => void;
+    setContact: (v: string) => void;
+    setAdminEmail: (v: string) => void;
+    setInviteChannel: (v: string) => void;
+    setInviteHandle: (v: string) => void;
+    setNoticesText: (v: string) => void;
+    setHeroImages: (v: string[]) => void;
+    setMenuImages: (v: string[]) => void;
+    setOtherImages: (v: string[]) => void;
+    setBookingBufferDays: (v: string) => void;
+    setMaxBookingDays: (v: string) => void;
+    setMinPartySize: (v: string) => void;
+    setMaxPartySize: (v: string) => void;
+    setActive: (v: boolean) => void;
+  },
+) {
+  setters.setName(snap.name);
+  setters.setAddress(snap.address);
+  setters.setContact(snap.contact);
+  setters.setAdminEmail(snap.adminEmail);
+  setters.setInviteChannel(snap.inviteChannel);
+  setters.setInviteHandle(snap.inviteHandle);
+  setters.setNoticesText(snap.noticesText);
+  setters.setHeroImages([...snap.heroImages]);
+  setters.setMenuImages([...snap.menuImages]);
+  setters.setOtherImages([...snap.otherImages]);
+  setters.setBookingBufferDays(snap.bookingBufferDays);
+  setters.setMaxBookingDays(snap.maxBookingDays);
+  setters.setMinPartySize(snap.minPartySize);
+  setters.setMaxPartySize(snap.maxPartySize);
+  setters.setActive(snap.active);
+}
+
+/** Mobile 매장정보관리 — one attribute per row; cancel resets, save persists. */
+export function OwnerSpaceEditForm() {
+  const { user, isReady, isLoggedIn } = useAuth();
+  const [spaceId, setSpaceId] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<FormSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [contact, setContact] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [inviteChannel, setInviteChannel] = useState(
+    SPACE_INVITE_CHANNEL_DEFAULT,
+  );
+  const [inviteHandle, setInviteHandle] = useState("");
+  const [noticesText, setNoticesText] = useState("");
+  const [heroImages, setHeroImages] = useState<string[]>([]);
+  const [menuImages, setMenuImages] = useState<string[]>([]);
+  const [otherImages, setOtherImages] = useState<string[]>([]);
+  const [bookingBufferDays, setBookingBufferDays] = useState("0");
+  const [maxBookingDays, setMaxBookingDays] = useState("30");
+  const [minPartySize, setMinPartySize] = useState("1");
+  const [maxPartySize, setMaxPartySize] = useState("4");
+  const [active, setActive] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
+
+  const setters = {
+    setName,
+    setAddress,
+    setContact,
+    setAdminEmail,
+    setInviteChannel,
+    setInviteHandle,
+    setNoticesText,
+    setHeroImages,
+    setMenuImages,
+    setOtherImages,
+    setBookingBufferDays,
+    setMaxBookingDays,
+    setMinPartySize,
+    setMaxPartySize,
+    setActive,
+  };
+
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
+      return;
+    }
+
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const response = await fetch(
+          `/api/owner/space?e=${encodeURIComponent(user!.email)}`,
+          { credentials: "same-origin" },
+        );
+        const data = (await response.json()) as {
+          ok: boolean;
+          space?: AdminSpace;
+          error?: string;
+        };
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok || !data.ok || !data.space) {
+          setLoadError(data.error ?? "매장 정보를 불러오지 못했습니다.");
+          setLoading(false);
+          return;
+        }
+        const snap = snapshotFromSpace(data.space);
+        setSpaceId(data.space.id);
+        setBaseline(snap);
+        applySnapshot(snap, setters);
+        setLoading(false);
+      } catch {
+        if (!cancelled) {
+          setLoadError("네트워크 오류가 발생했습니다.");
+          setLoading(false);
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+    // Load once per authenticated owner email.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+
+  function clearFieldError(key: AdminSpaceRequiredFieldKey) {
+    setFieldErrors((current) => {
+      if (!current[key]) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function requiredFieldValues() {
+    return {
+      name,
+      address,
+      contact,
+      adminEmail,
+      inviteChannel,
+      inviteHandle,
+      notices: noticesText,
+      heroImage: heroImages[0] ?? "",
+      bookingBufferDays,
+      maxBookingDays,
+      minPartySize,
+      maxPartySize,
+    };
+  }
+
+  function showRequiredFieldErrors(): boolean {
+    const missing = adminSpaceMissingRequiredFields(requiredFieldValues());
+    if (missing.length === 0) {
+      setFieldErrors({});
+      return false;
+    }
+    const next: FieldErrors = {};
+    for (const key of missing) {
+      next[key] = ADMIN_SPACE_REQUIRED_FIELD_MESSAGE;
+    }
+    setFieldErrors(next);
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById(fieldDomId(missing[0]))
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return true;
+  }
+
+  function handleCancel() {
+    if (!baseline) {
+      return;
+    }
+    setError(null);
+    setFieldErrors({});
+    applySnapshot(baseline, setters);
+  }
+
+  async function handleSave() {
+    if (!user?.email || !spaceId) {
+      return;
+    }
+    setError(null);
+    if (showRequiredFieldErrors()) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await fetch("/api/owner/space", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          email: user.email,
+          id: spaceId,
+          name,
+          address,
+          contact,
+          adminEmail,
+          notices: noticesText,
+          heroImage: heroImages[0] ?? "",
+          menuImages,
+          otherImages,
+          bookingBufferDays: Number(bookingBufferDays),
+          maxBookingDays: Number(maxBookingDays),
+          minPartySize: Number(minPartySize),
+          maxPartySize: Number(maxPartySize),
+          active,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        space?: AdminSpace;
+        error?: string;
+      };
+      if (!response.ok || !data.ok || !data.space) {
+        setError(data.error ?? "저장에 실패했습니다.");
+        setSaving(false);
+        return;
+      }
+      const snap = snapshotFromSpace(data.space);
+      setBaseline(snap);
+      applySnapshot(snap, setters);
+      setSaving(false);
+    } catch {
+      setError("네트워크 오류가 발생했습니다.");
+      setSaving(false);
+    }
+  }
+
+  if (!isReady || loading) {
+    return <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>;
+  }
+
+  if (loadError) {
+    return (
+      <p className="text-sm text-rsvd-danger" role="alert">
+        {loadError}
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <Field id={fieldDomId("name")} label="공간명칭" error={fieldErrors.name}>
+        <input
+          value={name}
+          onChange={(event) => {
+            clearFieldError("name");
+            setName(event.target.value);
+          }}
+          placeholder={SPACE_NAME_PLACEHOLDER}
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
+        />
+      </Field>
+
+      <div id={fieldDomId("address")}>
+        <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
+          주소
+        </span>
+        <AdminAddressSearchField
+          value={address}
+          onChange={(next) => {
+            clearFieldError("address");
+            setAddress(next);
+          }}
+        />
+        {fieldErrors.address ? (
+          <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
+            {fieldErrors.address}
+          </p>
+        ) : null}
+      </div>
+
+      <Field
+        id={fieldDomId("contact")}
+        label="연락처"
+        error={fieldErrors.contact}
+      >
+        <input
+          value={contact}
+          onChange={(event) => {
+            clearFieldError("contact");
+            setContact(event.target.value);
+          }}
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("adminEmail")}
+        label="관리자 이메일"
+        error={fieldErrors.adminEmail}
+      >
+        <input
+          type="email"
+          value={adminEmail}
+          readOnly
+          tabIndex={-1}
+          aria-readonly="true"
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("inviteChannel")}
+        label="초대채널"
+        error={fieldErrors.inviteChannel}
+      >
+        <input
+          value={inviteChannel}
+          readOnly
+          tabIndex={-1}
+          aria-readonly="true"
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("inviteHandle")}
+        label="초대아이디"
+        error={fieldErrors.inviteHandle}
+      >
+        <input
+          value={inviteHandle}
+          readOnly
+          tabIndex={-1}
+          aria-readonly="true"
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("notices")}
+        label="공지사항"
+        error={fieldErrors.notices}
+      >
+        <textarea
+          value={noticesText}
+          onChange={(event) => {
+            clearFieldError("notices");
+            setNoticesText(event.target.value);
+          }}
+          rows={6}
+          placeholder={SPACE_NOTICE_PLACEHOLDER}
+          className="auth-input w-full whitespace-pre-wrap rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
+        />
+      </Field>
+
+      <div id={fieldDomId("heroImage")}>
+        <AdminSpaceImageField
+          label="대표 이미지 (필수)"
+          urls={heroImages}
+          maxCount={SPACE_HERO_IMAGE_MAX}
+          onChange={(urls) => {
+            clearFieldError("heroImage");
+            setHeroImages(urls);
+          }}
+        />
+        {fieldErrors.heroImage ? (
+          <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
+            {fieldErrors.heroImage}
+          </p>
+        ) : null}
+      </div>
+
+      <AdminSpaceImageField
+        label="메뉴 이미지"
+        urls={menuImages}
+        maxCount={SPACE_MENU_IMAGES_MAX}
+        onChange={setMenuImages}
+      />
+      <AdminSpaceImageField
+        label="기타 이미지"
+        urls={otherImages}
+        maxCount={SPACE_OTHER_IMAGES_MAX}
+        onChange={setOtherImages}
+      />
+
+      <Field
+        id={fieldDomId("bookingBufferDays")}
+        label="몇일 전까지 예약 가능?"
+        error={fieldErrors.bookingBufferDays}
+      >
+        <input
+          type="number"
+          min={0}
+          value={bookingBufferDays}
+          onChange={(event) => {
+            clearFieldError("bookingBufferDays");
+            setBookingBufferDays(event.target.value);
+          }}
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("maxBookingDays")}
+        label="몇일 후까지 예약 가능?"
+        error={fieldErrors.maxBookingDays}
+      >
+        <input
+          type="number"
+          min={0}
+          value={maxBookingDays}
+          onChange={(event) => {
+            clearFieldError("maxBookingDays");
+            setMaxBookingDays(event.target.value);
+          }}
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("minPartySize")}
+        label="예약 가능 최소 인원?"
+        error={fieldErrors.minPartySize}
+      >
+        <input
+          type="number"
+          min={1}
+          value={minPartySize}
+          onChange={(event) => {
+            clearFieldError("minPartySize");
+            setMinPartySize(event.target.value);
+          }}
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <Field
+        id={fieldDomId("maxPartySize")}
+        label="예약 가능 최대 인원?"
+        error={fieldErrors.maxPartySize}
+      >
+        <input
+          type="number"
+          min={1}
+          value={maxPartySize}
+          onChange={(event) => {
+            clearFieldError("maxPartySize");
+            setMaxPartySize(event.target.value);
+          }}
+          className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+        />
+      </Field>
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
+        <p className="text-sm font-medium text-rsvd-text">활성 상태</p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={active}
+          aria-label="활성 여부"
+          onClick={() => setActive((value) => !value)}
+          className={`relative h-6 w-11 rounded-full transition ${
+            active ? "bg-rsvd-brand" : "bg-rsvd-border"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+              active ? "translate-x-5" : "translate-x-0"
+            }`}
+          />
+        </button>
+      </div>
+
+      {error ? (
+        <p className="text-sm text-rsvd-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex justify-end gap-2 pt-1">
+        <button
+          type="button"
+          disabled={saving || !baseline}
+          onClick={handleCancel}
+          className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-4 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+        >
+          취소
+        </button>
+        <button
+          type="button"
+          disabled={saving || !spaceId}
+          aria-busy={saving}
+          onClick={() => {
+            void handleSave();
+          }}
+          className={`inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong ${
+            saving
+              ? "disabled:bg-rsvd-brand disabled:text-rsvd-on-brand disabled:hover:bg-rsvd-brand"
+              : "disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+          }`}
+        >
+          {saving ? <ButtonSpinner /> : "저장"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  id,
+  label,
+  error,
+  children,
+}: {
+  id?: string;
+  label: string;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div id={id} className="block">
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
+          {label}
+        </span>
+        {children}
+      </label>
+      {error ? (
+        <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

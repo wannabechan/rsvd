@@ -90,7 +90,7 @@ export default function ProfilePage() {
 
   if (!showProfileBody) {
     return (
-      <div className="min-h-0 flex-1 bg-rsvd-bg" aria-hidden />
+      <div className="min-h-0 flex-1 bg-rsvd-surface" aria-hidden />
     );
   }
 
@@ -212,7 +212,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-4 pt-4 pb-6">
+    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface px-4 pt-4 pb-6">
       <section aria-labelledby="profile-avatar-heading">
         <h2
           id="profile-avatar-heading"

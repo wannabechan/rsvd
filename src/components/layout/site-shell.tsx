@@ -45,7 +45,7 @@ function MobileShell({ children }: { children: ReactNode }) {
           className="mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden bg-rsvd-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-rsvd-text"
         >
           <SiteHeader />
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
             {children}
           </main>
         </div>
