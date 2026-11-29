@@ -127,10 +127,6 @@ export function SiteHeader() {
   }
 
   function leaveProfile() {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-      return;
-    }
     router.replace(routes.spaceList);
   }
 
