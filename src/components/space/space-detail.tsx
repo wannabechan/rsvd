@@ -153,7 +153,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         <div className="flex shrink-0 items-center gap-1">
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
             <span
-              className={`inline-flex translate-y-[2px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS}`}
+              className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS}`}
             >
               <HeartIcon
                 className={`fill-rsvd-danger text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}

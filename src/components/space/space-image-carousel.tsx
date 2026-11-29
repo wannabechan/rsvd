@@ -144,7 +144,7 @@ export function SpaceImageCarousel({
                 <HeartIcon
                   filled={favoriteSelected}
                   strokeWidth={1}
-                  className="h-[2.244375rem] w-[2.244375rem] -translate-y-[1px] text-rsvd-on-brand"
+                  className="h-[2.13215625rem] w-[2.13215625rem] text-rsvd-on-brand"
                 />
               </button>
             ) : null}
