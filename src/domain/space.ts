@@ -81,7 +81,11 @@ export function spaceRegularsToAvatarStack(
 export const MY_LIKED_SPACES_EMPTY_MESSAGE =
   "아직 애정하는 단골 매장이 없네요.\n'+' 버튼으로 단골 맺기를 요청하세요.";
 
-/** Heart count shown in UI: reservation-chat setups, minimum 1 when exposed. */
+/**
+ * Heart count shown in UI.
+ * Minimum 1 once a space has any 단골 — including the founding applicant on
+ * candidate-created drafts that are not yet publicly exposed.
+ */
 export function displayLikeCount(totalLikeCount: number): number {
   return Math.max(totalLikeCount, 1);
 }

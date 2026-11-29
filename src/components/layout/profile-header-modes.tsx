@@ -8,6 +8,8 @@ import {
 } from "@/lib/header-logo-layout";
 import {
   DEFAULT_PROFILE_HEADER_MODE,
+  isOwnerPageModeImplemented,
+  isProfileModeImplemented,
   OWNER_PAGE_MODE_LABEL,
   PROFILE_HEADER_MODE_LABEL,
   type OwnerPageMode,
@@ -99,14 +101,15 @@ export function ProfileHeaderModes({
         >
           {modes.map((mode) => {
             const isSelected = !ownerChrome && mode === active;
+            const wired = isProfileModeImplemented(mode);
             return (
               <ModeButton
                 key={mode}
                 label={PROFILE_HEADER_MODE_LABEL[mode]}
                 src={MODE_ICON[mode]}
                 selected={isSelected}
-                faded={false}
-                disabled={primaryLeaving}
+                faded={!wired}
+                disabled={primaryLeaving || !wired}
                 onClick={() => {
                   onSelect(mode);
                 }}
@@ -127,6 +130,7 @@ export function ProfileHeaderModes({
         >
           {ownerModes.map((mode, index) => {
             const isSelected = mode === ownerSelected;
+            const wired = isOwnerPageModeImplemented(mode);
             const stagger = ownerCollapsing
               ? (ownerModes.length - 1 - index) * 55
               : index * 55;
@@ -135,9 +139,9 @@ export function ProfileHeaderModes({
                 key={mode}
                 label={OWNER_PAGE_MODE_LABEL[mode]}
                 src={OWNER_MODE_ICON[mode]}
-                selected={isSelected}
-                faded={false}
-                disabled={ownerCollapsing}
+                selected={isSelected && wired}
+                faded={!wired}
+                disabled={ownerCollapsing || !wired}
                 className={
                   ownerExpanding
                     ? "profile-modes-sub-in"

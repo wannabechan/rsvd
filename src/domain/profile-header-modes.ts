@@ -43,19 +43,29 @@ export const OWNER_PAGE_MODE_LABEL: Record<OwnerPageMode, string> = {
   exception: "예외영업시간설정",
 };
 
+/** Modes with a real page today (others stay visible but disabled). */
+export const OWNER_PAGE_MODES_IMPLEMENTED: ReadonlySet<OwnerPageMode> = new Set([
+  "home",
+  "edit",
+]);
+
+export function isOwnerPageModeImplemented(mode: OwnerPageMode): boolean {
+  return OWNER_PAGE_MODES_IMPLEMENTED.has(mode);
+}
+
 /**
  * Buttons shown on the profile header by privilege:
  * - all users → symbol, calendar, setting
  * - manager before owner verify → + lock
  * - manager after owner verify → + manager
- * - admin → + admin
+ * - admin → + admin (and manager when also ownerVerified)
  */
 export function profileHeaderModesForUser(
   user: Pick<AuthUser, "role" | "canOwnerVerify" | "ownerVerified">,
 ): ProfileHeaderMode[] {
   const base: ProfileHeaderMode[] = ["symbol", "calendar", "setting"];
   if (user.role === "admin") {
-    return [...base, "admin"];
+    return user.ownerVerified ? [...base, "manager", "admin"] : [...base, "admin"];
   }
   if (user.ownerVerified) {
     return [...base, "manager"];
@@ -64,4 +74,9 @@ export function profileHeaderModesForUser(
     return [...base, "lock"];
   }
   return base;
+}
+
+/** Profile chrome icons that are not yet wired to a destination. */
+export function isProfileModeImplemented(mode: ProfileHeaderMode): boolean {
+  return mode !== "symbol" && mode !== "calendar";
 }

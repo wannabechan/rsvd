@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { isValidEmail, normalizeEmail } from "@/domain/auth";
+import { normalizeEmail } from "@/domain/auth";
 import {
   getCatalogSpaceByAdminEmail,
   getCatalogSpaceById,
@@ -8,10 +8,8 @@ import {
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
-import {
-  buildAuthUser,
-  isUserStoreConfigured,
-} from "@/lib/user-store";
+import { requireOwnerSession } from "@/lib/session";
+import { isUserStoreConfigured } from "@/lib/user-store";
 
 function incompleteErrorMessage(error: unknown): string | null {
   if (!(error instanceof Error)) {
@@ -57,29 +55,7 @@ function asNonNegInt(value: unknown, fallback: number): number {
   return Math.floor(n);
 }
 
-async function requireOwnerUser(emailRaw: string) {
-  const email = normalizeEmail(emailRaw);
-  if (!isValidEmail(email)) {
-    return {
-      error: NextResponse.json(
-        { ok: false, error: "올바른 이메일을 입력해 주세요." },
-        { status: 400 },
-      ),
-    };
-  }
-  const user = await buildAuthUser(email);
-  if (!user.ownerVerified) {
-    return {
-      error: NextResponse.json(
-        { ok: false, error: "사장님 인증이 필요합니다." },
-        { status: 403 },
-      ),
-    };
-  }
-  return { email, user };
-}
-
-export async function GET(request: Request) {
+export async function GET() {
   try {
     if (!isUserStoreConfigured()) {
       return NextResponse.json(
@@ -88,13 +64,9 @@ export async function GET(request: Request) {
       );
     }
 
-    const emailParam =
-      new URL(request.url).searchParams.get("e") ??
-      new URL(request.url).searchParams.get("email") ??
-      "";
-    const auth = await requireOwnerUser(emailParam);
-    if ("error" in auth) {
-      return auth.error;
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     const space = await getCatalogSpaceByAdminEmail(auth.email);
@@ -124,14 +96,14 @@ export async function PUT(request: Request) {
       );
     }
 
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const body = (await request.json()) as Partial<AdminSpaceEditableFields> & {
-      email?: string;
       id?: string;
     };
-    const auth = await requireOwnerUser(body.email ?? "");
-    if ("error" in auth) {
-      return auth.error;
-    }
 
     const owned = await getCatalogSpaceByAdminEmail(auth.email);
     if (!owned) {

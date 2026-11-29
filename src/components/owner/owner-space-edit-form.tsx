@@ -102,12 +102,11 @@ function applySnapshot(
   setters.setActive(snap.active);
 }
 
-/** Mobile 매장정보관리 — one attribute per row; cancel resets, save persists. */
+/** Mobile 매장정보관리 — one attribute per row; cancel → 사장님홈, save persists. */
 export function OwnerSpaceEditForm() {
   const router = useRouter();
   const { user, isReady, isLoggedIn } = useAuth();
   const [spaceId, setSpaceId] = useState<string | null>(null);
-  const [baseline, setBaseline] = useState<FormSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -161,10 +160,9 @@ export function OwnerSpaceEditForm() {
       setLoading(true);
       setLoadError(null);
       try {
-        const response = await fetch(
-          `/api/owner/space?e=${encodeURIComponent(user!.email)}`,
-          { credentials: "same-origin" },
-        );
+        const response = await fetch("/api/owner/space", {
+          credentials: "same-origin",
+        });
         const data = (await response.json()) as {
           ok: boolean;
           space?: AdminSpace;
@@ -180,7 +178,6 @@ export function OwnerSpaceEditForm() {
         }
         const snap = snapshotFromSpace(data.space);
         setSpaceId(data.space.id);
-        setBaseline(snap);
         applySnapshot(snap, setters);
         setLoading(false);
       } catch {
@@ -228,19 +225,35 @@ export function OwnerSpaceEditForm() {
   }
 
   function showRequiredFieldErrors(): boolean {
-    const missing = adminSpaceMissingRequiredFields(requiredFieldValues());
-    if (missing.length === 0) {
-      setFieldErrors({});
-      return false;
-    }
+    const values = requiredFieldValues();
+    const missing = adminSpaceMissingRequiredFields(values);
     const next: FieldErrors = {};
     for (const key of missing) {
       next[key] = ADMIN_SPACE_REQUIRED_FIELD_MESSAGE;
     }
+    const min = Number(values.minPartySize);
+    const max = Number(values.maxPartySize);
+    if (
+      Number.isFinite(min) &&
+      Number.isFinite(max) &&
+      min >= 1 &&
+      max >= 1 &&
+      min > max
+    ) {
+      next.minPartySize = "최소 인원은 최대 인원보다 클 수 없습니다.";
+      next.maxPartySize = "최대 인원은 최소 인원보다 작을 수 없습니다.";
+    }
+    if (Object.keys(next).length === 0) {
+      setFieldErrors({});
+      return false;
+    }
     setFieldErrors(next);
+    const firstKey =
+      missing[0] ??
+      ("minPartySize" in next ? "minPartySize" : "maxPartySize");
     window.requestAnimationFrame(() => {
       document
-        .getElementById(fieldDomId(missing[0]))
+        .getElementById(fieldDomId(firstKey))
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
     return true;
@@ -289,7 +302,6 @@ export function OwnerSpaceEditForm() {
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          email: user.email,
           id: spaceId,
           name,
           address,
@@ -317,9 +329,7 @@ export function OwnerSpaceEditForm() {
         setSaving(false);
         return;
       }
-      const snap = snapshotFromSpace(data.space);
-      setBaseline(snap);
-      applySnapshot(snap, setters);
+      applySnapshot(snapshotFromSpace(data.space), setters);
       setConfirmOpen(false);
       setSaving(false);
       router.replace(routes.owner);
@@ -346,7 +356,7 @@ export function OwnerSpaceEditForm() {
     <div className="space-y-5">
       <Field
         id={fieldDomId("name")}
-        label="공간명칭"
+        label="매장명칭"
         required
         error={fieldErrors.name}
       >

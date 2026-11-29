@@ -1,6 +1,7 @@
 /**
  * Browser auth adapter. Codes and passwords go through server APIs.
- * Session stays in localStorage until a shared session cookie is introduced.
+ * Auth identity is the signed HttpOnly `rsvd_session` cookie; localStorage
+ * caches the AuthUser for fast UI paint only.
  */
 
 import {
@@ -80,6 +81,42 @@ export function writeStoredSession(user: AuthUser | null) {
     return;
   }
   writeJson(SESSION_KEY, normalizeSessionUser(user));
+}
+
+/** Validate HttpOnly session cookie and return current AuthUser. */
+export async function fetchServerSession(): Promise<
+  { ok: true; user: AuthUser } | { ok: false; error: string }
+> {
+  try {
+    const response = await fetch("/api/auth/session", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const data = (await response.json()) as ApiResult<{ user: AuthUser }>;
+    if (!data.ok) {
+      return data;
+    }
+    const user = normalizeSessionUser(data.user);
+    if (!user) {
+      return { ok: false, error: "세션 응답이 올바르지 않습니다." };
+    }
+    writeStoredSession(user);
+    return { ok: true, user };
+  } catch {
+    return { ok: false, error: "네트워크 오류가 발생했습니다." };
+  }
+}
+
+/** Clear signed session cookie on the server. */
+export async function clearServerSession(): Promise<void> {
+  try {
+    await fetch("/api/auth/session", {
+      method: "DELETE",
+      credentials: "same-origin",
+    });
+  } catch {
+    // Best-effort; local cache is cleared by caller.
+  }
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<ApiResult<T>> {

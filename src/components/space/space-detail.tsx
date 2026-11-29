@@ -85,7 +85,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
           <button
             type="button"
             aria-label={`${space.name} 메신저 예약`}
-            className="messenger-attention inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+            className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
             onClick={openMessenger}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -100,9 +100,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         </div>
       </div>
 
-      <p className="mt-2 text-[0.84rem] font-bold break-words text-rsvd-text">{space.address}</p>
-
       <SpaceHoursBox lines={space.weeklyHoursLines} />
+
+      <p className="mt-3 text-[0.84rem] font-bold break-words text-rsvd-text">
+        {space.address}
+      </p>
 
       <section className="mt-5" aria-label="매장 공지사항">
         <SpaceNoticeText

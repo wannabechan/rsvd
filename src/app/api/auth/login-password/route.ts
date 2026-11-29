@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidEmail, isValidPassword, normalizeEmail } from "@/domain/auth";
 import { resolveAuthUser } from "@/lib/auth-user";
 import { verifyPassword } from "@/lib/password-hash";
+import { attachSessionCookie } from "@/lib/session";
 import { getPasswordHash, isUserStoreConfigured } from "@/lib/user-store";
 
 export async function POST(request: Request) {
@@ -54,7 +55,9 @@ export async function POST(request: Request) {
     }
 
     const user = await resolveAuthUser(email);
-    return NextResponse.json({ ok: true, user });
+    const response = NextResponse.json({ ok: true, user });
+    attachSessionCookie(response, email);
+    return response;
   } catch (error) {
     console.error("login-password failed", error);
     return NextResponse.json(

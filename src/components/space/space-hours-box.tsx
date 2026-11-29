@@ -2,7 +2,7 @@ type SpaceHoursBoxProps = {
   lines: string[];
 };
 
-/** Soft tint box: weekly hours, one line per weekday. */
+/** Soft gray box: open weekdays + one closed-days summary line. */
 export function SpaceHoursBox({ lines }: SpaceHoursBoxProps) {
   if (lines.length === 0) {
     return null;
@@ -10,7 +10,7 @@ export function SpaceHoursBox({ lines }: SpaceHoursBoxProps) {
 
   return (
     <section
-      className="mt-4 rounded-xl bg-rsvd-tint px-4 py-3"
+      className="mt-4 rounded-xl px-4 py-3 [background-color:color-mix(in_srgb,var(--rsvd-border)_55%,var(--rsvd-surface))]"
       aria-label="영업 시간"
     >
       <ul className="space-y-1">

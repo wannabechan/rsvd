@@ -11,6 +11,7 @@ import {
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
+import { requireAdminSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 function asStringArray(value: unknown): string[] {
@@ -53,6 +54,11 @@ export async function POST(request: Request) {
         { ok: false, error: "저장소가 연결되지 않았습니다." },
         { status: 503 },
       );
+    }
+
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     const body = (await request.json()) as Partial<AdminSpaceEditableFields>;

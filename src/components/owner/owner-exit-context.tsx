@@ -10,11 +10,11 @@ import {
 } from "react";
 
 type OwnerExitContextValue = {
-  /** SiteHeader registers the choreographed ← leave. */
+  /** SiteHeader registers the choreographed ← leave (header back only). */
   setLeaveHandler: (handler: (() => void) | null) => void;
-  /** Same as the owner-page header back arrow. */
+  /** Same as the owner-page header ← — not used by edit cancel (→ 사장님홈). */
   leaveToProfile: () => void;
-};
+}
 
 const OwnerExitContext = createContext<OwnerExitContextValue>({
   setLeaveHandler: () => {},

@@ -22,7 +22,7 @@ Preferred near-term native path: **Capacitor (or equivalent) WebView shell** aro
 - Login codes: Gmail API + signed OTP cookie — [GMAIL_API_SETUP.md](./GMAIL_API_SETUP.md)
 - Phone verification: NHN Cloud SMS + signed OTP cookie — [NHN_SMS_SETUP.md](./NHN_SMS_SETUP.md)
 - Password hashes: Upstash Redis on Vercel — [VERCEL_AUTH_STORE.md](./VERCEL_AUTH_STORE.md)
-- Browser `localStorage` holds only the current session user, not password credentials.
+- Signed HttpOnly cookie `rsvd_session` (HMAC via `AUTH_SECRET`) is the auth identity for owner/admin APIs; browser `localStorage` only caches the AuthUser for UI paint.
 - `ADMIN_EMAIL` logins get `role: admin` and can open desktop `/admin` (프로필 → *관리자모드).
 
 ## Deep links

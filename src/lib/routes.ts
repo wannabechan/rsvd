@@ -1,3 +1,5 @@
+import type { OwnerPageMode } from "@/domain/profile-header-modes";
+
 /**
  * Canonical in-app paths. Use these for navigation and future deep links
  * (Universal Links / App Links) so web and native stay aligned.
@@ -39,9 +41,7 @@ export function isOwnerPath(pathname: string): boolean {
   return pathname === routes.owner || pathname.startsWith(`${routes.owner}/`);
 }
 
-export function ownerPathForMode(
-  mode: "home" | "edit" | "open" | "exception",
-): string {
+export function ownerPathForMode(mode: OwnerPageMode): string {
   if (mode === "edit") {
     return routes.ownerEdit;
   }
@@ -54,9 +54,7 @@ export function ownerPathForMode(
   return routes.owner;
 }
 
-export function ownerModeForPath(
-  pathname: string,
-): "home" | "edit" | "open" | "exception" | null {
+export function ownerModeForPath(pathname: string): OwnerPageMode | null {
   if (pathname === routes.ownerEdit) {
     return "edit";
   }

@@ -7,6 +7,7 @@ import {
   otpCookieOptions,
   verifyOtpCookieValue,
 } from "@/lib/otp";
+import { attachSessionCookie } from "@/lib/session";
 
 export async function POST(request: Request) {
   try {
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
     const user = await resolveAuthUser(email);
     const response = NextResponse.json({ ok: true, user });
     response.cookies.set(OTP_COOKIE, "", { ...otpCookieOptions(0), maxAge: 0 });
+    attachSessionCookie(response, email);
     return response;
   } catch (error) {
     console.error("verify-code failed", error);

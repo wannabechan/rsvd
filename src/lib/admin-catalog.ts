@@ -19,6 +19,7 @@ import {
   SPACE_MENU_IMAGES_MAX,
   SPACE_OTHER_IMAGES_MAX,
   syncAdminSpaceStats,
+  withCandidateApplicantAsLiker,
   withInviteFields,
   type AdminSpace,
   type WeekdayKey,
@@ -32,6 +33,7 @@ import {
   type PlatformUserGrade,
 } from "@/domain/admin-user";
 import {
+  avatarPublicPath,
   defaultNickname,
   normalizeEmail,
   userIdFromEmail,
@@ -336,6 +338,65 @@ export async function getCatalogSpaceById(
 }
 
 /** Space owned by this admin email (owner-verified manager match). */
+async function resolveApplicantLikerImageUrl(
+  email: string,
+  userId: string,
+): Promise<string> {
+  if (isRedisConfigured()) {
+    try {
+      const stored = await getRedis().get<{
+        hasAvatar?: boolean;
+        avatarVersion?: number;
+      }>(`${PROFILE_KEY_PREFIX}${normalizeEmail(email)}`);
+      if (stored?.hasAvatar) {
+        return avatarPublicPath(email, Number(stored.avatarVersion) || 0);
+      }
+    } catch {
+      // Fall through to sample avatar.
+    }
+  }
+  return sampleAvatarForUserId(userId);
+}
+
+/** Persist founding applicant as 단골 when missing on candidate-created spaces. */
+async function ensureApplicantLikerPersisted(
+  space: AdminSpace,
+): Promise<AdminSpace> {
+  if (!space.createdFromCandidate || !space.adminEmail.trim()) {
+    return syncAdminSpaceStats(space);
+  }
+  const email = normalizeEmail(space.adminEmail);
+  const userId = userIdFromEmail(email);
+  const imageUrl = await resolveApplicantLikerImageUrl(email, userId);
+  const next = withCandidateApplicantAsLiker(space, { userId, imageUrl });
+  const beforeKey = JSON.stringify({
+    members: space.regularMembers ?? [],
+    ids: space.regularUserIds ?? [],
+    lastLikedAt: space.lastLikedAt ?? "",
+  });
+  const afterKey = JSON.stringify({
+    members: next.regularMembers ?? [],
+    ids: next.regularUserIds ?? [],
+    lastLikedAt: next.lastLikedAt ?? "",
+  });
+  if (beforeKey === afterKey) {
+    return next;
+  }
+  if (!isRedisConfigured()) {
+    return next;
+  }
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const index = spaces.findIndex((row) => row.id === space.id);
+  if (index < 0) {
+    return next;
+  }
+  const updated = [...spaces];
+  updated[index] = next;
+  await redis.set(SPACES_KEY, updated);
+  return next;
+}
+
 export async function getCatalogSpaceByAdminEmail(
   email: string,
 ): Promise<AdminSpace | null> {
@@ -350,7 +411,7 @@ export async function getCatalogSpaceByAdminEmail(
     return null;
   }
   if (matches.length === 1) {
-    return matches[0];
+    return ensureApplicantLikerPersisted(matches[0]);
   }
   matches.sort((a, b) => {
     if (a.active !== b.active) {
@@ -360,7 +421,7 @@ export async function getCatalogSpaceByAdminEmail(
     const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
     return bMs - aMs;
   });
-  return matches[0];
+  return ensureApplicantLikerPersisted(matches[0]);
 }
 
 export async function saveCatalogSpaces(spaces: AdminSpace[]): Promise<void> {
@@ -550,21 +611,44 @@ export async function createCatalogSpace(
   const inviteHandle =
     options?.inviteHandle?.trim() ||
     inviteHandleFromSpaceName(normalized.name);
+  const createdFromCandidate = Boolean(options?.createdFromCandidate);
+  const createdAt = new Date().toISOString();
+  let regularMembers: SpaceRegularMember[] = [];
+  let regularUserIds: string[] = [];
+  let lastLikedAt = "";
+  if (createdFromCandidate && normalized.adminEmail.trim()) {
+    const applicantEmail = normalizeEmail(normalized.adminEmail);
+    const applicantId = userIdFromEmail(applicantEmail);
+    const imageUrl = await resolveApplicantLikerImageUrl(
+      applicantEmail,
+      applicantId,
+    );
+    regularMembers = [
+      {
+        userId: applicantId,
+        likedAt: createdAt,
+        lastReservedAt: "",
+        imageUrl,
+      },
+    ];
+    regularUserIds = [applicantId];
+    lastLikedAt = createdAt;
+  }
   const created = syncAdminSpaceStats({
     id,
     ...normalized,
     inviteChannel,
     inviteHandle,
-    createdFromCandidate: Boolean(options?.createdFromCandidate),
-    createdAt: new Date().toISOString(),
+    createdFromCandidate,
+    createdAt,
     currentReservationCount: 0,
     totalReservationCount: 0,
     weeklyHours: createEmptyWeekSchedule(),
     exceptions: [],
-    regularUserIds: [],
-    regularMembers: [],
+    regularUserIds,
+    regularMembers,
     lastReservedAt: "",
-    lastLikedAt: "",
+    lastLikedAt,
   });
   await redis.set(SPACES_KEY, [...spaces, created]);
   return created;
@@ -591,7 +675,7 @@ export async function ensureCatalogSpaceForCandidate(input: {
   if (input.spaceId) {
     const byId = spaces.find((space) => space.id === input.spaceId);
     if (byId) {
-      return syncAdminSpaceStats(byId);
+      return ensureApplicantLikerPersisted(byId);
     }
   }
 
@@ -605,7 +689,7 @@ export async function ensureCatalogSpaceForCandidate(input: {
     );
   });
   if (existing) {
-    return syncAdminSpaceStats(existing);
+    return ensureApplicantLikerPersisted(existing);
   }
 
   return createCatalogSpace(
@@ -621,7 +705,7 @@ export async function ensureCatalogSpaceForCandidate(input: {
       bookingBufferDays: 0,
       maxBookingDays: 30,
       minPartySize: 1,
-      maxPartySize: 4,
+      maxPartySize: 6,
       active: false,
     },
     {

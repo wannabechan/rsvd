@@ -11,10 +11,11 @@ import {
 } from "react";
 import {
   checkPasswordLogin,
+  clearServerSession,
   fetchProfile,
+  fetchServerSession,
   loginWithCode,
   loginWithPassword,
-  readStoredSession,
   clearPhone as clearPhoneRequest,
   removeAvatar as removeAvatarRequest,
   requestLoginCode,
@@ -82,22 +83,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    const session = readStoredSession();
-    setUser(session);
-    setIsReady(true);
-    if (!session) {
-      return;
-    }
-    void fetchProfile(session.email).then((result) => {
+    let cancelled = false;
+    void (async () => {
+      const result = await fetchServerSession();
+      if (cancelled) {
+        return;
+      }
       if (result.ok) {
         setUser(result.user);
+      } else {
+        // Cookie missing/expired — drop local-only cache (forces re-login).
+        writeStoredSession(null);
+        setUser(null);
       }
-    });
+      setIsReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const logout = useCallback(() => {
     writeStoredSession(null);
     setUser(null);
+    void clearServerSession();
   }, []);
 
   const refreshProfile = useCallback(async () => {

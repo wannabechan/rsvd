@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { updateCatalogSpaceActive } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
+import { requireAdminSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 type RouteContext = {
@@ -15,6 +16,11 @@ export async function PUT(request: Request, context: RouteContext) {
         { ok: false, error: "저장소가 연결되지 않았습니다." },
         { status: 503 },
       );
+    }
+
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     const { id } = await context.params;

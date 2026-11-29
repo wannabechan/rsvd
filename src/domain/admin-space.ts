@@ -241,6 +241,65 @@ export function adminSpaceRequiredFieldValuesFromEditable(fields: {
   };
 }
 
+/**
+ * Candidate-created stores always count the founding applicant as a 단골(liker),
+ * even while the space is still an inactive draft (not publicly exposed).
+ */
+export function withCandidateApplicantAsLiker(
+  space: AdminSpace,
+  applicant: Pick<SpaceRegularMember, "userId" | "imageUrl"> & {
+    likedAt?: string;
+  },
+): AdminSpace {
+  if (!space.createdFromCandidate || !applicant.userId.trim()) {
+    return syncAdminSpaceStats(space);
+  }
+  const userId = applicant.userId.trim();
+  const members = Array.isArray(space.regularMembers)
+    ? [...space.regularMembers]
+    : [];
+  const knownIds = new Set([
+    ...members.map((member) => member.userId),
+    ...(space.regularUserIds ?? []),
+  ]);
+  const likedAt =
+    applicant.likedAt?.trim() ||
+    space.lastLikedAt ||
+    space.createdAt ||
+    new Date().toISOString();
+
+  if (knownIds.has(userId)) {
+    if (members.some((member) => member.userId === userId)) {
+      return syncAdminSpaceStats(space);
+    }
+    members.unshift({
+      userId,
+      likedAt,
+      lastReservedAt: "",
+      imageUrl: applicant.imageUrl,
+    });
+    return syncAdminSpaceStats({
+      ...space,
+      regularMembers: members,
+      lastLikedAt: space.lastLikedAt || likedAt,
+    });
+  }
+
+  return syncAdminSpaceStats({
+    ...space,
+    regularMembers: [
+      {
+        userId,
+        likedAt,
+        lastReservedAt: "",
+        imageUrl: applicant.imageUrl,
+      },
+      ...members,
+    ],
+    lastLikedAt: space.lastLikedAt || likedAt,
+  });
+}
+
 /** Owner store-info registration complete (all required fields filled). */
 export function isOwnerSpaceInfoComplete(space: AdminSpace): boolean {
   return (
@@ -421,7 +480,18 @@ export function formatSlotSummary(slot: TimeSlot): string {
   return `${slot.start} - ${slot.end} · 간격 ${slot.intervalMinutes}분 · 예약 허용 ${slot.maxReservations}회`;
 }
 
-/** One display line per weekday (e.g. `월요일 09:00 - 18:00` / `월요일 휴무`). */
+/** Korean short weekday labels for closed-day summary (목,금,토요일). */
+export const WEEKDAY_KO_SHORT: Record<WeekdayKey, string> = {
+  mon: "월",
+  tue: "화",
+  wed: "수",
+  thu: "목",
+  fri: "금",
+  sat: "토",
+  sun: "일",
+};
+
+/** One open-day line (e.g. `월요일 09:00 - 18:00`). Closed days use `formatClosedDaysLine`. */
 export function formatWeekdayHoursLine(
   day: WeekdayKey,
   schedule: WeekdaySchedule | undefined,
@@ -435,12 +505,39 @@ export function formatWeekdayHoursLine(
   return `${label} ${ranges}`;
 }
 
+/** Grouped closed days: `목,금,토요일 휴무` (single day → `목요일 휴무`). */
+export function formatClosedDaysLine(days: WeekdayKey[]): string | null {
+  if (days.length === 0) {
+    return null;
+  }
+  const shorts = days.map((day) => WEEKDAY_KO_SHORT[day]);
+  if (shorts.length === 1) {
+    return `${shorts[0]}요일 휴무`;
+  }
+  const head = shorts.slice(0, -1).join(",");
+  const last = shorts[shorts.length - 1];
+  return `${head},${last}요일 휴무`;
+}
+
+/**
+ * Open days as individual lines (weekday order), then one closed-days line
+ * when any weekday has no slots.
+ */
 export function formatWeeklyHoursLines(
   weeklyHours: Record<WeekdayKey, WeekdaySchedule>,
 ): string[] {
-  return WEEKDAY_KEYS.map((day) =>
-    formatWeekdayHoursLine(day, weeklyHours[day]),
-  );
+  const openLines: string[] = [];
+  const closedDays: WeekdayKey[] = [];
+  for (const day of WEEKDAY_KEYS) {
+    const slots = weeklyHours[day]?.slots ?? [];
+    if (slots.length === 0) {
+      closedDays.push(day);
+      continue;
+    }
+    openLines.push(formatWeekdayHoursLine(day, weeklyHours[day]));
+  }
+  const closedLine = formatClosedDaysLine(closedDays);
+  return closedLine ? [...openLines, closedLine] : openLines;
 }
 
 /** Display like `08-20 (목)`. */

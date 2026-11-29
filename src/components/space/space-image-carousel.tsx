@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 
 type SpaceImageCarouselProps = {
@@ -10,8 +11,15 @@ type SpaceImageCarouselProps = {
   phoneHref: string;
   /** Detail page shows ←; owner home omits it. */
   showBackLink?: boolean;
+  /** Owner home hides the top-right phone control. */
+  showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
   emptyClassName?: string;
+  /**
+   * When there are no images, center the main logo (owner draft thumbnail).
+   * Colored to match the phone control (`rsvd-on-brand`).
+   */
+  emptyLogo?: boolean;
 };
 
 export function SpaceImageCarousel({
@@ -19,11 +27,14 @@ export function SpaceImageCarousel({
   spaceName,
   phoneHref,
   showBackLink = true,
+  showPhone = true,
   emptyClassName = "bg-rsvd-tint",
+  emptyLogo = false,
 }: SpaceImageCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
+  const showOverlay = showBackLink || showPhone;
 
   const syncActiveIndex = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -63,6 +74,21 @@ export function SpaceImageCarousel({
                 className="aspect-[3/4] w-full object-cover"
                 draggable={false}
               />
+            ) : emptyLogo ? (
+              <div
+                className={`relative flex aspect-[3/4] w-full items-center justify-center ${emptyClassName}`}
+                aria-hidden="true"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={brandLogos.main}
+                  alt=""
+                  width={800}
+                  height={320}
+                  className="w-1/3 opacity-75 brightness-0 invert"
+                  draggable={false}
+                />
+              </div>
             ) : (
               <div
                 aria-hidden="true"
@@ -73,40 +99,44 @@ export function SpaceImageCarousel({
         ))}
       </div>
 
-      <div
-        className={`pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center px-3 ${
-          showBackLink ? "justify-between" : "justify-end"
-        }`}
-      >
-        {showBackLink ? (
-          <Link
-            href={routes.spaceList}
-            aria-label="공간 리스트로 돌아가기"
-            className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
-          >
-            ←
-          </Link>
-        ) : null}
+      {showOverlay ? (
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center px-3 ${
+            showBackLink ? "justify-between" : "justify-end"
+          }`}
+        >
+          {showBackLink ? (
+            <Link
+              href={routes.spaceList}
+              aria-label="공간 리스트로 돌아가기"
+              className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
+            >
+              ←
+            </Link>
+          ) : null}
 
-        {phoneHref ? (
-          <a
-            href={phoneHref}
-            aria-label={`${spaceName}에 전화하기`}
-            className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
-          >
-            <PhoneIcon />
-          </a>
-        ) : (
-          <button
-            type="button"
-            disabled
-            aria-label="연락처 없음"
-            className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand/50"
-          >
-            <PhoneIcon />
-          </button>
-        )}
-      </div>
+          {showPhone ? (
+            phoneHref ? (
+              <a
+                href={phoneHref}
+                aria-label={`${spaceName}에 전화하기`}
+                className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+              >
+                <PhoneIcon />
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-label="연락처 없음"
+                className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand/50"
+              >
+                <PhoneIcon />
+              </button>
+            )
+          ) : null}
+        </div>
+      ) : null}
 
       {slides.length > 1 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">

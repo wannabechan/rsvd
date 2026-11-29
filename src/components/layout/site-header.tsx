@@ -26,7 +26,10 @@ import {
   type AdminSpace,
 } from "@/domain/admin-space";
 import {
+  DEFAULT_OWNER_PAGE_MODE,
   DEFAULT_PROFILE_HEADER_MODE,
+  isOwnerPageModeImplemented,
+  isProfileModeImplemented,
   OWNER_PAGE_MODES,
   profileHeaderModesForUser,
   type OwnerPageMode,
@@ -38,6 +41,8 @@ import {
   ownerPathForMode,
   routes,
 } from "@/lib/routes";
+
+const OWNER_LANDING_FETCH_MS = 1500;
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";
@@ -65,8 +70,7 @@ export function SiteHeader() {
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
   const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
   const animTimersRef = useRef<number[]>([]);
-  const ownerAnimRef = useRef(ownerAnim);
-  ownerAnimRef.current = ownerAnim;
+  const ownerAnimRef = useRef<ProfileOwnerAnim>("idle");
 
   function clearAnimTimers() {
     for (const id of animTimersRef.current) {
@@ -74,6 +78,10 @@ export function SiteHeader() {
     }
     animTimersRef.current = [];
   }
+
+  useEffect(() => {
+    ownerAnimRef.current = ownerAnim;
+  }, [ownerAnim]);
 
   useEffect(() => {
     return () => {
@@ -86,13 +94,19 @@ export function SiteHeader() {
       return;
     }
     if (searchParams.get(OWNER_VERIFY_QUERY) === "1") {
-      setProfileMode("lock");
-      setOwnerVerifyOpen(true);
-      router.replace(routes.profile);
-      return;
+      // Defer so we don't sync-set state from the effect body (lint + paint).
+      const timer = window.setTimeout(() => {
+        setProfileMode("lock");
+        setOwnerVerifyOpen(true);
+        router.replace(routes.profile);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
     if (!ownerVerifyOpen && ownerAnim === "idle") {
-      setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
+      const timer = window.setTimeout(() => {
+        setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [onProfile, searchParams, router, ownerVerifyOpen, ownerAnim]);
 
@@ -118,17 +132,22 @@ export function SiteHeader() {
     clearAnimTimers();
     setOwnerAnim("to-owner-1");
 
-    // Resolve landing: draft → 매장정보, complete → 사장님홈.
+    // Resolve landing: draft → 매장정보, complete → 사장님홈 (timeout → home).
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => {
+      controller.abort();
+    }, OWNER_LANDING_FETCH_MS);
+    animTimersRef.current.push(timeoutId);
+
     const landingPromise = (async (): Promise<string> => {
-      const email = user?.email;
-      if (!email) {
+      if (!user?.email) {
         return routes.owner;
       }
       try {
-        const response = await fetch(
-          `/api/owner/space?e=${encodeURIComponent(email)}`,
-          { credentials: "same-origin" },
-        );
+        const response = await fetch("/api/owner/space", {
+          credentials: "same-origin",
+          signal: controller.signal,
+        });
         const data = (await response.json()) as {
           ok: boolean;
           space?: AdminSpace;
@@ -142,7 +161,9 @@ export function SiteHeader() {
           return routes.ownerEdit;
         }
       } catch {
-        // Fall through to home.
+        // Abort / network → home.
+      } finally {
+        window.clearTimeout(timeoutId);
       }
       return routes.owner;
     })();
@@ -152,9 +173,10 @@ export function SiteHeader() {
         // replace so owner routes don't sit under profile in history (X = pre-profile).
         router.replace(dest);
         setOwnerAnim("to-owner-2");
+        // Buffer past last sub-icon stagger (~165ms) + anim (~340ms).
         const t2 = window.setTimeout(() => {
           setOwnerAnim("idle");
-        }, PROFILE_OWNER_SUB_MS + 120);
+        }, PROFILE_OWNER_SUB_MS + 200);
         animTimersRef.current.push(t2);
       });
     }, PROFILE_OWNER_PRIMARY_MS);
@@ -193,20 +215,18 @@ export function SiteHeader() {
     if (ownerAnim !== "idle") {
       return;
     }
+    // Unwired modes keep the current selection (no false selected-dot).
+    if (!isProfileModeImplemented(mode)) {
+      return;
+    }
     setProfileMode(mode);
     if (mode === "setting") {
-      if (onOwner) {
-        router.replace(routes.profile);
-      } else if (pathname !== routes.profile) {
+      if (pathname !== routes.profile) {
         router.push(routes.profile);
       }
       return;
     }
     if (mode === "lock") {
-      if (!onProfile) {
-        router.push(routes.profileOwnerVerify);
-        return;
-      }
       setOwnerVerifyOpen(true);
       return;
     }
@@ -222,6 +242,9 @@ export function SiteHeader() {
 
   function handleOwnerModeSelect(mode: OwnerPageMode) {
     if (ownerAnim !== "idle") {
+      return;
+    }
+    if (!isOwnerPageModeImplemented(mode)) {
       return;
     }
     router.replace(ownerPathForMode(mode));
@@ -270,7 +293,7 @@ export function SiteHeader() {
               onSelect={handleProfileModeSelect}
               ownerChrome={ownerChromeVisible}
               ownerModes={OWNER_PAGE_MODES}
-              ownerSelected={ownerMode ?? "home"}
+              ownerSelected={ownerMode ?? DEFAULT_OWNER_PAGE_MODE}
               onOwnerSelect={handleOwnerModeSelect}
               anim={ownerAnim}
             />

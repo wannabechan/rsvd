@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processSpaceImageToWebp } from "@/lib/process-space-image";
+import { requireAdminOrOwnerSession } from "@/lib/session";
 import {
   isSpaceImageStoreConfigured,
   saveSpaceImageWebp,
@@ -34,6 +35,11 @@ export async function POST(request: Request) {
         { ok: false, error: "저장소가 연결되지 않았습니다." },
         { status: 503 },
       );
+    }
+
+    const auth = await requireAdminOrOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     const form = await request.formData();

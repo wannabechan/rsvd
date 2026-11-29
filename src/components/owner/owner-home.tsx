@@ -7,6 +7,7 @@ import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import {
+  adminSpaceRegularCount,
   createEmptyWeekSchedule,
   formatWeeklyHoursLines,
   isOwnerSpaceInfoComplete,
@@ -16,7 +17,7 @@ import {
 import {
   displayLikeCount,
   spaceRegularsToAvatarStack,
-  toTelHref,
+  type SpaceRegularMember,
 } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
@@ -35,6 +36,19 @@ type OwnerHomeView = {
   recentReservers: { id: string; imageUrl: string }[];
 };
 
+function regularMembersForDisplay(space: AdminSpace): SpaceRegularMember[] {
+  if (Array.isArray(space.regularMembers) && space.regularMembers.length > 0) {
+    return space.regularMembers;
+  }
+  // Legacy id-only rows — keep count/avatar parity until backfilled.
+  return (space.regularUserIds ?? []).map((userId) => ({
+    userId,
+    likedAt: space.lastLikedAt || space.createdAt || "",
+    lastReservedAt: "",
+    imageUrl: "",
+  }));
+}
+
 function viewFromSpace(space: AdminSpace): OwnerHomeView {
   const complete = isOwnerSpaceInfoComplete(space);
   const images = [
@@ -44,9 +58,11 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
   ]
     .map((url) => url.trim())
     .filter(Boolean);
-  const recentReservers = spaceRegularsToAvatarStack(
-    space.regularMembers ?? [],
-  ).slice(0, MAX_DETAIL_RESERVER_AVATARS);
+  const members = regularMembersForDisplay(space);
+  const recentReservers = spaceRegularsToAvatarStack(members).slice(
+    0,
+    MAX_DETAIL_RESERVER_AVATARS,
+  );
   return {
     complete,
     name: space.name,
@@ -54,10 +70,11 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
     notice: normalizeNoticesText(space.notices),
     images,
     contact: space.contact,
-    likeCount:
-      (space.regularMembers?.length || 0) ||
-      space.regularUserIds?.length ||
-      0,
+    likeCount: adminSpaceRegularCount({
+      ...space,
+      regularMembers: members,
+      regularUserIds: members.map((member) => member.userId),
+    }),
     weeklyHoursLines: formatWeeklyHoursLines(
       space.weeklyHours ?? createEmptyWeekSchedule(),
     ),
@@ -82,10 +99,9 @@ export function OwnerHome() {
       setLoading(true);
       setError(null);
       try {
-        const response = await fetch(
-          `/api/owner/space?e=${encodeURIComponent(user!.email)}`,
-          { credentials: "same-origin" },
-        );
+        const response = await fetch("/api/owner/space", {
+          credentials: "same-origin",
+        });
         const data = (await response.json()) as {
           ok: boolean;
           space?: AdminSpace;
@@ -127,17 +143,16 @@ export function OwnerHome() {
     );
   }
 
-  const phoneHref = toTelHref(view.contact);
-  const recentReservers = view.recentReservers.filter((r) => r.imageUrl);
-
   return (
     <article>
       <SpaceImageCarousel
         images={view.complete ? view.images : []}
         spaceName={view.complete ? view.name || "매장" : "매장"}
-        phoneHref={phoneHref}
+        phoneHref=""
         showBackLink={false}
+        showPhone={false}
         emptyClassName="bg-rsvd-disabled-bg"
+        emptyLogo
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">
@@ -165,13 +180,13 @@ export function OwnerHome() {
         </div>
       </div>
 
+      <SpaceHoursBox lines={view.weeklyHoursLines} />
+
       {view.complete && view.address ? (
-        <p className="mt-2 text-[0.84rem] font-bold break-words text-rsvd-text">
+        <p className="mt-3 text-[0.84rem] font-bold break-words text-rsvd-text">
           {view.address}
         </p>
       ) : null}
-
-      <SpaceHoursBox lines={view.weeklyHoursLines} />
 
       {view.complete && view.notice ? (
         <section className="mt-5" aria-label="매장 공지사항">
@@ -182,20 +197,30 @@ export function OwnerHome() {
         </section>
       ) : null}
 
-      {recentReservers.length > 0 ? (
+      {view.recentReservers.length > 0 ? (
         <div
           className="mt-5 flex min-w-0 flex-wrap items-center gap-1.5"
           aria-label="단골 사용자"
         >
-          {recentReservers.map((reserver) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={reserver.id}
-              src={reserver.imageUrl}
-              alt=""
-              className="h-7 w-7 rounded-full object-cover ring-1 ring-rsvd-border"
-            />
-          ))}
+          {view.recentReservers.map((reserver) =>
+            reserver.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={reserver.id}
+                src={reserver.imageUrl}
+                alt=""
+                className="h-7 w-7 rounded-full object-cover ring-1 ring-rsvd-border"
+              />
+            ) : (
+              <span
+                key={reserver.id}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-rsvd-tint text-[0.65rem] font-medium text-rsvd-brand ring-1 ring-rsvd-border"
+                aria-hidden
+              >
+                ·
+              </span>
+            ),
+          )}
         </div>
       ) : null}
     </article>
