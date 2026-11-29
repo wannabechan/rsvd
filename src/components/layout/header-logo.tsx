@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
@@ -12,21 +11,20 @@ import {
   HEADER_SYMBOL_HEIGHT,
   HEADER_SYMBOL_NUDGE_Y,
 } from "@/lib/header-logo-layout";
-import { isSpaceDetailPathname, routes } from "@/lib/routes";
+import { routes } from "@/lib/routes";
 
 const SWAP_INTERVAL_MS = 5000;
 const DISSOLVE_MS = 700;
 const START_CHAT_LABEL = "을 눌러 예약챗을 시작하세요.";
 
 export function HeaderLogo() {
-  const pathname = usePathname();
   const { isLoggedIn } = useAuth();
-  const { activeChat, detailSpace, startChat } = useReservationChat();
+  const { activeChat } = useReservationChat();
   const [showSymbol, setShowSymbol] = useState(false);
   const isChatActive = Boolean(activeChat);
-  const onSpaceDetail = isSpaceDetailPathname(pathname);
-  // Space detail + active chat pin the symbol; idle dissolve only when logged out.
-  const pinSymbol = isChatActive || onSpaceDetail;
+  // Active chat pins the symbol; idle dissolve only when logged out.
+  // Space detail matches the list: main logo, no guide copy.
+  const pinSymbol = isChatActive;
   const displaySymbol = pinSymbol || (!isLoggedIn && showSymbol);
   const statusLabel = activeChat
     ? `${activeChat.spaceName} 예약챗 진행중`
@@ -101,31 +99,6 @@ export function HeaderLogo() {
       </span>
     </>
   );
-
-  // Space detail: same action as the messenger CTA (start reservation chat).
-  if (onSpaceDetail) {
-    return (
-      <button
-        type="button"
-        className="relative inline-flex shrink-0 items-center"
-        style={slotStyle}
-        aria-label={
-          isChatActive
-            ? statusLabel
-            : detailSpace
-              ? `${detailSpace.spaceName} 메신저 예약`
-              : "예약챗 시작하기"
-        }
-        onClick={() => {
-          if (detailSpace) {
-            startChat(detailSpace);
-          }
-        }}
-      >
-        {visuals}
-      </button>
-    );
-  }
 
   return (
     <Link

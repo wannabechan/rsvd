@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
 import { UserAvatar } from "@/components/auth/user-avatar";
+import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { InterestRegionPickerModal } from "@/components/profile/interest-region-picker-modal";
 import { PhoneVerifyModal } from "@/components/profile/phone-verify-modal";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
@@ -34,6 +35,7 @@ const PROFILE_ACTION_SECONDARY = `${PROFILE_ACTION_BTN} border border-rsvd-borde
 export default function ProfilePage() {
   const router = useRouter();
   const { bumpLoginBoot } = useLoginBoot();
+  const { showProfileBody } = useProfileEnter();
   const {
     user,
     isReady,
@@ -85,6 +87,12 @@ export default function ProfilePage() {
       }
     };
   }, [pendingPreviewUrl]);
+
+  if (!showProfileBody) {
+    return (
+      <div className="min-h-0 flex-1 bg-rsvd-bg" aria-hidden />
+    );
+  }
 
   if (!isReady || !user) {
     return (
@@ -204,7 +212,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="profile-page-enter flex min-h-0 flex-1 flex-col px-4 pt-4 pb-6">
+    <div className="flex min-h-0 flex-1 flex-col px-4 pt-4 pb-6">
       <section aria-labelledby="profile-avatar-heading">
         <h2
           id="profile-avatar-heading"

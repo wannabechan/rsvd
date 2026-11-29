@@ -11,6 +11,7 @@ import {
   UserAvatar,
 } from "@/components/auth/user-avatar";
 import { HeaderLogo } from "@/components/layout/header-logo";
+import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import {
   PROFILE_OWNER_PRIMARY_MS,
   PROFILE_OWNER_SUB_MS,
@@ -28,7 +29,6 @@ import {
 } from "@/domain/profile-header-modes";
 import {
   isOwnerPath,
-  isSpaceDetailPathname,
   ownerModeForPath,
   ownerPathForMode,
   routes,
@@ -44,11 +44,11 @@ export function SiteHeader() {
   const { bumpLoginBoot } = useLoginBoot();
   const { user, isLoggedIn } = useAuth();
   const { activeChat, endChat } = useReservationChat();
+  const { headerEntering, completeHeaderEnter } = useProfileEnter();
   const onProfile = pathname === routes.profile;
   const onOwner = isOwnerPath(pathname);
   const ownerMode = ownerModeForPath(pathname);
   const onProfileChrome = onProfile || onOwner;
-  const onSpaceDetail = isSpaceDetailPathname(pathname);
   const needsOwnerVerify = Boolean(
     isLoggedIn && user?.canOwnerVerify && !user?.ownerVerified,
   );
@@ -190,7 +190,20 @@ export function SiteHeader() {
     ownerAnim === "to-profile-1";
 
   return (
-    <header className="relative z-50 shrink-0">
+    <header
+      className={`relative z-50 shrink-0 ${
+        headerEntering ? "profile-header-enter" : ""
+      }`}
+      onAnimationEnd={(event) => {
+        if (!headerEntering) {
+          return;
+        }
+        if (event.target !== event.currentTarget) {
+          return;
+        }
+        completeHeaderEnter();
+      }}
+    >
       <div
         className={`flex h-[4.5rem] w-full items-center justify-between border-b border-rsvd-border px-4 ${
           onProfileChrome || ownerAnim !== "idle"
@@ -198,7 +211,12 @@ export function SiteHeader() {
             : "bg-rsvd-surface"
         }`}
       >
-        <div className="flex h-10 min-w-0 items-center overflow-hidden">
+        <div
+          className={`flex h-10 min-w-0 items-center ${
+            // Clip only during profile/owner icon choreography — not HeaderLogo status copy.
+            onProfileChrome || ownerAnim !== "idle" ? "overflow-hidden" : ""
+          }`}
+        >
           {onProfileChrome && isLoggedIn && user ? (
             <ProfileHeaderModes
               modes={profileModes}
@@ -261,15 +279,13 @@ export function SiteHeader() {
               aria-label="프로필"
               className="inline-flex h-10 max-w-[11rem] items-center gap-2 rounded-full"
             >
-              {!onSpaceDetail ? (
-                <span
-                  className={`min-w-0 truncate text-sm font-normal text-rsvd-text ${
-                    hasPrivilegeAvatarRing(user) ? "-translate-x-[3px]" : ""
-                  }`}
-                >
-                  {user.nickname}
-                </span>
-              ) : null}
+              <span
+                className={`min-w-0 truncate text-sm font-normal text-rsvd-text ${
+                  hasPrivilegeAvatarRing(user) ? "-translate-x-[3px]" : ""
+                }`}
+              >
+                {user.nickname}
+              </span>
               <UserAvatar user={user} />
             </Link>
           ) : (

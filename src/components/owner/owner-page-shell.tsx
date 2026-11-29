@@ -37,8 +37,6 @@ export function OwnerPageShell({ children }: OwnerPageShellProps) {
   }
 
   return (
-    <div className="profile-page-enter min-h-full bg-rsvd-bg px-4 pb-10 pt-4">
-      {children}
-    </div>
+    <div className="min-h-full bg-rsvd-bg px-4 pb-10 pt-4">{children}</div>
   );
 }
