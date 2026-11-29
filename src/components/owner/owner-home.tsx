@@ -183,7 +183,7 @@ export function OwnerHome() {
       <SpaceHoursBox lines={view.weeklyHoursLines} />
 
       {view.complete && view.address ? (
-        <p className="mt-[17px] text-[0.84rem] font-bold break-words text-rsvd-text">
+        <p className="mt-[22px] text-[0.84rem] font-bold break-words text-rsvd-text">
           {view.address}
         </p>
       ) : null}

@@ -3,14 +3,13 @@
 import { useAuth } from "@/components/auth/auth-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
 import { SpaceCard } from "@/components/space/space-card";
-import { getLikedSpaceIdsForUser } from "@/data/user-likes";
 import { normalizeInterestRegions } from "@/domain/interest-region";
 import {
-  filterSpacesByLikedIds,
   MY_LIKED_SPACES_EMPTY_MESSAGE,
   sortSpacesForHomeFeed,
   type SpaceItem,
 } from "@/domain/space";
+import { usePatchedSpaces } from "@/lib/space-like-state";
 
 type SpaceListProps = {
   spaces: SpaceItem[];
@@ -18,8 +17,9 @@ type SpaceListProps = {
 
 export function SpaceList({ spaces }: SpaceListProps) {
   const { user, isReady, isLoggedIn } = useAuth();
+  const patchedSpaces = usePatchedSpaces(spaces);
   const interestRegions = normalizeInterestRegions(user?.interestRegions);
-  const platformSpaces = sortSpacesForHomeFeed(spaces, interestRegions);
+  const platformSpaces = sortSpacesForHomeFeed(patchedSpaces, interestRegions);
 
   if (!isReady) {
     return (
@@ -43,10 +43,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
     );
   }
 
-  const myLikedSpaces = filterSpacesByLikedIds(
-    spaces,
-    getLikedSpaceIdsForUser(user.id),
-  );
+  const myLikedSpaces = patchedSpaces.filter((space) => space.likedByCurrentUser);
   const needsFavoriteAttention = myLikedSpaces.length === 0;
 
   return (

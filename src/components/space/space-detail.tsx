@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatPanel } from "@/components/reservation-chat/reservation-chat-panel";
@@ -9,9 +9,16 @@ import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
+import { sampleAvatarForUserId } from "@/data/spaces";
 import { displayLikeCount, toTelHref, type SpaceItem } from "@/domain/space";
+import { saveAuthIntent } from "@/lib/auth-intent";
 import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
+import {
+  patchSpaceLike,
+  replaceSpaceLike,
+  usePatchedSpace,
+} from "@/lib/space-like-state";
 
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;
@@ -22,29 +29,27 @@ type SpaceDetailProps = {
 
 export function SpaceDetail({ space }: SpaceDetailProps) {
   const router = useRouter();
-  const { isLoggedIn, isReady } = useAuth();
+  const { user, isLoggedIn, isReady } = useAuth();
   const { activeChat, startChat, setDetailSpace } = useReservationChat();
-  const phoneHref = toTelHref(space.contact);
-  const recentReservers = space.recentReservers.slice(0, MAX_DETAIL_RESERVER_AVATARS);
-  const isChatOpen = activeChat?.spaceId === space.id;
+  const patchedSpace = usePatchedSpace(space);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [favoriteBlinking, setFavoriteBlinking] = useState(false);
+  const phoneHref = toTelHref(patchedSpace.contact);
+  const recentReservers = patchedSpace.recentReservers.slice(
+    0,
+    MAX_DETAIL_RESERVER_AVATARS,
+  );
+  const isFavorite = Boolean(patchedSpace.likedByCurrentUser);
+  const isChatOpen = Boolean(isLoggedIn && activeChat?.spaceId === patchedSpace.id);
 
   useEffect(() => {
-    if (!isReady) {
-      return;
-    }
-    if (!isLoggedIn) {
-      router.replace(routes.spaceList);
-    }
-  }, [isReady, isLoggedIn, router]);
-
-  useEffect(() => {
-    setDetailSpace({ spaceId: space.id, spaceName: space.name });
+    setDetailSpace({ spaceId: patchedSpace.id, spaceName: patchedSpace.name });
     return () => {
       setDetailSpace(null);
     };
-  }, [space.id, space.name, setDetailSpace]);
+  }, [patchedSpace.id, patchedSpace.name, setDetailSpace]);
 
-  if (!isReady || !isLoggedIn) {
+  if (!isReady) {
     return (
       <div className="px-4 py-10">
         <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
@@ -57,20 +62,92 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   }
 
   function openMessenger() {
-    startChat({ spaceId: space.id, spaceName: space.name });
+    if (!isLoggedIn) {
+      saveAuthIntent({
+        type: "open-chat",
+        spaceId: patchedSpace.id,
+        spaceName: patchedSpace.name,
+      });
+      router.push(routes.login);
+      return;
+    }
+    startChat({ spaceId: patchedSpace.id, spaceName: patchedSpace.name });
+  }
+
+  function openPhone() {
+    if (!isLoggedIn) {
+      router.push(routes.login);
+      return;
+    }
+    if (phoneHref) {
+      window.location.href = phoneHref;
+    }
+  }
+
+  async function saveFavorite() {
+    if (!isLoggedIn || !user || favoriteBusy || isFavorite) {
+      return;
+    }
+
+    const previousSpace = patchedSpace;
+    const imageUrl = user.avatarUrl || sampleAvatarForUserId(user.id);
+    patchSpaceLike(patchedSpace.id, {
+      likedByCurrentUser: true,
+      totalLikeCount: patchedSpace.totalLikeCount + 1,
+      lastLikedAt: new Date().toISOString(),
+      recentReservers: [
+        { id: user.id, imageUrl },
+        ...patchedSpace.recentReservers.filter((member) => member.id !== user.id),
+      ],
+    });
+    setFavoriteBusy(true);
+    setFavoriteBlinking(true);
+    window.setTimeout(() => setFavoriteBlinking(false), 1100);
+
+    try {
+      const response = await fetch("/api/space-likes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ spaceId: patchedSpace.id }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        space?: SpaceItem;
+      };
+      if (response.ok && data.ok && data.space) {
+        replaceSpaceLike(data.space);
+      } else {
+        replaceSpaceLike(previousSpace);
+      }
+    } catch {
+      replaceSpaceLike(previousSpace);
+    } finally {
+      setFavoriteBusy(false);
+    }
   }
 
   return (
     <article className="px-4 pb-10 pt-4">
       <SpaceImageCarousel
-        images={space.images}
-        spaceName={space.name}
+        images={patchedSpace.images}
+        spaceName={patchedSpace.name}
         phoneHref={phoneHref}
+        showFavorite={isLoggedIn}
+        favoriteSelected={isFavorite}
+        favoriteDisabled={favoriteBusy || isFavorite}
+        favoriteBlinking={favoriteBlinking}
+        onFavoriteClick={() => {
+          void saveFavorite();
+        }}
+        onPhoneClick={!isLoggedIn ? openPhone : undefined}
+        showBackLink={isLoggedIn}
+        showPhone
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <h1 className="min-w-0 text-[1.18125rem] font-medium break-words text-rsvd-text">
-          {space.name}
+          {patchedSpace.name}
         </h1>
         <div className="flex shrink-0 items-center gap-1">
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
@@ -80,12 +157,12 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
               <HeartIcon />
             </span>
             <span className="translate-y-[4px] text-[1.05rem] font-medium">
-              {displayLikeCount(space.totalLikeCount)}
+              {displayLikeCount(patchedSpace.totalLikeCount)}
             </span>
           </div>
           <button
             type="button"
-            aria-label={`${space.name} 메신저 예약`}
+            aria-label={`${patchedSpace.name} 메신저 예약`}
             className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
             onClick={openMessenger}
           >
@@ -101,18 +178,18 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         </div>
       </div>
 
-      <SpaceHoursBox lines={space.weeklyHoursLines} />
+      <SpaceHoursBox lines={patchedSpace.weeklyHoursLines} />
 
       <SpaceAddressCopy
-        spaceId={space.id}
-        name={space.name}
-        address={space.address}
-        className="mt-[17px] text-[0.84rem] font-bold break-words text-rsvd-text"
+        spaceId={patchedSpace.id}
+        name={patchedSpace.name}
+        address={patchedSpace.address}
+        className="mt-[22px] text-[0.84rem] font-bold break-words text-rsvd-text"
       />
 
       <section className="mt-5" aria-label="매장 공지사항">
         <SpaceNoticeText
-          text={space.notice}
+          text={patchedSpace.notice}
           className="text-sm leading-[1.4625] text-rsvd-text-muted"
         />
       </section>

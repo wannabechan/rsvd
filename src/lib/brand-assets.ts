@@ -6,10 +6,13 @@
 export const brandLogos = {
   main: "/img/rsvd_logo_main.png",
   symbol: "/img/rsvd_logo_symbol.png",
+  /** Link-preview / Open Graph share thumbnail. */
+  thumbnail: "/img/rsvd_logo_thumbnail.png",
   symbolCalendar: "/img/rsvd_logo_symbol_calendar.png",
   symbolSetting: "/img/rsvd_logo_symbol_setting.png",
   symbolAdmin: "/img/rsvd_logo_symbol_admin.png",
   symbolManager: "/img/rsvd_logo_symbol_manager.png",
+  symbolStore: "/img/rsvd_logo_symbol_store.png",
   symbolLock: "/img/rsvd_logo_symbol_lock.png",
   symbolEdit: "/img/rsvd_logo_symbol_edit.png",
   symbolOpen: "/img/rsvd_logo_symbol_open.png",

@@ -1,11 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { SiteShell } from "@/components/layout/site-shell";
-import { brandFavicons } from "@/lib/brand-assets";
+import { brandFavicons, brandLogos } from "@/lib/brand-assets";
 import "./globals.css";
 
+const appOrigin =
+  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+  "https://rsvd-rosy.vercel.app";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(appOrigin),
   title: "rsvd",
-  description: "Restaurant reservation",
+  description: "애정하는 단골 예약 rsvd.",
   icons: {
     icon: [
       { url: brandFavicons[32], sizes: "32x32", type: "image/png" },
@@ -13,6 +18,25 @@ export const metadata: Metadata = {
       { url: brandFavicons[512], sizes: "512x512", type: "image/png" },
     ],
     apple: [{ url: brandFavicons[180], sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "rsvd",
+    description: "애정하는 단골 예약 rsvd.",
+    type: "website",
+    images: [
+      {
+        url: brandLogos.thumbnail,
+        width: 2084,
+        height: 1042,
+        alt: "rsvd",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "rsvd",
+    description: "애정하는 단골 예약 rsvd.",
+    images: [brandLogos.thumbnail],
   },
 };
 

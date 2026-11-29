@@ -1,5 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE } from "@/domain/admin-space-candidate";
+import { findCatalogSpaceByInvite } from "@/lib/admin-catalog";
 import {
   findSpaceCandidate,
   submitSpaceCandidateRequest,
@@ -33,10 +35,20 @@ export async function GET(request: Request) {
       );
     }
 
+    const catalogMatch = await findCatalogSpaceByInvite(channel, handle);
+    if (catalogMatch) {
+      return NextResponse.json({
+        ok: true,
+        exists: false,
+        alreadyRegistered: true,
+      });
+    }
+
     const existing = await findSpaceCandidate(channel, handle);
     return NextResponse.json({
       ok: true,
       exists: Boolean(existing),
+      alreadyRegistered: false,
     });
   } catch (error) {
     console.error("space candidates GET failed", error);
@@ -77,6 +89,18 @@ export async function POST(request: Request) {
     }
 
     try {
+      const catalogMatch = await findCatalogSpaceByInvite(channel, handle);
+      if (catalogMatch) {
+        return NextResponse.json(
+          {
+            ok: false,
+            alreadyRegistered: true,
+            error: SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE,
+          },
+          { status: 409 },
+        );
+      }
+
       const result = await submitSpaceCandidateRequest({
         channel,
         handle,

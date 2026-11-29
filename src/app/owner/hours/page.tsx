@@ -1,10 +1,10 @@
 import { OwnerPageShell } from "@/components/owner/owner-page-shell";
 
-/** 영업시간설정 — placeholder until owner hours editor ships. */
+/** 영업시간설정 placeholder — keep the destination wired without detail UI yet. */
 export default function OwnerHoursPage() {
   return (
     <OwnerPageShell>
-      <p className="text-sm text-rsvd-text-muted">영업시간 설정은 준비 중입니다.</p>
+      <div className="min-h-[calc(100dvh-8.5rem)]" aria-hidden />
     </OwnerPageShell>
   );
 }

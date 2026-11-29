@@ -9,6 +9,12 @@ type SpaceImageCarouselProps = {
   images: string[];
   spaceName: string;
   phoneHref: string;
+  onPhoneClick?: () => void;
+  showFavorite?: boolean;
+  favoriteSelected?: boolean;
+  favoriteDisabled?: boolean;
+  favoriteBlinking?: boolean;
+  onFavoriteClick?: () => void;
   /** Detail page shows ←; owner home omits it. */
   showBackLink?: boolean;
   /** Owner home hides the top-right phone control. */
@@ -26,6 +32,12 @@ export function SpaceImageCarousel({
   images,
   spaceName,
   phoneHref,
+  onPhoneClick,
+  showFavorite = false,
+  favoriteSelected = false,
+  favoriteDisabled = false,
+  favoriteBlinking = false,
+  onFavoriteClick,
   showBackLink = true,
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
@@ -34,7 +46,7 @@ export function SpaceImageCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
-  const showOverlay = showBackLink || showPhone;
+  const showOverlay = showBackLink || showFavorite || showPhone;
 
   const syncActiveIndex = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -115,26 +127,53 @@ export function SpaceImageCarousel({
             </Link>
           ) : null}
 
-          {showPhone ? (
-            phoneHref ? (
-              <a
-                href={phoneHref}
-                aria-label={`${spaceName}에 전화하기`}
-                className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
-              >
-                <PhoneIcon />
-              </a>
-            ) : (
+          <div className="pointer-events-auto flex items-center gap-1">
+            {showFavorite ? (
               <button
                 type="button"
-                disabled
-                aria-label="연락처 없음"
-                className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand/50"
+                disabled={favoriteDisabled}
+                onClick={onFavoriteClick}
+                aria-label={
+                  favoriteSelected ? `${spaceName} 단골 매장 저장됨` : `${spaceName} 단골 매장 저장`
+                }
+                className={`inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand drop-shadow ${
+                  favoriteDisabled ? "opacity-75" : "opacity-75"
+                } ${favoriteBlinking ? "rsvd-heart-blink" : ""}`}
               >
-                <PhoneIcon />
+                <FavoriteIcon selected={favoriteSelected} />
               </button>
-            )
-          ) : null}
+            ) : null}
+
+            {showPhone ? (
+              onPhoneClick ? (
+                <button
+                  type="button"
+                  onClick={onPhoneClick}
+                  aria-label={`${spaceName} 로그인 후 전화하기`}
+                  className="inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+                >
+                  <PhoneIcon />
+                </button>
+              ) : phoneHref ? (
+                <a
+                  href={phoneHref}
+                  aria-label={`${spaceName}에 전화하기`}
+                  className="inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+                >
+                  <PhoneIcon />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  aria-label="연락처 없음"
+                  className="inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand/50"
+                >
+                  <PhoneIcon />
+                </button>
+              )
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -167,6 +206,23 @@ function PhoneIcon() {
       strokeLinejoin="round"
     >
       <path d="M8.2 4.5h3.6l1.6 3.8-2.1 1.3a8.5 8.5 0 0 0 3.9 3.9l1.3-2.1 3.8 1.6v3.6c0 .7-.6 1.3-1.3 1.3A11.8 11.8 0 0 1 6.9 5.8c0-.7.6-1.3 1.3-1.3z" />
+    </svg>
+  );
+}
+
+function FavoriteIcon({ selected }: { selected: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-[2.375rem] w-[2.375rem]"
+      fill={selected ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 20.5s-6.9-4.35-6.9-9.45c0-2.55 2.1-4.55 4.65-4.55 1.45 0 2.75.7 3.55 1.8.8-1.1 2.1-1.8 3.55-1.8 2.55 0 4.65 2 4.65 4.55 0 5.1-6.9 9.45-6.9 9.45z" />
     </svg>
   );
 }

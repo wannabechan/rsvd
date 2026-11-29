@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
+  SPACE_CANDIDATE_ALREADY_REGISTERED_DISMISS_MS,
+  SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE,
   SPACE_CANDIDATE_CHANNELS,
   SPACE_CANDIDATE_REQUEST_TITLE,
   spaceCandidateInviteMessage,
@@ -20,22 +22,37 @@ type SpaceCandidateRequestModalProps = {
   onClose: () => void;
 };
 
-type Step = "form" | "confirm";
+type Step = "form" | "confirm" | "already-registered";
 
 export function SpaceCandidateRequestModal({
   onClose,
 }: SpaceCandidateRequestModalProps) {
   const { user } = useAuth();
   const nickname = user?.nickname?.trim() || "회원";
+  const onCloseRef = useRef(onClose);
   const [step, setStep] = useState<Step>("form");
-  const [channel, setChannel] = useState<SpaceCandidateChannel>(
-    SPACE_CANDIDATE_CHANNELS[0],
-  );
+  const [channel] = useState<SpaceCandidateChannel>(SPACE_CANDIDATE_CHANNELS[0]);
   const [handle, setHandle] = useState("");
   const [isRepeat, setIsRepeat] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (step !== "already-registered") {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      onCloseRef.current();
+    }, SPACE_CANDIDATE_ALREADY_REGISTERED_DISMISS_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [step]);
 
   async function handleFormSave() {
     setError(null);
@@ -57,10 +74,16 @@ export function SpaceCandidateRequestModal({
       const data = (await response.json()) as {
         ok: boolean;
         exists?: boolean;
+        alreadyRegistered?: boolean;
         error?: string;
       };
       if (!response.ok || !data.ok) {
         setError(data.error ?? "조회에 실패했습니다.");
+        setChecking(false);
+        return;
+      }
+      if (data.alreadyRegistered) {
+        setStep("already-registered");
         setChecking(false);
         return;
       }
@@ -88,8 +111,14 @@ export function SpaceCandidateRequestModal({
       });
       const data = (await response.json()) as {
         ok: boolean;
+        alreadyRegistered?: boolean;
         error?: string;
       };
+      if (data.alreadyRegistered) {
+        setStep("already-registered");
+        setSaving(false);
+        return;
+      }
       if (!response.ok || !data.ok) {
         setError(data.error ?? "등록 요청 저장에 실패했습니다.");
         setSaving(false);
@@ -110,7 +139,28 @@ export function SpaceCandidateRequestModal({
       aria-labelledby="space-candidate-request-title"
     >
       <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
-        {step === "form" ? (
+        {step === "already-registered" ? (
+          <>
+            <h2
+              id="space-candidate-request-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {SPACE_CANDIDATE_REQUEST_TITLE}
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-rsvd-text">
+              {SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE}
+            </p>
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+              >
+                확인
+              </button>
+            </div>
+          </>
+        ) : step === "form" ? (
           <>
             <h2
               id="space-candidate-request-title"

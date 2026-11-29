@@ -8,6 +8,7 @@ export const routes = {
   home: "/",
   spaceList: "/space",
   spaceDetail: (spaceId: string) => `/space/${spaceId}`,
+  calendar: "/calendar",
   login: "/login",
   profile: "/profile",
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */

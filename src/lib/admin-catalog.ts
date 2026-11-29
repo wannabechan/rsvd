@@ -5,7 +5,7 @@
 
 import { buildSeedAdminSpaces } from "@/data/admin-spaces";
 import { buildSeedSampleUsers } from "@/data/admin-users";
-import { sampleAvatarForUserId } from "@/data/spaces";
+import { SAMPLE_SPACES, sampleAvatarForUserId } from "@/data/spaces";
 import {
   adminSpaceRequiredFieldsError,
   adminSpaceRequiredFieldValuesFromEditable,
@@ -38,7 +38,10 @@ import {
   normalizeEmail,
   userIdFromEmail,
 } from "@/domain/auth";
+import { candidateHandlesMatch } from "@/domain/admin-space-candidate";
 import {
+  createSpaceId,
+  isSpacePublicId,
   spaceRegularsToAvatarStack,
   type SpaceItem,
   type SpaceRegularMember,
@@ -61,6 +64,8 @@ const HOURS_CLEARED_KEY = "rsvd:catalog:hours-cleared:v1";
 const IMAGES_STORED_KEY = "rsvd:catalog:images-stored:v1";
 /** One-time backfill invite channel/handle on existing catalog spaces. */
 const INVITE_FIELDS_KEY = "rsvd:catalog:space-invite-fields:v1";
+/** One-time remap slug / legacy ids → 12-char opaque public ids. */
+const PUBLIC_IDS_KEY = "rsvd:catalog:space-public-ids:v1";
 const PROFILE_KEY_PREFIX = "rsvd:user:profile:";
 const PASSWORD_KEY_PREFIX = "rsvd:user:password:";
 /** Same key as admin-space-candidates — read-only founding-liker repair. */
@@ -157,6 +162,7 @@ export async function ensureAdminCatalogSeeded(): Promise<void> {
     await ensureWeeklyHoursCleared();
     await ensureSpaceImagesStored();
     await ensureSpaceInviteFields();
+    await ensureSpacePublicIds();
     return;
   }
 
@@ -168,6 +174,7 @@ export async function ensureAdminCatalogSeeded(): Promise<void> {
   await redis.set(SEEDED_KEY, new Date().toISOString());
   await redis.set(HOURS_CLEARED_KEY, new Date().toISOString());
   await redis.set(INVITE_FIELDS_KEY, new Date().toISOString());
+  await redis.set(PUBLIC_IDS_KEY, new Date().toISOString());
   await ensureSpaceImagesStored();
 }
 
@@ -198,6 +205,69 @@ async function ensureSpaceInviteFields(): Promise<void> {
   );
   await redis.set(SPACES_KEY, next);
   await redis.set(INVITE_FIELDS_KEY, new Date().toISOString());
+}
+
+/**
+ * Remap legacy name-like / `space-…` ids to opaque 12-char public ids.
+ * Updates candidate `spaceId` references in the same pass.
+ */
+async function ensureSpacePublicIds(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(PUBLIC_IDS_KEY);
+  if (done) {
+    return;
+  }
+
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const used = new Set<string>();
+  const idMap = new Map<string, string>();
+
+  function nextUniqueId(preferred?: string): string {
+    let candidate =
+      preferred && isSpacePublicId(preferred) && !used.has(preferred)
+        ? preferred
+        : createSpaceId();
+    while (used.has(candidate)) {
+      candidate = createSpaceId();
+    }
+    used.add(candidate);
+    return candidate;
+  }
+
+  const nextSpaces = spaces.map((space) => {
+    if (isSpacePublicId(space.id) && !used.has(space.id)) {
+      used.add(space.id);
+      return space;
+    }
+    const sampleMatch = SAMPLE_SPACES.find((row) => row.name === space.name);
+    const nextId = nextUniqueId(sampleMatch?.id);
+    idMap.set(space.id, nextId);
+    return { ...space, id: nextId };
+  });
+
+  if (idMap.size > 0) {
+    await redis.set(SPACES_KEY, nextSpaces);
+    const candidates =
+      (await redis.get<Array<{ spaceId?: string }>>(CANDIDATES_KEY)) ?? [];
+    let candidatesChanged = false;
+    const nextCandidates = candidates.map((row) => {
+      const oldId = typeof row.spaceId === "string" ? row.spaceId : "";
+      const mapped = oldId ? idMap.get(oldId) : undefined;
+      if (!mapped) {
+        return row;
+      }
+      candidatesChanged = true;
+      return { ...row, spaceId: mapped };
+    });
+    if (candidatesChanged) {
+      await redis.set(CANDIDATES_KEY, nextCandidates);
+    }
+  }
+
+  await redis.set(PUBLIC_IDS_KEY, new Date().toISOString());
 }
 
 async function ensureWeeklyHoursCleared(): Promise<void> {
@@ -337,6 +407,31 @@ export async function getCatalogSpaceById(
 ): Promise<AdminSpace | null> {
   const spaces = await listCatalogSpaces();
   return spaces.find((space) => space.id === id) ?? null;
+}
+
+/**
+ * Catalog space whose invite channel + handle match the 단골 등록 요청 input.
+ * Handle match ignores `@` and case (same rules as candidate handles).
+ */
+export async function findCatalogSpaceByInvite(
+  channel: string,
+  handle: string,
+): Promise<AdminSpace | null> {
+  const trimmedChannel = channel.trim();
+  const trimmedHandle = handle.trim();
+  if (!trimmedChannel || !trimmedHandle) {
+    return null;
+  }
+  const spaces = await listCatalogSpaces();
+  return (
+    spaces.find((space) => {
+      const synced = withInviteFields(syncAdminSpaceStats(space));
+      return (
+        synced.inviteChannel.trim() === trimmedChannel &&
+        candidateHandlesMatch(synced.inviteHandle, trimmedHandle)
+      );
+    }) ?? null
+  );
 }
 
 /** Space owned by this admin email (owner-verified manager match). */
@@ -708,9 +803,11 @@ export async function createCatalogSpace(
 
   const redis = getRedis();
   const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
-  const id = `space-${Date.now().toString(36)}-${Math.random()
-    .toString(36)
-    .slice(2, 7)}`;
+  const usedIds = new Set(spaces.map((space) => space.id));
+  let id = createSpaceId();
+  while (usedIds.has(id)) {
+    id = createSpaceId();
+  }
   const normalized = normalizeImageFields(fields);
   const inviteChannel =
     options?.inviteChannel?.trim() || SPACE_INVITE_CHANNEL_DEFAULT;
@@ -1125,23 +1222,76 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     weeklyHoursLines: formatWeeklyHoursLines(
       space.weeklyHours ?? createEmptyWeekSchedule(),
     ),
+    likedByCurrentUser: false,
   };
 }
 
-export async function listPublicSpaces(): Promise<SpaceItem[]> {
+function publicItemForViewer(space: AdminSpace, viewerEmail?: string): SpaceItem {
+  const item = adminSpaceToPublicItem(space);
+  const viewerId = viewerEmail ? userIdFromEmail(viewerEmail) : "";
+  if (!viewerId) {
+    return item;
+  }
+  const members = normalizeRegularMembers(space);
+  return {
+    ...item,
+    likedByCurrentUser: members.some((member) => member.userId === viewerId),
+  };
+}
+
+export async function addCatalogSpaceLike(
+  spaceId: string,
+  userEmail: string,
+): Promise<SpaceItem | null> {
+  const normalizedEmail = normalizeEmail(userEmail);
+  if (!spaceId.trim() || !normalizedEmail) {
+    return null;
+  }
+  const space = await getCatalogSpaceById(spaceId);
+  if (!space || space.active !== true) {
+    return null;
+  }
+
+  const userId = userIdFromEmail(normalizedEmail);
+  const members = normalizeRegularMembers(space);
+  if (members.some((member) => member.userId === userId)) {
+    return publicItemForViewer(space, normalizedEmail);
+  }
+
+  const likedAt = new Date().toISOString();
+  const imageUrl = await resolveApplicantLikerImageUrl(normalizedEmail, userId);
+  const next = syncAdminSpaceStats({
+    ...space,
+    regularMembers: [
+      {
+        userId,
+        likedAt,
+        lastReservedAt: "",
+        imageUrl,
+      },
+      ...members,
+    ],
+    lastLikedAt: likedAt,
+  });
+  const saved = await persistSpaceIfChanged(space, next);
+  return publicItemForViewer(saved, normalizedEmail);
+}
+
+export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[]> {
   const spaces = await listCatalogSpaces();
   // Auth-agnostic: inactive stores stay hidden for guests and logged-in users.
   return spaces
     .filter((space) => space.active === true)
-    .map(adminSpaceToPublicItem);
+    .map((space) => publicItemForViewer(space, viewerEmail));
 }
 
 export async function getPublicSpaceById(
   id: string,
+  viewerEmail?: string,
 ): Promise<SpaceItem | null> {
   const space = await getCatalogSpaceById(id);
   if (!space || space.active !== true) {
     return null;
   }
-  return adminSpaceToPublicItem(space);
+  return publicItemForViewer(space, viewerEmail);
 }

@@ -200,6 +200,15 @@ export function normalizeSpaceCandidateRequestHistory(
 /** User home: title for the + button request modal. */
 export const SPACE_CANDIDATE_REQUEST_TITLE = "단골 매장 등록 요청하기";
 
+/**
+ * When channel+handle already matches a catalog space invite record.
+ * Auto-dismiss the notice after this many ms (or on 확인).
+ */
+export const SPACE_CANDIDATE_ALREADY_REGISTERED_DISMISS_MS = 3_000;
+
+export const SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE =
+  "이미 rsvd.에 등록되어 있는 매장입니다. 검색 후 ♡를 눌러 내 단골 매장으로 저장하세요!";
+
 /** Shown after the user submits channel + handle, before confirming registration. */
 export function spaceCandidateInviteMessage(nickname: string): string {
   const name = nickname.trim() || "회원";

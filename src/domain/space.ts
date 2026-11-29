@@ -20,6 +20,33 @@ export type SpaceRegularMember = {
   imageUrl: string;
 };
 
+/** Public URL id length for `/space/:id` (opaque, not name-derived). */
+export const SPACE_PUBLIC_ID_LENGTH = 12;
+
+const SPACE_PUBLIC_ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+/** True when `value` is a 12-char lowercase alphanumeric space public id. */
+export function isSpacePublicId(value: string): boolean {
+  return (
+    value.length === SPACE_PUBLIC_ID_LENGTH &&
+    /^[0-9a-z]+$/.test(value)
+  );
+}
+
+/**
+ * Opaque space id for public URLs (`/space/:id`).
+ * Not derived from the store name — reduces guessable deep links.
+ */
+export function createSpaceId(): string {
+  const bytes = new Uint8Array(SPACE_PUBLIC_ID_LENGTH);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let index = 0; index < SPACE_PUBLIC_ID_LENGTH; index += 1) {
+    out += SPACE_PUBLIC_ID_ALPHABET[bytes[index]! % SPACE_PUBLIC_ID_ALPHABET.length];
+  }
+  return out;
+}
+
 export type SpaceItem = {
   id: string;
   name: string;
@@ -47,6 +74,8 @@ export type SpaceItem = {
   notice: string;
   /** Weekly hours, one display line per weekday (월…일). */
   weeklyHoursLines: string[];
+  /** Session viewer already liked this space. */
+  likedByCurrentUser?: boolean;
 };
 
 /** Avatar order among likers: recent reservation → recent like → userId. */
@@ -99,7 +128,7 @@ export function toTelHref(contact: string): string {
 /** Shown for 1s on the address line after a successful clipboard copy. */
 export const SPACE_ADDRESS_COPIED_MESSAGE = "주소가 복사되었습니다.";
 
-/** Clipboard payload: `[매장명] 주소 | 상세 URL` */
+/** Clipboard payload: `[매장명] 주소` then blank line then detail URL. */
 export function formatSpaceAddressClipboardText(input: {
   name: string;
   address: string;
@@ -108,7 +137,7 @@ export function formatSpaceAddressClipboardText(input: {
   const name = input.name.trim() || "매장";
   const address = input.address.trim();
   const pageUrl = input.pageUrl.trim();
-  return `[${name}] ${address} | ${pageUrl}`;
+  return `[${name}] ${address}\n\n${pageUrl}`;
 }
 
 /**

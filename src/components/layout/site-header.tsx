@@ -28,8 +28,6 @@ import {
 import {
   DEFAULT_OWNER_PAGE_MODE,
   DEFAULT_PROFILE_HEADER_MODE,
-  isOwnerPageModeImplemented,
-  isProfileModeImplemented,
   OWNER_PAGE_MODES,
   profileHeaderModesForUser,
   type OwnerPageMode,
@@ -215,11 +213,15 @@ export function SiteHeader() {
     if (ownerAnim !== "idle") {
       return;
     }
-    // Unwired modes keep the current selection (no false selected-dot).
-    if (!isProfileModeImplemented(mode)) {
+    setProfileMode(mode);
+    if (mode === "symbol") {
+      router.push(routes.spaceList);
       return;
     }
-    setProfileMode(mode);
+    if (mode === "calendar") {
+      router.push(routes.calendar);
+      return;
+    }
     if (mode === "setting") {
       if (pathname !== routes.profile) {
         router.push(routes.profile);
@@ -242,9 +244,6 @@ export function SiteHeader() {
 
   function handleOwnerModeSelect(mode: OwnerPageMode) {
     if (ownerAnim !== "idle") {
-      return;
-    }
-    if (!isOwnerPageModeImplemented(mode)) {
       return;
     }
     router.replace(ownerPathForMode(mode));

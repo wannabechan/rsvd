@@ -47,9 +47,10 @@ export function sampleAvatarForUserId(userId: string): string {
 }
 
 
+/** Stable demo public ids (12-char opaque codes — not name slugs). */
 export const SAMPLE_SPACES: SpaceItem[] = [
   {
-    id: "el-plato",
+    id: "k3m9x2p7q1wa",
     name: "El Plato",
     address: "서울 강남구 논현로24길 29 청대선실 이람빌딩 503호",
     tagline: "고즈넉한 양재천 골목에서 바르셀로나를 경험하세요.",
@@ -70,7 +71,7 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     weeklyHoursLines: SAMPLE_WEEKLY_HOURS_LINES,
   },
   {
-    id: "atelier-nori",
+    id: "n8f4h6j2c5vd",
     name: "Atelier Nori",
     address: "서울 용산구 이태원로54길 18",
     tagline: "한남동의 작은 코스 다이닝.",
@@ -91,7 +92,7 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     weeklyHoursLines: SAMPLE_WEEKLY_HOURS_LINES,
   },
   {
-    id: "hana-table",
+    id: "b7r1t5y9u3ie",
     name: "Hana Table",
     address: "서울 마포구 연남로1길 45",
     tagline: "연남동의 캐주얼 한식 다이닝.",
@@ -112,7 +113,7 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     weeklyHoursLines: SAMPLE_WEEKLY_HOURS_LINES,
   },
   {
-    id: "olive-room",
+    id: "s2d6g0h4j8kl",
     name: "Olive Room",
     address: "서울 성동구 서울숲2길 28",
     tagline: "서울숲 근처의 이탈리안 비스트로.",
@@ -133,7 +134,7 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     weeklyHoursLines: SAMPLE_WEEKLY_HOURS_LINES,
   },
   {
-    id: "seoul-grain",
+    id: "p5z9c3v7b1nm",
     name: "Seoul Grain",
     address: "서울 종로구 삼청로 88",
     tagline: "삼청동의 곡물 브런치 카페.",
@@ -154,7 +155,7 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     weeklyHoursLines: SAMPLE_WEEKLY_HOURS_LINES,
   },
   {
-    id: "moon-harbor",
+    id: "w4e8r2t6y0uo",
     name: "Moon Harbor",
     address: "서울 영등포구 여의동로 234",
     tagline: "여의도 한강뷰 시푸드 바.",
@@ -175,7 +176,7 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     weeklyHoursLines: SAMPLE_WEEKLY_HOURS_LINES,
   },
   {
-    id: "bamboo-kitchen",
+    id: "a1s5d9f3g7hj",
     name: "Bamboo Kitchen",
     address: "서울 관악구 신림로 112",
     tagline: "신림의 담백한 중식 키친.",

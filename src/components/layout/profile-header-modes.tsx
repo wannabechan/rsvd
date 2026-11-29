@@ -8,8 +8,6 @@ import {
 } from "@/lib/header-logo-layout";
 import {
   DEFAULT_PROFILE_HEADER_MODE,
-  isOwnerPageModeImplemented,
-  isProfileModeImplemented,
   OWNER_PAGE_MODE_LABEL,
   PROFILE_HEADER_MODE_LABEL,
   type OwnerPageMode,
@@ -43,7 +41,7 @@ const MODE_ICON: Record<ProfileHeaderMode, string> = {
 };
 
 const OWNER_MODE_ICON: Record<OwnerPageMode, string> = {
-  home: brandLogos.symbolManager,
+  home: brandLogos.symbolStore,
   edit: brandLogos.symbolEdit,
   open: brandLogos.symbolOpen,
   exception: brandLogos.symbolException,
@@ -101,15 +99,13 @@ export function ProfileHeaderModes({
         >
           {modes.map((mode) => {
             const isSelected = !ownerChrome && mode === active;
-            const wired = isProfileModeImplemented(mode);
             return (
               <ModeButton
                 key={mode}
                 label={PROFILE_HEADER_MODE_LABEL[mode]}
                 src={MODE_ICON[mode]}
                 selected={isSelected}
-                faded={!wired}
-                disabled={primaryLeaving || !wired}
+                disabled={primaryLeaving}
                 onClick={() => {
                   onSelect(mode);
                 }}
@@ -128,20 +124,35 @@ export function ProfileHeaderModes({
           role="tablist"
           aria-label="사장님페이지 모드"
         >
+          <ModeButton
+            label={PROFILE_HEADER_MODE_LABEL.manager}
+            src={brandLogos.symbolManager}
+            selected={false}
+            faded
+            disabled
+            className={
+              ownerExpanding
+                ? "profile-modes-sub-in"
+                : ownerCollapsing
+                  ? "profile-modes-sub-out"
+                  : ""
+            }
+            style={{ animationDelay: "0ms" }}
+            onClick={() => {}}
+          />
           {ownerModes.map((mode, index) => {
             const isSelected = mode === ownerSelected;
-            const wired = isOwnerPageModeImplemented(mode);
             const stagger = ownerCollapsing
-              ? (ownerModes.length - 1 - index) * 55
-              : index * 55;
+              ? (ownerModes.length - index) * 55
+              : (index + 1) * 55;
             return (
               <ModeButton
                 key={mode}
                 label={OWNER_PAGE_MODE_LABEL[mode]}
                 src={OWNER_MODE_ICON[mode]}
-                selected={isSelected && wired}
-                faded={!wired}
-                disabled={ownerCollapsing || !wired}
+                selected={isSelected}
+                faded={false}
+                disabled={ownerCollapsing}
                 className={
                   ownerExpanding
                     ? "profile-modes-sub-in"
@@ -166,7 +177,7 @@ function ModeButton({
   label,
   src,
   selected,
-  faded,
+  faded = false,
   disabled,
   onClick,
   className = "",
@@ -175,7 +186,7 @@ function ModeButton({
   label: string;
   src: string;
   selected: boolean;
-  faded: boolean;
+  faded?: boolean;
   disabled?: boolean;
   onClick: () => void;
   className?: string;

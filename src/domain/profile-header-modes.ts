@@ -43,10 +43,12 @@ export const OWNER_PAGE_MODE_LABEL: Record<OwnerPageMode, string> = {
   exception: "예외영업시간설정",
 };
 
-/** Modes with a real page today (others stay visible but disabled). */
+/** Modes with a destination today. */
 export const OWNER_PAGE_MODES_IMPLEMENTED: ReadonlySet<OwnerPageMode> = new Set([
   "home",
   "edit",
+  "open",
+  "exception",
 ]);
 
 export function isOwnerPageModeImplemented(mode: OwnerPageMode): boolean {
@@ -76,7 +78,7 @@ export function profileHeaderModesForUser(
   return base;
 }
 
-/** Profile chrome icons that are not yet wired to a destination. */
+/** Profile chrome icons that already have a destination. */
 export function isProfileModeImplemented(mode: ProfileHeaderMode): boolean {
-  return mode !== "symbol" && mode !== "calendar";
+  return mode !== "lock";
 }
