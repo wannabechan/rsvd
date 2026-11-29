@@ -9,9 +9,9 @@ export default function OwnerSpacePage() {
         id="owner-space-heading"
         className="mt-[3px] text-sm font-medium text-rsvd-text"
       >
-        매장 정보
+        매장 정보를 입력하세요.
       </h2>
-      <hr className="my-6 border-0 border-t border-rsvd-border" />
+      <hr className="mt-[19px] mb-6 border-0 border-t border-rsvd-border" />
       <OwnerSpaceEditForm />
     </OwnerPageShell>
   );

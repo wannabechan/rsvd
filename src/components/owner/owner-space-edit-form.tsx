@@ -334,7 +334,8 @@ export function OwnerSpaceEditForm() {
 
       <div id={fieldDomId("address")}>
         <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
-          주소 <span className="font-normal text-rsvd-text-muted">(필수)</span>
+          주소{" "}
+          <span className="text-xs font-normal text-rsvd-text-muted">*필수</span>
         </span>
         <AdminAddressSearchField
           value={address}
@@ -432,7 +433,8 @@ export function OwnerSpaceEditForm() {
 
       <div id={fieldDomId("heroImage")}>
         <AdminSpaceImageField
-          label="대표 이미지 (필수)"
+          label="대표 이미지"
+          required
           urls={heroImages}
           maxCount={SPACE_HERO_IMAGE_MAX}
           onChange={(urls) => {
@@ -537,10 +539,7 @@ export function OwnerSpaceEditForm() {
           활성 상태를 켜고 단골 예약을 받으세요!
         </p>
         <div className="flex items-center justify-between gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
-          <p className="text-sm font-medium text-rsvd-text">
-            활성 상태{" "}
-            <span className="font-normal text-rsvd-text-muted">(필수)</span>
-          </p>
+          <p className="text-sm font-medium text-rsvd-text">활성 상태</p>
           <div className="flex items-center gap-1.5">
             <span
               className={`w-[1.5rem] text-right text-[0.6875rem] leading-none ${
@@ -632,7 +631,9 @@ function Field({
           {required ? (
             <>
               {" "}
-              <span className="font-normal text-rsvd-text-muted">(필수)</span>
+              <span className="text-xs font-normal text-rsvd-text-muted">
+                *필수
+              </span>
             </>
           ) : null}
         </span>

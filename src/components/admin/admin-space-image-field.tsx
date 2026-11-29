@@ -7,6 +7,8 @@ import { prepareSpaceImageWebp } from "@/lib/prepare-space-image";
 
 type AdminSpaceImageFieldProps = {
   label: string;
+  /** When true, shows a smaller “*필수” after the label (owner form). */
+  required?: boolean;
   urls: string[];
   maxCount: number;
   onChange: (urls: string[]) => void;
@@ -14,6 +16,7 @@ type AdminSpaceImageFieldProps = {
 
 export function AdminSpaceImageField({
   label,
+  required = false,
   urls,
   maxCount,
   onChange,
@@ -76,7 +79,17 @@ export function AdminSpaceImageField({
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium text-rsvd-text">{label}</span>
+        <span className="text-sm font-medium text-rsvd-text">
+          {label}
+          {required ? (
+            <>
+              {" "}
+              <span className="text-xs font-normal text-rsvd-text-muted">
+                *필수
+              </span>
+            </>
+          ) : null}
+        </span>
         <span className="text-xs text-rsvd-text-muted">
           {urls.length}/{maxCount}
         </span>
