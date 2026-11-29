@@ -7,7 +7,7 @@ export const SPACE_CANDIDATE_CHANNELS = ["인스타그램"] as const;
 
 export type SpaceCandidateChannel = (typeof SPACE_CANDIDATE_CHANNELS)[number];
 
-/** One “단골 매장 등록 요청” submission. */
+/** One “단골집 등록 요청” submission. */
 export type SpaceCandidateRequestEntry = {
   email: string;
   /** ISO timestamp of this request. */
@@ -22,7 +22,7 @@ export type AdminSpaceCandidate = {
   /** ISO timestamp when the candidate row was created. */
   appliedAt: string;
   /**
-   * First member who submitted “단골 매장 등록 요청” (+ button).
+   * First member who submitted “단골집 등록 요청” (+ button).
    * Founding 단골(liker) — not the store adminEmail.
    */
   requesterEmail: string;
@@ -198,7 +198,7 @@ export function normalizeSpaceCandidateRequestHistory(
 }
 
 /** User home: title for the + button request modal. */
-export const SPACE_CANDIDATE_REQUEST_TITLE = "단골 매장 등록 요청하기";
+export const SPACE_CANDIDATE_REQUEST_TITLE = "단골집 등록 요청하기";
 
 /**
  * When channel+handle already matches a catalog space invite record.
@@ -207,7 +207,7 @@ export const SPACE_CANDIDATE_REQUEST_TITLE = "단골 매장 등록 요청하기"
 export const SPACE_CANDIDATE_ALREADY_REGISTERED_DISMISS_MS = 3_000;
 
 export const SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE =
-  "이미 rsvd.에 등록되어 있는 매장입니다. 검색 후 ♡를 눌러 내 단골 매장으로 저장하세요!";
+  "이미 rsvd.에 등록되어 있는 매장입니다. 검색 후 ♡를 눌러 내 단골집으로 저장하세요!";
 
 /** Shown after the user submits channel + handle, before confirming registration. */
 export function spaceCandidateInviteMessage(nickname: string): string {

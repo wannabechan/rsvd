@@ -792,7 +792,7 @@ export async function createCatalogSpace(
     inviteChannel?: string;
     inviteHandle?: string;
     createdFromCandidate?: boolean;
-    /** 단골 매장 등록 요청자 — founding liker (not adminEmail). */
+    /** 단골집 등록 요청자 — founding liker (not adminEmail). */
     foundingApplicantEmail?: string;
   },
 ): Promise<AdminSpace> {

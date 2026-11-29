@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
+import { HeartIcon } from "@/components/ui/heart-icon";
 import { displayLikeCount, type SpaceItem } from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
 import { routes } from "@/lib/routes";
@@ -118,7 +119,7 @@ export function SpaceCard({ space }: SpaceCardProps) {
           <span
             className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
           >
-            <HeartIcon />
+            <HeartIcon className={`fill-rsvd-danger text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`} />
           </span>
           <span className="translate-y-[2px] text-[0.72rem]">
             {displayLikeCount(space.totalLikeCount)}
@@ -126,21 +127,5 @@ export function SpaceCard({ space }: SpaceCardProps) {
         </div>
       </div>
     </article>
-  );
-}
-
-function HeartIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className={`block shrink-0 fill-rsvd-danger text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20.5s-6.9-4.35-6.9-9.45c0-2.55 2.1-4.55 4.65-4.55 1.45 0 2.75.7 3.55 1.8.8-1.1 2.1-1.8 3.55-1.8 2.55 0 4.65 2 4.65 4.55 0 5.1-6.9 9.45-6.9 9.45z" />
-    </svg>
   );
 }

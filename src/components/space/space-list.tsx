@@ -54,7 +54,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
             id="my-liked-spaces-heading"
             className="mt-[3px] text-sm font-medium text-rsvd-text"
           >
-            내가 애정하는 단골 매장
+            내가 애정하는 단골집
           </h2>
           {myLikedSpaces.length > 0 ? (
             <div className="mt-3">

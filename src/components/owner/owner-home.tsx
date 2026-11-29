@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
+import { HeartIcon } from "@/components/ui/heart-icon";
 import {
   adminSpaceRegularCount,
   createEmptyWeekSchedule,
@@ -172,7 +173,9 @@ export function OwnerHome() {
           <span
             className={`inline-flex translate-y-[2px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS}`}
           >
-            <HeartIcon />
+            <HeartIcon
+              className={`fill-rsvd-danger text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
+            />
           </span>
           <span className="translate-y-[4px] text-[1.05rem] font-medium">
             {displayLikeCount(view.likeCount)}
@@ -224,21 +227,5 @@ export function OwnerHome() {
         </div>
       ) : null}
     </article>
-  );
-}
-
-function HeartIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className={`block shrink-0 fill-rsvd-danger text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20.5s-6.9-4.35-6.9-9.45c0-2.55 2.1-4.55 4.65-4.55 1.45 0 2.75.7 3.55 1.8.8-1.1 2.1-1.8 3.55-1.8 2.55 0 4.65 2 4.65 4.55 0 5.1-6.9 9.45-6.9 9.45z" />
-    </svg>
   );
 }

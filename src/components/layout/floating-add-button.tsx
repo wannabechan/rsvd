@@ -39,7 +39,7 @@ export function FloatingAddButton({ attention = false }: FloatingAddButtonProps)
         <div className="pointer-events-auto flex justify-end p-4 pb-6">
           <button
             type="button"
-            aria-label="단골 매장 등록 요청하기"
+            aria-label="단골집 등록 요청하기"
             onClick={handleClick}
             className={`inline-flex h-14 w-14 items-center justify-center rounded-full shadow-sm ${
               attention

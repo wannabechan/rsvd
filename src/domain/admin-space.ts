@@ -114,7 +114,7 @@ export type AdminSpace = {
    */
   createdFromCandidate: boolean;
   /**
-   * Email of the member who requested 단골 매장 등록 (founding liker).
+   * Email of the member who requested 단골집 등록 (founding liker).
    * Distinct from adminEmail (store owner / 매장 계정).
    */
   foundingApplicantEmail: string;

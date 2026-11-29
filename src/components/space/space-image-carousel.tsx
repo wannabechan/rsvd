@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HeartIcon } from "@/components/ui/heart-icon";
 import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 
@@ -134,13 +135,17 @@ export function SpaceImageCarousel({
                 disabled={favoriteDisabled}
                 onClick={onFavoriteClick}
                 aria-label={
-                  favoriteSelected ? `${spaceName} 단골 매장 저장됨` : `${spaceName} 단골 매장 저장`
+                  favoriteSelected ? `${spaceName} 단골집 저장됨` : `${spaceName} 단골집 저장`
                 }
                 className={`inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand drop-shadow ${
                   favoriteDisabled ? "opacity-75" : "opacity-75"
                 } ${favoriteBlinking ? "rsvd-heart-blink" : ""}`}
               >
-                <FavoriteIcon selected={favoriteSelected} />
+                <HeartIcon
+                  filled={favoriteSelected}
+                  strokeWidth={1}
+                  className="h-[2.244375rem] w-[2.244375rem] -translate-y-[1px] text-rsvd-on-brand"
+                />
               </button>
             ) : null}
 
@@ -206,23 +211,6 @@ function PhoneIcon() {
       strokeLinejoin="round"
     >
       <path d="M8.2 4.5h3.6l1.6 3.8-2.1 1.3a8.5 8.5 0 0 0 3.9 3.9l1.3-2.1 3.8 1.6v3.6c0 .7-.6 1.3-1.3 1.3A11.8 11.8 0 0 1 6.9 5.8c0-.7.6-1.3 1.3-1.3z" />
-    </svg>
-  );
-}
-
-function FavoriteIcon({ selected }: { selected: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-[2.244375rem] w-[2.244375rem] -translate-y-[1px]"
-      fill={selected ? "currentColor" : "none"}
-      stroke="currentColor"
-      strokeWidth="1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20.5s-6.9-4.35-6.9-9.45c0-2.55 2.1-4.55 4.65-4.55 1.45 0 2.75.7 3.55 1.8.8-1.1 2.1-1.8 3.55-1.8 2.55 0 4.65 2 4.65 4.55 0 5.1-6.9 9.45-6.9 9.45z" />
     </svg>
   );
 }

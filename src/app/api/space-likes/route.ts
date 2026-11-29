@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("space likes POST failed", error);
     return NextResponse.json(
-      { ok: false, error: "단골 매장 저장에 실패했습니다." },
+      { ok: false, error: "단골집 저장에 실패했습니다." },
       { status: 500 },
     );
   }
