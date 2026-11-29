@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { IconNotice } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
@@ -11,7 +11,10 @@ import {
   UserAvatar,
 } from "@/components/auth/user-avatar";
 import { HeaderLogo } from "@/components/layout/header-logo";
-import { ProfileHeaderModes } from "@/components/layout/profile-header-modes";
+import {
+  ProfileHeaderModes,
+  type OwnerChromeAnim,
+} from "@/components/layout/profile-header-modes";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import {
@@ -52,6 +55,19 @@ export function SiteHeader() {
     DEFAULT_PROFILE_HEADER_MODE,
   );
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
+  const [ownerAnim, setOwnerAnim] = useState<OwnerChromeAnim>(() =>
+    isOwnerPath(pathname) ? "on" : "off",
+  );
+
+  useEffect(() => {
+    if (onOwner && ownerAnim === "off") {
+      // Hard landing / refresh on owner routes — skip enter choreography.
+      setOwnerAnim("on");
+    }
+    if (!onOwner && !onProfile && ownerAnim !== "off" && ownerAnim !== "exit") {
+      setOwnerAnim("off");
+    }
+  }, [onOwner, onProfile, ownerAnim]);
 
   useEffect(() => {
     if (!onProfile) {
@@ -64,10 +80,24 @@ export function SiteHeader() {
       router.replace(routes.profile);
       return;
     }
-    if (!ownerVerifyOpen) {
+    if (!ownerVerifyOpen && ownerAnim === "off") {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
     }
-  }, [onProfile, searchParams, router, ownerVerifyOpen]);
+  }, [onProfile, searchParams, router, ownerVerifyOpen, ownerAnim]);
+
+  const handleOwnerAnimComplete = useCallback(
+    (anim: "enter" | "exit") => {
+      if (anim === "enter") {
+        setOwnerAnim("on");
+        router.push(routes.owner);
+        return;
+      }
+      setOwnerAnim("off");
+      setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
+      router.push(routes.profile);
+    },
+    [router],
+  );
 
   function openInitialLogin() {
     // Bump remounts LoginForm to the email step even if /login was cached.
@@ -86,13 +116,27 @@ export function SiteHeader() {
   }
 
   function leaveOwnerToProfileSettings() {
-    setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
-    router.push(routes.profile);
+    if (ownerAnim === "enter" || ownerAnim === "exit") {
+      return;
+    }
+    if (ownerAnim === "off") {
+      setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
+      router.push(routes.profile);
+      return;
+    }
+    setOwnerAnim("exit");
   }
 
   function handleProfileModeSelect(mode: ProfileHeaderMode) {
+    if (ownerAnim === "enter" || ownerAnim === "exit") {
+      return;
+    }
     setProfileMode(mode);
     if (mode === "setting") {
+      if (ownerAnim === "on" || onOwner) {
+        setOwnerAnim("exit");
+        return;
+      }
       router.push(routes.profile);
       return;
     }
@@ -109,34 +153,43 @@ export function SiteHeader() {
       return;
     }
     if (mode === "manager") {
-      router.push(routes.owner);
+      if (ownerAnim === "off") {
+        setOwnerAnim("enter");
+      }
       return;
     }
     // symbol / calendar — pages wired later.
   }
 
   function handleOwnerModeSelect(mode: OwnerPageMode) {
+    if (ownerAnim !== "on") {
+      return;
+    }
     router.push(ownerPathForMode(mode));
   }
+
+  const showOwnerChrome =
+    ownerAnim === "enter" || ownerAnim === "on" || ownerAnim === "exit";
 
   return (
     <header className="relative z-50 shrink-0">
       {/* Fixed action row (h-10) + py-4 keeps header height identical across modes. */}
       <div
         className={`flex h-[4.5rem] w-full items-center justify-between border-b border-rsvd-border px-4 ${
-          onProfileChrome ? "bg-rsvd-bg" : "bg-rsvd-surface"
+          onProfileChrome || showOwnerChrome ? "bg-rsvd-bg" : "bg-rsvd-surface"
         }`}
       >
         <div className="flex h-10 min-w-0 items-center">
-          {onProfileChrome && isLoggedIn && user ? (
+          {(onProfileChrome || showOwnerChrome) && isLoggedIn && user ? (
             <ProfileHeaderModes
               modes={profileModes}
-              selected={onOwner ? "manager" : profileMode}
+              selected={showOwnerChrome ? "manager" : profileMode}
               onSelect={handleProfileModeSelect}
-              ownerChrome={onOwner}
-              ownerModes={onOwner ? OWNER_PAGE_MODES : undefined}
-              ownerSelected={ownerMode ?? undefined}
+              ownerAnim={ownerAnim}
+              ownerModes={OWNER_PAGE_MODES}
+              ownerSelected={ownerMode ?? "edit"}
               onOwnerSelect={handleOwnerModeSelect}
+              onOwnerAnimComplete={handleOwnerAnimComplete}
             />
           ) : needsOwnerVerify ? (
             <button
@@ -165,7 +218,7 @@ export function SiteHeader() {
             >
               <HeaderActionIcon asBack={false} />
             </button>
-          ) : onOwner ? (
+          ) : showOwnerChrome ? (
             <button
               type="button"
               aria-label="프로필 설정으로 돌아가기"
