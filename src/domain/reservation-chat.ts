@@ -52,10 +52,13 @@ export function createReservationProceedMessage(
 }
 
 /** Calendar time-table heading for a selected YYYY-MM-DD. */
-export function reservationHopeTimeHeading(dateKey: string): string {
+export function reservationHopeTimeHeading(
+  spaceName: string,
+  dateKey: string,
+): string {
   const month = Number(dateKey.slice(5, 7));
   const day = Number(dateKey.slice(8, 10));
-  return `${month}월 ${day}일의 예약 희망 시간`;
+  return `${spaceName} ${month}월 ${day}일의 예약 희망 시간`;
 }
 
 export function createGuestMessage(text: string): ChatMessage {

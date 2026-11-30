@@ -16,6 +16,7 @@ import {
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 type ReservationDateCalendarProps = {
+  spaceName: string;
   booking: SpaceBookingRules;
   /** Reserved counts keyed by `${date}T${HH:mm}`. Defaults to empty. */
   occupancy?: ReservationOccupancyMap;
@@ -24,9 +25,12 @@ type ReservationDateCalendarProps = {
   onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
   onConfirmSelection: () => void;
+  /** After confirm, keep picker visible but freeze further edits. */
+  selectionConfirmed?: boolean;
 };
 
 export function ReservationDateCalendar({
+  spaceName,
   booking,
   occupancy = {},
   selectedDate,
@@ -34,6 +38,7 @@ export function ReservationDateCalendar({
   onSelectDate,
   onSelectTime,
   onConfirmSelection,
+  selectionConfirmed = false,
 }: ReservationDateCalendarProps) {
   const today = useMemo(() => startOfLocalDay(new Date()), []);
   // Default month = today+buffer (even if that day is closed/sold out).
@@ -158,6 +163,9 @@ export function ReservationDateCalendar({
               aria-label={ariaLabelForDay(day, availability)}
               aria-pressed={isSelected}
               onClick={() => {
+                if (selectionConfirmed) {
+                  return;
+                }
                 // Non-bookable days clear the time table instead of selecting.
                 if (!selectable) {
                   onSelectDate(null);
@@ -196,14 +204,15 @@ export function ReservationDateCalendar({
       </div>
 
       {selectedDate && timeGroups.length > 0 ? (
-        <div className="mt-3 space-y-3 pt-[19px]">
+        <div className="mt-[21px]">
           <div className="flex flex-col gap-1" aria-hidden="true">
             <hr className="m-0 border-0 border-t border-rsvd-border" />
             <hr className="m-0 border-0 border-t border-rsvd-border" />
           </div>
-          <p className="text-xs font-medium text-rsvd-text-muted">
-            {reservationHopeTimeHeading(selectedDate)}
+          <p className="mt-[22px] text-xs font-medium text-rsvd-text-muted">
+            {reservationHopeTimeHeading(spaceName, selectedDate)}
           </p>
+          <div className="mt-3 space-y-3">
           {timeGroups.map((group, groupIndex) => {
             const groupSoldOut = group.times.every((option) => option.soldOut);
             return (
@@ -221,13 +230,13 @@ export function ReservationDateCalendar({
                       <button
                         key={`${group.slotId}-${option.time}`}
                         type="button"
-                        disabled={struck}
                         aria-pressed={isTimeSelected}
                         aria-label={
                           struck
                             ? `${option.time} 예약 마감`
                             : `${option.time} 선택`
                         }
+                        disabled={struck || selectionConfirmed}
                         onClick={() => onSelectTime(option.time)}
                         className={`inline-flex h-9 items-center justify-center rounded-xl border text-sm transition ${
                           struck
@@ -248,12 +257,13 @@ export function ReservationDateCalendar({
           <hr className="m-0 border-0 border-t border-rsvd-border" />
           <button
             type="button"
-            disabled={!selectedTime}
+            disabled={!selectedTime || selectionConfirmed}
             onClick={onConfirmSelection}
-            className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            className="!mt-[22px] inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
           >
-            선택 완료
+            시간 선택 완료
           </button>
+          </div>
         </div>
       ) : null}
     </div>
