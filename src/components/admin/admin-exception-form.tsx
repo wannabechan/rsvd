@@ -19,7 +19,7 @@ type AdminExceptionFormProps = {
   variant?: "admin" | "owner";
 };
 
-const DATE_PLACEHOLDER = "년. 월. 일";
+const DATE_PLACEHOLDER = "날짜를 선택하세요.";
 
 function ExceptionDateField({
   label,
