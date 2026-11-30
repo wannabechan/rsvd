@@ -67,7 +67,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   }
 
   if (isChatOpen) {
-    return <ReservationChatPanel space={space} />;
+    return (
+      <div className="flex h-full min-h-0 flex-1 flex-col">
+        <ReservationChatPanel space={space} />
+      </div>
+    );
   }
 
   function openMessenger() {

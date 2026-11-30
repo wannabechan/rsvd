@@ -2,6 +2,7 @@
 
 import {
   formatReservationSummaryLines,
+  RESERVATION_SUMMARY_TITLE,
   type ReservationSummaryFields,
 } from "@/domain/reservation-chat";
 
@@ -23,10 +24,16 @@ export function ReservationSummaryCard({
       className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3"
       aria-label="예약 요약"
     >
-      <div className="space-y-1 text-sm leading-relaxed text-rsvd-text">
-        {lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
+      <div className="text-sm leading-relaxed text-rsvd-text">
+        <p>{RESERVATION_SUMMARY_TITLE}</p>
+        <p className="mt-0" aria-hidden="true">
+          &nbsp;
+        </p>
+        <div className="space-y-1">
+          {lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
       </div>
       <hr className="my-3 border-0 border-t border-rsvd-border" />
       <button

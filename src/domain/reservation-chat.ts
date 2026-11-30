@@ -93,11 +93,13 @@ export function createReservationSummaryMessage(): ChatMessage {
 }
 
 /** After guest taps 예약 요청하기. */
-export function createReservationRequestSentMessage(): ChatMessage {
+export function createReservationRequestSentMessage(
+  spaceName: string,
+): ChatMessage {
   return {
     id: `reservation-sent-${Date.now()}`,
     role: "system",
-    text: "단골집 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!",
+    text: `애정하는 단골집 ${spaceName} 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!`,
     createdAt: new Date(),
   };
 }
@@ -116,6 +118,9 @@ export function weekdayLabelForDateKey(dateKey: string): string {
   const date = new Date(year, month - 1, day);
   return `${WEEKDAY_SHORT[date.getDay()]}요일`;
 }
+
+/** Heading above the final reservation summary card body. */
+export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 
 export function formatReservationSummaryLines(
   fields: ReservationSummaryFields,

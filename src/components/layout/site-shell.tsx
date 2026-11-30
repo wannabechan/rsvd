@@ -7,7 +7,10 @@ import { LoginBootProvider } from "@/components/auth/login-boot-context";
 import { ProfileEnterProvider } from "@/components/layout/profile-enter-context";
 import { SiteHeader } from "@/components/layout/site-header";
 import { OwnerExitProvider } from "@/components/owner/owner-exit-context";
-import { ReservationChatProvider } from "@/components/reservation-chat/reservation-chat-context";
+import {
+  ReservationChatProvider,
+  useReservationChat,
+} from "@/components/reservation-chat/reservation-chat-context";
 import { isAdminPath, routes } from "@/lib/routes";
 import { useVisualViewportFrame } from "@/lib/use-visual-viewport-frame";
 
@@ -34,27 +37,44 @@ function ShellByPath({ children }: { children: ReactNode }) {
 }
 
 function MobileShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  // Login (and any focused-input flow) needs the shell to track the keyboard.
-  const trackKeyboard =
-    pathname === routes.login || pathname.startsWith(`${routes.login}/`);
-  const shellRef = useVisualViewportFrame<HTMLDivElement>(trackKeyboard);
-
   return (
     <ReservationChatProvider>
       <ProfileEnterProvider>
         <OwnerExitProvider>
-          <div
-            ref={shellRef}
-            className="mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden bg-rsvd-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-rsvd-text"
-          >
-            <SiteHeader />
-            <main className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
-              {children}
-            </main>
-          </div>
+          <MobileShellFrame>{children}</MobileShellFrame>
         </OwnerExitProvider>
       </ProfileEnterProvider>
     </ReservationChatProvider>
+  );
+}
+
+function MobileShellFrame({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { activeChat } = useReservationChat();
+  const chatOpen = Boolean(activeChat);
+  // Login + reservation chat need the shell to track the keyboard so the
+  // composer stays pinned to the visible bottom.
+  const trackKeyboard =
+    chatOpen ||
+    pathname === routes.login ||
+    pathname.startsWith(`${routes.login}/`);
+  const shellRef = useVisualViewportFrame<HTMLDivElement>(trackKeyboard);
+
+  return (
+    <div
+      ref={shellRef}
+      className={`mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden bg-rsvd-surface pt-[env(safe-area-inset-top)] text-rsvd-text ${
+        chatOpen ? "pb-0" : "pb-[env(safe-area-inset-bottom)]"
+      }`}
+    >
+      <SiteHeader />
+      <main
+        className={`flex min-h-0 flex-1 flex-col bg-rsvd-surface ${
+          chatOpen ? "overflow-hidden" : "overflow-y-auto"
+        }`}
+      >
+        {children}
+      </main>
+    </div>
   );
 }
