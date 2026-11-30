@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { ChatSpeakerAvatar } from "@/components/reservation-chat/chat-speaker-avatar";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationContactForm } from "@/components/reservation-chat/reservation-contact-form";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
@@ -14,7 +15,12 @@ import {
   fetchReservationRequestThread,
   submitReservationRequest,
 } from "@/data/reservation-request-client";
-import { formatPhoneDisplay, isValidPhone } from "@/domain/auth";
+import {
+  avatarPublicPath,
+  formatPhoneDisplay,
+  isValidPhone,
+  userIdFromEmail,
+} from "@/domain/auth";
 import {
   createGuestMessage,
   createReservationCancelMessage,
@@ -28,12 +34,14 @@ import {
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   speakerLabelFor,
   type ChatMessage,
+  type ChatRole,
 } from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import type { SpaceItem } from "@/domain/space";
+import { brandLogos } from "@/lib/brand-assets";
 
 type ReservationChatPanelProps = {
   space: SpaceItem;
@@ -69,6 +77,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const displayNickname = viewingAsOwner
     ? applicantNickname || "손님"
     : applicantNickname || user?.nickname || "";
+  const guestEmail = viewingAsOwner
+    ? ownerGuestEmail
+    : (user?.email ?? "");
+  const guestUserId = guestEmail ? userIdFromEmail(guestEmail) : "";
+  const guestAvatarUrl = viewingAsOwner
+    ? space.recentReservers.find((member) => member.id === guestUserId)
+        ?.imageUrl || (guestEmail ? avatarPublicPath(guestEmail, 0) : "")
+    : user?.avatarUrl || "";
+  const restaurantAvatarUrl = space.images[0] || "";
 
   useEffect(() => {
     if (!activeChat || activeChat.spaceId !== space.id) {
@@ -466,6 +483,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               spaceName={space.name}
               booking={space.booking}
               nickname={displayNickname}
+              guestEmail={guestEmail}
+              guestAvatarUrl={guestAvatarUrl}
+              restaurantAvatarUrl={restaurantAvatarUrl}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
               selectedPartySize={selectedPartySize}
@@ -575,6 +595,9 @@ function ChatBubble({
   spaceName,
   booking,
   nickname,
+  guestEmail,
+  guestAvatarUrl,
+  restaurantAvatarUrl,
   selectedDate,
   selectedTime,
   selectedPartySize,
@@ -597,6 +620,9 @@ function ChatBubble({
   spaceName: string;
   booking: SpaceItem["booking"];
   nickname: string;
+  guestEmail: string;
+  guestAvatarUrl: string;
+  restaurantAvatarUrl: string;
   selectedDate: string | null;
   selectedTime: string | null;
   selectedPartySize: number | null;
@@ -616,7 +642,12 @@ function ChatBubble({
   emphasizePendingSummary: boolean;
 }) {
   const isGuest = message.role === "guest";
-  const speakerLabel = speakerLabelFor(message.role, spaceName);
+  const speakerLabel = speakerLabelFor(message.role, spaceName, nickname);
+  const speakerAvatar = speakerAvatarPropsFor(message.role, {
+    guestEmail,
+    guestAvatarUrl,
+    restaurantAvatarUrl,
+  });
   const timeLabel = formatMessageTime(message.createdAt);
   const hasText = Boolean(message.text.trim());
   const showInteractiveShell =
@@ -627,9 +658,17 @@ function ChatBubble({
   return (
     <div className={`flex flex-col ${isGuest ? "items-end" : "items-start"}`}>
       {speakerLabel && showInteractiveShell ? (
-        <p className="mb-1 px-1 text-xs font-medium text-rsvd-text-muted">
-          {speakerLabel}
-        </p>
+        <div className="mb-1 flex items-center gap-1.5 px-1">
+          <ChatSpeakerAvatar
+            imageUrl={speakerAvatar.imageUrl}
+            email={speakerAvatar.email}
+            fallbackSrc={speakerAvatar.fallbackSrc}
+            className="h-5 w-5"
+          />
+          <p className="text-xs font-medium text-rsvd-text-muted">
+            {speakerLabel}
+          </p>
+        </div>
       ) : null}
       {hasText ? (
         <div
@@ -696,6 +735,33 @@ function ChatBubble({
       ) : null}
     </div>
   );
+}
+
+function speakerAvatarPropsFor(
+  role: ChatRole,
+  input: {
+    guestEmail: string;
+    guestAvatarUrl: string;
+    restaurantAvatarUrl: string;
+  },
+): {
+  imageUrl?: string | null;
+  email?: string | null;
+  fallbackSrc?: string | null;
+} {
+  if (role === "system") {
+    return { fallbackSrc: brandLogos.symbol };
+  }
+  if (role === "restaurant") {
+    return {
+      imageUrl: input.restaurantAvatarUrl,
+      fallbackSrc: brandLogos.symbolStore,
+    };
+  }
+  return {
+    imageUrl: input.guestAvatarUrl,
+    email: input.guestEmail,
+  };
 }
 
 function formatMessageTime(date: Date) {

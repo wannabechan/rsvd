@@ -360,12 +360,17 @@ export function createGuestMessage(text: string): ChatMessage {
 export function speakerLabelFor(
   role: ChatRole,
   spaceName: string,
+  guestNickname = "",
 ): string | null {
   if (role === "system") {
     return SYSTEM_SPEAKER;
   }
   if (role === "restaurant") {
-    return spaceName;
+    return spaceName.trim() || "매장";
+  }
+  if (role === "guest") {
+    const nick = guestNickname.trim();
+    return nick || null;
   }
   return null;
 }
