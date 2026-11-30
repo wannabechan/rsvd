@@ -698,7 +698,7 @@ export function timeStringToMinutes(value: string): number {
   return hours * 60 + minutes;
 }
 
-function minutesToTimeString(totalMinutes: number): string {
+export function minutesToTimeString(totalMinutes: number): string {
   const clamped = Math.min(Math.max(totalMinutes, 0), 23 * 60 + 59);
   const hours = Math.floor(clamped / 60);
   const minutes = clamped % 60;

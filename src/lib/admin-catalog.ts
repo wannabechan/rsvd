@@ -1311,6 +1311,7 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     .filter(Boolean);
   const regularMembers = normalizeRegularMembers(space);
   const recentReservers = spaceRegularsToAvatarStack(regularMembers);
+  const weeklyHours = space.weeklyHours ?? createEmptyWeekSchedule();
 
   return {
     id: space.id,
@@ -1327,9 +1328,13 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     lastLikedAt: space.lastLikedAt || "",
     recentReservers,
     notice: normalizeNoticesText(space.notices),
-    weeklyHoursLines: formatWeeklyHoursLines(
-      space.weeklyHours ?? createEmptyWeekSchedule(),
-    ),
+    weeklyHoursLines: formatWeeklyHoursLines(weeklyHours),
+    booking: {
+      bookingBufferDays: Number(space.bookingBufferDays) || 0,
+      maxBookingDays: Number(space.maxBookingDays) || 0,
+      weeklyHours,
+      exceptions: space.exceptions ?? [],
+    },
     likedByCurrentUser: false,
   };
 }

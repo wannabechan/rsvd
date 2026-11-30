@@ -20,6 +20,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [isReservationActive, setIsReservationActive] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -29,7 +30,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
     node.scrollTop = node.scrollHeight;
-  }, [messages, selectedDate]);
+  }, [messages, selectedDate, selectedTime]);
 
   function startReservation() {
     if (isReservationActive) {
@@ -38,6 +39,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
     setIsReservationActive(true);
     setSelectedDate(null);
+    setSelectedTime(null);
     setMessages((current) => [...current, createReservationStartMessage(space.name)]);
   }
 
@@ -48,12 +50,18 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
     setIsReservationActive(false);
     setSelectedDate(null);
+    setSelectedTime(null);
     setMessages((current) => [
       ...current.map((message) =>
         message.showDatePicker ? { ...message, showDatePicker: false } : message,
       ),
       createReservationCancelMessage(space.name),
     ]);
+  }
+
+  function handleSelectDate(dateKey: string) {
+    setSelectedDate(dateKey);
+    setSelectedTime(null);
   }
 
   function sendMessage() {
@@ -83,8 +91,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               key={message.id}
               message={message}
               spaceName={space.name}
+              booking={space.booking}
               selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
+              selectedTime={selectedTime}
+              onSelectDate={handleSelectDate}
+              onSelectTime={setSelectedTime}
             />
           ))
         )}
@@ -148,13 +159,19 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 function ChatBubble({
   message,
   spaceName,
+  booking,
   selectedDate,
+  selectedTime,
   onSelectDate,
+  onSelectTime,
 }: {
   message: ChatMessage;
   spaceName: string;
+  booking: SpaceItem["booking"];
   selectedDate: string | null;
+  selectedTime: string | null;
   onSelectDate: (dateKey: string) => void;
+  onSelectTime: (time: string) => void;
 }) {
   const isGuest = message.role === "guest";
   const speakerLabel = speakerLabelFor(message.role, spaceName);
@@ -178,8 +195,11 @@ function ChatBubble({
       {message.showDatePicker ? (
         <div className="mt-2 w-full max-w-[20rem]">
           <ReservationDateCalendar
+            booking={booking}
             selectedDate={selectedDate}
+            selectedTime={selectedTime}
             onSelectDate={onSelectDate}
+            onSelectTime={onSelectTime}
           />
         </div>
       ) : null}

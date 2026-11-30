@@ -1,0 +1,228 @@
+/**
+ * Reservation calendar availability — bookable dates/times from owner rules.
+ * Keep free of React/Next/DOM.
+ */
+
+import {
+  createEmptyWeekSchedule,
+  minutesToTimeString,
+  timeStringToMinutes,
+  type ExceptionDateRange,
+  type ExceptionKind,
+  type TimeSlot,
+  type WeekdayKey,
+  type WeekdaySchedule,
+} from "@/domain/admin-space";
+
+/** Public booking rules carried on SpaceItem for reservation chat. */
+export type SpaceBookingRules = {
+  bookingBufferDays: number;
+  maxBookingDays: number;
+  weeklyHours: Record<WeekdayKey, WeekdaySchedule>;
+  exceptions: ExceptionDateRange[];
+};
+
+/**
+ * Occupancy for a start time on a date.
+ * Key: `${YYYY-MM-DD}T${HH:mm}` → reserved count.
+ */
+export type ReservationOccupancyMap = Readonly<Record<string, number>>;
+
+export type DayAvailability = "unavailable" | "soldOut" | "available";
+
+export type BookableTimeOption = {
+  time: string; // HH:mm
+  slotId: string;
+  maxReservations: number;
+  reservedCount: number;
+};
+
+export type BookableTimeGroup = {
+  slotId: string;
+  start: string;
+  end: string;
+  times: BookableTimeOption[];
+};
+
+const JS_DAY_TO_WEEKDAY: WeekdayKey[] = [
+  "sun",
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+];
+
+export function createEmptySpaceBooking(): SpaceBookingRules {
+  return {
+    bookingBufferDays: 0,
+    maxBookingDays: 30,
+    weeklyHours: createEmptyWeekSchedule(),
+    exceptions: [],
+  };
+}
+
+export function occupancyKey(dateKey: string, time: string): string {
+  return `${dateKey}T${time}`;
+}
+
+export function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function toDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function parseDateKey(dateKey: string): Date {
+  const year = Number(dateKey.slice(0, 4));
+  const month = Number(dateKey.slice(5, 7));
+  const day = Number(dateKey.slice(8, 10));
+  return new Date(year, month - 1, day);
+}
+
+export function addDays(date: Date, days: number): Date {
+  const next = startOfLocalDay(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+export function weekdayKeyFromDate(date: Date): WeekdayKey {
+  return JS_DAY_TO_WEEKDAY[date.getDay()] ?? "mon";
+}
+
+/** Closed wins when ranges overlap. */
+export function exceptionKindOnDate(
+  exceptions: readonly ExceptionDateRange[],
+  dateKey: string,
+): ExceptionKind | null {
+  let kind: ExceptionKind | null = null;
+  for (const exception of exceptions) {
+    if (dateKey < exception.startDate || dateKey > exception.endDate) {
+      continue;
+    }
+    if (exception.kind === "closed") {
+      return "closed";
+    }
+    kind = exception.kind;
+  }
+  return kind;
+}
+
+/**
+ * Bookable window: today + bookingBufferDays … today + maxBookingDays (inclusive).
+ */
+export function bookingWindowRange(
+  rules: SpaceBookingRules,
+  today: Date = new Date(),
+): { start: Date; end: Date } {
+  const base = startOfLocalDay(today);
+  const buffer = Math.max(0, Math.floor(rules.bookingBufferDays));
+  const maxDays = Math.max(0, Math.floor(rules.maxBookingDays));
+  return {
+    start: addDays(base, buffer),
+    end: addDays(base, maxDays),
+  };
+}
+
+export function slotsForDate(
+  rules: SpaceBookingRules,
+  dateKey: string,
+): TimeSlot[] {
+  const exceptionKind = exceptionKindOnDate(rules.exceptions, dateKey);
+  if (exceptionKind === "closed") {
+    return [];
+  }
+  const weekday = weekdayKeyFromDate(parseDateKey(dateKey));
+  return rules.weeklyHours[weekday]?.slots ?? [];
+}
+
+/** Interval starts in [start, end). */
+export function generateIntervalTimes(
+  start: string,
+  end: string,
+  intervalMinutes: number,
+): string[] {
+  const startMinutes = timeStringToMinutes(start);
+  const endMinutes = timeStringToMinutes(end);
+  const step = Math.max(1, Math.floor(intervalMinutes));
+  if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) {
+    return [];
+  }
+  if (endMinutes <= startMinutes) {
+    return [];
+  }
+  const times: string[] = [];
+  for (let minutes = startMinutes; minutes < endMinutes; minutes += step) {
+    times.push(minutesToTimeString(minutes));
+  }
+  return times;
+}
+
+export function listBookableTimeGroups(
+  rules: SpaceBookingRules,
+  dateKey: string,
+  occupancy: ReservationOccupancyMap = {},
+): BookableTimeGroup[] {
+  const slots = slotsForDate(rules, dateKey);
+  const groups: BookableTimeGroup[] = [];
+
+  for (const slot of slots) {
+    const times: BookableTimeOption[] = [];
+    for (const time of generateIntervalTimes(
+      slot.start,
+      slot.end,
+      slot.intervalMinutes,
+    )) {
+      const reservedCount = occupancy[occupancyKey(dateKey, time)] ?? 0;
+      if (reservedCount >= slot.maxReservations) {
+        continue;
+      }
+      times.push({
+        time,
+        slotId: slot.id,
+        maxReservations: slot.maxReservations,
+        reservedCount,
+      });
+    }
+    if (times.length > 0) {
+      groups.push({
+        slotId: slot.id,
+        start: slot.start,
+        end: slot.end,
+        times,
+      });
+    }
+  }
+
+  return groups;
+}
+
+export function dayAvailability(
+  rules: SpaceBookingRules,
+  dateKey: string,
+  today: Date = new Date(),
+  occupancy: ReservationOccupancyMap = {},
+): DayAvailability {
+  const { start, end } = bookingWindowRange(rules, today);
+  const day = parseDateKey(dateKey);
+  if (day < start || day > end) {
+    return "unavailable";
+  }
+
+  const slots = slotsForDate(rules, dateKey);
+  if (slots.length === 0) {
+    return "unavailable";
+  }
+
+  // Any remaining bookable start time → available; else sold out (X).
+  const groups = listBookableTimeGroups(rules, dateKey, occupancy);
+  if (groups.length === 0) {
+    return "soldOut";
+  }
+  return "available";
+}

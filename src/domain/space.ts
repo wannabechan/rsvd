@@ -4,6 +4,7 @@
  */
 
 import { spaceMatchesAnyInterestRegion } from "@/domain/interest-region";
+import type { SpaceBookingRules } from "@/domain/reservation-availability";
 
 export type SpaceReserver = {
   id: string;
@@ -74,6 +75,8 @@ export type SpaceItem = {
   notice: string;
   /** Weekly hours, one display line per weekday (월…일). */
   weeklyHoursLines: string[];
+  /** Owner booking window + weekly hours + exceptions for reservation chat. */
+  booking: SpaceBookingRules;
   /** Session viewer already liked this space. */
   likedByCurrentUser?: boolean;
 };
