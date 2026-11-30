@@ -3,6 +3,7 @@ import { normalizeEmail } from "@/domain/auth";
 import {
   getReservationRequest,
   isReservationRequestStoreConfigured,
+  markReservationRequestReadByGuest,
   markReservationRequestSeen,
 } from "@/lib/reservation-request-store";
 import { requireOwnerSession, requireSessionUser } from "@/lib/session";
@@ -57,7 +58,12 @@ export async function GET(request: Request) {
       );
     }
 
-    const record = await getReservationRequest(spaceId, guestEmail);
+    const marked = await markReservationRequestReadByGuest({
+      guestEmail,
+      spaceId,
+    });
+    const record =
+      marked ?? (await getReservationRequest(spaceId, guestEmail));
     if (!record) {
       return NextResponse.json(
         { ok: false, error: "예약 요청을 찾을 수 없습니다." },

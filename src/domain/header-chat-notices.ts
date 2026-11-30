@@ -1,0 +1,172 @@
+/**
+ * Home-header reservation-chat notice selection + copy.
+ * Keep free of React/Next/DOM.
+ */
+
+export type HeaderChatNoticeTarget = {
+  spaceId: string;
+  spaceName: string;
+  asOwner: boolean;
+  guestEmail?: string;
+  /** Display name of the counterpart who sent the unread item(s). */
+  senderNickname: string;
+};
+
+export type HeaderChatNotice =
+  | {
+      kind: "owner_reservation_requests";
+      /** Unread reservation-request count (m). */
+      count: number;
+      spaceName: string;
+      /** Present when count === 1 (open that thread). */
+      target: HeaderChatNoticeTarget | null;
+    }
+  | {
+      kind: "messages";
+      /** Unread peer-message count (n). */
+      count: number;
+      /** Present when count === 1. */
+      senderNickname: string | null;
+      target: HeaderChatNoticeTarget | null;
+    };
+
+export type UnreadReservationRequestItem = {
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+  guestNickname: string;
+  requestedAt: string;
+};
+
+export type UnreadPeerMessageItem = {
+  spaceId: string;
+  spaceName: string;
+  asOwner: boolean;
+  guestEmail: string;
+  senderNickname: string;
+  /** ISO timestamp of this unread message. */
+  createdAt: string;
+};
+
+export function ownerReservationRequestsNoticeLabel(
+  spaceName: string,
+  count: number,
+): string {
+  const name = spaceName.trim() || "매장";
+  const safeCount = Math.max(1, Math.floor(count));
+  return `${name} 신규 예약 요청 ${safeCount}개 도착`;
+}
+
+export function peerMessagesNoticeLabel(
+  count: number,
+  senderNickname: string | null,
+): string {
+  const safeCount = Math.max(1, Math.floor(count));
+  if (safeCount === 1) {
+    const name = senderNickname?.trim() || "상대";
+    return `${name} 메세지 도착`;
+  }
+  return `메세지 ${safeCount}개 도착`;
+}
+
+export function labelForHeaderChatNotice(notice: HeaderChatNotice): string {
+  if (notice.kind === "owner_reservation_requests") {
+    return ownerReservationRequestsNoticeLabel(notice.spaceName, notice.count);
+  }
+  return peerMessagesNoticeLabel(notice.count, notice.senderNickname);
+}
+
+/**
+ * Owner: unread reservation requests win over peer messages.
+ * Guest / otherwise: peer messages only.
+ */
+export function selectHeaderChatNotice(input: {
+  unreadReservationRequests: UnreadReservationRequestItem[];
+  unreadPeerMessages: UnreadPeerMessageItem[];
+}): HeaderChatNotice | null {
+  const requests = [...input.unreadReservationRequests].sort(
+    (a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt),
+  );
+  if (requests.length > 0) {
+    const latest = requests[0];
+    return {
+      kind: "owner_reservation_requests",
+      count: requests.length,
+      spaceName: latest.spaceName,
+      target:
+        requests.length === 1
+          ? {
+              spaceId: latest.spaceId,
+              spaceName: latest.spaceName,
+              asOwner: true,
+              guestEmail: latest.guestEmail,
+              senderNickname: latest.guestNickname.trim() || latest.guestEmail,
+            }
+          : null,
+    };
+  }
+
+  const messages = [...input.unreadPeerMessages].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  );
+  if (messages.length === 0) {
+    return null;
+  }
+  const latest = messages[0];
+  return {
+    kind: "messages",
+    count: messages.length,
+    senderNickname:
+      messages.length === 1
+        ? latest.senderNickname.trim() || latest.spaceName
+        : null,
+    target:
+      messages.length === 1
+        ? {
+            spaceId: latest.spaceId,
+            spaceName: latest.spaceName,
+            asOwner: latest.asOwner,
+            guestEmail: latest.guestEmail,
+            senderNickname: latest.senderNickname.trim() || latest.spaceName,
+          }
+        : null,
+  };
+}
+
+/** Count peer-role messages after a last-read watermark. */
+export function listUnreadPeerMessagesFromThread(input: {
+  messages: Array<{ role: string; createdAt: string; text?: string }>;
+  peerRole: "guest" | "restaurant";
+  lastReadAt: string | null;
+  spaceId: string;
+  spaceName: string;
+  asOwner: boolean;
+  guestEmail: string;
+  senderNickname: string;
+}): UnreadPeerMessageItem[] {
+  const lastReadMs = input.lastReadAt ? Date.parse(input.lastReadAt) : 0;
+  const floor = Number.isFinite(lastReadMs) ? lastReadMs : 0;
+  const items: UnreadPeerMessageItem[] = [];
+  for (const message of input.messages) {
+    if (message.role !== input.peerRole) {
+      continue;
+    }
+    const createdMs = Date.parse(message.createdAt);
+    if (!Number.isFinite(createdMs) || createdMs <= floor) {
+      continue;
+    }
+    // Ignore empty structural system-adjacent bubbles mistaken as peer text.
+    if (typeof message.text === "string" && !message.text.trim()) {
+      continue;
+    }
+    items.push({
+      spaceId: input.spaceId,
+      spaceName: input.spaceName,
+      asOwner: input.asOwner,
+      guestEmail: input.guestEmail,
+      senderNickname: input.senderNickname,
+      createdAt: message.createdAt,
+    });
+  }
+  return items;
+}

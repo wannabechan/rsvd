@@ -2,6 +2,7 @@
  * Browser adapter for reservation-request APIs.
  */
 
+import type { HeaderChatNotice } from "@/domain/header-chat-notices";
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
 import type { OwnerReservationRequestNotice } from "@/domain/reservation-request";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
@@ -45,6 +46,22 @@ export async function fetchOwnerUnreadReservationRequests(): Promise<
     }>;
   } catch {
     return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function fetchReservationChatHeaderNotice(): Promise<
+  ApiResult<{ notice: HeaderChatNotice | null }>
+> {
+  try {
+    const response = await fetch("/api/reservation-chat/notices", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{
+      notice: HeaderChatNotice | null;
+    }>;
+  } catch {
+    return { ok: false, error: "알림을 불러오지 못했습니다." };
   }
 }
 

@@ -3,6 +3,13 @@
  */
 
 import { formatPhoneDisplay, normalizeEmail } from "@/domain/auth";
+import {
+  listUnreadPeerMessagesFromThread,
+  selectHeaderChatNotice,
+  type HeaderChatNotice,
+  type UnreadPeerMessageItem,
+  type UnreadReservationRequestItem,
+} from "@/domain/header-chat-notices";
 import { buildCompletedReservationRequestMessages } from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
@@ -24,8 +31,10 @@ import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const THREAD_PREFIX = "rsvd:rr:thread:";
 const INBOX_PREFIX = "rsvd:rr:inbox:";
+const GUEST_INBOX_PREFIX = "rsvd:rr:guest-inbox:";
 /** One-shot seed for the live rsvd.now → 미팅룸 request that predated Redis inbox. */
 const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
+const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v1";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -33,6 +42,10 @@ function threadKey(spaceId: string, guestEmail: string): string {
 
 function inboxKey(adminEmail: string): string {
   return `${INBOX_PREFIX}${normalizeEmail(adminEmail)}`;
+}
+
+function guestInboxKey(guestEmail: string): string {
+  return `${GUEST_INBOX_PREFIX}${normalizeEmail(guestEmail)}`;
 }
 
 export function isReservationRequestStoreConfigured(): boolean {
@@ -86,6 +99,11 @@ export async function upsertReservationRequest(input: {
     guestNickname: input.guestNickname.trim() || guestEmail,
     requestedAt: existing?.requestedAt ?? threadActivityAt,
     ownerSeenAt: markUnread ? null : (existing?.ownerSeenAt ?? null),
+    ownerLastReadAt: markUnread ? null : (existing?.ownerLastReadAt ?? null),
+    // Guest just submitted — treat as read up to this activity for guest side.
+    guestLastReadAt: markUnread
+      ? threadActivityAt
+      : (existing?.guestLastReadAt ?? threadActivityAt),
     thread: {
       ...input.thread,
       spaceId: space.id,
@@ -99,6 +117,7 @@ export async function upsertReservationRequest(input: {
   const redis = getRedis();
   await redis.set(threadKey(space.id, guestEmail), record);
   await addInboxId(adminEmail, id);
+  await addInboxIdToKey(guestInboxKey(guestEmail), id);
   return record;
 }
 
@@ -165,12 +184,35 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
   }
   const redis = getRedis();
   const done = await redis.get<string>(BACKFILL_KEY);
+  if (!done) {
+    await backfillMeetingroomRsvdNowRequest();
+    await redis.set(BACKFILL_KEY, new Date().toISOString());
+  }
+  await ensureGuestInboxRepaired();
+}
+
+/** Mirror owner-inbox thread ids into guest inboxes (needed for guest notices). */
+async function ensureGuestInboxRepaired(): Promise<void> {
+  const redis = getRedis();
+  const done = await redis.get<string>(GUEST_INBOX_REPAIR_KEY);
   if (done) {
     return;
   }
-
-  await backfillMeetingroomRsvdNowRequest();
-  await redis.set(BACKFILL_KEY, new Date().toISOString());
+  const spaces = await listCatalogSpaces();
+  const adminEmails = [
+    ...new Set(
+      spaces
+        .map((space) => normalizeEmail(space.adminEmail))
+        .filter(Boolean),
+    ),
+  ];
+  for (const adminEmail of adminEmails) {
+    const records = await listInboxRecords(adminEmail);
+    for (const record of records) {
+      await addInboxIdToKey(guestInboxKey(record.guestEmail), record.id);
+    }
+  }
+  await redis.set(GUEST_INBOX_REPAIR_KEY, new Date().toISOString());
 }
 
 async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
@@ -193,7 +235,9 @@ async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
 
   const existing = await readThreadRecord(space.id, guestEmail);
   if (existing) {
-    await addInboxId(ownerEmail || normalizeEmail(space.adminEmail), existing.id);
+    const admin = ownerEmail || normalizeEmail(space.adminEmail);
+    await addInboxId(admin, existing.id);
+    await addInboxIdToKey(guestInboxKey(guestEmail), existing.id);
     return;
   }
 
@@ -264,12 +308,107 @@ export async function markReservationRequestSeen(input: {
     return null;
   }
 
+  const nowIso = new Date().toISOString();
   const updated: ReservationRequestRecord = {
     ...record,
-    ownerSeenAt: record.ownerSeenAt ?? new Date().toISOString(),
+    ownerSeenAt: record.ownerSeenAt ?? nowIso,
+    ownerLastReadAt: nowIso,
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
   return updated;
+}
+
+export async function markReservationRequestReadByGuest(input: {
+  guestEmail: string;
+  spaceId: string;
+}): Promise<ReservationRequestRecord | null> {
+  const guestEmail = normalizeEmail(input.guestEmail);
+  const record = await readThreadRecord(input.spaceId.trim(), guestEmail);
+  if (!record || record.guestEmail !== guestEmail) {
+    return null;
+  }
+  const nowIso = new Date().toISOString();
+  const updated: ReservationRequestRecord = {
+    ...record,
+    guestLastReadAt: nowIso,
+  };
+  await getRedis().set(threadKey(record.spaceId, guestEmail), updated);
+  await addInboxIdToKey(guestInboxKey(guestEmail), record.id);
+  return updated;
+}
+
+/** Home-header notice for the signed-in user (owner requests + peer messages). */
+export async function getHeaderChatNoticeForUser(input: {
+  email: string;
+  ownerVerified: boolean;
+}): Promise<HeaderChatNotice | null> {
+  await ensureReservationRequestBackfills();
+  const email = normalizeEmail(input.email);
+  if (!email) {
+    return null;
+  }
+
+  const unreadReservationRequests: UnreadReservationRequestItem[] = [];
+  const unreadPeerMessages: UnreadPeerMessageItem[] = [];
+
+  if (input.ownerVerified) {
+    const ownerRecords = await listInboxRecordsForOwner(email);
+    for (const record of ownerRecords) {
+      if (!record.ownerSeenAt) {
+        unreadReservationRequests.push({
+          spaceId: record.spaceId,
+          spaceName: record.spaceName,
+          guestEmail: record.guestEmail,
+          guestNickname: record.guestNickname,
+          requestedAt: record.requestedAt,
+        });
+        continue;
+      }
+      unreadPeerMessages.push(
+        ...listUnreadPeerMessagesFromThread({
+          messages: record.thread.messages,
+          peerRole: "guest",
+          lastReadAt: record.ownerLastReadAt ?? record.ownerSeenAt,
+          spaceId: record.spaceId,
+          spaceName: record.spaceName,
+          asOwner: true,
+          guestEmail: record.guestEmail,
+          senderNickname: record.guestNickname,
+        }),
+      );
+    }
+  }
+
+  const guestRecords = await listGuestInboxRecords(email);
+  const spaces = await listCatalogSpaces();
+  const users = await listCatalogUsers();
+  for (const record of guestRecords) {
+    const space = spaces.find((row) => row.id === record.spaceId);
+    const adminEmail = normalizeEmail(space?.adminEmail ?? "");
+    const ownerUser = users.find(
+      (user) => normalizeEmail(user.email) === adminEmail,
+    );
+    const ownerNickname =
+      (typeof ownerUser?.nickname === "string" && ownerUser.nickname.trim()) ||
+      record.spaceName;
+    unreadPeerMessages.push(
+      ...listUnreadPeerMessagesFromThread({
+        messages: record.thread.messages,
+        peerRole: "restaurant",
+        lastReadAt: record.guestLastReadAt,
+        spaceId: record.spaceId,
+        spaceName: record.spaceName,
+        asOwner: false,
+        guestEmail: record.guestEmail,
+        senderNickname: ownerNickname,
+      }),
+    );
+  }
+
+  return selectHeaderChatNotice({
+    unreadReservationRequests,
+    unreadPeerMessages,
+  });
 }
 
 async function readThreadRecord(
@@ -289,7 +428,19 @@ async function readThreadRecord(
 async function listInboxRecords(
   adminEmail: string,
 ): Promise<ReservationRequestRecord[]> {
-  const ids = await getRedis().get<string[] | null>(inboxKey(adminEmail));
+  return listRecordsByInboxKey(inboxKey(adminEmail));
+}
+
+async function listGuestInboxRecords(
+  guestEmail: string,
+): Promise<ReservationRequestRecord[]> {
+  return listRecordsByInboxKey(guestInboxKey(guestEmail));
+}
+
+async function listRecordsByInboxKey(
+  key: string,
+): Promise<ReservationRequestRecord[]> {
+  const ids = await getRedis().get<string[] | null>(key);
   if (!Array.isArray(ids) || ids.length === 0) {
     return [];
   }
@@ -310,7 +461,10 @@ async function listInboxRecords(
 }
 
 async function addInboxId(adminEmail: string, id: string): Promise<void> {
-  const key = inboxKey(adminEmail);
+  await addInboxIdToKey(inboxKey(adminEmail), id);
+}
+
+async function addInboxIdToKey(key: string, id: string): Promise<void> {
   const redis = getRedis();
   const current = (await redis.get<string[] | null>(key)) ?? [];
   const next = [
@@ -334,6 +488,10 @@ function normalizeRecord(
   if (!guestEmail || typeof raw.spaceId !== "string" || !raw.spaceId) {
     return null;
   }
+  const ownerSeenAt =
+    typeof raw.ownerSeenAt === "string" && raw.ownerSeenAt
+      ? raw.ownerSeenAt
+      : null;
   return {
     id:
       typeof raw.id === "string" && raw.id
@@ -353,9 +511,14 @@ function normalizeRecord(
       typeof raw.requestedAt === "string" && raw.requestedAt
         ? raw.requestedAt
         : new Date().toISOString(),
-    ownerSeenAt:
-      typeof raw.ownerSeenAt === "string" && raw.ownerSeenAt
-        ? raw.ownerSeenAt
+    ownerSeenAt,
+    ownerLastReadAt:
+      typeof raw.ownerLastReadAt === "string" && raw.ownerLastReadAt
+        ? raw.ownerLastReadAt
+        : ownerSeenAt,
+    guestLastReadAt:
+      typeof raw.guestLastReadAt === "string" && raw.guestLastReadAt
+        ? raw.guestLastReadAt
         : null,
     thread: serializeReservationChatThread(thread),
   };

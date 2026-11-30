@@ -22,13 +22,15 @@ import {
 import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
-import { fetchOwnerUnreadReservationRequests } from "@/data/reservation-request-client";
+import { fetchReservationChatHeaderNotice } from "@/data/reservation-request-client";
 import {
   isOwnerSpaceInfoComplete,
   type AdminSpace,
 } from "@/domain/admin-space";
-import { ownerNewReservationRequestLabel } from "@/domain/reservation-chat";
-import type { OwnerReservationRequestNotice } from "@/domain/reservation-request";
+import {
+  labelForHeaderChatNotice,
+  type HeaderChatNotice,
+} from "@/domain/header-chat-notices";
 import {
   DEFAULT_OWNER_PAGE_MODE,
   DEFAULT_PROFILE_HEADER_MODE,
@@ -46,7 +48,7 @@ import {
 } from "@/lib/routes";
 
 const OWNER_LANDING_FETCH_MS = 1500;
-const OWNER_REQUEST_POLL_MS = 20_000;
+const CHAT_NOTICE_POLL_MS = 20_000;
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";
@@ -80,8 +82,7 @@ export function SiteHeader() {
   const needsOwnerVerify = Boolean(
     isLoggedIn && user?.canOwnerVerify && !user?.ownerVerified,
   );
-  const [ownerRequestNotice, setOwnerRequestNotice] =
-    useState<OwnerReservationRequestNotice | null>(null);
+  const [chatNotice, setChatNotice] = useState<HeaderChatNotice | null>(null);
   const profileModes = user ? profileHeaderModesForUser(user) : [];
   const [profileMode, setProfileMode] = useState<ProfileHeaderMode>(
     DEFAULT_PROFILE_HEADER_MODE,
@@ -109,32 +110,32 @@ export function SiteHeader() {
   }, []);
 
   useEffect(() => {
-    if (!isLoggedIn || !user?.ownerVerified || onProfileChrome) {
-      setOwnerRequestNotice(null);
+    if (!isLoggedIn || !user || onProfileChrome || activeChat) {
+      setChatNotice(null);
       return;
     }
 
     let cancelled = false;
 
-    async function refreshOwnerRequests() {
-      const result = await fetchOwnerUnreadReservationRequests();
+    async function refreshChatNotice() {
+      const result = await fetchReservationChatHeaderNotice();
       if (cancelled) {
         return;
       }
-      if (!result.ok || result.requests.length === 0) {
-        setOwnerRequestNotice(null);
+      if (!result.ok || !result.notice) {
+        setChatNotice(null);
         return;
       }
-      setOwnerRequestNotice(result.requests[0] ?? null);
+      setChatNotice(result.notice);
     }
 
-    void refreshOwnerRequests();
+    void refreshChatNotice();
     const timer = window.setInterval(() => {
-      void refreshOwnerRequests();
-    }, OWNER_REQUEST_POLL_MS);
+      void refreshChatNotice();
+    }, CHAT_NOTICE_POLL_MS);
 
     function onFocus() {
-      void refreshOwnerRequests();
+      void refreshChatNotice();
     }
     window.addEventListener("focus", onFocus);
 
@@ -143,7 +144,7 @@ export function SiteHeader() {
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [isLoggedIn, user?.ownerVerified, onProfileChrome, activeChat]);
+  }, [isLoggedIn, user, onProfileChrome, activeChat]);
 
   useEffect(() => {
     if (!onProfile) {
@@ -367,28 +368,31 @@ export function SiteHeader() {
               <IconNotice className="h-4 w-4 shrink-0" />
               <span className="min-w-0 truncate">사장님 인증을 진행하세요.</span>
             </button>
-          ) : ownerRequestNotice ? (
+          ) : chatNotice ? (
             <button
               type="button"
               onClick={() => {
-                const notice = ownerRequestNotice;
-                setOwnerRequestNotice(null);
-                startChat({
-                  spaceId: notice.spaceId,
-                  spaceName: notice.spaceName,
-                  asOwner: true,
-                  guestEmail: notice.guestEmail,
-                });
-                router.push(routes.spaceDetail(notice.spaceId));
+                const notice = chatNotice;
+                setChatNotice(null);
+                if (notice.target) {
+                  startChat({
+                    spaceId: notice.target.spaceId,
+                    spaceName: notice.target.spaceName,
+                    asOwner: notice.target.asOwner,
+                    guestEmail: notice.target.guestEmail,
+                    fromDashboard: true,
+                  });
+                  router.push(routes.spaceDetail(notice.target.spaceId));
+                  return;
+                }
+                router.push(routes.profileSymbol);
               }}
               className="owner-verify-notice inline-flex h-10 min-w-0 max-w-full items-center gap-1.5 text-left text-sm font-normal text-rsvd-text"
-              aria-label={ownerNewReservationRequestLabel(
-                ownerRequestNotice.spaceName,
-              )}
+              aria-label={labelForHeaderChatNotice(chatNotice)}
             >
               <IconNotice className="h-4 w-4 shrink-0" />
               <span className="min-w-0 truncate">
-                {ownerNewReservationRequestLabel(ownerRequestNotice.spaceName)}
+                {labelForHeaderChatNotice(chatNotice)}
               </span>
             </button>
           ) : (

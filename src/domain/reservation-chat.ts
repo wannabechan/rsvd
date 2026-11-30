@@ -122,7 +122,7 @@ export function weekdayLabelForDateKey(dateKey: string): string {
 /** Heading above the final reservation summary card body. */
 export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 
-/** Header notice when the store owner has an unread reservation request. */
+/** @deprecated Prefer ownerReservationRequestsNoticeLabel in header-chat-notices. */
 export function ownerNewReservationRequestLabel(spaceName: string): string {
   const name = spaceName.trim() || "매장";
   return `${name} 신규 예약 요청`;

@@ -102,6 +102,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       }
       if (stored) {
         applyThreadState(stored);
+        if (stored.requestSubmitted) {
+          // Mark guest-side read watermark on the shared server thread.
+          void fetchReservationRequestThread({
+            spaceId: space.id,
+            guestEmail: user.email,
+          });
+        }
       } else {
         resetThreadState();
       }
