@@ -118,6 +118,14 @@ export function clearReservationChatThreadsForEmail(email: string) {
   }
 }
 
+/** Drop one guest thread (e.g. store admin self-chat on matched space). */
+export function clearReservationChatThread(email: string, spaceId: string) {
+  if (typeof window === "undefined" || !spaceId.trim()) {
+    return;
+  }
+  window.localStorage.removeItem(storageKey(email, spaceId));
+}
+
 /** Submitted guest threads still held in localStorage (for Redis sync). */
 export function listSubmittedGuestReservationThreads(
   email: string,

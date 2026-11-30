@@ -6,10 +6,12 @@ import { useAuth } from "@/components/auth/auth-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import {
+  clearReservationChatThread,
   listGuestReservationChatDashboardItems,
   syncSubmittedGuestReservationRequests,
 } from "@/data/reservation-chat-client";
 import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-client";
+import { normalizeEmail } from "@/domain/auth";
 import {
   reservationChatDashboardRoomTitle,
   reservationChatPreviewFromText,
@@ -43,6 +45,32 @@ export function ReservationChatDashboard() {
       }
 
       setLoading(true);
+
+      // Drop accidental guest chat on the matched owner space (local + filter).
+      let ownedSpaceId = "";
+      if (user.ownerVerified || user.canOwnerVerify) {
+        try {
+          const ownerResponse = await fetch("/api/owner/space", {
+            credentials: "same-origin",
+            cache: "no-store",
+          });
+          const ownerData = (await ownerResponse.json()) as {
+            ok?: boolean;
+            space?: { id?: string };
+          };
+          if (
+            ownerResponse.ok &&
+            ownerData.ok &&
+            typeof ownerData.space?.id === "string"
+          ) {
+            ownedSpaceId = ownerData.space.id;
+            clearReservationChatThread(user.email, ownedSpaceId);
+          }
+        } catch {
+          // Ignore — Redis repair still clears server-side self chats.
+        }
+      }
+
       // Push any locally submitted chats into the shared owner inbox.
       await syncSubmittedGuestReservationRequests({
         email: user.email,
@@ -52,7 +80,10 @@ export function ReservationChatDashboard() {
         return;
       }
 
-      const guestItems = listGuestReservationChatDashboardItems(user.email);
+      const viewerEmail = normalizeEmail(user.email);
+      const guestItems = listGuestReservationChatDashboardItems(user.email).filter(
+        (item) => !ownedSpaceId || item.spaceId !== ownedSpaceId,
+      );
       const merged = new Map<string, ReservationChatDashboardItem>();
       for (const item of guestItems) {
         merged.set(item.id, item);
@@ -62,6 +93,10 @@ export function ReservationChatDashboard() {
         const result = await fetchOwnerReservationRequestThreads();
         if (result.ok) {
           for (const request of result.requests) {
+            // Hide self-chats (guest === store admin).
+            if (normalizeEmail(request.guestEmail) === viewerEmail) {
+              continue;
+            }
             const messages = request.thread.messages ?? [];
             const lastMessage = messages[messages.length - 1];
             const lastMessageAt =

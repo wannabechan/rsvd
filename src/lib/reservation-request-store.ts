@@ -42,6 +42,8 @@ const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
 const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v1";
 /** Rewrite legacy system copy on the live 미팅룸 thread. */
 const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-chat-copy:v3";
+/** Drop reservation chats where guestEmail is the space admin (self-chat). */
+const OWNER_SELF_CHAT_REPAIR_KEY = "rsvd:rr:repair:owner-self-chats:v1";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -86,6 +88,10 @@ export async function upsertReservationRequest(input: {
 
   const adminEmail = normalizeEmail(space.adminEmail);
   if (!adminEmail) {
+    return null;
+  }
+  // Store admin cannot open/submit a guest reservation chat on their own space.
+  if (adminEmail === guestEmail) {
     return null;
   }
 
@@ -177,11 +183,14 @@ async function listInboxRecordsForOwner(
       .filter((space) => normalizeEmail(space.adminEmail) === normalized)
       .map((space) => space.id),
   );
+  const withoutSelf = records.filter(
+    (record) => normalizeEmail(record.guestEmail) !== normalized,
+  );
   if (ownedIds.size === 0) {
     // Still surface inbox rows — ownership was validated at upsert time.
-    return records;
+    return withoutSelf;
   }
-  return records.filter((record) => ownedIds.has(record.spaceId));
+  return withoutSelf.filter((record) => ownedIds.has(record.spaceId));
 }
 
 /** Seed historical shared requests that only lived in guest localStorage. */
@@ -197,6 +206,67 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
   }
   await ensureGuestInboxRepaired();
   await ensureMeetingroomSentCopyRepaired();
+  await ensureOwnerSelfReservationChatsCleared();
+}
+
+/**
+ * One-shot: delete threads where the guest is the matched store admin
+ * (e.g. rsvmbs002@gmail.com self-chat on 미팅룸).
+ */
+async function ensureOwnerSelfReservationChatsCleared(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(OWNER_SELF_CHAT_REPAIR_KEY);
+  if (done) {
+    return;
+  }
+
+  const spaces = await listCatalogSpaces();
+  for (const space of spaces) {
+    const adminEmail = normalizeEmail(space.adminEmail);
+    if (!adminEmail) {
+      continue;
+    }
+    const record = await readThreadRecord(space.id, adminEmail);
+    if (!record) {
+      // Still drop a dangling inbox id if present.
+      const selfId = reservationRequestId(space.id, adminEmail);
+      await removeInboxIdFromKey(inboxKey(adminEmail), selfId);
+      await removeInboxIdFromKey(guestInboxKey(adminEmail), selfId);
+      continue;
+    }
+    await deleteReservationRequestRecord(record, adminEmail);
+  }
+
+  await redis.set(OWNER_SELF_CHAT_REPAIR_KEY, new Date().toISOString());
+}
+
+async function deleteReservationRequestRecord(
+  record: ReservationRequestRecord,
+  adminEmail: string,
+): Promise<void> {
+  const redis = getRedis();
+  const guestEmail = normalizeEmail(record.guestEmail);
+  await redis.del(threadKey(record.spaceId, guestEmail));
+  await removeInboxIdFromKey(inboxKey(adminEmail), record.id);
+  await removeInboxIdFromKey(guestInboxKey(guestEmail), record.id);
+}
+
+async function removeInboxIdFromKey(key: string, id: string): Promise<void> {
+  const redis = getRedis();
+  const current = (await redis.get<string[] | null>(key)) ?? [];
+  if (!Array.isArray(current) || current.length === 0) {
+    return;
+  }
+  const next = current.filter(
+    (item) => typeof item === "string" && item !== id,
+  );
+  if (next.length === current.length) {
+    return;
+  }
+  await redis.set(key, next);
 }
 
 /** Persist current start/sent wording onto the live rsvd.now → 미팅룸 thread. */
