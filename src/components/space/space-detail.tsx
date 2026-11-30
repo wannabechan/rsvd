@@ -11,7 +11,12 @@ import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
-import { displayLikeCount, toTelHref, type SpaceItem } from "@/domain/space";
+import {
+  canViewerRegisterSpaceLike,
+  displayLikeCount,
+  toTelHref,
+  type SpaceItem,
+} from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
 import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
@@ -40,8 +45,10 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     0,
     MAX_DETAIL_RESERVER_AVATARS,
   );
-  const isFavorite = Boolean(patchedSpace.likedByCurrentUser);
-  const showFilledHeart = !isLoggedIn || isFavorite;
+  const canRegisterLike = canViewerRegisterSpaceLike(patchedSpace);
+  const isFavorite = Boolean(patchedSpace.likedByCurrentUser) && canRegisterLike;
+  // Logged-out: filled tease. Owner-of-space: same outline as non-liked.
+  const showFilledHeart = (!isLoggedIn && canRegisterLike) || isFavorite;
   const showMessenger = isFavorite;
   const ownerViewingRequest = Boolean(
     activeChat?.asOwner && activeChat.spaceId === patchedSpace.id,
@@ -116,7 +123,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   }
 
   async function saveFavorite() {
-    if (!isLoggedIn || !user || favoriteBusy || isFavorite) {
+    if (!isLoggedIn || !user || favoriteBusy || isFavorite || !canRegisterLike) {
       return;
     }
 
@@ -180,8 +187,14 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
             <button
               type="button"
-              disabled={isLoggedIn && (favoriteBusy || isFavorite)}
+              disabled={
+                isLoggedIn &&
+                (favoriteBusy || isFavorite || !canRegisterLike)
+              }
               onClick={() => {
+                if (!canRegisterLike) {
+                  return;
+                }
                 if (!isLoggedIn) {
                   router.push(routes.login);
                   return;
@@ -189,9 +202,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
                 void saveFavorite();
               }}
               aria-label={
-                isFavorite
-                  ? `${patchedSpace.name} 단골집 저장됨`
-                  : `${patchedSpace.name} 단골집 저장`
+                !canRegisterLike
+                  ? `${patchedSpace.name} 단골집 저장 불가`
+                  : isFavorite
+                    ? `${patchedSpace.name} 단골집 저장됨`
+                    : `${patchedSpace.name} 단골집 저장`
               }
               className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS} ${
                 favoriteBlinking ? "rsvd-heart-blink" : ""

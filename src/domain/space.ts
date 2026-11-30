@@ -79,7 +79,17 @@ export type SpaceItem = {
   booking: SpaceBookingRules;
   /** Session viewer already liked this space. */
   likedByCurrentUser?: boolean;
+  /**
+   * Session viewer is this space's store admin (사장님 매칭).
+   * Cannot 단골-register; heart stays outline like a non-liked state.
+   */
+  viewerOwnsSpace?: boolean;
 };
+
+/** Store admin cannot register as 단골 on their own matched space. */
+export function canViewerRegisterSpaceLike(space: Pick<SpaceItem, "viewerOwnsSpace">): boolean {
+  return !space.viewerOwnsSpace;
+}
 
 /** Avatar order among likers: recent reservation → recent like → userId. */
 export function sortSpaceRegularMembers(

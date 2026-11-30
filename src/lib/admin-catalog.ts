@@ -70,6 +70,8 @@ const IMAGES_STORED_KEY = "rsvd:catalog:images-stored:v1";
 const INVITE_FIELDS_KEY = "rsvd:catalog:space-invite-fields:v1";
 /** One-time remap slug / legacy ids → 12-char opaque public ids. */
 const PUBLIC_IDS_KEY = "rsvd:catalog:space-public-ids:v1";
+/** Clear store-owner self-likes on any space they admin. */
+const OWNER_SELF_LIKE_REPAIR_KEY = "rsvd:catalog:owner-self-like-repair:v2";
 const PROFILE_KEY_PREFIX = "rsvd:user:profile:";
 const PASSWORD_KEY_PREFIX = "rsvd:user:password:";
 /** Same key as admin-space-candidates — read-only founding-liker repair. */
@@ -402,8 +404,53 @@ export async function listCatalogSpaces(): Promise<AdminSpace[]> {
   }
   await ensureWeeklyHoursCleared();
   await ensureSpaceImagesStored();
+  await ensureOwnerSelfLikesCleared();
   const spaces = await getRedis().get<AdminSpace[]>(SPACES_KEY);
   return (spaces ?? []).map(syncAdminSpaceStats);
+}
+
+/**
+ * One-shot: remove each space's adminEmail from that space's regularMembers.
+ * Store owners cannot be 단골 on their own matched store.
+ */
+async function ensureOwnerSelfLikesCleared(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(OWNER_SELF_LIKE_REPAIR_KEY);
+  if (done) {
+    return;
+  }
+
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  let changed = false;
+  const next = spaces.map((space) => {
+    const adminEmail = normalizeEmail(space.adminEmail);
+    if (!adminEmail) {
+      return space;
+    }
+    const ownerUserId = userIdFromEmail(adminEmail);
+    const members = normalizeRegularMembers(space);
+    const filtered = members.filter((member) => member.userId !== ownerUserId);
+    if (filtered.length === members.length) {
+      return space;
+    }
+    changed = true;
+    return syncAdminSpaceStats({
+      ...space,
+      regularMembers: filtered,
+      lastLikedAt:
+        filtered.length > 0
+          ? maxIsoTimestamp(filtered.map((member) => member.likedAt))
+          : "",
+    });
+  });
+
+  if (changed) {
+    await redis.set(SPACES_KEY, next);
+  }
+  await redis.set(OWNER_SELF_LIKE_REPAIR_KEY, new Date().toISOString());
 }
 
 export async function getCatalogSpaceById(
@@ -1363,9 +1410,15 @@ async function publicItemForViewer(
   if (!viewerId) {
     return item;
   }
+  const viewerOwnsSpace =
+    normalizeEmail(space.adminEmail) === normalizeEmail(viewerEmail);
   return {
     ...item,
-    likedByCurrentUser: members.some((member) => member.userId === viewerId),
+    // Store admin heart stays outline; never treat as 단골 on own space.
+    likedByCurrentUser: viewerOwnsSpace
+      ? false
+      : members.some((member) => member.userId === viewerId),
+    viewerOwnsSpace,
   };
 }
 
@@ -1380,6 +1433,10 @@ export async function addCatalogSpaceLike(
   const space = await getCatalogSpaceById(spaceId);
   if (!space || space.active !== true) {
     return null;
+  }
+  // Store owner account cannot register as 단골 on their own space.
+  if (normalizeEmail(space.adminEmail) === normalizedEmail) {
+    return publicItemForViewer(space, normalizedEmail);
   }
 
   const userId = userIdFromEmail(normalizedEmail);
