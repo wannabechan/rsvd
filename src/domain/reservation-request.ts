@@ -1,0 +1,56 @@
+/**
+ * Reservation-request records shared between guest submit and owner inbox.
+ * Keep free of React/Next/DOM.
+ */
+
+import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
+
+export type ReservationRequestRecord = {
+  id: string;
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+  guestNickname: string;
+  requestedAt: string;
+  /** Null until the owner opens the request chat. */
+  ownerSeenAt: string | null;
+  thread: PersistedReservationChatThread;
+};
+
+export type OwnerReservationRequestNotice = {
+  id: string;
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+  guestNickname: string;
+  requestedAt: string;
+};
+
+export function reservationRequestId(
+  spaceId: string,
+  guestEmail: string,
+): string {
+  return `${spaceId}:${guestEmail.trim().toLowerCase()}`;
+}
+
+export function toOwnerReservationRequestNotice(
+  record: ReservationRequestRecord,
+): OwnerReservationRequestNotice {
+  return {
+    id: record.id,
+    spaceId: record.spaceId,
+    spaceName: record.spaceName,
+    guestEmail: record.guestEmail,
+    guestNickname: record.guestNickname,
+    requestedAt: record.requestedAt,
+  };
+}
+
+export function listUnreadOwnerNotices(
+  records: ReservationRequestRecord[],
+): OwnerReservationRequestNotice[] {
+  return records
+    .filter((record) => !record.ownerSeenAt)
+    .sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt))
+    .map(toOwnerReservationRequestNotice);
+}

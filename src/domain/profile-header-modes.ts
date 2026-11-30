@@ -2,7 +2,7 @@ import type { AuthUser } from "@/domain/auth";
 
 /**
  * Profile-page left header modes (symbol buttons).
- * Default selection on entry is always `setting` (profile settings).
+ * Default selection on entry is `symbol` (reservation-chat dashboard).
  */
 export const PROFILE_HEADER_MODES = [
   "symbol",
@@ -15,10 +15,10 @@ export const PROFILE_HEADER_MODES = [
 
 export type ProfileHeaderMode = (typeof PROFILE_HEADER_MODES)[number];
 
-export const DEFAULT_PROFILE_HEADER_MODE: ProfileHeaderMode = "setting";
+export const DEFAULT_PROFILE_HEADER_MODE: ProfileHeaderMode = "symbol";
 
 export const PROFILE_HEADER_MODE_LABEL: Record<ProfileHeaderMode, string> = {
-  symbol: "홈",
+  symbol: "예약챗",
   calendar: "캘린더",
   setting: "프로필 설정",
   lock: "사장님인증",

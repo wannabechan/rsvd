@@ -122,6 +122,40 @@ export function weekdayLabelForDateKey(dateKey: string): string {
 /** Heading above the final reservation summary card body. */
 export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 
+/** Header notice when the store owner has an unread reservation request. */
+export function ownerNewReservationRequestLabel(spaceName: string): string {
+  const name = spaceName.trim() || "매장";
+  return `${name} 신규 예약 요청`;
+}
+
+export type ReservationChatDashboardItem = {
+  id: string;
+  spaceId: string;
+  spaceName: string;
+  /** ISO timestamp of the latest message (or last activity). */
+  lastMessageAt: string;
+  lastMessagePreview: string;
+  asOwner: boolean;
+  guestEmail?: string;
+  guestNickname?: string;
+};
+
+export function sortReservationChatDashboardItems(
+  items: ReservationChatDashboardItem[],
+): ReservationChatDashboardItem[] {
+  return [...items].sort(
+    (a, b) => Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt),
+  );
+}
+
+export function reservationChatPreviewFromText(text: string): string {
+  const trimmed = text.trim().replace(/\s+/g, " ");
+  if (!trimmed) {
+    return "대화 내용 없음";
+  }
+  return trimmed.length > 48 ? `${trimmed.slice(0, 48)}…` : trimmed;
+}
+
 export function formatReservationSummaryLines(
   fields: ReservationSummaryFields,
 ): string[] {

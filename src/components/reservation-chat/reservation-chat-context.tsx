@@ -16,6 +16,9 @@ import { isSpaceDetailPath } from "@/lib/routes";
 export type ActiveReservationChat = {
   spaceId: string;
   spaceName: string;
+  /** Owner opens a guest's submitted request thread. */
+  asOwner?: boolean;
+  guestEmail?: string;
 };
 
 type ReservationChatContextValue = {

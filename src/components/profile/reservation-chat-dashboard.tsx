@@ -1,0 +1,176 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth/auth-context";
+import { useProfileEnter } from "@/components/layout/profile-enter-context";
+import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
+import { listGuestReservationChatDashboardItems } from "@/data/reservation-chat-client";
+import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-client";
+import {
+  reservationChatPreviewFromText,
+  sortReservationChatDashboardItems,
+  type ReservationChatDashboardItem,
+} from "@/domain/reservation-chat";
+import { routes } from "@/lib/routes";
+
+export function ReservationChatDashboard() {
+  const router = useRouter();
+  const { showProfileBody } = useProfileEnter();
+  const { user, isReady, isLoggedIn } = useAuth();
+  const { startChat } = useReservationChat();
+  const [items, setItems] = useState<ReservationChatDashboardItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (isReady && !isLoggedIn) {
+      router.replace(routes.login);
+    }
+  }, [isReady, isLoggedIn, router]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      if (!user?.email) {
+        setItems([]);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      const guestItems = listGuestReservationChatDashboardItems(user.email);
+      const merged = new Map<string, ReservationChatDashboardItem>();
+      for (const item of guestItems) {
+        merged.set(item.id, item);
+      }
+
+      if (user.ownerVerified) {
+        const result = await fetchOwnerReservationRequestThreads();
+        if (result.ok) {
+          for (const request of result.requests) {
+            const messages = request.thread.messages ?? [];
+            const lastMessage = messages[messages.length - 1];
+            const lastMessageAt =
+              (typeof lastMessage?.createdAt === "string" &&
+                lastMessage.createdAt) ||
+              request.thread.lastActivityAt ||
+              request.requestedAt;
+            const preview = reservationChatPreviewFromText(
+              typeof lastMessage?.text === "string" ? lastMessage.text : "",
+            );
+            const item: ReservationChatDashboardItem = {
+              id: `owner:${request.id}`,
+              spaceId: request.spaceId,
+              spaceName: request.spaceName,
+              lastMessageAt,
+              lastMessagePreview: preview,
+              asOwner: true,
+              guestEmail: request.guestEmail,
+              guestNickname: request.guestNickname,
+            };
+            const existing = merged.get(item.id);
+            if (
+              !existing ||
+              Date.parse(item.lastMessageAt) >= Date.parse(existing.lastMessageAt)
+            ) {
+              merged.set(item.id, item);
+            }
+          }
+        }
+      }
+
+      if (cancelled) {
+        return;
+      }
+      setItems(sortReservationChatDashboardItems([...merged.values()]));
+      setLoading(false);
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.email, user?.ownerVerified]);
+
+  if (!isReady || !isLoggedIn || !showProfileBody) {
+    return (
+      <div className="flex flex-1 flex-col px-4 py-10">
+        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-bg">
+      <div className="border-b border-rsvd-border bg-rsvd-surface px-4 py-3">
+        <h1 className="text-base font-medium text-rsvd-text">예약챗</h1>
+        <p className="mt-0.5 text-xs text-rsvd-text-muted">
+          최근 신규 메시지 순으로 표시됩니다.
+        </p>
+      </div>
+
+      {loading ? (
+        <div className="px-4 py-10">
+          <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="px-4 py-10">
+          <p className="text-sm text-rsvd-text-muted">
+            아직 생성된 예약챗이 없습니다.
+          </p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-rsvd-border overflow-y-auto">
+          {items.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  startChat({
+                    spaceId: item.spaceId,
+                    spaceName: item.spaceName,
+                    asOwner: item.asOwner,
+                    guestEmail: item.guestEmail,
+                  });
+                  router.push(routes.spaceDetail(item.spaceId));
+                }}
+                className="flex w-full flex-col gap-1 bg-rsvd-surface px-4 py-3.5 text-left transition hover:bg-rsvd-bg"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm font-medium text-rsvd-text">
+                    {item.asOwner
+                      ? `${item.spaceName} · ${item.guestNickname || "손님"}`
+                      : item.spaceName}
+                  </p>
+                  <time
+                    className="shrink-0 text-[0.7rem] text-rsvd-text-muted"
+                    dateTime={item.lastMessageAt}
+                  >
+                    {formatDashboardTime(item.lastMessageAt)}
+                  </time>
+                </div>
+                <p className="line-clamp-2 text-xs text-rsvd-text-muted">
+                  {item.lastMessagePreview}
+                </p>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function formatDashboardTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return new Intl.DateTimeFormat("ko-KR", {
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}

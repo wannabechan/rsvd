@@ -1,0 +1,68 @@
+import { NextResponse } from "next/server";
+import { normalizeEmail } from "@/domain/auth";
+import {
+  reviveReservationChatThread,
+  serializeReservationChatThread,
+} from "@/domain/reservation-chat-persistence";
+import {
+  isReservationRequestStoreConfigured,
+  upsertReservationRequest,
+} from "@/lib/reservation-request-store";
+import { requireSessionUser } from "@/lib/session";
+
+export async function POST(request: Request) {
+  try {
+    if (!isReservationRequestStoreConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "저장소가 연결되지 않았습니다." },
+        { status: 503 },
+      );
+    }
+
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const body = (await request.json()) as {
+      spaceId?: unknown;
+      guestNickname?: unknown;
+      thread?: unknown;
+    };
+    const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
+    const guestNickname =
+      typeof body.guestNickname === "string" ? body.guestNickname : "";
+    const revived = reviveReservationChatThread(body.thread);
+    if (!spaceId || !revived) {
+      return NextResponse.json(
+        { ok: false, error: "예약 요청 정보가 올바르지 않습니다." },
+        { status: 400 },
+      );
+    }
+    if (!revived.requestSubmitted) {
+      revived.requestSubmitted = true;
+      revived.isReservationActive = false;
+    }
+
+    const record = await upsertReservationRequest({
+      spaceId,
+      guestEmail: normalizeEmail(auth.email),
+      guestNickname: guestNickname.trim() || auth.user.nickname,
+      thread: serializeReservationChatThread(revived),
+    });
+    if (!record) {
+      return NextResponse.json(
+        { ok: false, error: "매장을 찾을 수 없습니다." },
+        { status: 404 },
+      );
+    }
+
+    return NextResponse.json({ ok: true, request: record });
+  } catch (error) {
+    console.error("reservation-requests POST failed", error);
+    return NextResponse.json(
+      { ok: false, error: "예약 요청 저장에 실패했습니다." },
+      { status: 500 },
+    );
+  }
+}

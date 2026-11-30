@@ -1,5 +1,5 @@
-import { ProfileBlankPage } from "@/components/profile/profile-blank-page";
+import { ReservationChatDashboard } from "@/components/profile/reservation-chat-dashboard";
 
 export default function ProfileSymbolPage() {
-  return <ProfileBlankPage />;
+  return <ReservationChatDashboard />;
 }

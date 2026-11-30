@@ -5,6 +5,10 @@
 
 import { normalizeEmail } from "@/domain/auth";
 import {
+  reservationChatPreviewFromText,
+  type ReservationChatDashboardItem,
+} from "@/domain/reservation-chat";
+import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -110,4 +114,44 @@ export function clearReservationChatThreadsForEmail(email: string) {
   for (const key of listStorageKeys(prefix)) {
     window.localStorage.removeItem(key);
   }
+}
+
+/** Guest-side chat rows for the profile reservation-chat dashboard. */
+export function listGuestReservationChatDashboardItems(
+  email: string,
+  now: Date = new Date(),
+): ReservationChatDashboardItem[] {
+  const prefix = `${STORAGE_PREFIX}${normalizeEmail(email)}:`;
+  const items: ReservationChatDashboardItem[] = [];
+  for (const key of listStorageKeys(prefix)) {
+    const thread = reviveReservationChatThread(readJson<unknown>(key, null));
+    if (!thread) {
+      continue;
+    }
+    if (
+      isReservationChatThreadExpired(thread, now) ||
+      isIdleEmptyThread(thread)
+    ) {
+      window.localStorage.removeItem(key);
+      continue;
+    }
+    if (thread.messages.length === 0) {
+      continue;
+    }
+    const lastMessage = thread.messages[thread.messages.length - 1];
+    const lastMessageAt =
+      lastMessage?.createdAt.toISOString() ??
+      thread.lastActivityAt.toISOString();
+    items.push({
+      id: `guest:${thread.spaceId}`,
+      spaceId: thread.spaceId,
+      spaceName: thread.spaceName,
+      lastMessageAt,
+      lastMessagePreview: reservationChatPreviewFromText(
+        lastMessage?.text ?? "",
+      ),
+      asOwner: false,
+    });
+  }
+  return items;
 }

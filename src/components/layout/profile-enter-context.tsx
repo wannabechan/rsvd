@@ -31,9 +31,9 @@ export function useProfileEnter() {
 }
 
 /**
- * External → /profile: header slides down, then body shows.
- * /profile/* ↔ /profile and /owner* → /profile: no header enter.
- * Refresh/deep-link on /profile: no enter anim.
+ * External → /profile/symbol (default profile entry): header slides down, then body shows.
+ * /profile/* ↔ /profile and /owner* → profile: no header enter.
+ * Refresh/deep-link on profile entry: no enter anim.
  */
 export function ProfileEnterProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -45,13 +45,16 @@ export function ProfileEnterProvider({ children }: { children: ReactNode }) {
     const prev = prevPathRef.current;
     prevPathRef.current = pathname;
 
-    if (pathname !== routes.profile) {
+    const isProfileEntry =
+      pathname === routes.profileSymbol || pathname === routes.profile;
+
+    if (!isProfileEntry) {
       setHeaderEntering(false);
       setShowProfileBody(true);
       return;
     }
 
-    // First paint on /profile (refresh / deep link) — show immediately.
+    // First paint on profile entry (refresh / deep link) — show immediately.
     if (prev === null) {
       setHeaderEntering(false);
       setShowProfileBody(true);

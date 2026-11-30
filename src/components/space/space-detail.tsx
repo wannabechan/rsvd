@@ -43,12 +43,17 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   const isFavorite = Boolean(patchedSpace.likedByCurrentUser);
   const showFilledHeart = !isLoggedIn || isFavorite;
   const showMessenger = isFavorite;
+  const ownerViewingRequest = Boolean(
+    activeChat?.asOwner && activeChat.spaceId === patchedSpace.id,
+  );
   const isChatOpen = Boolean(
-    isLoggedIn && showMessenger && activeChat?.spaceId === patchedSpace.id,
+    isLoggedIn &&
+      activeChat?.spaceId === patchedSpace.id &&
+      (showMessenger || ownerViewingRequest),
   );
 
   useEffect(() => {
-    if (!showMessenger) {
+    if (!showMessenger && !ownerViewingRequest) {
       setDetailSpace(null);
       return;
     }
@@ -56,7 +61,13 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     return () => {
       setDetailSpace(null);
     };
-  }, [patchedSpace.id, patchedSpace.name, setDetailSpace, showMessenger]);
+  }, [
+    patchedSpace.id,
+    patchedSpace.name,
+    setDetailSpace,
+    showMessenger,
+    ownerViewingRequest,
+  ]);
 
   if (!isReady) {
     return (

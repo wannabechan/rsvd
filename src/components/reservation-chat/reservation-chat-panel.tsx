@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationContactForm } from "@/components/reservation-chat/reservation-contact-form";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
 import { ReservationSummaryCard } from "@/components/reservation-chat/reservation-summary-card";
@@ -9,6 +10,10 @@ import {
   readReservationChatThread,
   writeReservationChatThread,
 } from "@/data/reservation-chat-client";
+import {
+  fetchReservationRequestThread,
+  submitReservationRequest,
+} from "@/data/reservation-request-client";
 import { formatPhoneDisplay, isValidPhone } from "@/domain/auth";
 import {
   createGuestMessage,
@@ -21,6 +26,10 @@ import {
   speakerLabelFor,
   type ChatMessage,
 } from "@/domain/reservation-chat";
+import {
+  reviveReservationChatThread,
+  serializeReservationChatThread,
+} from "@/domain/reservation-chat-persistence";
 import type { SpaceItem } from "@/domain/space";
 
 type ReservationChatPanelProps = {
@@ -29,6 +38,15 @@ type ReservationChatPanelProps = {
 
 export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const { user } = useAuth();
+  const { activeChat } = useReservationChat();
+  const viewingAsOwner = Boolean(
+    activeChat?.asOwner &&
+      activeChat.spaceId === space.id &&
+      activeChat.guestEmail,
+  );
+  const ownerGuestEmail = viewingAsOwner
+    ? (activeChat?.guestEmail ?? "")
+    : "";
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -46,12 +64,63 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let cancelled = false;
     setThreadReady(false);
-    if (!user?.email) {
-      return;
+
+    async function hydrate() {
+      if (!user?.email) {
+        return;
+      }
+
+      if (viewingAsOwner && ownerGuestEmail) {
+        const result = await fetchReservationRequestThread({
+          spaceId: space.id,
+          guestEmail: ownerGuestEmail,
+          asOwner: true,
+        });
+        if (cancelled) {
+          return;
+        }
+        if (result.ok) {
+          const stored = reviveReservationChatThread(result.request.thread);
+          if (stored) {
+            applyThreadState(stored);
+            setDraft("");
+            setThreadReady(true);
+            return;
+          }
+        }
+        resetThreadState();
+        setDraft("");
+        setThreadReady(true);
+        return;
+      }
+
+      const stored = readReservationChatThread(user.email, space.id);
+      if (cancelled) {
+        return;
+      }
+      if (stored) {
+        applyThreadState(stored);
+      } else {
+        resetThreadState();
+      }
+      setDraft("");
+      setThreadReady(true);
     }
-    const stored = readReservationChatThread(user.email, space.id);
-    if (stored) {
+
+    function applyThreadState(stored: {
+      messages: ChatMessage[];
+      selectedDate: string | null;
+      selectedTime: string | null;
+      selectedPartySize: number | null;
+      timeConfirmed: boolean;
+      partyConfirmed: boolean;
+      contactPhone: string;
+      contactConfirmed: boolean;
+      requestSubmitted: boolean;
+      isReservationActive: boolean;
+    }) {
       setMessages(stored.messages);
       setSelectedDate(stored.selectedDate);
       setSelectedTime(stored.selectedTime);
@@ -62,7 +131,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setContactConfirmed(stored.contactConfirmed);
       setRequestSubmitted(stored.requestSubmitted);
       setIsReservationActive(stored.isReservationActive);
-    } else {
+    }
+
+    function resetThreadState() {
       setMessages([]);
       setSelectedDate(null);
       setSelectedTime(null);
@@ -74,12 +145,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setRequestSubmitted(false);
       setIsReservationActive(false);
     }
-    setDraft("");
-    setThreadReady(true);
-  }, [user?.email, space.id]);
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.email, space.id, viewingAsOwner, ownerGuestEmail]);
 
   useEffect(() => {
-    if (!threadReady || !user?.email) {
+    if (!threadReady || !user?.email || viewingAsOwner) {
       return;
     }
     writeReservationChatThread(user.email, {
@@ -102,6 +176,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }, [
     threadReady,
     user?.email,
+    viewingAsOwner,
     space.id,
     space.name,
     messages,
@@ -145,7 +220,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function startReservation() {
-    if (isReservationActive || requestSubmitted) {
+    if (viewingAsOwner || isReservationActive || requestSubmitted) {
       return;
     }
 
@@ -155,7 +230,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function cancelReservation() {
-    if (!isReservationActive || requestSubmitted) {
+    if (viewingAsOwner || !isReservationActive || requestSubmitted) {
       return;
     }
 
@@ -247,20 +322,43 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
   function handleRequestReservation() {
     if (
+      viewingAsOwner ||
       !selectedDate ||
       !selectedTime ||
       selectedPartySize == null ||
       !isValidPhone(contactPhone) ||
-      requestSubmitted
+      requestSubmitted ||
+      !user?.email
     ) {
       return;
     }
+    const sentMessage = createReservationRequestSentMessage(space.name);
+    const nextMessages = [...messages, sentMessage];
     setRequestSubmitted(true);
     setIsReservationActive(false);
-    setMessages((current) => [
-      ...current,
-      createReservationRequestSentMessage(space.name),
-    ]);
+    setMessages(nextMessages);
+
+    const thread = serializeReservationChatThread({
+      spaceId: space.id,
+      spaceName: space.name,
+      lastActivityAt: new Date(),
+      sessionEndedAt: null,
+      messages: nextMessages,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+      timeConfirmed,
+      partyConfirmed,
+      contactPhone,
+      contactConfirmed: true,
+      requestSubmitted: true,
+      isReservationActive: false,
+    });
+    void submitReservationRequest({
+      spaceId: space.id,
+      guestNickname: user.nickname ?? "",
+      thread,
+    });
   }
 
   function sendMessage() {
@@ -273,8 +371,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setDraft("");
   }
 
-  const canStartReservation = !isReservationActive && !requestSubmitted;
-  const startOrCancelDisabled = requestSubmitted;
+  const canStartReservation =
+    !viewingAsOwner && !isReservationActive && !requestSubmitted;
+  const startOrCancelDisabled = viewingAsOwner || requestSubmitted;
   // Free-text input stays off for the current reservation flow; enable later.
   const messageInputEnabled = false;
 
