@@ -77,11 +77,11 @@ export function SpaceList({ spaces }: SpaceListProps) {
           tinted token on the white shell).
         */}
         <div className="mt-[30px] -mx-4 bg-gradient-to-b from-rsvd-bg to-transparent">
+          <hr
+            className="m-0 w-full border-0 border-t border-rsvd-border"
+            aria-hidden="true"
+          />
           <div className="px-4">
-            <hr
-              className="m-0 border-0 border-t border-rsvd-border"
-              aria-hidden="true"
-            />
             <section
               aria-labelledby="loved-spaces-heading"
               className="mt-[30px]"

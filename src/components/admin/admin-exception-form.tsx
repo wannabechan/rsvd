@@ -39,10 +39,12 @@ function ExceptionDateField({
     <label className="block text-sm">
       <span className="font-medium text-rsvd-text">{label}</span>
       <span className="relative mt-2 block">
-        {empty && !disabled ? (
+        {empty ? (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-rsvd-text-muted"
+            className={`pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-sm ${
+              disabled ? "text-rsvd-disabled-text" : "text-rsvd-text-muted"
+            }`}
           >
             {DATE_PLACEHOLDER}
           </span>
@@ -56,7 +58,8 @@ function ExceptionDateField({
             readOnly
             tabIndex={-1}
             aria-disabled="true"
-            className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3 py-2.5 text-sm text-rsvd-disabled-text"
+            aria-label={DATE_PLACEHOLDER}
+            className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3 py-2.5 text-sm text-transparent"
           />
         ) : (
           <span className="auth-combo">
@@ -65,6 +68,7 @@ function ExceptionDateField({
               value={value}
               min={min || undefined}
               onChange={(event) => onChange(event.target.value)}
+              aria-label={empty ? DATE_PLACEHOLDER : undefined}
               className={`auth-input w-full rounded-xl border border-rsvd-border px-3 py-2.5 text-sm ${
                 empty
                   ? "bg-rsvd-surface text-transparent"
