@@ -59,7 +59,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     ]);
   }
 
-  function handleSelectDate(dateKey: string) {
+  function handleSelectDate(dateKey: string | null) {
     setSelectedDate(dateKey);
     setSelectedTime(null);
   }
@@ -170,7 +170,7 @@ function ChatBubble({
   booking: SpaceItem["booking"];
   selectedDate: string | null;
   selectedTime: string | null;
-  onSelectDate: (dateKey: string) => void;
+  onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
 }) {
   const isGuest = message.role === "guest";

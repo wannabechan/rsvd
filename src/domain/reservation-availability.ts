@@ -35,6 +35,7 @@ export type BookableTimeOption = {
   slotId: string;
   maxReservations: number;
   reservedCount: number;
+  soldOut: boolean;
 };
 
 export type BookableTimeGroup = {
@@ -179,14 +180,12 @@ export function listBookableTimeGroups(
       slot.intervalMinutes,
     )) {
       const reservedCount = occupancy[occupancyKey(dateKey, time)] ?? 0;
-      if (reservedCount >= slot.maxReservations) {
-        continue;
-      }
       times.push({
         time,
         slotId: slot.id,
         maxReservations: slot.maxReservations,
         reservedCount,
+        soldOut: reservedCount >= slot.maxReservations,
       });
     }
     if (times.length > 0) {
@@ -221,7 +220,10 @@ export function dayAvailability(
 
   // Any remaining bookable start time → available; else sold out (X).
   const groups = listBookableTimeGroups(rules, dateKey, occupancy);
-  if (groups.length === 0) {
+  const hasOpen = groups.some((group) =>
+    group.times.some((option) => !option.soldOut),
+  );
+  if (!hasOpen) {
     return "soldOut";
   }
   return "available";

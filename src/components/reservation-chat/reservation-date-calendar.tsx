@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   bookingWindowRange,
   dayAvailability,
@@ -20,7 +20,7 @@ type ReservationDateCalendarProps = {
   occupancy?: ReservationOccupancyMap;
   selectedDate: string | null;
   selectedTime: string | null;
-  onSelectDate: (dateKey: string) => void;
+  onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
 };
 
@@ -33,29 +33,56 @@ export function ReservationDateCalendar({
   onSelectTime,
 }: ReservationDateCalendarProps) {
   const today = useMemo(() => startOfLocalDay(new Date()), []);
-  const window = useMemo(
-    () => bookingWindowRange(booking, today),
-    [booking, today],
+  // Default month = today+buffer (even if that day is closed/sold out).
+  const bookingWindow = useMemo(() => {
+    const range = bookingWindowRange(booking, today);
+    if (range.end < range.start) {
+      return { start: range.start, end: range.start };
+    }
+    return range;
+  }, [booking, today]);
+  const defaultMonth = useMemo(
+    () =>
+      new Date(
+        bookingWindow.start.getFullYear(),
+        bookingWindow.start.getMonth(),
+        1,
+      ),
+    [bookingWindow.start],
   );
-  const [viewMonth, setViewMonth] = useState(() =>
-    new Date(window.start.getFullYear(), window.start.getMonth(), 1),
+  // Past: only one month before default. Future: through booking window end.
+  const minMonth = useMemo(
+    () =>
+      new Date(defaultMonth.getFullYear(), defaultMonth.getMonth() - 1, 1),
+    [defaultMonth],
   );
+  const maxMonth = useMemo(
+    () =>
+      new Date(
+        bookingWindow.end.getFullYear(),
+        bookingWindow.end.getMonth(),
+        1,
+      ),
+    [bookingWindow.end],
+  );
+  const [viewMonth, setViewMonth] = useState(() => defaultMonth);
+
+  useEffect(() => {
+    setViewMonth((current) => {
+      if (isMonthBefore(current, minMonth)) {
+        return minMonth;
+      }
+      if (isMonthBefore(maxMonth, current)) {
+        return maxMonth;
+      }
+      return current;
+    });
+  }, [minMonth, maxMonth]);
 
   const days = useMemo(() => buildCalendarDays(viewMonth), [viewMonth]);
   const monthLabel = formatMonthLabel(viewMonth);
-  const canGoPrev =
-    viewMonth.getFullYear() > window.start.getFullYear() ||
-    (viewMonth.getFullYear() === window.start.getFullYear() &&
-      viewMonth.getMonth() > window.start.getMonth());
-  const lastMonth = new Date(
-    window.end.getFullYear(),
-    window.end.getMonth(),
-    1,
-  );
-  const canGoNext =
-    viewMonth.getFullYear() < lastMonth.getFullYear() ||
-    (viewMonth.getFullYear() === lastMonth.getFullYear() &&
-      viewMonth.getMonth() < lastMonth.getMonth());
+  const canGoPrev = isMonthBefore(minMonth, viewMonth);
+  const canGoNext = isMonthBefore(viewMonth, maxMonth);
 
   const timeGroups = useMemo(() => {
     if (!selectedDate) {
@@ -73,35 +100,41 @@ export function ReservationDateCalendar({
       aria-label="예약 희망일 선택"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label="이전 달"
-          disabled={!canGoPrev}
-          onClick={() => {
-            setViewMonth(
-              (current) =>
-                new Date(current.getFullYear(), current.getMonth() - 1, 1),
-            );
-          }}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rsvd-brand transition hover:bg-rsvd-tint disabled:text-rsvd-disabled-text disabled:hover:bg-transparent"
-        >
-          ‹
-        </button>
+        {canGoPrev ? (
+          <button
+            type="button"
+            aria-label="이전 달"
+            onClick={() => {
+              setViewMonth(
+                (current) =>
+                  new Date(current.getFullYear(), current.getMonth() - 1, 1),
+              );
+            }}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rsvd-brand transition hover:bg-rsvd-tint"
+          >
+            <MonthNavTriangle direction="left" />
+          </button>
+        ) : (
+          <span className="inline-flex h-8 w-8" aria-hidden="true" />
+        )}
         <p className="text-sm font-medium text-rsvd-text">{monthLabel}</p>
-        <button
-          type="button"
-          aria-label="다음 달"
-          disabled={!canGoNext}
-          onClick={() => {
-            setViewMonth(
-              (current) =>
-                new Date(current.getFullYear(), current.getMonth() + 1, 1),
-            );
-          }}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rsvd-brand transition hover:bg-rsvd-tint disabled:text-rsvd-disabled-text disabled:hover:bg-transparent"
-        >
-          ›
-        </button>
+        {canGoNext ? (
+          <button
+            type="button"
+            aria-label="다음 달"
+            onClick={() => {
+              setViewMonth(
+                (current) =>
+                  new Date(current.getFullYear(), current.getMonth() + 1, 1),
+              );
+            }}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rsvd-brand transition hover:bg-rsvd-tint"
+          >
+            <MonthNavTriangle direction="right" />
+          </button>
+        ) : (
+          <span className="inline-flex h-8 w-8" aria-hidden="true" />
+        )}
       </div>
 
       <div className="mb-1 grid grid-cols-7 gap-1">
@@ -136,19 +169,27 @@ export function ReservationDateCalendar({
             <button
               key={dateKey}
               type="button"
-              disabled={!selectable}
               aria-label={ariaLabelForDay(day, availability)}
               aria-pressed={isSelected}
-              onClick={() => onSelectDate(dateKey)}
+              onClick={() => {
+                // Non-bookable days clear the time table instead of selecting.
+                if (!selectable) {
+                  onSelectDate(null);
+                  return;
+                }
+                onSelectDate(dateKey);
+              }}
               className={`relative inline-flex h-9 items-center justify-center rounded-full text-sm transition ${
+                isToday ? "font-bold" : ""
+              } ${
                 isSelected
-                  ? "border border-rsvd-brand bg-rsvd-tint font-medium text-rsvd-brand"
+                  ? "border border-rsvd-brand bg-rsvd-tint text-rsvd-brand"
                   : availability === "unavailable"
-                    ? "cursor-not-allowed text-rsvd-disabled-text"
+                    ? "text-rsvd-disabled-bg hover:bg-rsvd-bg"
                     : availability === "soldOut"
-                      ? "cursor-not-allowed text-rsvd-text"
+                      ? "text-rsvd-text hover:bg-rsvd-bg"
                       : `border border-transparent text-rsvd-text hover:border-rsvd-border hover:bg-rsvd-surface ${
-                          isToday ? "font-medium text-rsvd-brand" : ""
+                          isToday ? "text-rsvd-brand" : ""
                         }`
               }`}
             >
@@ -169,43 +210,78 @@ export function ReservationDateCalendar({
       </div>
 
       {selectedDate && timeGroups.length > 0 ? (
-        <div className="mt-3 space-y-3 border-t border-rsvd-border pt-3">
+        <div className="mt-3 space-y-3 border-t border-rsvd-border pt-[19px]">
           <p className="text-xs font-medium text-rsvd-text-muted">
             예약 희망 시간
           </p>
-          {timeGroups.map((group) => (
-            <div key={group.slotId} className="space-y-1.5">
-              {timeGroups.length > 1 ? (
-                <p className="text-[0.7rem] text-rsvd-text-muted">
-                  {group.start} – {group.end}
-                </p>
-              ) : null}
-              <div className="grid grid-cols-4 gap-1.5">
-                {group.times.map((option) => {
-                  const isTimeSelected = selectedTime === option.time;
-                  return (
-                    <button
-                      key={`${group.slotId}-${option.time}`}
-                      type="button"
-                      aria-pressed={isTimeSelected}
-                      aria-label={`${option.time} 선택`}
-                      onClick={() => onSelectTime(option.time)}
-                      className={`inline-flex h-9 items-center justify-center rounded-xl border text-sm transition ${
-                        isTimeSelected
-                          ? "border-rsvd-brand bg-rsvd-tint font-medium text-rsvd-brand"
-                          : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
-                      }`}
-                    >
-                      {option.time}
-                    </button>
-                  );
-                })}
+          {timeGroups.map((group, groupIndex) => {
+            const groupSoldOut = group.times.every((option) => option.soldOut);
+            return (
+              <div
+                key={group.slotId}
+                className={
+                  groupIndex > 0 ? "border-t border-rsvd-border pt-3" : ""
+                }
+              >
+                <div className="grid grid-cols-4 gap-1.5">
+                  {group.times.map((option) => {
+                    const isTimeSelected = selectedTime === option.time;
+                    const struck = option.soldOut || groupSoldOut;
+                    return (
+                      <button
+                        key={`${group.slotId}-${option.time}`}
+                        type="button"
+                        disabled={struck}
+                        aria-pressed={isTimeSelected}
+                        aria-label={
+                          struck
+                            ? `${option.time} 예약 마감`
+                            : `${option.time} 선택`
+                        }
+                        onClick={() => onSelectTime(option.time)}
+                        className={`inline-flex h-9 items-center justify-center rounded-xl border text-sm transition ${
+                          struck
+                            ? "cursor-not-allowed border-rsvd-border bg-rsvd-surface text-rsvd-text-muted line-through"
+                            : isTimeSelected
+                              ? "border-rsvd-brand bg-rsvd-tint font-medium text-rsvd-brand"
+                              : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
+                        }`}
+                      >
+                        {option.time}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </div>
+  );
+}
+
+function isMonthBefore(a: Date, b: Date) {
+  return (
+    a.getFullYear() < b.getFullYear() ||
+    (a.getFullYear() === b.getFullYear() && a.getMonth() < b.getMonth())
+  );
+}
+
+function MonthNavTriangle({ direction }: { direction: "left" | "right" }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 8 12"
+      className="h-3 w-2"
+      fill="currentColor"
+    >
+      {direction === "left" ? (
+        <path d="M6.5 1.2v9.6L1.5 6 6.5 1.2z" />
+      ) : (
+        <path d="M1.5 1.2v9.6L6.5 6 1.5 1.2z" />
+      )}
+    </svg>
   );
 }
 
