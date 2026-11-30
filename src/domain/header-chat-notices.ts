@@ -54,7 +54,7 @@ export function ownerReservationRequestsNoticeLabel(
 ): string {
   const name = spaceName.trim() || "매장";
   const safeCount = Math.max(1, Math.floor(count));
-  return `${name} 신규 예약 요청 ${safeCount}개 도착`;
+  return `${name} 예약 ${safeCount}개 도착`;
 }
 
 export function peerMessagesNoticeLabel(

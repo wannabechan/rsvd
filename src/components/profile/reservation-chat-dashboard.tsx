@@ -156,7 +156,7 @@ export function ReservationChatDashboard() {
                     {formatDashboardTime(item.lastMessageAt)}
                   </time>
                 </div>
-                <p className="line-clamp-2 text-xs text-rsvd-text-muted">
+                <p className="min-w-0 truncate text-xs text-rsvd-text-muted">
                   {item.lastMessagePreview}
                 </p>
               </button>

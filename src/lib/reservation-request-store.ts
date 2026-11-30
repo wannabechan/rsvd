@@ -10,7 +10,11 @@ import {
   type UnreadPeerMessageItem,
   type UnreadReservationRequestItem,
 } from "@/domain/header-chat-notices";
-import { buildCompletedReservationRequestMessages } from "@/domain/reservation-chat";
+import {
+  buildCompletedReservationRequestMessages,
+  modernizeReservationChatMessageText,
+  reservationRequestSentText,
+} from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -35,6 +39,8 @@ const GUEST_INBOX_PREFIX = "rsvd:rr:guest-inbox:";
 /** One-shot seed for the live rsvd.now → 미팅룸 request that predated Redis inbox. */
 const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
 const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v1";
+/** Rewrite legacy request-sent copy on the live 미팅룸 thread. */
+const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-sent-copy:v1";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -189,6 +195,75 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
     await redis.set(BACKFILL_KEY, new Date().toISOString());
   }
   await ensureGuestInboxRepaired();
+  await ensureMeetingroomSentCopyRepaired();
+}
+
+/** Persist current request-sent wording onto the live rsvd.now → 미팅룸 thread. */
+async function ensureMeetingroomSentCopyRepaired(): Promise<void> {
+  const redis = getRedis();
+  const done = await redis.get<string>(SENT_COPY_REPAIR_KEY);
+  if (done) {
+    return;
+  }
+
+  const guestEmail = normalizeEmail("rsvd.now@gmail.com");
+  const ownerEmail = normalizeEmail("rsvmbs002@gmail.com");
+  const spaces = await listCatalogSpaces();
+  const space =
+    spaces.find((row) => row.id === "jpuc18bekb5y") ??
+    spaces.find(
+      (row) =>
+        row.name.trim() === "미팅룸" &&
+        normalizeEmail(row.adminEmail) === ownerEmail,
+    );
+  if (!space) {
+    await redis.set(SENT_COPY_REPAIR_KEY, new Date().toISOString());
+    return;
+  }
+
+  const record = await readThreadRecord(space.id, guestEmail);
+  if (!record) {
+    await redis.set(SENT_COPY_REPAIR_KEY, new Date().toISOString());
+    return;
+  }
+
+  const spaceName = record.spaceName.trim() || space.name.trim() || "미팅룸";
+  const nextText = reservationRequestSentText(spaceName);
+  let changed = false;
+  const messages = record.thread.messages.map((message) => {
+    const modern = modernizeReservationChatMessageText(message.text);
+    if (modern !== message.text) {
+      changed = true;
+      return { ...message, text: modern };
+    }
+    // Also catch already-partially-updated or space-named sent bubbles.
+    if (
+      message.role === "system" &&
+      message.text.includes("사장님께 예약 정보") &&
+      message.text !== nextText
+    ) {
+      changed = true;
+      return { ...message, text: nextText };
+    }
+    return message;
+  });
+
+  if (changed) {
+    const updated = {
+      ...record,
+      thread: {
+        ...record.thread,
+        messages,
+        applicantNickname:
+          record.thread.applicantNickname?.trim() ||
+          record.guestNickname ||
+          "",
+      },
+    };
+    await redis.set(threadKey(space.id, guestEmail), updated);
+  }
+
+  await redis.set(SENT_COPY_REPAIR_KEY, new Date().toISOString());
 }
 
 /** Mirror owner-inbox thread ids into guest inboxes (needed for guest notices). */
@@ -287,6 +362,7 @@ async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
       contactConfirmed: true,
       requestSubmitted: true,
       isReservationActive: false,
+      applicantNickname: nickname,
     }),
   });
 }

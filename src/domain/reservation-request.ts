@@ -12,7 +12,7 @@ export type ReservationRequestRecord = {
   guestEmail: string;
   guestNickname: string;
   requestedAt: string;
-  /** Null until the owner opens the request chat (clears "신규 예약 요청"). */
+  /** Null until the owner opens the request chat (clears owner reservation notice). */
   ownerSeenAt: string | null;
   /** Owner last-read watermark for peer (guest) messages. */
   ownerLastReadAt: string | null;

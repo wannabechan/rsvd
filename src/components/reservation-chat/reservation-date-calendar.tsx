@@ -21,6 +21,8 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 type ReservationDateCalendarProps = {
   spaceName: string;
+  /** Reservation applicant nickname. */
+  nickname: string;
   booking: SpaceBookingRules;
   /** Reserved counts keyed by `${date}T${HH:mm}`. Defaults to empty. */
   occupancy?: ReservationOccupancyMap;
@@ -40,6 +42,7 @@ type ReservationDateCalendarProps = {
 
 export function ReservationDateCalendar({
   spaceName,
+  nickname,
   booking,
   occupancy = {},
   selectedDate,
@@ -228,7 +231,7 @@ export function ReservationDateCalendar({
             <hr className="m-0 border-0 border-t border-rsvd-border" />
           </div>
           <p className="mt-[22px] text-xs font-medium text-rsvd-text-muted">
-            {reservationHopeTimeHeading(spaceName, selectedDate)}
+            {reservationHopeTimeHeading(spaceName, nickname, selectedDate)}
           </p>
           <div className="mt-3 space-y-3">
             {timeGroups.map((group, groupIndex) => {
@@ -292,7 +295,12 @@ export function ReservationDateCalendar({
             <hr className="m-0 border-0 border-t border-rsvd-border" />
           </div>
           <p className="mt-[22px] text-xs font-medium text-rsvd-text-muted">
-            {reservationPartySizeHeading(spaceName, selectedDate, selectedTime)}
+            {reservationPartySizeHeading(
+              spaceName,
+              nickname,
+              selectedDate,
+              selectedTime,
+            )}
           </p>
           <div className="mt-3 space-y-3">
             <div className="grid grid-cols-8 gap-1.5">

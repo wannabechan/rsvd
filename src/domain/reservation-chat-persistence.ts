@@ -7,7 +7,11 @@
  */
 
 import { isValidPhone, normalizePhone } from "@/domain/auth";
-import type { ChatMessage, ChatRole } from "@/domain/reservation-chat";
+import {
+  modernizeReservationChatMessageText,
+  type ChatMessage,
+  type ChatRole,
+} from "@/domain/reservation-chat";
 
 /** Minimum retention window after last activity. */
 export const RESERVATION_CHAT_RETENTION_DAYS = 60;
@@ -52,6 +56,8 @@ export type PersistedReservationChatThread = {
   contactConfirmed: boolean;
   requestSubmitted: boolean;
   isReservationActive: boolean;
+  /** Reservation applicant nickname (not the store owner). */
+  applicantNickname: string;
 };
 
 export type ReservationChatThreadState = {
@@ -69,6 +75,8 @@ export type ReservationChatThreadState = {
   contactConfirmed: boolean;
   requestSubmitted: boolean;
   isReservationActive: boolean;
+  /** Reservation applicant nickname (not the store owner). */
+  applicantNickname: string;
 };
 
 export function serializeReservationChatThread(
@@ -91,6 +99,7 @@ export function serializeReservationChatThread(
     contactConfirmed: thread.contactConfirmed,
     requestSubmitted: thread.requestSubmitted,
     isReservationActive: thread.isReservationActive,
+    applicantNickname: thread.applicantNickname.trim().slice(0, 40),
   };
 }
 
@@ -163,6 +172,10 @@ export function reviveReservationChatThread(
     contactConfirmed: Boolean(value.contactConfirmed) && Boolean(contactPhone),
     requestSubmitted: Boolean(value.requestSubmitted),
     isReservationActive: Boolean(value.isReservationActive),
+    applicantNickname:
+      typeof value.applicantNickname === "string"
+        ? value.applicantNickname.trim().slice(0, 40)
+        : "",
   };
 }
 
@@ -217,10 +230,11 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
   if (!createdAt) {
     return null;
   }
+  const modernText = modernizeReservationChatMessageText(value.text);
   return {
     id: value.id,
     role: value.role,
-    text: value.text,
+    text: modernText,
     createdAt,
     showDatePicker: value.showDatePicker ? true : undefined,
     showContactForm: value.showContactForm ? true : undefined,

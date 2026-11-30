@@ -61,7 +61,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [isReservationActive, setIsReservationActive] = useState(false);
   const [threadReady, setThreadReady] = useState(false);
+  const [applicantNickname, setApplicantNickname] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const displayNickname = viewingAsOwner
+    ? applicantNickname || "손님"
+    : (user?.nickname ?? "");
 
   useEffect(() => {
     let cancelled = false;
@@ -83,19 +87,30 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         }
         if (result.ok) {
           const stored = reviveReservationChatThread(result.request.thread);
+          const fromRequest =
+            result.request.guestNickname?.trim() ||
+            stored?.applicantNickname?.trim() ||
+            "";
+          setApplicantNickname(fromRequest);
           if (stored) {
-            applyThreadState(stored);
+            applyThreadState({
+              ...stored,
+              applicantNickname:
+                fromRequest || stored.applicantNickname || "",
+            });
             setDraft("");
             setThreadReady(true);
             return;
           }
         }
+        setApplicantNickname("");
         resetThreadState();
         setDraft("");
         setThreadReady(true);
         return;
       }
 
+      setApplicantNickname(user.nickname ?? "");
       const stored = readReservationChatThread(user.email, space.id);
       if (cancelled) {
         return;
@@ -127,6 +142,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       contactConfirmed: boolean;
       requestSubmitted: boolean;
       isReservationActive: boolean;
+      applicantNickname?: string;
     }) {
       setMessages(stored.messages);
       setSelectedDate(stored.selectedDate);
@@ -138,6 +154,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setContactConfirmed(stored.contactConfirmed);
       setRequestSubmitted(stored.requestSubmitted);
       setIsReservationActive(stored.isReservationActive);
+      if (stored.applicantNickname?.trim()) {
+        setApplicantNickname(stored.applicantNickname.trim());
+      }
     }
 
     function resetThreadState() {
@@ -151,6 +170,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setContactConfirmed(false);
       setRequestSubmitted(false);
       setIsReservationActive(false);
+      if (!viewingAsOwner) {
+        setApplicantNickname(user?.nickname ?? "");
+      }
     }
 
     void hydrate();
@@ -179,6 +201,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       contactConfirmed,
       requestSubmitted,
       isReservationActive,
+      applicantNickname: displayNickname,
     });
   }, [
     threadReady,
@@ -195,6 +218,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     contactPhone,
     contactConfirmed,
     requestSubmitted,
+    displayNickname,
     isReservationActive,
   ]);
 
@@ -231,9 +255,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
 
+    const applicant = user?.nickname?.trim() || "회원";
+    setApplicantNickname(applicant);
     setIsReservationActive(true);
     resetPickerState();
-    setMessages((current) => [...current, createReservationStartMessage(space.name)]);
+    setMessages((current) => [
+      ...current,
+      createReservationStartMessage(applicant, space.name),
+    ]);
   }
 
   function cancelReservation() {
@@ -308,7 +337,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setMessages((current) => [
       ...current,
       createReservationProceedMessage(
-        user?.nickname ?? "",
+        displayNickname,
         space.name,
         selectedDate,
         selectedTime,
@@ -360,10 +389,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       contactConfirmed: true,
       requestSubmitted: true,
       isReservationActive: false,
+      applicantNickname: displayNickname,
     });
     void submitReservationRequest({
       spaceId: space.id,
-      guestNickname: user.nickname ?? "",
+      guestNickname: displayNickname,
       thread,
       markOwnerUnread: true,
     });
@@ -404,7 +434,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               message={message}
               spaceName={space.name}
               booking={space.booking}
-              nickname={user?.nickname ?? ""}
+              nickname={displayNickname}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
               selectedPartySize={selectedPartySize}
@@ -568,6 +598,7 @@ function ChatBubble({
         <div className="mt-2 w-full max-w-[20rem]">
           <ReservationDateCalendar
             spaceName={spaceName}
+            nickname={nickname}
             booking={booking}
             selectedDate={selectedDate}
             selectedTime={selectedTime}
