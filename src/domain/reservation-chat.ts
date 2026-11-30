@@ -99,7 +99,7 @@ export function createReservationRequestSentMessage(
   return {
     id: `reservation-sent-${Date.now()}`,
     role: "system",
-    text: `애정하는 단골집 ${spaceName} 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!`,
+    text: `내가 애정하는 단골집 [${spaceName}] 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!`,
     createdAt: new Date(),
   };
 }
@@ -127,12 +127,12 @@ export function formatReservationSummaryLines(
 ): string[] {
   const name = fields.nickname.trim() || "회원";
   return [
-    `매장명: ${fields.spaceName}`,
-    `날짜: ${formatReservationSummaryDate(fields.dateKey)}`,
-    `시간: ${fields.time}`,
-    `인원: ${fields.partySize} 명`,
-    `이름: ${name}`,
-    `연락: ${fields.contactPhone}`,
+    `· 매장명: ${fields.spaceName}`,
+    `· 날짜: ${formatReservationSummaryDate(fields.dateKey)}`,
+    `· 시간: ${fields.time}`,
+    `· 인원: ${fields.partySize} 명`,
+    `· 이름: ${name}`,
+    `· 연락: ${fields.contactPhone}`,
   ];
 }
 

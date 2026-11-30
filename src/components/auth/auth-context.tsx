@@ -17,6 +17,7 @@ import {
   loginWithCode,
   loginWithPassword,
   clearPhone as clearPhoneRequest,
+  readStoredSession,
   removeAvatar as removeAvatarRequest,
   requestLoginCode,
   requestPhoneCode as requestPhoneCodeRequest,
@@ -28,6 +29,7 @@ import {
   verifyPhoneCode as verifyPhoneCodeRequest,
   writeStoredSession,
 } from "@/data/auth-client";
+import { clearReservationChatThreadsForEmail } from "@/data/reservation-chat-client";
 import type { AuthUser } from "@/domain/auth";
 
 type AuthContextValue = {
@@ -95,6 +97,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(result.user);
       } else {
         // Cookie missing/expired — drop local-only cache (forces re-login).
+        const cached = readStoredSession();
+        if (cached?.email) {
+          clearReservationChatThreadsForEmail(cached.email);
+        }
         writeStoredSession(null);
         setUser(null);
       }
@@ -106,10 +112,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    const email = user?.email ?? readStoredSession()?.email;
+    if (email) {
+      clearReservationChatThreadsForEmail(email);
+    }
     writeStoredSession(null);
     setUser(null);
     void clearServerSession();
-  }, []);
+  }, [user?.email]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) {

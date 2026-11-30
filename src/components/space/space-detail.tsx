@@ -68,7 +68,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
 
   if (isChatOpen) {
     return (
-      <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden">
         <ReservationChatPanel space={space} />
       </div>
     );

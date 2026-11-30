@@ -70,7 +70,9 @@ function MobileShellFrame({ children }: { children: ReactNode }) {
       <SiteHeader />
       <main
         className={`flex min-h-0 flex-1 flex-col bg-rsvd-surface ${
-          chatOpen ? "overflow-hidden" : "overflow-y-auto"
+          chatOpen
+            ? "relative overflow-hidden"
+            : "overflow-y-auto"
         }`}
       >
         {children}

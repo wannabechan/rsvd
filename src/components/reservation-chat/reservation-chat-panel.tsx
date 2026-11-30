@@ -5,6 +5,10 @@ import { useAuth } from "@/components/auth/auth-context";
 import { ReservationContactForm } from "@/components/reservation-chat/reservation-contact-form";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
 import { ReservationSummaryCard } from "@/components/reservation-chat/reservation-summary-card";
+import {
+  readReservationChatThread,
+  writeReservationChatThread,
+} from "@/data/reservation-chat-client";
 import { formatPhoneDisplay, isValidPhone } from "@/domain/auth";
 import {
   createGuestMessage,
@@ -25,7 +29,6 @@ type ReservationChatPanelProps = {
 
 export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const { user } = useAuth();
-  // Sample/test: no prior thread yet. Real data would hydrate previous messages here.
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -39,7 +42,79 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [contactConfirmed, setContactConfirmed] = useState(false);
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [isReservationActive, setIsReservationActive] = useState(false);
+  const [threadReady, setThreadReady] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setThreadReady(false);
+    if (!user?.email) {
+      return;
+    }
+    const stored = readReservationChatThread(user.email, space.id);
+    if (stored) {
+      setMessages(stored.messages);
+      setSelectedDate(stored.selectedDate);
+      setSelectedTime(stored.selectedTime);
+      setSelectedPartySize(stored.selectedPartySize);
+      setTimeConfirmed(stored.timeConfirmed);
+      setPartyConfirmed(stored.partyConfirmed);
+      setContactPhone(stored.contactPhone);
+      setContactConfirmed(stored.contactConfirmed);
+      setRequestSubmitted(stored.requestSubmitted);
+      setIsReservationActive(stored.isReservationActive);
+    } else {
+      setMessages([]);
+      setSelectedDate(null);
+      setSelectedTime(null);
+      setSelectedPartySize(null);
+      setTimeConfirmed(false);
+      setPartyConfirmed(false);
+      setContactPhone("");
+      setContactConfirmed(false);
+      setRequestSubmitted(false);
+      setIsReservationActive(false);
+    }
+    setDraft("");
+    setThreadReady(true);
+  }, [user?.email, space.id]);
+
+  useEffect(() => {
+    if (!threadReady || !user?.email) {
+      return;
+    }
+    writeReservationChatThread(user.email, {
+      spaceId: space.id,
+      spaceName: space.name,
+      lastActivityAt: new Date(),
+      // Session-end detection deferred — retention uses the 60-day floor.
+      sessionEndedAt: null,
+      messages,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+      timeConfirmed,
+      partyConfirmed,
+      contactPhone,
+      contactConfirmed,
+      requestSubmitted,
+      isReservationActive,
+    });
+  }, [
+    threadReady,
+    user?.email,
+    space.id,
+    space.name,
+    messages,
+    selectedDate,
+    selectedTime,
+    selectedPartySize,
+    timeConfirmed,
+    partyConfirmed,
+    contactPhone,
+    contactConfirmed,
+    requestSubmitted,
+    isReservationActive,
+  ]);
 
   useEffect(() => {
     const node = listRef.current;
@@ -56,6 +131,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     contactPhone,
     contactConfirmed,
     requestSubmitted,
+    threadReady,
   ]);
 
   function resetPickerState() {
@@ -203,14 +279,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const messageInputEnabled = false;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-rsvd-bg">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-rsvd-bg">
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4"
         aria-label={`${space.name} 예약챗`}
       >
         <div className="flex flex-col gap-3">
-        {messages.length === 0 ? (
+        {!threadReady ? null : messages.length === 0 ? (
           <p className="py-8 text-center text-sm text-rsvd-text-muted">
             이전 대화가 없습니다.
           </p>
