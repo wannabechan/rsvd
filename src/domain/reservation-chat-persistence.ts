@@ -239,13 +239,15 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
   if (!createdAt) {
     return null;
   }
+  const showContactForm = value.showContactForm ? true : undefined;
   return {
     id: value.id,
-    role: value.role,
+    // Contact step is always the reservation applicant (legacy rows were system).
+    role: showContactForm ? "guest" : value.role,
     text: value.text,
     createdAt,
     showDatePicker: value.showDatePicker ? true : undefined,
-    showContactForm: value.showContactForm ? true : undefined,
+    showContactForm,
     showReservationSummary: value.showReservationSummary ? true : undefined,
   };
 }

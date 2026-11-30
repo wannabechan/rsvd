@@ -76,11 +76,11 @@ export function createReservationProceedMessage(
   };
 }
 
-/** Follow-up system turn that mounts the contact form. */
+/** Follow-up applicant turn that mounts the contact form. */
 export function createReservationContactFormMessage(): ChatMessage {
   return {
     id: `reservation-contact-${Date.now()}`,
-    role: "system",
+    role: "guest",
     text: "",
     createdAt: new Date(),
     showContactForm: true,
