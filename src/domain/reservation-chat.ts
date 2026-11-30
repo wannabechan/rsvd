@@ -11,12 +11,25 @@ export type ChatMessage = {
   text: string;
   createdAt: Date;
   showDatePicker?: boolean;
-  /** Emergency contact input + confirm after party selection. */
+  /** Contact input after party selection. */
   showContactForm?: boolean;
+  /** Final reservation summary + request button. */
+  showReservationSummary?: boolean;
+};
+
+export type ReservationSummaryFields = {
+  spaceName: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+  nickname: string;
+  contactPhone: string;
 };
 
 /** System speaker label for automated messages. */
 export const SYSTEM_SPEAKER = "rsvd.";
+
+const WEEKDAY_SHORT = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export function createReservationStartMessage(spaceName: string): ChatMessage {
   return {
@@ -48,15 +61,16 @@ export function createReservationProceedMessage(
   const month = Number(dateKey.slice(5, 7));
   const day = Number(dateKey.slice(8, 10));
   const name = nickname.trim() || "회원";
+  const weekday = weekdayLabelForDateKey(dateKey);
   return {
     id: `reservation-proceed-${Date.now()}`,
     role: "system",
-    text: `${name} 님, ${spaceName} ${month}월 ${day}일 ${time}, ${partySize}명 예약을 진행합니다. 다음 예약자 정보가 맞습니까? 긴급 연락처를 입력하세요.`,
+    text: `${name} 님, ${spaceName} ${month}월 ${day}일 ${time} (${weekday}), ${partySize}명 예약을 진행합니다. 아래에서 필요시 연락드릴 수 있는 연락처를 입력해주세요.`,
     createdAt: new Date(),
   };
 }
 
-/** Follow-up system turn that mounts the emergency contact form. */
+/** Follow-up system turn that mounts the contact form. */
 export function createReservationContactFormMessage(): ChatMessage {
   return {
     id: `reservation-contact-${Date.now()}`,
@@ -65,6 +79,56 @@ export function createReservationContactFormMessage(): ChatMessage {
     createdAt: new Date(),
     showContactForm: true,
   };
+}
+
+/** Final summary card before sending the request to the owner. */
+export function createReservationSummaryMessage(): ChatMessage {
+  return {
+    id: `reservation-summary-${Date.now()}`,
+    role: "system",
+    text: "",
+    createdAt: new Date(),
+    showReservationSummary: true,
+  };
+}
+
+/** After guest taps 예약 요청하기. */
+export function createReservationRequestSentMessage(): ChatMessage {
+  return {
+    id: `reservation-sent-${Date.now()}`,
+    role: "system",
+    text: "단골집 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!",
+    createdAt: new Date(),
+  };
+}
+
+export function formatReservationSummaryDate(dateKey: string): string {
+  const year = dateKey.slice(0, 4);
+  const month = dateKey.slice(5, 7);
+  const day = dateKey.slice(8, 10);
+  return `${year}. ${month}. ${day}`;
+}
+
+export function weekdayLabelForDateKey(dateKey: string): string {
+  const year = Number(dateKey.slice(0, 4));
+  const month = Number(dateKey.slice(5, 7));
+  const day = Number(dateKey.slice(8, 10));
+  const date = new Date(year, month - 1, day);
+  return `${WEEKDAY_SHORT[date.getDay()]}요일`;
+}
+
+export function formatReservationSummaryLines(
+  fields: ReservationSummaryFields,
+): string[] {
+  const name = fields.nickname.trim() || "회원";
+  return [
+    `매장명: ${fields.spaceName}`,
+    `날짜: ${formatReservationSummaryDate(fields.dateKey)}`,
+    `시간: ${fields.time}`,
+    `인원: ${fields.partySize} 명`,
+    `이름: ${name}`,
+    `연락: ${fields.contactPhone}`,
+  ];
 }
 
 /** Calendar time-table heading for a selected YYYY-MM-DD. */

@@ -20,10 +20,10 @@ export function ReservationContactForm({
   return (
     <div
       className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3"
-      aria-label="긴급 연락처 입력"
+      aria-label="연락처 입력"
     >
       <label className="sr-only" htmlFor="reservation-contact-input">
-        긴급 연락처
+        연락처
       </label>
       <input
         id="reservation-contact-input"

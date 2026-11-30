@@ -4,13 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ReservationContactForm } from "@/components/reservation-chat/reservation-contact-form";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
+import { ReservationSummaryCard } from "@/components/reservation-chat/reservation-summary-card";
 import { formatPhoneDisplay, isValidPhone } from "@/domain/auth";
 import {
   createGuestMessage,
   createReservationCancelMessage,
   createReservationContactFormMessage,
   createReservationProceedMessage,
+  createReservationRequestSentMessage,
   createReservationStartMessage,
+  createReservationSummaryMessage,
   speakerLabelFor,
   type ChatMessage,
 } from "@/domain/reservation-chat";
@@ -34,6 +37,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [partyConfirmed, setPartyConfirmed] = useState(false);
   const [contactPhone, setContactPhone] = useState("");
   const [contactConfirmed, setContactConfirmed] = useState(false);
+  const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [isReservationActive, setIsReservationActive] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -50,6 +54,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     selectedPartySize,
     timeConfirmed,
     contactPhone,
+    contactConfirmed,
+    requestSubmitted,
   ]);
 
   function resetPickerState() {
@@ -63,7 +69,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function startReservation() {
-    if (isReservationActive) {
+    if (isReservationActive || requestSubmitted) {
       return;
     }
 
@@ -73,7 +79,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function cancelReservation() {
-    if (!isReservationActive) {
+    if (!isReservationActive || requestSubmitted) {
       return;
     }
 
@@ -81,8 +87,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     resetPickerState();
     setMessages((current) => [
       ...current.map((message) =>
-        message.showDatePicker || message.showContactForm
-          ? { ...message, showDatePicker: false, showContactForm: false }
+        message.showDatePicker ||
+        message.showContactForm ||
+        message.showReservationSummary
+          ? {
+              ...message,
+              showDatePicker: false,
+              showContactForm: false,
+              showReservationSummary: false,
+            }
           : message,
       ),
       createReservationCancelMessage(space.name),
@@ -90,7 +103,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function handleSelectDate(dateKey: string | null) {
-    if (timeConfirmed) {
+    if (timeConfirmed || requestSubmitted) {
       return;
     }
     setSelectedDate(dateKey);
@@ -99,7 +112,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function handleSelectTime(time: string) {
-    if (timeConfirmed) {
+    if (timeConfirmed || requestSubmitted) {
       return;
     }
     setSelectedTime(time);
@@ -107,14 +120,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function handleSelectPartySize(partySize: number) {
-    if (partyConfirmed) {
+    if (partyConfirmed || requestSubmitted) {
       return;
     }
     setSelectedPartySize(partySize);
   }
 
   function handleConfirmTime() {
-    if (!selectedDate || !selectedTime || timeConfirmed) {
+    if (!selectedDate || !selectedTime || timeConfirmed || requestSubmitted) {
       return;
     }
     setTimeConfirmed(true);
@@ -125,15 +138,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       !selectedDate ||
       !selectedTime ||
       selectedPartySize == null ||
-      partyConfirmed
+      partyConfirmed ||
+      requestSubmitted
     ) {
       return;
     }
     setPartyConfirmed(true);
     setContactConfirmed(false);
-    setContactPhone(
-      user?.phone ? formatPhoneDisplay(user.phone) : "",
-    );
+    setContactPhone(user?.phone ? formatPhoneDisplay(user.phone) : "");
     // Keep the date-picker message (calendar + selection) visible above.
     setMessages((current) => [
       ...current,
@@ -149,10 +161,30 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function handleConfirmContact() {
-    if (!isValidPhone(contactPhone) || contactConfirmed) {
+    if (!isValidPhone(contactPhone) || contactConfirmed || requestSubmitted) {
       return;
     }
     setContactConfirmed(true);
+    setContactPhone(formatPhoneDisplay(contactPhone));
+    setMessages((current) => [...current, createReservationSummaryMessage()]);
+  }
+
+  function handleRequestReservation() {
+    if (
+      !selectedDate ||
+      !selectedTime ||
+      selectedPartySize == null ||
+      !isValidPhone(contactPhone) ||
+      requestSubmitted
+    ) {
+      return;
+    }
+    setRequestSubmitted(true);
+    setIsReservationActive(false);
+    setMessages((current) => [
+      ...current,
+      createReservationRequestSentMessage(),
+    ]);
   }
 
   function sendMessage() {
@@ -164,6 +196,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setMessages((current) => [...current, createGuestMessage(text)]);
     setDraft("");
   }
+
+  const canStartReservation = !isReservationActive && !requestSubmitted;
+  const startOrCancelDisabled = requestSubmitted;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-rsvd-bg">
@@ -183,6 +218,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               message={message}
               spaceName={space.name}
               booking={space.booking}
+              nickname={user?.nickname ?? ""}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
               selectedPartySize={selectedPartySize}
@@ -197,6 +233,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onContactPhoneChange={setContactPhone}
               onConfirmContact={handleConfirmContact}
               contactConfirmed={contactConfirmed}
+              onRequestReservation={handleRequestReservation}
+              requestSubmitted={requestSubmitted}
             />
           ))
         )}
@@ -206,11 +244,16 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         <div className="mb-3 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={isReservationActive ? cancelReservation : startReservation}
-            className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
+            disabled={startOrCancelDisabled}
+            onClick={
+              isReservationActive ? cancelReservation : startReservation
+            }
+            className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
               isReservationActive
                 ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg"
-                : "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
+                : canStartReservation
+                  ? "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
+                  : "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
             }`}
           >
             {isReservationActive ? "예약중단" : "예약하기"}
@@ -261,6 +304,7 @@ function ChatBubble({
   message,
   spaceName,
   booking,
+  nickname,
   selectedDate,
   selectedTime,
   selectedPartySize,
@@ -275,10 +319,13 @@ function ChatBubble({
   onContactPhoneChange,
   onConfirmContact,
   contactConfirmed,
+  onRequestReservation,
+  requestSubmitted,
 }: {
   message: ChatMessage;
   spaceName: string;
   booking: SpaceItem["booking"];
+  nickname: string;
   selectedDate: string | null;
   selectedTime: string | null;
   selectedPartySize: number | null;
@@ -293,16 +340,24 @@ function ChatBubble({
   onContactPhoneChange: (value: string) => void;
   onConfirmContact: () => void;
   contactConfirmed: boolean;
+  onRequestReservation: () => void;
+  requestSubmitted: boolean;
 }) {
   const isGuest = message.role === "guest";
   const speakerLabel = speakerLabelFor(message.role, spaceName);
   const timeLabel = formatMessageTime(message.createdAt);
   const hasText = Boolean(message.text.trim());
+  const showInteractiveShell =
+    hasText ||
+    message.showContactForm ||
+    message.showReservationSummary;
 
   return (
     <div className={`flex flex-col ${isGuest ? "items-end" : "items-start"}`}>
-      {speakerLabel && (hasText || message.showContactForm) ? (
-        <p className="mb-1 px-1 text-xs font-medium text-rsvd-text-muted">{speakerLabel}</p>
+      {speakerLabel && showInteractiveShell ? (
+        <p className="mb-1 px-1 text-xs font-medium text-rsvd-text-muted">
+          {speakerLabel}
+        </p>
       ) : null}
       {hasText ? (
         <div
@@ -342,8 +397,27 @@ function ChatBubble({
             value={contactPhone}
             onChange={onContactPhoneChange}
             onConfirm={onConfirmContact}
-            confirmed={contactConfirmed}
+            confirmed={contactConfirmed || requestSubmitted}
             canConfirm={isValidPhone(contactPhone)}
+          />
+        </div>
+      ) : null}
+      {message.showReservationSummary &&
+      selectedDate &&
+      selectedTime &&
+      selectedPartySize != null ? (
+        <div className="mt-1 w-full">
+          <ReservationSummaryCard
+            fields={{
+              spaceName,
+              dateKey: selectedDate,
+              time: selectedTime,
+              partySize: selectedPartySize,
+              nickname,
+              contactPhone: formatPhoneDisplay(contactPhone),
+            }}
+            onRequest={onRequestReservation}
+            requested={requestSubmitted}
           />
         </div>
       ) : null}
