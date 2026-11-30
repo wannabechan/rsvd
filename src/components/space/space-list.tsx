@@ -21,18 +21,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
   const interestRegions = normalizeInterestRegions(user?.interestRegions);
   const platformSpaces = sortSpacesForHomeFeed(patchedSpaces, interestRegions);
 
-  if (!isReady) {
-    return (
-      <>
-        <div className="px-4 pb-24 pt-4">
-          <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-        </div>
-        <FloatingAddButton attention />
-      </>
-    );
-  }
-
-  if (!isLoggedIn || !user) {
+  // Paint the feed immediately; refine liked/other split once auth is ready.
+  if (!isReady || !isLoggedIn || !user) {
     return (
       <>
         <div className="px-4 pb-24 pt-4">

@@ -165,10 +165,13 @@ export async function ensureAdminCatalogSeeded(): Promise<void> {
   const redis = getRedis();
   const seeded = await redis.get<string>(SEEDED_KEY);
   if (seeded) {
-    await ensureWeeklyHoursCleared();
-    await ensureSpaceImagesStored();
-    await ensureSpaceInviteFields();
-    await ensureSpacePublicIds();
+    await Promise.all([
+      ensureWeeklyHoursCleared(),
+      ensureSpaceImagesStored(),
+      ensureSpaceInviteFields(),
+      ensureSpacePublicIds(),
+      ensureOwnerSelfLikesCleared(),
+    ]);
     return;
   }
 
@@ -402,9 +405,7 @@ export async function listCatalogSpaces(): Promise<AdminSpace[]> {
       buildSeedSampleUsers(15),
     ).map(syncAdminSpaceStats);
   }
-  await ensureWeeklyHoursCleared();
-  await ensureSpaceImagesStored();
-  await ensureOwnerSelfLikesCleared();
+  // One-shot repairs already run inside ensureAdminCatalogSeeded (seeded path).
   const spaces = await getRedis().get<AdminSpace[]>(SPACES_KEY);
   return (spaces ?? []).map(syncAdminSpaceStats);
 }
@@ -490,40 +491,76 @@ async function resolveApplicantLikerImageUrl(
   email: string,
   _userId: string,
 ): Promise<string> {
-  if (isRedisConfigured()) {
-    try {
-      const stored = await getRedis().get<{
-        hasAvatar?: boolean;
-        avatarVersion?: number;
-      }>(`${PROFILE_KEY_PREFIX}${normalizeEmail(email)}`);
-      if (stored?.hasAvatar) {
-        return avatarPublicPath(email, Number(stored.avatarVersion) || 0);
-      }
-    } catch {
-      // Fall through to empty — UI shows email initial, not a sample photo.
-    }
+  const map = await loadProfileAvatarUrlMap([email]);
+  return map.get(normalizeEmail(email)) || "";
+}
+
+/**
+ * Batch-read profile avatar URLs (one MGET). Empty string = no photo.
+ * Dedupes emails; safe to call with large member lists across spaces.
+ */
+async function loadProfileAvatarUrlMap(
+  emails: readonly string[],
+): Promise<Map<string, string>> {
+  const unique = [
+    ...new Set(
+      emails
+        .map((email) => normalizeEmail(email))
+        .filter((email) => email.includes("@")),
+    ),
+  ];
+  const map = new Map<string, string>();
+  if (unique.length === 0 || !isRedisConfigured()) {
+    return map;
   }
-  // Never invent Unsplash stand-ins for real accounts.
-  return "";
+  try {
+    const keys = unique.map((email) => `${PROFILE_KEY_PREFIX}${email}`);
+    const rows = (await getRedis().mget(...keys)) as Array<{
+      hasAvatar?: boolean;
+      avatarVersion?: number;
+    } | null>;
+    for (let index = 0; index < unique.length; index += 1) {
+      const email = unique[index]!;
+      const stored = rows[index];
+      map.set(
+        email,
+        stored?.hasAvatar
+          ? avatarPublicPath(email, Number(stored.avatarVersion) || 0)
+          : "",
+      );
+    }
+  } catch {
+    // Leave map empty — callers keep stored member imageUrl / initials.
+  }
+  return map;
 }
 
 /** Refresh real-user avatar URLs from profiles; keep sample ids unchanged. */
 async function enrichRegularMembersForPublic(
   members: SpaceRegularMember[],
+  avatarByEmail?: Map<string, string>,
 ): Promise<SpaceRegularMember[]> {
-  return Promise.all(
-    members.map(async (member) => {
-      const email = emailFromUserId(member.userId);
-      if (!email) {
-        return member;
-      }
-      const imageUrl = await resolveApplicantLikerImageUrl(email, member.userId);
-      if (imageUrl === member.imageUrl) {
-        return member;
-      }
-      return { ...member, imageUrl };
-    }),
-  );
+  const map =
+    avatarByEmail ??
+    (await loadProfileAvatarUrlMap(
+      members
+        .map((member) => emailFromUserId(member.userId))
+        .filter((email): email is string => Boolean(email)),
+    ));
+  return members.map((member) => {
+    const email = emailFromUserId(member.userId);
+    if (!email) {
+      return member;
+    }
+    if (!map.has(normalizeEmail(email))) {
+      return member;
+    }
+    const imageUrl = map.get(normalizeEmail(email)) || "";
+    if (imageUrl === member.imageUrl) {
+      return member;
+    }
+    return { ...member, imageUrl };
+  });
 }
 
 /** Same liker avatar enrichment used for public stacks (owner home parity). */
@@ -1398,25 +1435,24 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
 async function publicItemForViewer(
   space: AdminSpace,
   viewerEmail?: string,
+  avatarByEmail?: Map<string, string>,
 ): Promise<SpaceItem> {
   const members = await enrichRegularMembersForPublic(
     normalizeRegularMembers(space),
+    avatarByEmail,
   );
   const item = adminSpaceToPublicItem({
     ...space,
     regularMembers: members,
   });
   const storeAdminEmail = normalizeEmail(space.adminEmail);
-  const storeAdminAvatarUrl = storeAdminEmail
-    ? await resolveApplicantLikerImageUrl(
-        storeAdminEmail,
-        userIdFromEmail(storeAdminEmail),
-      )
-    : "";
+  // Avatar URL is resolved live in reservation-chat; email is enough for speakers.
   const withStoreAdmin: SpaceItem = {
     ...item,
     storeAdminEmail: storeAdminEmail || undefined,
-    storeAdminAvatarUrl: storeAdminAvatarUrl || undefined,
+    storeAdminAvatarUrl: storeAdminEmail
+      ? avatarByEmail?.get(storeAdminEmail) || undefined
+      : undefined,
   };
   const viewerId = viewerEmail ? userIdFromEmail(viewerEmail) : "";
   if (!viewerId) {
@@ -1490,10 +1526,23 @@ export async function addCatalogSpaceLike(
 export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[]> {
   const spaces = await listCatalogSpaces();
   // Auth-agnostic: inactive stores stay hidden for guests and logged-in users.
+  const active = spaces.filter((space) => space.active === true);
+  const avatarEmails: string[] = [];
+  for (const space of active) {
+    for (const member of normalizeRegularMembers(space)) {
+      const email = emailFromUserId(member.userId);
+      if (email) {
+        avatarEmails.push(email);
+      }
+    }
+    const adminEmail = normalizeEmail(space.adminEmail);
+    if (adminEmail) {
+      avatarEmails.push(adminEmail);
+    }
+  }
+  const avatarByEmail = await loadProfileAvatarUrlMap(avatarEmails);
   return Promise.all(
-    spaces
-      .filter((space) => space.active === true)
-      .map((space) => publicItemForViewer(space, viewerEmail)),
+    active.map((space) => publicItemForViewer(space, viewerEmail, avatarByEmail)),
   );
 }
 
@@ -1505,5 +1554,14 @@ export async function getPublicSpaceById(
   if (!space || space.active !== true) {
     return null;
   }
-  return publicItemForViewer(space, viewerEmail);
+  const members = normalizeRegularMembers(space);
+  const avatarEmails = members
+    .map((member) => emailFromUserId(member.userId))
+    .filter((email): email is string => Boolean(email));
+  const adminEmail = normalizeEmail(space.adminEmail);
+  if (adminEmail) {
+    avatarEmails.push(adminEmail);
+  }
+  const avatarByEmail = await loadProfileAvatarUrlMap(avatarEmails);
+  return publicItemForViewer(space, viewerEmail, avatarByEmail);
 }

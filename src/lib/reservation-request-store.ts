@@ -204,9 +204,11 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
     await backfillMeetingroomRsvdNowRequest();
     await redis.set(BACKFILL_KEY, new Date().toISOString());
   }
-  await ensureGuestInboxRepaired();
-  await ensureMeetingroomSentCopyRepaired();
-  await ensureOwnerSelfReservationChatsCleared();
+  await Promise.all([
+    ensureGuestInboxRepaired(),
+    ensureMeetingroomSentCopyRepaired(),
+    ensureOwnerSelfReservationChatsCleared(),
+  ]);
 }
 
 /**

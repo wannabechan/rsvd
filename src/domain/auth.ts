@@ -138,6 +138,9 @@ export function avatarPublicPath(email: string, version: number): string {
   return `/api/profile/avatar?e=${encodeURIComponent(normalizeEmail(email))}&v=${version}`;
 }
 
+/** Max emails per live avatar-url lookup (reservation-chat speakers). */
+export const PROFILE_AVATAR_URL_LOOKUP_MAX = 8;
+
 export function isAdminEmailAddress(
   email: string,
   adminEmail: string | null | undefined,

@@ -4,6 +4,7 @@
 
 import {
   authUserFromProfile,
+  avatarPublicPath,
   defaultNickname,
   normalizeEmail,
   normalizeNickname,
@@ -102,6 +103,46 @@ function toStoredProfile(profile: UserProfile): StoredProfile {
 export async function getUserProfile(email: string): Promise<UserProfile> {
   const stored = await getRedis().get<StoredProfile>(profileKey(email));
   return toUserProfile(email, stored);
+}
+
+/** Current public avatar URL for an email; empty when none (chat speakers stay live). */
+export async function getProfileAvatarPublicUrl(email: string): Promise<string> {
+  const map = await getProfileAvatarPublicUrls([email]);
+  return map[normalizeEmail(email)] || "";
+}
+
+/** Batch current avatar URLs keyed by normalized email (one MGET). */
+export async function getProfileAvatarPublicUrls(
+  emails: readonly string[],
+): Promise<Record<string, string>> {
+  const unique = [
+    ...new Set(
+      emails
+        .map((email) => normalizeEmail(email))
+        .filter((email) => email.includes("@")),
+    ),
+  ];
+  const out: Record<string, string> = {};
+  if (unique.length === 0) {
+    return out;
+  }
+  try {
+    const keys = unique.map((email) => profileKey(email));
+    const rows = (await getRedis().mget(...keys)) as Array<StoredProfile | null>;
+    for (let index = 0; index < unique.length; index += 1) {
+      const email = unique[index]!;
+      const stored = rows[index];
+      out[email] =
+        stored?.hasAvatar
+          ? avatarPublicPath(email, Number(stored.avatarVersion) || 0)
+          : "";
+    }
+  } catch {
+    for (const email of unique) {
+      out[email] = "";
+    }
+  }
+  return out;
 }
 
 async function syncCatalogListing(

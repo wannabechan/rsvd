@@ -27,7 +27,7 @@ export type ReservationSummaryFields = {
 };
 
 /** System speaker label for automated messages. */
-export const SYSTEM_SPEAKER = "rsvd.";
+export const SYSTEM_SPEAKER = "rsvd.manager";
 
 /** Profile avatar source for the system speaker glyph. */
 export const SYSTEM_SPEAKER_EMAIL = "rsvd.now@gmail.com";
@@ -376,4 +376,21 @@ export function speakerLabelFor(
     return nick || null;
   }
   return null;
+}
+
+/**
+ * Right-side / self-tint bubbles depend on who is viewing the thread.
+ * Guest view: guest = self. Owner view: restaurant = self. System stays other.
+ */
+export function isReservationChatSelfMessage(
+  role: ChatRole,
+  viewingAsOwner: boolean,
+): boolean {
+  if (role === "system") {
+    return false;
+  }
+  if (viewingAsOwner) {
+    return role === "restaurant";
+  }
+  return role === "guest";
 }

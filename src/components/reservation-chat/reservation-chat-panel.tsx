@@ -11,15 +11,15 @@ import {
   readReservationChatThread,
   writeReservationChatThread,
 } from "@/data/reservation-chat-client";
+import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import {
   fetchReservationRequestThread,
   submitReservationRequest,
 } from "@/data/reservation-request-client";
 import {
-  avatarPublicPath,
   formatPhoneDisplay,
   isValidPhone,
-  userIdFromEmail,
+  normalizeEmail,
 } from "@/domain/auth";
 import {
   createGuestMessage,
@@ -33,6 +33,7 @@ import {
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   SYSTEM_SPEAKER_EMAIL,
+  isReservationChatSelfMessage,
   speakerLabelFor,
   type ChatMessage,
   type ChatRole,
@@ -81,15 +82,27 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const guestEmail = viewingAsOwner
     ? ownerGuestEmail
     : (user?.email ?? "");
-  const guestUserId = guestEmail ? userIdFromEmail(guestEmail) : "";
-  const guestAvatarUrl = viewingAsOwner
-    ? space.recentReservers.find((member) => member.id === guestUserId)
-        ?.imageUrl || (guestEmail ? avatarPublicPath(guestEmail, 0) : "")
-    : user?.avatarUrl || "";
   const restaurantEmail = space.storeAdminEmail?.trim() || "";
-  const restaurantAvatarUrl =
-    space.storeAdminAvatarUrl?.trim() ||
-    (restaurantEmail ? avatarPublicPath(restaurantEmail, 0) : "");
+  const [guestAvatarUrl, setGuestAvatarUrl] = useState("");
+  const [restaurantAvatarUrl, setRestaurantAvatarUrl] = useState("");
+  const [systemAvatarUrl, setSystemAvatarUrl] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    const emails = [guestEmail, restaurantEmail, SYSTEM_SPEAKER_EMAIL];
+    void (async () => {
+      const urls = await fetchProfileAvatarUrls(emails);
+      if (cancelled) {
+        return;
+      }
+      setGuestAvatarUrl(urls[normalizeEmail(guestEmail)] || "");
+      setRestaurantAvatarUrl(urls[normalizeEmail(restaurantEmail)] || "");
+      setSystemAvatarUrl(urls[normalizeEmail(SYSTEM_SPEAKER_EMAIL)] || "");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [guestEmail, restaurantEmail, user?.avatarUrl]);
 
   useEffect(() => {
     if (!activeChat || activeChat.spaceId !== space.id) {
@@ -491,6 +504,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               guestAvatarUrl={guestAvatarUrl}
               restaurantEmail={restaurantEmail}
               restaurantAvatarUrl={restaurantAvatarUrl}
+              systemAvatarUrl={systemAvatarUrl}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
               selectedPartySize={selectedPartySize}
@@ -508,6 +522,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onRequestReservation={handleRequestReservation}
               requestSubmitted={requestSubmitted}
               emphasizePendingSummary={requestSubmitted}
+              viewingAsOwner={viewingAsOwner}
             />
           ))
         )}
@@ -604,6 +619,7 @@ function ChatBubble({
   guestAvatarUrl,
   restaurantEmail,
   restaurantAvatarUrl,
+  systemAvatarUrl,
   selectedDate,
   selectedTime,
   selectedPartySize,
@@ -621,6 +637,7 @@ function ChatBubble({
   onRequestReservation,
   requestSubmitted,
   emphasizePendingSummary,
+  viewingAsOwner,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -630,6 +647,7 @@ function ChatBubble({
   guestAvatarUrl: string;
   restaurantEmail: string;
   restaurantAvatarUrl: string;
+  systemAvatarUrl: string;
   selectedDate: string | null;
   selectedTime: string | null;
   selectedPartySize: number | null;
@@ -647,14 +665,16 @@ function ChatBubble({
   onRequestReservation: () => void;
   requestSubmitted: boolean;
   emphasizePendingSummary: boolean;
+  viewingAsOwner: boolean;
 }) {
-  const isGuest = message.role === "guest";
+  const isSelf = isReservationChatSelfMessage(message.role, viewingAsOwner);
   const speakerLabel = speakerLabelFor(message.role, spaceName, nickname);
   const speakerAvatar = speakerAvatarPropsFor(message.role, {
     guestEmail,
     guestAvatarUrl,
     restaurantEmail,
     restaurantAvatarUrl,
+    systemAvatarUrl,
   });
   const timeLabel = formatMessageTime(message.createdAt);
   const hasText = Boolean(message.text.trim());
@@ -664,7 +684,7 @@ function ChatBubble({
     message.showReservationSummary;
 
   return (
-    <div className={`flex flex-col ${isGuest ? "items-end" : "items-start"}`}>
+    <div className={`flex flex-col ${isSelf ? "items-end" : "items-start"}`}>
       {speakerLabel && showInteractiveShell ? (
         <div className="mb-1 flex items-center gap-1.5 px-1">
           <ChatSpeakerAvatar
@@ -681,7 +701,7 @@ function ChatBubble({
       {hasText ? (
         <div
           className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed text-[var(--rsvd-chat-text)] ${
-            isGuest
+            isSelf
               ? "rounded-br-md bg-[var(--rsvd-chat-self-bg)]"
               : "rounded-bl-md border border-rsvd-border bg-[var(--rsvd-chat-restaurant-bg)]"
           }`}
@@ -752,6 +772,7 @@ function speakerAvatarPropsFor(
     guestAvatarUrl: string;
     restaurantEmail: string;
     restaurantAvatarUrl: string;
+    systemAvatarUrl: string;
   },
 ): {
   imageUrl?: string | null;
@@ -760,7 +781,7 @@ function speakerAvatarPropsFor(
 } {
   if (role === "system") {
     return {
-      imageUrl: avatarPublicPath(SYSTEM_SPEAKER_EMAIL, 0),
+      imageUrl: input.systemAvatarUrl,
       email: SYSTEM_SPEAKER_EMAIL,
     };
   }

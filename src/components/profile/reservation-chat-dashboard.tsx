@@ -46,9 +46,13 @@ export function ReservationChatDashboard() {
 
       setLoading(true);
 
-      // Drop accidental guest chat on the matched owner space (local + filter).
-      let ownedSpaceId = "";
-      if (user.ownerVerified || user.canOwnerVerify) {
+      const viewerEmail = normalizeEmail(user.email);
+
+      // Own-space clear, guest sync, and owner inbox are independent — overlap them.
+      const ownedSpaceTask = (async () => {
+        if (!(user.ownerVerified || user.canOwnerVerify)) {
+          return "";
+        }
         try {
           const ownerResponse = await fetch("/api/owner/space", {
             credentials: "same-origin",
@@ -63,24 +67,33 @@ export function ReservationChatDashboard() {
             ownerData.ok &&
             typeof ownerData.space?.id === "string"
           ) {
-            ownedSpaceId = ownerData.space.id;
-            clearReservationChatThread(user.email, ownedSpaceId);
+            clearReservationChatThread(user.email, ownerData.space.id);
+            return ownerData.space.id;
           }
         } catch {
           // Ignore — Redis repair still clears server-side self chats.
         }
-      }
+        return "";
+      })();
 
-      // Push any locally submitted chats into the shared owner inbox.
-      await syncSubmittedGuestReservationRequests({
+      const syncTask = syncSubmittedGuestReservationRequests({
         email: user.email,
         nickname: user.nickname ?? "",
       });
+
+      const ownerThreadsTask = user.ownerVerified
+        ? fetchOwnerReservationRequestThreads()
+        : Promise.resolve(null);
+
+      const [ownedSpaceId, , ownerResult] = await Promise.all([
+        ownedSpaceTask,
+        syncTask,
+        ownerThreadsTask,
+      ]);
       if (cancelled) {
         return;
       }
 
-      const viewerEmail = normalizeEmail(user.email);
       const guestItems = listGuestReservationChatDashboardItems(user.email).filter(
         (item) => !ownedSpaceId || item.spaceId !== ownedSpaceId,
       );
@@ -89,41 +102,38 @@ export function ReservationChatDashboard() {
         merged.set(item.id, item);
       }
 
-      if (user.ownerVerified) {
-        const result = await fetchOwnerReservationRequestThreads();
-        if (result.ok) {
-          for (const request of result.requests) {
-            // Hide self-chats (guest === store admin).
-            if (normalizeEmail(request.guestEmail) === viewerEmail) {
-              continue;
-            }
-            const messages = request.thread.messages ?? [];
-            const lastMessage = messages[messages.length - 1];
-            const lastMessageAt =
-              (typeof lastMessage?.createdAt === "string" &&
-                lastMessage.createdAt) ||
-              request.thread.lastActivityAt ||
-              request.requestedAt;
-            const preview = reservationChatPreviewFromText(
-              typeof lastMessage?.text === "string" ? lastMessage.text : "",
-            );
-            const item: ReservationChatDashboardItem = {
-              id: `owner:${request.id}`,
-              spaceId: request.spaceId,
-              spaceName: request.spaceName,
-              lastMessageAt,
-              lastMessagePreview: preview,
-              asOwner: true,
-              guestEmail: request.guestEmail,
-              guestNickname: request.guestNickname,
-            };
-            const existing = merged.get(item.id);
-            if (
-              !existing ||
-              Date.parse(item.lastMessageAt) >= Date.parse(existing.lastMessageAt)
-            ) {
-              merged.set(item.id, item);
-            }
+      if (ownerResult?.ok) {
+        for (const request of ownerResult.requests) {
+          // Hide self-chats (guest === store admin).
+          if (normalizeEmail(request.guestEmail) === viewerEmail) {
+            continue;
+          }
+          const messages = request.thread.messages ?? [];
+          const lastMessage = messages[messages.length - 1];
+          const lastMessageAt =
+            (typeof lastMessage?.createdAt === "string" &&
+              lastMessage.createdAt) ||
+            request.thread.lastActivityAt ||
+            request.requestedAt;
+          const preview = reservationChatPreviewFromText(
+            typeof lastMessage?.text === "string" ? lastMessage.text : "",
+          );
+          const item: ReservationChatDashboardItem = {
+            id: `owner:${request.id}`,
+            spaceId: request.spaceId,
+            spaceName: request.spaceName,
+            lastMessageAt,
+            lastMessagePreview: preview,
+            asOwner: true,
+            guestEmail: request.guestEmail,
+            guestNickname: request.guestNickname,
+          };
+          const existing = merged.get(item.id);
+          if (
+            !existing ||
+            Date.parse(item.lastMessageAt) >= Date.parse(existing.lastMessageAt)
+          ) {
+            merged.set(item.id, item);
           }
         }
       }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { avatarToneForEmail, emailInitial } from "@/domain/auth";
 
 type ChatSpeakerAvatarProps = {
@@ -25,9 +25,19 @@ export function ChatSpeakerAvatar({
 }: ChatSpeakerAvatarProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [fallbackFailed, setFallbackFailed] = useState(false);
-  const photo = !imageFailed && imageUrl?.trim() ? imageUrl.trim() : "";
-  const fallback =
-    !fallbackFailed && fallbackSrc?.trim() ? fallbackSrc.trim() : "";
+  const photoSrc = imageUrl?.trim() || "";
+  const fallbackSrcValue = fallbackSrc?.trim() || "";
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [photoSrc]);
+
+  useEffect(() => {
+    setFallbackFailed(false);
+  }, [fallbackSrcValue]);
+
+  const photo = !imageFailed && photoSrc ? photoSrc : "";
+  const fallback = !fallbackFailed && fallbackSrcValue ? fallbackSrcValue : "";
 
   if (photo) {
     return (
