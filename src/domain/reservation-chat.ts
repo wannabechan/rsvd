@@ -11,6 +11,8 @@ export type ChatMessage = {
   text: string;
   createdAt: Date;
   showDatePicker?: boolean;
+  /** Emergency contact input + confirm after party selection. */
+  showContactForm?: boolean;
 };
 
 /** System speaker label for automated messages. */
@@ -37,6 +39,7 @@ export function createReservationCancelMessage(spaceName: string): ChatMessage {
 
 /** After guest confirms date+time+party on the picker. */
 export function createReservationProceedMessage(
+  nickname: string,
   spaceName: string,
   dateKey: string,
   time: string,
@@ -44,11 +47,23 @@ export function createReservationProceedMessage(
 ): ChatMessage {
   const month = Number(dateKey.slice(5, 7));
   const day = Number(dateKey.slice(8, 10));
+  const name = nickname.trim() || "회원";
   return {
     id: `reservation-proceed-${Date.now()}`,
     role: "system",
-    text: `${spaceName}의 ${month}월 ${day}일 ${time} ${partySize}명 예약을 진행합니다.`,
+    text: `${name} 님, ${spaceName} ${month}월 ${day}일 ${time}, ${partySize}명 예약을 진행합니다. 다음 예약자 정보가 맞습니까? 긴급 연락처를 입력하세요.`,
     createdAt: new Date(),
+  };
+}
+
+/** Follow-up system turn that mounts the emergency contact form. */
+export function createReservationContactFormMessage(): ChatMessage {
+  return {
+    id: `reservation-contact-${Date.now()}`,
+    role: "system",
+    text: "",
+    createdAt: new Date(),
+    showContactForm: true,
   };
 }
 

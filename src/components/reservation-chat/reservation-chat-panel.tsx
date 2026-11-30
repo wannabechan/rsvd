@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/auth/auth-context";
+import { ReservationContactForm } from "@/components/reservation-chat/reservation-contact-form";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
+import { formatPhoneDisplay, isValidPhone } from "@/domain/auth";
 import {
   createGuestMessage,
   createReservationCancelMessage,
+  createReservationContactFormMessage,
   createReservationProceedMessage,
   createReservationStartMessage,
   speakerLabelFor,
@@ -17,6 +21,7 @@ type ReservationChatPanelProps = {
 };
 
 export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
+  const { user } = useAuth();
   // Sample/test: no prior thread yet. Real data would hydrate previous messages here.
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -27,6 +32,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   );
   const [timeConfirmed, setTimeConfirmed] = useState(false);
   const [partyConfirmed, setPartyConfirmed] = useState(false);
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactConfirmed, setContactConfirmed] = useState(false);
   const [isReservationActive, setIsReservationActive] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -36,7 +43,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
     node.scrollTop = node.scrollHeight;
-  }, [messages, selectedDate, selectedTime, selectedPartySize, timeConfirmed]);
+  }, [
+    messages,
+    selectedDate,
+    selectedTime,
+    selectedPartySize,
+    timeConfirmed,
+    contactPhone,
+  ]);
 
   function resetPickerState() {
     setSelectedDate(null);
@@ -44,6 +58,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setSelectedPartySize(null);
     setTimeConfirmed(false);
     setPartyConfirmed(false);
+    setContactPhone("");
+    setContactConfirmed(false);
   }
 
   function startReservation() {
@@ -65,7 +81,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     resetPickerState();
     setMessages((current) => [
       ...current.map((message) =>
-        message.showDatePicker ? { ...message, showDatePicker: false } : message,
+        message.showDatePicker || message.showContactForm
+          ? { ...message, showDatePicker: false, showContactForm: false }
+          : message,
       ),
       createReservationCancelMessage(space.name),
     ]);
@@ -112,16 +130,29 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
     setPartyConfirmed(true);
+    setContactConfirmed(false);
+    setContactPhone(
+      user?.phone ? formatPhoneDisplay(user.phone) : "",
+    );
     // Keep the date-picker message (calendar + selection) visible above.
     setMessages((current) => [
       ...current,
       createReservationProceedMessage(
+        user?.nickname ?? "",
         space.name,
         selectedDate,
         selectedTime,
         selectedPartySize,
       ),
+      createReservationContactFormMessage(),
     ]);
+  }
+
+  function handleConfirmContact() {
+    if (!isValidPhone(contactPhone) || contactConfirmed) {
+      return;
+    }
+    setContactConfirmed(true);
   }
 
   function sendMessage() {
@@ -162,6 +193,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onConfirmParty={handleConfirmParty}
               timeConfirmed={timeConfirmed}
               partyConfirmed={partyConfirmed}
+              contactPhone={contactPhone}
+              onContactPhoneChange={setContactPhone}
+              onConfirmContact={handleConfirmContact}
+              contactConfirmed={contactConfirmed}
             />
           ))
         )}
@@ -236,6 +271,10 @@ function ChatBubble({
   onConfirmParty,
   timeConfirmed,
   partyConfirmed,
+  contactPhone,
+  onContactPhoneChange,
+  onConfirmContact,
+  contactConfirmed,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -250,26 +289,35 @@ function ChatBubble({
   onConfirmParty: () => void;
   timeConfirmed: boolean;
   partyConfirmed: boolean;
+  contactPhone: string;
+  onContactPhoneChange: (value: string) => void;
+  onConfirmContact: () => void;
+  contactConfirmed: boolean;
 }) {
   const isGuest = message.role === "guest";
   const speakerLabel = speakerLabelFor(message.role, spaceName);
   const timeLabel = formatMessageTime(message.createdAt);
+  const hasText = Boolean(message.text.trim());
 
   return (
     <div className={`flex flex-col ${isGuest ? "items-end" : "items-start"}`}>
-      {speakerLabel ? (
+      {speakerLabel && (hasText || message.showContactForm) ? (
         <p className="mb-1 px-1 text-xs font-medium text-rsvd-text-muted">{speakerLabel}</p>
       ) : null}
-      <div
-        className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed text-[var(--rsvd-chat-text)] ${
-          isGuest
-            ? "rounded-br-md bg-[var(--rsvd-chat-self-bg)]"
-            : "rounded-bl-md border border-rsvd-border bg-[var(--rsvd-chat-restaurant-bg)]"
-        }`}
-      >
-        {message.text}
-      </div>
-      <p className="mt-1 px-1 text-[0.7rem] text-rsvd-text-muted">{timeLabel}</p>
+      {hasText ? (
+        <div
+          className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed text-[var(--rsvd-chat-text)] ${
+            isGuest
+              ? "rounded-br-md bg-[var(--rsvd-chat-self-bg)]"
+              : "rounded-bl-md border border-rsvd-border bg-[var(--rsvd-chat-restaurant-bg)]"
+          }`}
+        >
+          {message.text}
+        </div>
+      ) : null}
+      {hasText ? (
+        <p className="mt-1 px-1 text-[0.7rem] text-rsvd-text-muted">{timeLabel}</p>
+      ) : null}
       {message.showDatePicker ? (
         <div className="mt-2 w-full max-w-[20rem]">
           <ReservationDateCalendar
@@ -285,6 +333,17 @@ function ChatBubble({
             onConfirmParty={onConfirmParty}
             timeConfirmed={timeConfirmed}
             partyConfirmed={partyConfirmed}
+          />
+        </div>
+      ) : null}
+      {message.showContactForm ? (
+        <div className="mt-1 w-full">
+          <ReservationContactForm
+            value={contactPhone}
+            onChange={onContactPhoneChange}
+            onConfirm={onConfirmContact}
+            confirmed={contactConfirmed}
+            canConfirm={isValidPhone(contactPhone)}
           />
         </div>
       ) : null}
