@@ -196,6 +196,7 @@ export function listGuestReservationChatDashboardItems(
         lastMessage?.text ?? "",
       ),
       asOwner: false,
+      guestNickname: thread.applicantNickname.trim() || undefined,
     });
   }
   return items;

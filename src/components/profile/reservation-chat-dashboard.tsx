@@ -11,6 +11,7 @@ import {
 } from "@/data/reservation-chat-client";
 import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-client";
 import {
+  reservationChatDashboardRoomTitle,
   reservationChatPreviewFromText,
   sortReservationChatDashboardItems,
   type ReservationChatDashboardItem,
@@ -148,9 +149,12 @@ export function ReservationChatDashboard() {
               >
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 truncate text-sm font-medium text-rsvd-text">
-                    {item.asOwner
-                      ? `${item.spaceName} · ${item.guestNickname || "손님"}`
-                      : item.spaceName}
+                    {reservationChatDashboardRoomTitle(
+                      item.spaceName,
+                      item.guestNickname ||
+                        (!item.asOwner ? user?.nickname || "" : "") ||
+                        "손님",
+                    )}
                   </p>
                   <time
                     className="shrink-0 text-[0.7rem] text-rsvd-text-muted"

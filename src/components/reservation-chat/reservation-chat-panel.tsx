@@ -24,6 +24,8 @@ import {
   createReservationStartMessage,
   createReservationSummaryMessage,
   modernizeReservationChatMessageText,
+  RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
+  RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   speakerLabelFor,
   type ChatMessage,
 } from "@/domain/reservation-chat";
@@ -439,6 +441,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const canStartReservation =
     !viewingAsOwner && !isReservationActive && !requestSubmitted;
   const startOrCancelDisabled = viewingAsOwner || requestSubmitted;
+  /** Owner responds while a submitted request is still pending. */
+  const showOwnerRequestPresets = viewingAsOwner && requestSubmitted;
   // Free-text input stays off for the current reservation flow; enable later.
   const messageInputEnabled = false;
 
@@ -478,6 +482,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               contactConfirmed={contactConfirmed}
               onRequestReservation={handleRequestReservation}
               requestSubmitted={requestSubmitted}
+              emphasizePendingSummary={requestSubmitted}
             />
           ))
         )}
@@ -490,22 +495,39 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             messageInputEnabled ? "mb-3" : ""
           }`}
         >
-          <button
-            type="button"
-            disabled={startOrCancelDisabled}
-            onClick={
-              isReservationActive ? cancelReservation : startReservation
-            }
-            className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
-              isReservationActive
-                ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg"
-                : canStartReservation
-                  ? "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
-                  : "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
-            }`}
-          >
-            {isReservationActive ? "예약중단" : "예약하기"}
-          </button>
+          {showOwnerRequestPresets ? (
+            <>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
+              >
+                {RESERVATION_OWNER_REJECT_BUTTON_LABEL}
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-brand px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+              >
+                {RESERVATION_OWNER_APPROVE_BUTTON_LABEL}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={startOrCancelDisabled}
+              onClick={
+                isReservationActive ? cancelReservation : startReservation
+              }
+              className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
+                isReservationActive
+                  ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg"
+                  : canStartReservation
+                    ? "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
+                    : "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
+              }`}
+            >
+              {isReservationActive ? "예약중단" : "예약하기"}
+            </button>
+          )}
         </div>
         {messageInputEnabled ? (
           <form
@@ -569,6 +591,7 @@ function ChatBubble({
   contactConfirmed,
   onRequestReservation,
   requestSubmitted,
+  emphasizePendingSummary,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -590,6 +613,7 @@ function ChatBubble({
   contactConfirmed: boolean;
   onRequestReservation: () => void;
   requestSubmitted: boolean;
+  emphasizePendingSummary: boolean;
 }) {
   const isGuest = message.role === "guest";
   const speakerLabel = speakerLabelFor(message.role, spaceName);
@@ -666,6 +690,7 @@ function ChatBubble({
             }}
             onRequest={onRequestReservation}
             requested={requestSubmitted}
+            emphasized={emphasizePendingSummary}
           />
         </div>
       ) : null}

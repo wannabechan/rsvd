@@ -208,6 +208,18 @@ export function weekdayLabelForDateKey(dateKey: string): string {
 /** Heading above the final reservation summary card body. */
 export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 
+/** CTA on the final reservation summary card. */
+export const RESERVATION_REQUEST_BUTTON_LABEL = "예약 요청하기";
+
+/** Disabled CTA label after the guest has submitted the request. */
+export const RESERVATION_REQUEST_DONE_BUTTON_LABEL = "예약 요청 완료";
+
+/** Owner preset while a submitted reservation request is still pending. */
+export const RESERVATION_OWNER_REJECT_BUTTON_LABEL = "예약 거절하기";
+
+/** Owner preset while a submitted reservation request is still pending. */
+export const RESERVATION_OWNER_APPROVE_BUTTON_LABEL = "예약 승인하기";
+
 /** Header status while a reservation chat session is open. */
 export function reservationChatInProgressLabel(
   applicantNickname: string,
@@ -215,7 +227,7 @@ export function reservationChatInProgressLabel(
 ): string {
   const name = applicantNickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
-  return `${name} / ${store} 예약챗 진행중`;
+  return `${name} / ${store} 예약챗`;
 }
 
 /** @deprecated Prefer ownerReservationRequestsNoticeLabel in header-chat-notices. */
@@ -242,6 +254,16 @@ export function sortReservationChatDashboardItems(
   return [...items].sort(
     (a, b) => Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt),
   );
+}
+
+/** Reservation-chat dashboard room title. */
+export function reservationChatDashboardRoomTitle(
+  spaceName: string,
+  applicantNickname: string,
+): string {
+  const store = spaceName.trim() || "매장";
+  const name = applicantNickname.trim() || "회원";
+  return `${store} / ${name}`;
 }
 
 /** Normalize preview text; UI truncates to one line by layout width. */
