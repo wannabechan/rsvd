@@ -35,6 +35,29 @@ export function createReservationCancelMessage(spaceName: string): ChatMessage {
   };
 }
 
+/** After guest confirms date+time on the picker. */
+export function createReservationProceedMessage(
+  spaceName: string,
+  dateKey: string,
+  time: string,
+): ChatMessage {
+  const month = Number(dateKey.slice(5, 7));
+  const day = Number(dateKey.slice(8, 10));
+  return {
+    id: `reservation-proceed-${Date.now()}`,
+    role: "system",
+    text: `${spaceName}의 ${month}월 ${day}일 ${time} 예약을 진행합니다.`,
+    createdAt: new Date(),
+  };
+}
+
+/** Calendar time-table heading for a selected YYYY-MM-DD. */
+export function reservationHopeTimeHeading(dateKey: string): string {
+  const month = Number(dateKey.slice(5, 7));
+  const day = Number(dateKey.slice(8, 10));
+  return `${month}월 ${day}일의 예약 희망 시간`;
+}
+
 export function createGuestMessage(text: string): ChatMessage {
   return {
     id: `guest-${Date.now()}`,

@@ -5,6 +5,7 @@ import { ReservationDateCalendar } from "@/components/reservation-chat/reservati
 import {
   createGuestMessage,
   createReservationCancelMessage,
+  createReservationProceedMessage,
   createReservationStartMessage,
   speakerLabelFor,
   type ChatMessage,
@@ -64,6 +65,22 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setSelectedTime(null);
   }
 
+  function handleConfirmSelection() {
+    if (!selectedDate || !selectedTime) {
+      return;
+    }
+    const dateKey = selectedDate;
+    const time = selectedTime;
+    setSelectedDate(null);
+    setSelectedTime(null);
+    setMessages((current) => [
+      ...current.map((message) =>
+        message.showDatePicker ? { ...message, showDatePicker: false } : message,
+      ),
+      createReservationProceedMessage(space.name, dateKey, time),
+    ]);
+  }
+
   function sendMessage() {
     const text = draft.trim();
     if (!text) {
@@ -96,6 +113,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               selectedTime={selectedTime}
               onSelectDate={handleSelectDate}
               onSelectTime={setSelectedTime}
+              onConfirmSelection={handleConfirmSelection}
             />
           ))
         )}
@@ -164,6 +182,7 @@ function ChatBubble({
   selectedTime,
   onSelectDate,
   onSelectTime,
+  onConfirmSelection,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -172,6 +191,7 @@ function ChatBubble({
   selectedTime: string | null;
   onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
+  onConfirmSelection: () => void;
 }) {
   const isGuest = message.role === "guest";
   const speakerLabel = speakerLabelFor(message.role, spaceName);
@@ -200,6 +220,7 @@ function ChatBubble({
             selectedTime={selectedTime}
             onSelectDate={onSelectDate}
             onSelectTime={onSelectTime}
+            onConfirmSelection={onConfirmSelection}
           />
         </div>
       ) : null}

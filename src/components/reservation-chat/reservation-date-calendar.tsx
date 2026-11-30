@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { reservationHopeTimeHeading } from "@/domain/reservation-chat";
 import {
   bookingWindowRange,
   dayAvailability,
@@ -22,6 +23,7 @@ type ReservationDateCalendarProps = {
   selectedTime: string | null;
   onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
+  onConfirmSelection: () => void;
 };
 
 export function ReservationDateCalendar({
@@ -31,6 +33,7 @@ export function ReservationDateCalendar({
   selectedTime,
   onSelectDate,
   onSelectTime,
+  onConfirmSelection,
 }: ReservationDateCalendarProps) {
   const today = useMemo(() => startOfLocalDay(new Date()), []);
   // Default month = today+buffer (even if that day is closed/sold out).
@@ -50,20 +53,11 @@ export function ReservationDateCalendar({
       ),
     [bookingWindow.start],
   );
-  // Past: only one month before default. Future: through booking window end.
+  // Past: only one month before default. Future: unlimited (not capped by bookable range).
   const minMonth = useMemo(
     () =>
       new Date(defaultMonth.getFullYear(), defaultMonth.getMonth() - 1, 1),
     [defaultMonth],
-  );
-  const maxMonth = useMemo(
-    () =>
-      new Date(
-        bookingWindow.end.getFullYear(),
-        bookingWindow.end.getMonth(),
-        1,
-      ),
-    [bookingWindow.end],
   );
   const [viewMonth, setViewMonth] = useState(() => defaultMonth);
 
@@ -72,17 +66,13 @@ export function ReservationDateCalendar({
       if (isMonthBefore(current, minMonth)) {
         return minMonth;
       }
-      if (isMonthBefore(maxMonth, current)) {
-        return maxMonth;
-      }
       return current;
     });
-  }, [minMonth, maxMonth]);
+  }, [minMonth]);
 
   const days = useMemo(() => buildCalendarDays(viewMonth), [viewMonth]);
   const monthLabel = formatMonthLabel(viewMonth);
   const canGoPrev = isMonthBefore(minMonth, viewMonth);
-  const canGoNext = isMonthBefore(viewMonth, maxMonth);
 
   const timeGroups = useMemo(() => {
     if (!selectedDate) {
@@ -118,23 +108,19 @@ export function ReservationDateCalendar({
           <span className="inline-flex h-8 w-8" aria-hidden="true" />
         )}
         <p className="text-sm font-medium text-rsvd-text">{monthLabel}</p>
-        {canGoNext ? (
-          <button
-            type="button"
-            aria-label="다음 달"
-            onClick={() => {
-              setViewMonth(
-                (current) =>
-                  new Date(current.getFullYear(), current.getMonth() + 1, 1),
-              );
-            }}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rsvd-brand transition hover:bg-rsvd-tint"
-          >
-            <MonthNavTriangle direction="right" />
-          </button>
-        ) : (
-          <span className="inline-flex h-8 w-8" aria-hidden="true" />
-        )}
+        <button
+          type="button"
+          aria-label="다음 달"
+          onClick={() => {
+            setViewMonth(
+              (current) =>
+                new Date(current.getFullYear(), current.getMonth() + 1, 1),
+            );
+          }}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rsvd-brand transition hover:bg-rsvd-tint"
+        >
+          <MonthNavTriangle direction="right" />
+        </button>
       </div>
 
       <div className="mb-1 grid grid-cols-7 gap-1">
@@ -210,9 +196,13 @@ export function ReservationDateCalendar({
       </div>
 
       {selectedDate && timeGroups.length > 0 ? (
-        <div className="mt-3 space-y-3 border-t border-rsvd-border pt-[19px]">
+        <div className="mt-3 space-y-3 pt-[19px]">
+          <div className="flex flex-col gap-1" aria-hidden="true">
+            <hr className="m-0 border-0 border-t border-rsvd-border" />
+            <hr className="m-0 border-0 border-t border-rsvd-border" />
+          </div>
           <p className="text-xs font-medium text-rsvd-text-muted">
-            예약 희망 시간
+            {reservationHopeTimeHeading(selectedDate)}
           </p>
           {timeGroups.map((group, groupIndex) => {
             const groupSoldOut = group.times.every((option) => option.soldOut);
@@ -255,6 +245,15 @@ export function ReservationDateCalendar({
               </div>
             );
           })}
+          <hr className="m-0 border-0 border-t border-rsvd-border" />
+          <button
+            type="button"
+            disabled={!selectedTime}
+            onClick={onConfirmSelection}
+            className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+          >
+            선택 완료
+          </button>
         </div>
       ) : null}
     </div>
