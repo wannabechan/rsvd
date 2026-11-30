@@ -32,6 +32,7 @@ import {
   modernizeReservationChatMessageText,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
+  SYSTEM_SPEAKER_EMAIL,
   speakerLabelFor,
   type ChatMessage,
   type ChatRole,
@@ -85,7 +86,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     ? space.recentReservers.find((member) => member.id === guestUserId)
         ?.imageUrl || (guestEmail ? avatarPublicPath(guestEmail, 0) : "")
     : user?.avatarUrl || "";
-  const restaurantAvatarUrl = space.images[0] || "";
+  const restaurantEmail = space.storeAdminEmail?.trim() || "";
+  const restaurantAvatarUrl =
+    space.storeAdminAvatarUrl?.trim() ||
+    (restaurantEmail ? avatarPublicPath(restaurantEmail, 0) : "");
 
   useEffect(() => {
     if (!activeChat || activeChat.spaceId !== space.id) {
@@ -485,6 +489,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               nickname={displayNickname}
               guestEmail={guestEmail}
               guestAvatarUrl={guestAvatarUrl}
+              restaurantEmail={restaurantEmail}
               restaurantAvatarUrl={restaurantAvatarUrl}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
@@ -597,6 +602,7 @@ function ChatBubble({
   nickname,
   guestEmail,
   guestAvatarUrl,
+  restaurantEmail,
   restaurantAvatarUrl,
   selectedDate,
   selectedTime,
@@ -622,6 +628,7 @@ function ChatBubble({
   nickname: string;
   guestEmail: string;
   guestAvatarUrl: string;
+  restaurantEmail: string;
   restaurantAvatarUrl: string;
   selectedDate: string | null;
   selectedTime: string | null;
@@ -646,6 +653,7 @@ function ChatBubble({
   const speakerAvatar = speakerAvatarPropsFor(message.role, {
     guestEmail,
     guestAvatarUrl,
+    restaurantEmail,
     restaurantAvatarUrl,
   });
   const timeLabel = formatMessageTime(message.createdAt);
@@ -742,6 +750,7 @@ function speakerAvatarPropsFor(
   input: {
     guestEmail: string;
     guestAvatarUrl: string;
+    restaurantEmail: string;
     restaurantAvatarUrl: string;
   },
 ): {
@@ -750,11 +759,15 @@ function speakerAvatarPropsFor(
   fallbackSrc?: string | null;
 } {
   if (role === "system") {
-    return { fallbackSrc: brandLogos.symbol };
+    return {
+      imageUrl: avatarPublicPath(SYSTEM_SPEAKER_EMAIL, 0),
+      email: SYSTEM_SPEAKER_EMAIL,
+    };
   }
   if (role === "restaurant") {
     return {
       imageUrl: input.restaurantAvatarUrl,
+      email: input.restaurantEmail,
       fallbackSrc: brandLogos.symbolStore,
     };
   }

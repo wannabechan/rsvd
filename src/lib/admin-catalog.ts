@@ -1406,14 +1406,26 @@ async function publicItemForViewer(
     ...space,
     regularMembers: members,
   });
+  const storeAdminEmail = normalizeEmail(space.adminEmail);
+  const storeAdminAvatarUrl = storeAdminEmail
+    ? await resolveApplicantLikerImageUrl(
+        storeAdminEmail,
+        userIdFromEmail(storeAdminEmail),
+      )
+    : "";
+  const withStoreAdmin: SpaceItem = {
+    ...item,
+    storeAdminEmail: storeAdminEmail || undefined,
+    storeAdminAvatarUrl: storeAdminAvatarUrl || undefined,
+  };
   const viewerId = viewerEmail ? userIdFromEmail(viewerEmail) : "";
   if (!viewerId) {
-    return item;
+    return withStoreAdmin;
   }
   const viewerOwnsSpace =
-    normalizeEmail(space.adminEmail) === normalizeEmail(viewerEmail);
+    storeAdminEmail === normalizeEmail(viewerEmail);
   return {
-    ...item,
+    ...withStoreAdmin,
     // Store admin heart stays outline; never treat as 단골 on own space.
     likedByCurrentUser: viewerOwnsSpace
       ? false

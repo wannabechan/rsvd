@@ -84,6 +84,10 @@ export type SpaceItem = {
    * Cannot 단골-register; heart stays outline like a non-liked state.
    */
   viewerOwnsSpace?: boolean;
+  /** Matched store-admin email — chat speaker avatar / initial fallback. */
+  storeAdminEmail?: string;
+  /** Matched store-admin profile image URL for reservation-chat speaker glyph. */
+  storeAdminAvatarUrl?: string;
 };
 
 /** Store admin cannot register as 단골 on their own matched space. */
