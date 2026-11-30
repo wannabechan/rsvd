@@ -14,6 +14,8 @@ export async function submitReservationRequest(input: {
   spaceId: string;
   guestNickname: string;
   thread: PersistedReservationChatThread;
+  /** Default true. Pass false when re-syncing an already-submitted local thread. */
+  markOwnerUnread?: boolean;
 }): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
   try {
     const response = await fetch("/api/reservation-requests", {

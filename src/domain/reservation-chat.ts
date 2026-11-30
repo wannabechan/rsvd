@@ -156,6 +156,39 @@ export function reservationChatPreviewFromText(text: string): string {
   return trimmed.length > 48 ? `${trimmed.slice(0, 48)}…` : trimmed;
 }
 
+/**
+ * Rebuild a completed guest→owner request thread (for server backfill / sync).
+ * Timestamps are anchored to `requestedAt` so message order stays stable.
+ */
+export function buildCompletedReservationRequestMessages(input: {
+  spaceName: string;
+  nickname: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+  requestedAt: Date;
+}): ChatMessage[] {
+  const base = input.requestedAt.getTime();
+  const at = (offsetMs: number) => new Date(base + offsetMs);
+  const start = createReservationStartMessage(input.spaceName);
+  start.createdAt = at(-5 * 60_000);
+  const proceed = createReservationProceedMessage(
+    input.nickname,
+    input.spaceName,
+    input.dateKey,
+    input.time,
+    input.partySize,
+  );
+  proceed.createdAt = at(-4 * 60_000);
+  const contact = createReservationContactFormMessage();
+  contact.createdAt = at(-3 * 60_000);
+  const summary = createReservationSummaryMessage();
+  summary.createdAt = at(-2 * 60_000);
+  const sent = createReservationRequestSentMessage(input.spaceName);
+  sent.createdAt = at(0);
+  return [start, proceed, contact, summary, sent];
+}
+
 export function formatReservationSummaryLines(
   fields: ReservationSummaryFields,
 ): string[] {

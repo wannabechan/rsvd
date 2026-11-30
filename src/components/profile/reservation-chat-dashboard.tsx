@@ -5,7 +5,10 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
-import { listGuestReservationChatDashboardItems } from "@/data/reservation-chat-client";
+import {
+  listGuestReservationChatDashboardItems,
+  syncSubmittedGuestReservationRequests,
+} from "@/data/reservation-chat-client";
 import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-client";
 import {
   reservationChatPreviewFromText,
@@ -39,6 +42,15 @@ export function ReservationChatDashboard() {
       }
 
       setLoading(true);
+      // Push any locally submitted chats into the shared owner inbox.
+      await syncSubmittedGuestReservationRequests({
+        email: user.email,
+        nickname: user.nickname ?? "",
+      });
+      if (cancelled) {
+        return;
+      }
+
       const guestItems = listGuestReservationChatDashboardItems(user.email);
       const merged = new Map<string, ReservationChatDashboardItem>();
       for (const item of guestItems) {
@@ -102,14 +114,7 @@ export function ReservationChatDashboard() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-bg">
-      <div className="border-b border-rsvd-border bg-rsvd-surface px-4 py-3">
-        <h1 className="text-base font-medium text-rsvd-text">예약챗</h1>
-        <p className="mt-0.5 text-xs text-rsvd-text-muted">
-          최근 신규 메시지 순으로 표시됩니다.
-        </p>
-      </div>
-
+    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface">
       {loading ? (
         <div className="px-4 py-10">
           <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
@@ -132,6 +137,7 @@ export function ReservationChatDashboard() {
                     spaceName: item.spaceName,
                     asOwner: item.asOwner,
                     guestEmail: item.guestEmail,
+                    fromDashboard: true,
                   });
                   router.push(routes.spaceDetail(item.spaceId));
                 }}

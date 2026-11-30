@@ -19,6 +19,8 @@ export type ActiveReservationChat = {
   /** Owner opens a guest's submitted request thread. */
   asOwner?: boolean;
   guestEmail?: string;
+  /** Opened from profile reservation-chat dashboard → header shows back. */
+  fromDashboard?: boolean;
 };
 
 type ReservationChatContextValue = {

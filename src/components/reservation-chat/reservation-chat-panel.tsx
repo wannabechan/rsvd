@@ -358,6 +358,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       spaceId: space.id,
       guestNickname: user.nickname ?? "",
       thread,
+      markOwnerUnread: true,
     });
   }
 

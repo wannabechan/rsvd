@@ -400,11 +400,21 @@ export function SiteHeader() {
           {activeChat ? (
             <button
               type="button"
-              aria-label="예약챗 닫기"
-              onClick={endChat}
+              aria-label={
+                activeChat.fromDashboard
+                  ? "예약챗 목록으로 돌아가기"
+                  : "예약챗 닫기"
+              }
+              onClick={() => {
+                const returnToDashboard = Boolean(activeChat.fromDashboard);
+                endChat();
+                if (returnToDashboard) {
+                  router.replace(routes.profileSymbol);
+                }
+              }}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
             >
-              <HeaderActionIcon asBack={false} />
+              <HeaderActionIcon asBack={Boolean(activeChat.fromDashboard)} />
             </button>
           ) : showBackAction ? (
             <button

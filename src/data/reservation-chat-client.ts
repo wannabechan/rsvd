@@ -12,8 +12,10 @@ import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
   serializeReservationChatThread,
+  type PersistedReservationChatThread,
   type ReservationChatThreadState,
 } from "@/domain/reservation-chat-persistence";
+import { submitReservationRequest } from "@/data/reservation-request-client";
 
 const STORAGE_PREFIX = "rsvd:reservation-chat:";
 
@@ -113,6 +115,49 @@ export function clearReservationChatThreadsForEmail(email: string) {
   const prefix = `${STORAGE_PREFIX}${normalizeEmail(email)}:`;
   for (const key of listStorageKeys(prefix)) {
     window.localStorage.removeItem(key);
+  }
+}
+
+/** Submitted guest threads still held in localStorage (for Redis sync). */
+export function listSubmittedGuestReservationThreads(
+  email: string,
+  now: Date = new Date(),
+): PersistedReservationChatThread[] {
+  const prefix = `${STORAGE_PREFIX}${normalizeEmail(email)}:`;
+  const threads: PersistedReservationChatThread[] = [];
+  for (const key of listStorageKeys(prefix)) {
+    const thread = reviveReservationChatThread(readJson<unknown>(key, null));
+    if (!thread) {
+      continue;
+    }
+    if (
+      isReservationChatThreadExpired(thread, now) ||
+      isIdleEmptyThread(thread)
+    ) {
+      window.localStorage.removeItem(key);
+      continue;
+    }
+    if (!thread.requestSubmitted || thread.messages.length === 0) {
+      continue;
+    }
+    threads.push(serializeReservationChatThread(thread));
+  }
+  return threads;
+}
+
+/** Push local submitted threads to the owner inbox (idempotent). */
+export async function syncSubmittedGuestReservationRequests(input: {
+  email: string;
+  nickname: string;
+}): Promise<void> {
+  const threads = listSubmittedGuestReservationThreads(input.email);
+  for (const thread of threads) {
+    await submitReservationRequest({
+      spaceId: thread.spaceId,
+      guestNickname: input.nickname,
+      thread,
+      markOwnerUnread: false,
+    });
   }
 }
 

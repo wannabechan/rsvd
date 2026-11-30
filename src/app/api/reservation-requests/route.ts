@@ -28,10 +28,12 @@ export async function POST(request: Request) {
       spaceId?: unknown;
       guestNickname?: unknown;
       thread?: unknown;
+      markOwnerUnread?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
     const guestNickname =
       typeof body.guestNickname === "string" ? body.guestNickname : "";
+    const markOwnerUnread = body.markOwnerUnread !== false;
     const revived = reviveReservationChatThread(body.thread);
     if (!spaceId || !revived) {
       return NextResponse.json(
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
       guestEmail: normalizeEmail(auth.email),
       guestNickname: guestNickname.trim() || auth.user.nickname,
       thread: serializeReservationChatThread(revived),
+      markOwnerUnread,
     });
     if (!record) {
       return NextResponse.json(

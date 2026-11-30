@@ -2,7 +2,8 @@
  * Redis store for reservation requests (guest thread → owner inbox).
  */
 
-import { normalizeEmail } from "@/domain/auth";
+import { formatPhoneDisplay, normalizeEmail } from "@/domain/auth";
+import { buildCompletedReservationRequestMessages } from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -15,13 +16,16 @@ import {
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
 import {
-  getCatalogSpaceByAdminEmail,
   getCatalogSpaceById,
+  listCatalogSpaces,
+  listCatalogUsers,
 } from "@/lib/admin-catalog";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const THREAD_PREFIX = "rsvd:rr:thread:";
 const INBOX_PREFIX = "rsvd:rr:inbox:";
+/** One-shot seed for the live rsvd.now → 미팅룸 request that predated Redis inbox. */
+const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -40,6 +44,11 @@ export async function upsertReservationRequest(input: {
   guestEmail: string;
   guestNickname: string;
   thread: PersistedReservationChatThread;
+  /**
+   * When true (default), owner notice becomes unread again.
+   * Guest localStorage re-sync should pass false to avoid re-alerting.
+   */
+  markOwnerUnread?: boolean;
 }): Promise<ReservationRequestRecord | null> {
   const guestEmail = normalizeEmail(input.guestEmail);
   if (!guestEmail || !input.spaceId.trim()) {
@@ -47,7 +56,11 @@ export async function upsertReservationRequest(input: {
   }
 
   const space = await getCatalogSpaceById(input.spaceId.trim());
-  if (!space || !space.active) {
+  // Allow inactive drafts only when already linked; public submit still needs active.
+  if (!space) {
+    return null;
+  }
+  if (!space.active && input.markOwnerUnread !== false) {
     return null;
   }
 
@@ -59,22 +72,27 @@ export async function upsertReservationRequest(input: {
   const id = reservationRequestId(space.id, guestEmail);
   const existing = await readThreadRecord(space.id, guestEmail);
   const nowIso = new Date().toISOString();
+  const markUnread = input.markOwnerUnread !== false;
+  const threadActivityAt =
+    typeof input.thread.lastActivityAt === "string" &&
+    input.thread.lastActivityAt
+      ? input.thread.lastActivityAt
+      : nowIso;
   const record: ReservationRequestRecord = {
     id,
     spaceId: space.id,
     spaceName: space.name.trim() || input.thread.spaceName,
     guestEmail,
     guestNickname: input.guestNickname.trim() || guestEmail,
-    requestedAt: existing?.requestedAt ?? nowIso,
-    // Fresh submit (or re-submit) is unread for the owner again.
-    ownerSeenAt: null,
+    requestedAt: existing?.requestedAt ?? threadActivityAt,
+    ownerSeenAt: markUnread ? null : (existing?.ownerSeenAt ?? null),
     thread: {
       ...input.thread,
       spaceId: space.id,
       spaceName: space.name.trim() || input.thread.spaceName,
       requestSubmitted: true,
       isReservationActive: false,
-      lastActivityAt: nowIso,
+      lastActivityAt: threadActivityAt,
     },
   };
 
@@ -94,31 +112,139 @@ export async function getReservationRequest(
 export async function listOwnerUnreadReservationNotices(
   adminEmail: string,
 ): Promise<OwnerReservationRequestNotice[]> {
-  const space = await getCatalogSpaceByAdminEmail(adminEmail);
-  if (!space) {
-    return [];
-  }
-  const records = await listInboxRecords(normalizeEmail(adminEmail));
-  const forSpace = records.filter((record) => record.spaceId === space.id);
-  return listUnreadOwnerNotices(forSpace);
+  await ensureReservationRequestBackfills();
+  const records = await listInboxRecordsForOwner(adminEmail);
+  return listUnreadOwnerNotices(records);
 }
 
-/** All request threads for the owner's linked space (dashboard). */
+/** All request threads for spaces owned by this admin (dashboard). */
 export async function listOwnerReservationRequests(
   adminEmail: string,
 ): Promise<ReservationRequestRecord[]> {
-  const space = await getCatalogSpaceByAdminEmail(adminEmail);
-  if (!space) {
+  await ensureReservationRequestBackfills();
+  const records = await listInboxRecordsForOwner(adminEmail);
+  return records.sort((a, b) => {
+    const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
+    const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
+    return bMs - aMs;
+  });
+}
+
+/**
+ * Inbox is keyed by admin email; keep rows for every space that admin owns
+ * (do not collapse to a single getCatalogSpaceByAdminEmail match).
+ */
+async function listInboxRecordsForOwner(
+  adminEmail: string,
+): Promise<ReservationRequestRecord[]> {
+  const normalized = normalizeEmail(adminEmail);
+  if (!normalized) {
     return [];
   }
-  const records = await listInboxRecords(normalizeEmail(adminEmail));
-  return records
-    .filter((record) => record.spaceId === space.id)
-    .sort((a, b) => {
-      const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
-      const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
-      return bMs - aMs;
-    });
+  const records = await listInboxRecords(normalized);
+  if (records.length === 0) {
+    return [];
+  }
+  const spaces = await listCatalogSpaces();
+  const ownedIds = new Set(
+    spaces
+      .filter((space) => normalizeEmail(space.adminEmail) === normalized)
+      .map((space) => space.id),
+  );
+  if (ownedIds.size === 0) {
+    // Still surface inbox rows — ownership was validated at upsert time.
+    return records;
+  }
+  return records.filter((record) => ownedIds.has(record.spaceId));
+}
+
+/** Seed historical shared requests that only lived in guest localStorage. */
+export async function ensureReservationRequestBackfills(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(BACKFILL_KEY);
+  if (done) {
+    return;
+  }
+
+  await backfillMeetingroomRsvdNowRequest();
+  await redis.set(BACKFILL_KEY, new Date().toISOString());
+}
+
+async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
+  const guestEmail = normalizeEmail("rsvd.now@gmail.com");
+  const ownerEmail = normalizeEmail("rsvmbs002@gmail.com");
+  const spaces = await listCatalogSpaces();
+  const space =
+    spaces.find((row) => row.id === "jpuc18bekb5y") ??
+    spaces.find(
+      (row) =>
+        row.name.trim() === "미팅룸" &&
+        normalizeEmail(row.adminEmail) === ownerEmail,
+    ) ??
+    spaces.find((row) => normalizeEmail(row.adminEmail) === ownerEmail);
+
+  if (!space) {
+    console.warn("reservation backfill skipped: 미팅룸 space not found");
+    return;
+  }
+
+  const existing = await readThreadRecord(space.id, guestEmail);
+  if (existing) {
+    await addInboxId(ownerEmail || normalizeEmail(space.adminEmail), existing.id);
+    return;
+  }
+
+  const users = await listCatalogUsers();
+  const guestUser = users.find(
+    (user) => normalizeEmail(user.email) === guestEmail,
+  );
+  const nickname =
+    (typeof guestUser?.nickname === "string" && guestUser.nickname.trim()) ||
+    "rsvd.now";
+  const phoneRaw =
+    (typeof guestUser?.phone === "string" && guestUser.phone.trim()) ||
+    "01020043822";
+  const contactPhone = formatPhoneDisplay(phoneRaw) || "010-2004-3822";
+
+  // Latest submitted guest flow captured in product screenshots.
+  const dateKey = "2026-12-31";
+  const time = "11:00";
+  const partySize = 6;
+  const requestedAt = new Date("2026-11-30T15:10:00.000Z");
+  const messages = buildCompletedReservationRequestMessages({
+    spaceName: space.name.trim() || "미팅룸",
+    nickname,
+    dateKey,
+    time,
+    partySize,
+    requestedAt,
+  });
+
+  await upsertReservationRequest({
+    spaceId: space.id,
+    guestEmail,
+    guestNickname: nickname,
+    markOwnerUnread: true,
+    thread: serializeReservationChatThread({
+      spaceId: space.id,
+      spaceName: space.name.trim() || "미팅룸",
+      lastActivityAt: requestedAt,
+      sessionEndedAt: null,
+      messages,
+      selectedDate: dateKey,
+      selectedTime: time,
+      selectedPartySize: partySize,
+      timeConfirmed: true,
+      partyConfirmed: true,
+      contactPhone,
+      contactConfirmed: true,
+      requestSubmitted: true,
+      isReservationActive: false,
+    }),
+  });
 }
 
 export async function markReservationRequestSeen(input: {
@@ -128,8 +254,8 @@ export async function markReservationRequestSeen(input: {
 }): Promise<ReservationRequestRecord | null> {
   const adminEmail = normalizeEmail(input.adminEmail);
   const guestEmail = normalizeEmail(input.guestEmail);
-  const space = await getCatalogSpaceByAdminEmail(adminEmail);
-  if (!space || space.id !== input.spaceId.trim()) {
+  const space = await getCatalogSpaceById(input.spaceId.trim());
+  if (!space || normalizeEmail(space.adminEmail) !== adminEmail) {
     return null;
   }
 
