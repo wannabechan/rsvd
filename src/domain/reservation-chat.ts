@@ -29,9 +29,6 @@ export type ReservationSummaryFields = {
 /** System speaker label for automated messages. */
 export const SYSTEM_SPEAKER = "rsvd.manager";
 
-/** Profile avatar source for the system speaker glyph. */
-export const SYSTEM_SPEAKER_EMAIL = "rsvd.now@gmail.com";
-
 const WEEKDAY_SHORT = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export function createReservationStartMessage(

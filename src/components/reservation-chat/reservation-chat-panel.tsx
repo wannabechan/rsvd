@@ -32,7 +32,6 @@ import {
   modernizeReservationChatMessageText,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
-  SYSTEM_SPEAKER_EMAIL,
   isReservationChatSelfMessage,
   speakerLabelFor,
   type ChatMessage,
@@ -85,11 +84,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const restaurantEmail = space.storeAdminEmail?.trim() || "";
   const [guestAvatarUrl, setGuestAvatarUrl] = useState("");
   const [restaurantAvatarUrl, setRestaurantAvatarUrl] = useState("");
-  const [systemAvatarUrl, setSystemAvatarUrl] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    const emails = [guestEmail, restaurantEmail, SYSTEM_SPEAKER_EMAIL];
+    const emails = [guestEmail, restaurantEmail];
     void (async () => {
       const urls = await fetchProfileAvatarUrls(emails);
       if (cancelled) {
@@ -97,7 +95,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       }
       setGuestAvatarUrl(urls[normalizeEmail(guestEmail)] || "");
       setRestaurantAvatarUrl(urls[normalizeEmail(restaurantEmail)] || "");
-      setSystemAvatarUrl(urls[normalizeEmail(SYSTEM_SPEAKER_EMAIL)] || "");
     })();
     return () => {
       cancelled = true;
@@ -504,7 +501,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               guestAvatarUrl={guestAvatarUrl}
               restaurantEmail={restaurantEmail}
               restaurantAvatarUrl={restaurantAvatarUrl}
-              systemAvatarUrl={systemAvatarUrl}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
               selectedPartySize={selectedPartySize}
@@ -619,7 +615,6 @@ function ChatBubble({
   guestAvatarUrl,
   restaurantEmail,
   restaurantAvatarUrl,
-  systemAvatarUrl,
   selectedDate,
   selectedTime,
   selectedPartySize,
@@ -647,7 +642,6 @@ function ChatBubble({
   guestAvatarUrl: string;
   restaurantEmail: string;
   restaurantAvatarUrl: string;
-  systemAvatarUrl: string;
   selectedDate: string | null;
   selectedTime: string | null;
   selectedPartySize: number | null;
@@ -674,7 +668,6 @@ function ChatBubble({
     guestAvatarUrl,
     restaurantEmail,
     restaurantAvatarUrl,
-    systemAvatarUrl,
   });
   const timeLabel = formatMessageTime(message.createdAt);
   const hasText = Boolean(message.text.trim());
@@ -772,7 +765,6 @@ function speakerAvatarPropsFor(
     guestAvatarUrl: string;
     restaurantEmail: string;
     restaurantAvatarUrl: string;
-    systemAvatarUrl: string;
   },
 ): {
   imageUrl?: string | null;
@@ -781,8 +773,7 @@ function speakerAvatarPropsFor(
 } {
   if (role === "system") {
     return {
-      imageUrl: input.systemAvatarUrl,
-      email: SYSTEM_SPEAKER_EMAIL,
+      imageUrl: brandLogos.symbolProfile,
     };
   }
   if (role === "restaurant") {
