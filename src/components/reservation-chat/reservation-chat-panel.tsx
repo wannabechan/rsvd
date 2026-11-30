@@ -321,81 +321,64 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       </div>
 
       <div className="shrink-0 border-t border-rsvd-border bg-rsvd-surface px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div
+          className={`flex min-h-11 flex-wrap items-center gap-2 ${
+            messageInputEnabled ? "mb-3" : ""
+          }`}
+        >
+          <button
+            type="button"
+            disabled={startOrCancelDisabled}
+            onClick={
+              isReservationActive ? cancelReservation : startReservation
+            }
+            className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
+              isReservationActive
+                ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg"
+                : canStartReservation
+                  ? "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
+                  : "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
+            }`}
+          >
+            {isReservationActive ? "예약중단" : "예약하기"}
+          </button>
+        </div>
         {messageInputEnabled ? (
-          <>
-            <div className="mb-3 flex min-h-11 flex-wrap items-center gap-2">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              sendMessage();
+            }}
+          >
+            <label className="sr-only" htmlFor="reservation-chat-input">
+              예약 메시지 입력
+            </label>
+            <div className="flex items-end gap-2">
+              <textarea
+                id="reservation-chat-input"
+                rows={1}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="메시지를 입력하세요"
+                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text placeholder:text-rsvd-text-muted"
+              />
               <button
-                type="button"
-                disabled={startOrCancelDisabled}
-                onClick={
-                  isReservationActive ? cancelReservation : startReservation
-                }
-                className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
-                  isReservationActive
-                    ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg"
-                    : canStartReservation
-                      ? "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
-                      : "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
-                }`}
+                type="submit"
+                disabled={!draft.trim()}
+                aria-label="보내기"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-brand text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
               >
-                {isReservationActive ? "예약중단" : "예약하기"}
+                <SendArrowIcon />
               </button>
             </div>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                sendMessage();
-              }}
-            >
-              <label className="sr-only" htmlFor="reservation-chat-input">
-                예약 메시지 입력
-              </label>
-              <div className="flex items-end gap-2">
-                <textarea
-                  id="reservation-chat-input"
-                  rows={1}
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      sendMessage();
-                    }
-                  }}
-                  placeholder="메시지를 입력하세요"
-                  className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text placeholder:text-rsvd-text-muted"
-                />
-                <button
-                  type="submit"
-                  disabled={!draft.trim()}
-                  aria-label="보내기"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-brand text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
-                >
-                  <SendArrowIcon />
-                </button>
-              </div>
-            </form>
-          </>
-        ) : (
-          <div className="flex min-h-11 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={startOrCancelDisabled}
-              onClick={
-                isReservationActive ? cancelReservation : startReservation
-              }
-              className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
-                isReservationActive
-                  ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg"
-                  : canStartReservation
-                    ? "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint"
-                    : "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
-              }`}
-            >
-              {isReservationActive ? "예약중단" : "예약하기"}
-            </button>
-          </div>
-        )}
+          </form>
+        ) : null}
       </div>
     </div>
   );

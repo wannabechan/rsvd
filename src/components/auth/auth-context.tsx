@@ -30,7 +30,7 @@ import {
   writeStoredSession,
 } from "@/data/auth-client";
 import { clearReservationChatThreadsForEmail } from "@/data/reservation-chat-client";
-import type { AuthUser } from "@/domain/auth";
+import { normalizeEmail, type AuthUser } from "@/domain/auth";
 
 type AuthContextValue = {
   user: AuthUser | null;
@@ -239,26 +239,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const requestCode = useCallback(async (email: string) => requestLoginCode(email), []);
 
-  const loginByCode = useCallback(async (email: string, code: string) => {
-    const result = await loginWithCode(email, code);
-    if (result.ok) {
-      setUser(result.user);
-    }
-    return result;
-  }, []);
+  const loginByCode = useCallback(
+    async (email: string, code: string) => {
+      const previousEmail = readStoredSession()?.email;
+      const result = await loginWithCode(email, code);
+      if (result.ok) {
+        if (
+          previousEmail &&
+          normalizeEmail(previousEmail) !== normalizeEmail(result.user.email)
+        ) {
+          clearReservationChatThreadsForEmail(previousEmail);
+        }
+        setUser(result.user);
+      }
+      return result;
+    },
+    [],
+  );
 
-  const loginByPassword = useCallback(async (email: string, password: string) => {
-    const result = await loginWithPassword(email, password);
-    if (result.ok) {
-      setUser(result.user);
-    }
-    return result;
-  }, []);
+  const loginByPassword = useCallback(
+    async (email: string, password: string) => {
+      const previousEmail = readStoredSession()?.email;
+      const result = await loginWithPassword(email, password);
+      if (result.ok) {
+        if (
+          previousEmail &&
+          normalizeEmail(previousEmail) !== normalizeEmail(result.user.email)
+        ) {
+          clearReservationChatThreadsForEmail(previousEmail);
+        }
+        setUser(result.user);
+      }
+      return result;
+    },
+    [],
+  );
 
   const setupPassword = useCallback(
     async (email: string, code: string, password: string) => {
+      const previousEmail = readStoredSession()?.email;
       const result = await setupPasswordLogin(email, code, password);
       if (result.ok) {
+        if (
+          previousEmail &&
+          normalizeEmail(previousEmail) !== normalizeEmail(result.user.email)
+        ) {
+          clearReservationChatThreadsForEmail(previousEmail);
+        }
         setUser(result.user);
       }
       return result;

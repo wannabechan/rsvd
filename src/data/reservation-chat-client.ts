@@ -36,6 +36,28 @@ function writeJson(key: string, value: unknown) {
   window.localStorage.setItem(key, JSON.stringify(value));
 }
 
+function listStorageKeys(prefix: string): string[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
+  const keys: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key?.startsWith(prefix)) {
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function isIdleEmptyThread(thread: ReservationChatThreadState): boolean {
+  return (
+    thread.messages.length === 0 &&
+    !thread.isReservationActive &&
+    !thread.requestSubmitted
+  );
+}
+
 export function readReservationChatThread(
   email: string,
   spaceId: string,
@@ -46,7 +68,7 @@ export function readReservationChatThread(
   if (!thread) {
     return null;
   }
-  if (isReservationChatThreadExpired(thread, now)) {
+  if (isReservationChatThreadExpired(thread, now) || isIdleEmptyThread(thread)) {
     window.localStorage.removeItem(key);
     return null;
   }
@@ -57,8 +79,17 @@ export function writeReservationChatThread(
   email: string,
   thread: ReservationChatThreadState,
 ) {
+  const key = storageKey(email, thread.spaceId);
+  if (typeof window === "undefined") {
+    return;
+  }
+  // Avoid leaving empty PII-bearing shells around after opening chat once.
+  if (isIdleEmptyThread(thread)) {
+    window.localStorage.removeItem(key);
+    return;
+  }
   writeJson(
-    storageKey(email, thread.spaceId),
+    key,
     serializeReservationChatThread({
       ...thread,
       lastActivityAt: new Date(),
@@ -68,35 +99,15 @@ export function writeReservationChatThread(
 
 /** Drop all cached reservation-chat threads (e.g. on logout). */
 export function clearAllReservationChatThreads() {
-  if (typeof window === "undefined") {
-    return;
-  }
-  const keys: string[] = [];
-  for (let index = 0; index < window.localStorage.length; index += 1) {
-    const key = window.localStorage.key(index);
-    if (key?.startsWith(STORAGE_PREFIX)) {
-      keys.push(key);
-    }
-  }
-  for (const key of keys) {
+  for (const key of listStorageKeys(STORAGE_PREFIX)) {
     window.localStorage.removeItem(key);
   }
 }
 
-/** Drop threads for one user (logout of a specific account). */
+/** Drop threads for one user (logout / account switch). */
 export function clearReservationChatThreadsForEmail(email: string) {
-  if (typeof window === "undefined") {
-    return;
-  }
   const prefix = `${STORAGE_PREFIX}${normalizeEmail(email)}:`;
-  const keys: string[] = [];
-  for (let index = 0; index < window.localStorage.length; index += 1) {
-    const key = window.localStorage.key(index);
-    if (key?.startsWith(prefix)) {
-      keys.push(key);
-    }
-  }
-  for (const key of keys) {
+  for (const key of listStorageKeys(prefix)) {
     window.localStorage.removeItem(key);
   }
 }

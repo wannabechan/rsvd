@@ -6,13 +6,20 @@
  * and threads expire only after the 60-day floor.
  */
 
+import { isValidPhone, normalizePhone } from "@/domain/auth";
 import type { ChatMessage, ChatRole } from "@/domain/reservation-chat";
 
 /** Minimum retention window after last activity. */
 export const RESERVATION_CHAT_RETENTION_DAYS = 60;
 
+/** Soft cap against tampered/localStorage self-DoS when reviving threads. */
+export const RESERVATION_CHAT_MAX_MESSAGES = 400;
+
 const RETENTION_MS =
   RESERVATION_CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^\d{2}:\d{2}$/;
 
 export type PersistedChatMessage = {
   id: string;
@@ -113,7 +120,8 @@ export function reviveReservationChatThread(
     return null;
   }
   const messages: ChatMessage[] = [];
-  for (const item of value.messages) {
+  const rawMessages = value.messages.slice(0, RESERVATION_CHAT_MAX_MESSAGES);
+  for (const item of rawMessages) {
     const message = reviveChatMessage(item);
     if (!message) {
       return null;
@@ -121,25 +129,38 @@ export function reviveReservationChatThread(
     messages.push(message);
   }
 
+  const selectedDate =
+    typeof value.selectedDate === "string" && DATE_KEY_RE.test(value.selectedDate)
+      ? value.selectedDate
+      : null;
+  const selectedTime =
+    typeof value.selectedTime === "string" && TIME_RE.test(value.selectedTime)
+      ? value.selectedTime
+      : null;
+  const selectedPartySize =
+    typeof value.selectedPartySize === "number" &&
+    Number.isFinite(value.selectedPartySize)
+      ? Math.min(99, Math.max(1, Math.floor(value.selectedPartySize)))
+      : null;
+  const contactRaw =
+    typeof value.contactPhone === "string" ? value.contactPhone : "";
+  const contactPhone = isValidPhone(contactRaw)
+    ? normalizePhone(contactRaw)
+    : "";
+
   return {
     spaceId: value.spaceId,
-    spaceName: value.spaceName,
+    spaceName: value.spaceName.trim().slice(0, 120),
     lastActivityAt,
     sessionEndedAt,
     messages,
-    selectedDate:
-      typeof value.selectedDate === "string" ? value.selectedDate : null,
-    selectedTime:
-      typeof value.selectedTime === "string" ? value.selectedTime : null,
-    selectedPartySize:
-      typeof value.selectedPartySize === "number"
-        ? value.selectedPartySize
-        : null,
+    selectedDate,
+    selectedTime,
+    selectedPartySize,
     timeConfirmed: Boolean(value.timeConfirmed),
     partyConfirmed: Boolean(value.partyConfirmed),
-    contactPhone:
-      typeof value.contactPhone === "string" ? value.contactPhone : "",
-    contactConfirmed: Boolean(value.contactConfirmed),
+    contactPhone,
+    contactConfirmed: Boolean(value.contactConfirmed) && Boolean(contactPhone),
     requestSubmitted: Boolean(value.requestSubmitted),
     isReservationActive: Boolean(value.isReservationActive),
   };
@@ -186,6 +207,10 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
     return null;
   }
   if (typeof value.text !== "string") {
+    return null;
+  }
+  // Bound per-message payload from untrusted localStorage.
+  if (value.id.length > 80 || value.text.length > 4000) {
     return null;
   }
   const createdAt = parseIsoDate(value.createdAt);

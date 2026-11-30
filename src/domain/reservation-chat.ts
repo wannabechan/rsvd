@@ -99,7 +99,7 @@ export function createReservationRequestSentMessage(
   return {
     id: `reservation-sent-${Date.now()}`,
     role: "system",
-    text: `내가 애정하는 단골집 [${spaceName}] 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!`,
+    text: `${spaceName} 사장님께 예약 정보를 보내드렸습니다. 사장님 응답이 오면 바로 알려드릴게요. 감사합니다!`,
     createdAt: new Date(),
   };
 }
