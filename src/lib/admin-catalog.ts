@@ -1329,12 +1329,21 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     recentReservers,
     notice: normalizeNoticesText(space.notices),
     weeklyHoursLines: formatWeeklyHoursLines(weeklyHours),
-    booking: {
-      bookingBufferDays: Number(space.bookingBufferDays) || 0,
-      maxBookingDays: Number(space.maxBookingDays) || 0,
-      weeklyHours,
-      exceptions: space.exceptions ?? [],
-    },
+    booking: (() => {
+      const minPartySize = Math.max(1, Number(space.minPartySize) || 1);
+      const maxPartySize = Math.max(
+        minPartySize,
+        Number(space.maxPartySize) || 6,
+      );
+      return {
+        bookingBufferDays: Number(space.bookingBufferDays) || 0,
+        maxBookingDays: Number(space.maxBookingDays) || 0,
+        minPartySize,
+        maxPartySize,
+        weeklyHours,
+        exceptions: space.exceptions ?? [],
+      };
+    })(),
     likedByCurrentUser: false,
   };
 }

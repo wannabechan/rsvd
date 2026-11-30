@@ -18,6 +18,9 @@ import {
 export type SpaceBookingRules = {
   bookingBufferDays: number;
   maxBookingDays: number;
+  /** Inclusive guest-count bounds for a single reservation. */
+  minPartySize: number;
+  maxPartySize: number;
   weeklyHours: Record<WeekdayKey, WeekdaySchedule>;
   exceptions: ExceptionDateRange[];
 };
@@ -59,9 +62,22 @@ export function createEmptySpaceBooking(): SpaceBookingRules {
   return {
     bookingBufferDays: 0,
     maxBookingDays: 30,
+    minPartySize: 1,
+    maxPartySize: 6,
     weeklyHours: createEmptyWeekSchedule(),
     exceptions: [],
   };
+}
+
+/** Inclusive party-size options from booking min/max (clamped ≥ 1). */
+export function listAllowedPartySizes(rules: SpaceBookingRules): number[] {
+  const min = Math.max(1, Math.floor(Number(rules.minPartySize) || 1));
+  const max = Math.max(min, Math.floor(Number(rules.maxPartySize) || min));
+  const sizes: number[] = [];
+  for (let size = min; size <= max; size += 1) {
+    sizes.push(size);
+  }
+  return sizes;
 }
 
 export function occupancyKey(dateKey: string, time: string): string {

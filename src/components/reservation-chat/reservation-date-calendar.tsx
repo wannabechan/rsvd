@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { reservationHopeTimeHeading } from "@/domain/reservation-chat";
+import {
+  reservationHopeTimeHeading,
+  reservationPartySizeHeading,
+} from "@/domain/reservation-chat";
 import {
   bookingWindowRange,
   dayAvailability,
+  listAllowedPartySizes,
   listBookableTimeGroups,
   startOfLocalDay,
   toDateKey,
@@ -22,11 +26,16 @@ type ReservationDateCalendarProps = {
   occupancy?: ReservationOccupancyMap;
   selectedDate: string | null;
   selectedTime: string | null;
+  selectedPartySize: number | null;
   onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
-  onConfirmSelection: () => void;
-  /** After confirm, keep picker visible but freeze further edits. */
-  selectionConfirmed?: boolean;
+  onSelectPartySize: (partySize: number) => void;
+  onConfirmTime: () => void;
+  onConfirmParty: () => void;
+  /** After time confirm, freeze date/time and show party picker. */
+  timeConfirmed?: boolean;
+  /** After party confirm, freeze party picker. */
+  partyConfirmed?: boolean;
 };
 
 export function ReservationDateCalendar({
@@ -35,10 +44,14 @@ export function ReservationDateCalendar({
   occupancy = {},
   selectedDate,
   selectedTime,
+  selectedPartySize,
   onSelectDate,
   onSelectTime,
-  onConfirmSelection,
-  selectionConfirmed = false,
+  onSelectPartySize,
+  onConfirmTime,
+  onConfirmParty,
+  timeConfirmed = false,
+  partyConfirmed = false,
 }: ReservationDateCalendarProps) {
   const today = useMemo(() => startOfLocalDay(new Date()), []);
   // Default month = today+buffer (even if that day is closed/sold out).
@@ -88,6 +101,11 @@ export function ReservationDateCalendar({
     }
     return listBookableTimeGroups(booking, selectedDate, occupancy);
   }, [booking, occupancy, selectedDate, today]);
+
+  const partySizes = useMemo(
+    () => listAllowedPartySizes(booking),
+    [booking],
+  );
 
   return (
     <div
@@ -163,7 +181,7 @@ export function ReservationDateCalendar({
               aria-label={ariaLabelForDay(day, availability)}
               aria-pressed={isSelected}
               onClick={() => {
-                if (selectionConfirmed) {
+                if (timeConfirmed) {
                   return;
                 }
                 // Non-bookable days clear the time table instead of selecting.
@@ -213,56 +231,101 @@ export function ReservationDateCalendar({
             {reservationHopeTimeHeading(spaceName, selectedDate)}
           </p>
           <div className="mt-3 space-y-3">
-          {timeGroups.map((group, groupIndex) => {
-            const groupSoldOut = group.times.every((option) => option.soldOut);
-            return (
-              <div
-                key={group.slotId}
-                className={
-                  groupIndex > 0 ? "border-t border-rsvd-border pt-3" : ""
-                }
-              >
-                <div className="grid grid-cols-4 gap-1.5">
-                  {group.times.map((option) => {
-                    const isTimeSelected = selectedTime === option.time;
-                    const struck = option.soldOut || groupSoldOut;
-                    return (
-                      <button
-                        key={`${group.slotId}-${option.time}`}
-                        type="button"
-                        aria-pressed={isTimeSelected}
-                        aria-label={
-                          struck
-                            ? `${option.time} 예약 마감`
-                            : `${option.time} 선택`
-                        }
-                        disabled={struck || selectionConfirmed}
-                        onClick={() => onSelectTime(option.time)}
-                        className={`inline-flex h-9 items-center justify-center rounded-xl border text-sm transition ${
-                          struck
-                            ? "cursor-not-allowed border-rsvd-border bg-rsvd-surface text-rsvd-text-muted line-through"
-                            : isTimeSelected
-                              ? "border-rsvd-brand bg-rsvd-tint font-medium text-rsvd-brand"
-                              : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
-                        }`}
-                      >
-                        {option.time}
-                      </button>
-                    );
-                  })}
+            {timeGroups.map((group, groupIndex) => {
+              const groupSoldOut = group.times.every((option) => option.soldOut);
+              return (
+                <div
+                  key={group.slotId}
+                  className={
+                    groupIndex > 0 ? "border-t border-rsvd-border pt-3" : ""
+                  }
+                >
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {group.times.map((option) => {
+                      const isTimeSelected = selectedTime === option.time;
+                      const struck = option.soldOut || groupSoldOut;
+                      return (
+                        <button
+                          key={`${group.slotId}-${option.time}`}
+                          type="button"
+                          aria-pressed={isTimeSelected}
+                          aria-label={
+                            struck
+                              ? `${option.time} 예약 마감`
+                              : `${option.time} 선택`
+                          }
+                          disabled={struck || timeConfirmed}
+                          onClick={() => onSelectTime(option.time)}
+                          className={`inline-flex h-9 items-center justify-center rounded-xl border text-sm transition ${
+                            struck
+                              ? "cursor-not-allowed border-rsvd-border bg-rsvd-surface text-rsvd-text-muted line-through"
+                              : isTimeSelected
+                                ? "border-rsvd-brand bg-rsvd-tint font-medium text-rsvd-brand"
+                                : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
+                          }`}
+                        >
+                          {option.time}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-          <hr className="m-0 border-0 border-t border-rsvd-border" />
-          <button
-            type="button"
-            disabled={!selectedTime || selectionConfirmed}
-            onClick={onConfirmSelection}
-            className="!mt-[22px] inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-          >
-            시간 선택 완료
-          </button>
+              );
+            })}
+            <hr className="m-0 border-0 border-t border-rsvd-border" />
+            <button
+              type="button"
+              disabled={!selectedTime || timeConfirmed}
+              onClick={onConfirmTime}
+              className="!mt-[17px] inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              시간 선택 완료
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {timeConfirmed && selectedDate && selectedTime ? (
+        <div className="mt-[21px]">
+          <div className="flex flex-col gap-1" aria-hidden="true">
+            <hr className="m-0 border-0 border-t border-rsvd-border" />
+            <hr className="m-0 border-0 border-t border-rsvd-border" />
+          </div>
+          <p className="mt-[22px] text-xs font-medium text-rsvd-text-muted">
+            {reservationPartySizeHeading(spaceName, selectedDate, selectedTime)}
+          </p>
+          <div className="mt-3 space-y-3">
+            <div className="grid grid-cols-8 gap-1.5">
+              {partySizes.map((size) => {
+                const isSelected = selectedPartySize === size;
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`${size}명 선택`}
+                    disabled={partyConfirmed}
+                    onClick={() => onSelectPartySize(size)}
+                    className={`inline-flex h-9 items-center justify-center rounded-xl border text-sm transition ${
+                      isSelected
+                        ? "border-rsvd-brand bg-rsvd-tint font-medium text-rsvd-brand"
+                        : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
+                    }`}
+                  >
+                    {size}
+                  </button>
+                );
+              })}
+            </div>
+            <hr className="m-0 border-0 border-t border-rsvd-border" />
+            <button
+              type="button"
+              disabled={selectedPartySize == null || partyConfirmed}
+              onClick={onConfirmParty}
+              className="!mt-[17px] inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              인원 선택 완료
+            </button>
           </div>
         </div>
       ) : null}

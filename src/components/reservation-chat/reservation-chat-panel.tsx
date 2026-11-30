@@ -22,7 +22,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [draft, setDraft] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [selectionConfirmed, setSelectionConfirmed] = useState(false);
+  const [selectedPartySize, setSelectedPartySize] = useState<number | null>(
+    null,
+  );
+  const [timeConfirmed, setTimeConfirmed] = useState(false);
+  const [partyConfirmed, setPartyConfirmed] = useState(false);
   const [isReservationActive, setIsReservationActive] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -32,7 +36,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
     node.scrollTop = node.scrollHeight;
-  }, [messages, selectedDate, selectedTime]);
+  }, [messages, selectedDate, selectedTime, selectedPartySize, timeConfirmed]);
+
+  function resetPickerState() {
+    setSelectedDate(null);
+    setSelectedTime(null);
+    setSelectedPartySize(null);
+    setTimeConfirmed(false);
+    setPartyConfirmed(false);
+  }
 
   function startReservation() {
     if (isReservationActive) {
@@ -40,9 +52,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     }
 
     setIsReservationActive(true);
-    setSelectedDate(null);
-    setSelectedTime(null);
-    setSelectionConfirmed(false);
+    resetPickerState();
     setMessages((current) => [...current, createReservationStartMessage(space.name)]);
   }
 
@@ -52,9 +62,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     }
 
     setIsReservationActive(false);
-    setSelectedDate(null);
-    setSelectedTime(null);
-    setSelectionConfirmed(false);
+    resetPickerState();
     setMessages((current) => [
       ...current.map((message) =>
         message.showDatePicker ? { ...message, showDatePicker: false } : message,
@@ -64,29 +72,55 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function handleSelectDate(dateKey: string | null) {
-    if (selectionConfirmed) {
+    if (timeConfirmed) {
       return;
     }
     setSelectedDate(dateKey);
     setSelectedTime(null);
+    setSelectedPartySize(null);
   }
 
   function handleSelectTime(time: string) {
-    if (selectionConfirmed) {
+    if (timeConfirmed) {
       return;
     }
     setSelectedTime(time);
+    setSelectedPartySize(null);
   }
 
-  function handleConfirmSelection() {
-    if (!selectedDate || !selectedTime || selectionConfirmed) {
+  function handleSelectPartySize(partySize: number) {
+    if (partyConfirmed) {
       return;
     }
-    setSelectionConfirmed(true);
+    setSelectedPartySize(partySize);
+  }
+
+  function handleConfirmTime() {
+    if (!selectedDate || !selectedTime || timeConfirmed) {
+      return;
+    }
+    setTimeConfirmed(true);
+  }
+
+  function handleConfirmParty() {
+    if (
+      !selectedDate ||
+      !selectedTime ||
+      selectedPartySize == null ||
+      partyConfirmed
+    ) {
+      return;
+    }
+    setPartyConfirmed(true);
     // Keep the date-picker message (calendar + selection) visible above.
     setMessages((current) => [
       ...current,
-      createReservationProceedMessage(space.name, selectedDate, selectedTime),
+      createReservationProceedMessage(
+        space.name,
+        selectedDate,
+        selectedTime,
+        selectedPartySize,
+      ),
     ]);
   }
 
@@ -120,10 +154,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               booking={space.booking}
               selectedDate={selectedDate}
               selectedTime={selectedTime}
+              selectedPartySize={selectedPartySize}
               onSelectDate={handleSelectDate}
               onSelectTime={handleSelectTime}
-              onConfirmSelection={handleConfirmSelection}
-              selectionConfirmed={selectionConfirmed}
+              onSelectPartySize={handleSelectPartySize}
+              onConfirmTime={handleConfirmTime}
+              onConfirmParty={handleConfirmParty}
+              timeConfirmed={timeConfirmed}
+              partyConfirmed={partyConfirmed}
             />
           ))
         )}
@@ -190,20 +228,28 @@ function ChatBubble({
   booking,
   selectedDate,
   selectedTime,
+  selectedPartySize,
   onSelectDate,
   onSelectTime,
-  onConfirmSelection,
-  selectionConfirmed,
+  onSelectPartySize,
+  onConfirmTime,
+  onConfirmParty,
+  timeConfirmed,
+  partyConfirmed,
 }: {
   message: ChatMessage;
   spaceName: string;
   booking: SpaceItem["booking"];
   selectedDate: string | null;
   selectedTime: string | null;
+  selectedPartySize: number | null;
   onSelectDate: (dateKey: string | null) => void;
   onSelectTime: (time: string) => void;
-  onConfirmSelection: () => void;
-  selectionConfirmed: boolean;
+  onSelectPartySize: (partySize: number) => void;
+  onConfirmTime: () => void;
+  onConfirmParty: () => void;
+  timeConfirmed: boolean;
+  partyConfirmed: boolean;
 }) {
   const isGuest = message.role === "guest";
   const speakerLabel = speakerLabelFor(message.role, spaceName);
@@ -231,10 +277,14 @@ function ChatBubble({
             booking={booking}
             selectedDate={selectedDate}
             selectedTime={selectedTime}
+            selectedPartySize={selectedPartySize}
             onSelectDate={onSelectDate}
             onSelectTime={onSelectTime}
-            onConfirmSelection={onConfirmSelection}
-            selectionConfirmed={selectionConfirmed}
+            onSelectPartySize={onSelectPartySize}
+            onConfirmTime={onConfirmTime}
+            onConfirmParty={onConfirmParty}
+            timeConfirmed={timeConfirmed}
+            partyConfirmed={partyConfirmed}
           />
         </div>
       ) : null}
