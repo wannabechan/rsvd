@@ -16,6 +16,8 @@ import { isSpaceDetailPath } from "@/lib/routes";
 export type ActiveReservationChat = {
   spaceId: string;
   spaceName: string;
+  /** Reservation applicant nickname for header status copy. */
+  applicantNickname?: string;
   /** Owner opens a guest's submitted request thread. */
   asOwner?: boolean;
   guestEmail?: string;
@@ -29,6 +31,7 @@ type ReservationChatContextValue = {
   detailSpace: ActiveReservationChat | null;
   setDetailSpace: (space: ActiveReservationChat | null) => void;
   startChat: (chat: ActiveReservationChat) => void;
+  patchActiveChat: (patch: Partial<ActiveReservationChat>) => void;
   endChat: () => void;
 };
 
@@ -47,6 +50,10 @@ export function ReservationChatProvider({ children }: { children: ReactNode }) {
   const startChat = useCallback((chat: ActiveReservationChat) => {
     pendingSpaceIdRef.current = chat.spaceId;
     setActiveChat(chat);
+  }, []);
+
+  const patchActiveChat = useCallback((patch: Partial<ActiveReservationChat>) => {
+    setActiveChat((current) => (current ? { ...current, ...patch } : current));
   }, []);
 
   const endChat = useCallback(() => {
@@ -73,8 +80,15 @@ export function ReservationChatProvider({ children }: { children: ReactNode }) {
   }, [activeChat, pathname]);
 
   const value = useMemo(
-    () => ({ activeChat, detailSpace, setDetailSpace, startChat, endChat }),
-    [activeChat, detailSpace, startChat, endChat],
+    () => ({
+      activeChat,
+      detailSpace,
+      setDetailSpace,
+      startChat,
+      patchActiveChat,
+      endChat,
+    }),
+    [activeChat, detailSpace, startChat, patchActiveChat, endChat],
   );
 
   return (

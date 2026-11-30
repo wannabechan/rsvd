@@ -14,6 +14,7 @@ import {
   buildCompletedReservationRequestMessages,
   modernizeReservationChatMessageText,
   reservationRequestSentText,
+  reservationStartText,
 } from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
@@ -39,8 +40,8 @@ const GUEST_INBOX_PREFIX = "rsvd:rr:guest-inbox:";
 /** One-shot seed for the live rsvd.now → 미팅룸 request that predated Redis inbox. */
 const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
 const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v1";
-/** Rewrite legacy request-sent copy on the live 미팅룸 thread. */
-const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-sent-copy:v1";
+/** Rewrite legacy system copy on the live 미팅룸 thread. */
+const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-chat-copy:v3";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -198,7 +199,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
   await ensureMeetingroomSentCopyRepaired();
 }
 
-/** Persist current request-sent wording onto the live rsvd.now → 미팅룸 thread. */
+/** Persist current start/sent wording onto the live rsvd.now → 미팅룸 thread. */
 async function ensureMeetingroomSentCopyRepaired(): Promise<void> {
   const redis = getRedis();
   const done = await redis.get<string>(SENT_COPY_REPAIR_KEY);
@@ -228,36 +229,49 @@ async function ensureMeetingroomSentCopyRepaired(): Promise<void> {
   }
 
   const spaceName = record.spaceName.trim() || space.name.trim() || "미팅룸";
-  const nextText = reservationRequestSentText(spaceName);
+  const nickname =
+    record.thread.applicantNickname?.trim() ||
+    record.guestNickname.trim() ||
+    "rsvd.now";
+  const nextStart = reservationStartText(nickname, spaceName);
+  const nextSent = reservationRequestSentText(spaceName, nickname);
   let changed = false;
   const messages = record.thread.messages.map((message) => {
-    const modern = modernizeReservationChatMessageText(message.text);
+    const modern = modernizeReservationChatMessageText(message.text, {
+      applicantNickname: nickname,
+      spaceName,
+    });
     if (modern !== message.text) {
       changed = true;
       return { ...message, text: modern };
     }
-    // Also catch already-partially-updated or space-named sent bubbles.
+    if (
+      message.role === "system" &&
+      message.text.includes("예약을 진행합니다. 먼저 예약 희망일을 선택하세요") &&
+      message.text !== nextStart
+    ) {
+      changed = true;
+      return { ...message, text: nextStart };
+    }
     if (
       message.role === "system" &&
       message.text.includes("사장님께 예약 정보") &&
-      message.text !== nextText
+      message.text !== nextSent
     ) {
       changed = true;
-      return { ...message, text: nextText };
+      return { ...message, text: nextSent };
     }
     return message;
   });
 
-  if (changed) {
+  if (changed || !record.thread.applicantNickname?.trim()) {
     const updated = {
       ...record,
+      guestNickname: record.guestNickname.trim() || nickname,
       thread: {
         ...record.thread,
         messages,
-        applicantNickname:
-          record.thread.applicantNickname?.trim() ||
-          record.guestNickname ||
-          "",
+        applicantNickname: nickname,
       },
     };
     await redis.set(threadKey(space.id, guestEmail), updated);
@@ -556,11 +570,26 @@ function normalizeRecord(
   if (!raw || typeof raw !== "object") {
     return null;
   }
-  const thread = reviveReservationChatThread(raw.thread);
+  const guestEmailEarly = normalizeEmail(raw.guestEmail);
+  const guestNicknameEarly =
+    typeof raw.guestNickname === "string" && raw.guestNickname.trim()
+      ? raw.guestNickname.trim()
+      : guestEmailEarly;
+  const threadSource =
+    raw.thread && typeof raw.thread === "object"
+      ? {
+          ...raw.thread,
+          applicantNickname:
+            (typeof raw.thread.applicantNickname === "string" &&
+              raw.thread.applicantNickname.trim()) ||
+            guestNicknameEarly,
+        }
+      : raw.thread;
+  const thread = reviveReservationChatThread(threadSource);
   if (!thread) {
     return null;
   }
-  const guestEmail = normalizeEmail(raw.guestEmail);
+  const guestEmail = guestEmailEarly;
   if (!guestEmail || typeof raw.spaceId !== "string" || !raw.spaceId) {
     return null;
   }

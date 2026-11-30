@@ -137,6 +137,9 @@ export function ReservationChatDashboard() {
                     spaceName: item.spaceName,
                     asOwner: item.asOwner,
                     guestEmail: item.guestEmail,
+                    applicantNickname: item.asOwner
+                      ? item.guestNickname || ""
+                      : user?.nickname || "",
                     fromDashboard: true,
                   });
                   router.push(routes.spaceDetail(item.spaceId));

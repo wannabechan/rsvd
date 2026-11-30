@@ -380,6 +380,9 @@ export function SiteHeader() {
                     spaceName: notice.target.spaceName,
                     asOwner: notice.target.asOwner,
                     guestEmail: notice.target.guestEmail,
+                    applicantNickname: notice.target.asOwner
+                      ? notice.target.senderNickname
+                      : user?.nickname || notice.target.senderNickname,
                     fromDashboard: true,
                   });
                   router.push(routes.spaceDetail(notice.target.spaceId));

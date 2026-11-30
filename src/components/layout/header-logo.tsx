@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
+import { reservationChatInProgressLabel } from "@/domain/reservation-chat";
 import { brandLogos } from "@/lib/brand-assets";
 import {
   HEADER_LOGO_HEIGHT,
@@ -18,7 +19,7 @@ const DISSOLVE_MS = 700;
 const START_CHAT_LABEL = "을 눌러 예약챗을 시작하세요.";
 
 export function HeaderLogo() {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, user } = useAuth();
   const { activeChat } = useReservationChat();
   const [showSymbol, setShowSymbol] = useState(false);
   const isChatActive = Boolean(activeChat);
@@ -27,7 +28,12 @@ export function HeaderLogo() {
   const pinSymbol = isChatActive;
   const displaySymbol = pinSymbol || (!isLoggedIn && showSymbol);
   const statusLabel = activeChat
-    ? `${activeChat.spaceName} 예약챗 진행중`
+    ? reservationChatInProgressLabel(
+        activeChat.applicantNickname ||
+          (!activeChat.asOwner ? user?.nickname ?? "" : "") ||
+          "",
+        activeChat.spaceName,
+      )
     : START_CHAT_LABEL;
   const showStatusLabel = displaySymbol;
   const instantSwap = pinSymbol;

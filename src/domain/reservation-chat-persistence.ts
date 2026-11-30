@@ -156,13 +156,25 @@ export function reviveReservationChatThread(
   const contactPhone = isValidPhone(contactRaw)
     ? normalizePhone(contactRaw)
     : "";
+  const spaceName = value.spaceName.trim().slice(0, 120);
+  const applicantNickname =
+    typeof value.applicantNickname === "string"
+      ? value.applicantNickname.trim().slice(0, 40)
+      : "";
+  const modernMessages = messages.map((message) => ({
+    ...message,
+    text: modernizeReservationChatMessageText(message.text, {
+      applicantNickname,
+      spaceName,
+    }),
+  }));
 
   return {
     spaceId: value.spaceId,
-    spaceName: value.spaceName.trim().slice(0, 120),
+    spaceName,
     lastActivityAt,
     sessionEndedAt,
-    messages,
+    messages: modernMessages,
     selectedDate,
     selectedTime,
     selectedPartySize,
@@ -172,10 +184,7 @@ export function reviveReservationChatThread(
     contactConfirmed: Boolean(value.contactConfirmed) && Boolean(contactPhone),
     requestSubmitted: Boolean(value.requestSubmitted),
     isReservationActive: Boolean(value.isReservationActive),
-    applicantNickname:
-      typeof value.applicantNickname === "string"
-        ? value.applicantNickname.trim().slice(0, 40)
-        : "",
+    applicantNickname,
   };
 }
 
@@ -230,11 +239,10 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
   if (!createdAt) {
     return null;
   }
-  const modernText = modernizeReservationChatMessageText(value.text);
   return {
     id: value.id,
     role: value.role,
-    text: modernText,
+    text: value.text,
     createdAt,
     showDatePicker: value.showDatePicker ? true : undefined,
     showContactForm: value.showContactForm ? true : undefined,

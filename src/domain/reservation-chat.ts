@@ -35,12 +35,10 @@ export function createReservationStartMessage(
   nickname: string,
   spaceName: string,
 ): ChatMessage {
-  const name = nickname.trim() || "회원";
-  const store = spaceName.trim() || "매장";
   return {
     id: `reservation-${Date.now()}`,
     role: "system",
-    text: `안녕하세요. ${name} 님의 ${store} 예약을 진행합니다. 먼저 예약 희망일을 선택하세요.`,
+    text: reservationStartText(nickname, spaceName),
     createdAt: new Date(),
     showDatePicker: true,
   };
@@ -100,54 +98,93 @@ export function createReservationSummaryMessage(): ChatMessage {
 /** After guest taps 예약 요청하기. */
 export function createReservationRequestSentMessage(
   spaceName: string,
+  nickname: string,
 ): ChatMessage {
   return {
     id: `reservation-sent-${Date.now()}`,
     role: "system",
-    text: reservationRequestSentText(spaceName),
+    text: reservationRequestSentText(spaceName, nickname),
     createdAt: new Date(),
   };
 }
 
-export function reservationRequestSentText(spaceName: string): string {
-  return `${spaceName.trim() || "매장"} 사장님께 예약 정보가 전달되었습니다. 사장님의 응답을 기다리고 있습니다.`;
+export function reservationRequestSentText(
+  spaceName: string,
+  nickname: string,
+): string {
+  const store = spaceName.trim() || "매장";
+  const name = nickname.trim() || "회원";
+  return `${store} 사장님께 ${name} 님의 예약 정보가 전달되었습니다. 사장님의 응답을 기다리고 있습니다.`;
+}
+
+export function reservationStartText(
+  nickname: string,
+  spaceName: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  return `안녕하세요. ${name} 님의 ${store} 예약을 진행합니다. 먼저 예약 희망일을 선택하세요.`;
 }
 
 /**
- * Rewrite legacy request-sent copy when hydrating stored threads
+ * Rewrite legacy system copy when hydrating stored threads
  * (localStorage / Redis) so existing chats pick up the current wording.
  */
-export function modernizeReservationChatMessageText(text: string): string {
+export function modernizeReservationChatMessageText(
+  text: string,
+  context?: { applicantNickname?: string; spaceName?: string },
+): string {
   const trimmed = text.trim();
   if (!trimmed) {
     return text;
   }
 
-  const withThanks =
-    /^(.+?) 사장님께 예약 정보를 보내드렸습니다\.\s*사장님 응답이 오면 바로 알려드릴게요\.\s*감사합니다!?$/;
-  const thanksMatch = trimmed.match(withThanks);
-  if (thanksMatch) {
-    return reservationRequestSentText(thanksMatch[1] ?? "매장");
+  const nickname = context?.applicantNickname?.trim() || "회원";
+  const spaceHint = context?.spaceName?.trim() || "";
+
+  // Legacy start: "안녕하세요. {매장} 예약을 진행합니다. 먼저 예약 희망일을 선택하세요."
+  const legacyStart =
+    /^안녕하세요\.\s*(.+?)\s*예약을 진행합니다\.\s*먼저 예약 희망일을 선택하세요\.?$/;
+  const startMatch = trimmed.match(legacyStart);
+  if (startMatch) {
+    const capturedStore = (startMatch[1] ?? "").trim();
+    // Already modern ("… 님의 {매장} 예약을 …") — leave alone.
+    if (/님의\s+/.test(capturedStore)) {
+      return text;
+    }
+    return reservationStartText(nickname, capturedStore || spaceHint || "매장");
   }
 
-  const affectionBracket =
-    /^내가 애정하는 단골집 \[(.+?)\] 사장님께 예약 정보를 보내드렸습니다\.\s*사장님 응답이 오면 바로 알려드릴게요\.\s*감사합니다!?$/;
-  const bracketMatch = trimmed.match(affectionBracket);
-  if (bracketMatch) {
-    return reservationRequestSentText(bracketMatch[1] ?? "매장");
-  }
-
-  const affectionPlain =
-    /^애정하는 단골집 (.+?) 사장님께 예약 정보를 보내드렸습니다\.\s*사장님 응답이 오면 바로 알려드릴게요\.\s*감사합니다!?$/;
-  const plainMatch = trimmed.match(affectionPlain);
-  if (plainMatch) {
-    return reservationRequestSentText(plainMatch[1] ?? "매장");
-  }
-
-  const generic =
-    /^단골집 사장님께 예약 정보를 보내드렸습니다\.\s*사장님 응답이 오면 바로 알려드릴게요\.\s*감사합니다!?$/;
-  if (generic.test(trimmed)) {
-    return reservationRequestSentText("매장");
+  // Any legacy/hybrid "…사장님께 …예약 정보…" sent bubble → current copy.
+  const affectionBracket = /^내가 애정하는 단골집 \[(.+?)\] 사장님께/;
+  const affectionPlain = /^애정하는 단골집 (.+?) 사장님께/;
+  const storeFromBracket = trimmed.match(affectionBracket)?.[1];
+  const storeFromPlain = trimmed.match(affectionPlain)?.[1];
+  const storeFromSimple = trimmed.match(
+    /^(.+?) 사장님께 (?:.+? )?예약 정보/,
+  )?.[1];
+  if (
+    /사장님께/.test(trimmed) &&
+    /예약 정보/.test(trimmed) &&
+    /(보내드렸습니다|전달되었습니다)/.test(trimmed)
+  ) {
+    let store =
+      storeFromBracket?.trim() ||
+      storeFromPlain?.trim() ||
+      storeFromSimple?.trim() ||
+      spaceHint ||
+      "매장";
+    // Strip leftover prefixes if simple capture grabbed them.
+    store = store
+      .replace(/^내가 애정하는 단골집\s*/, "")
+      .replace(/^애정하는 단골집\s*/, "")
+      .replace(/^\[/, "")
+      .replace(/\]$/, "")
+      .trim();
+    if (store === "단골집") {
+      store = spaceHint || "매장";
+    }
+    return reservationRequestSentText(store || spaceHint || "매장", nickname);
   }
 
   return text;
@@ -170,6 +207,16 @@ export function weekdayLabelForDateKey(dateKey: string): string {
 
 /** Heading above the final reservation summary card body. */
 export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
+
+/** Header status while a reservation chat session is open. */
+export function reservationChatInProgressLabel(
+  applicantNickname: string,
+  spaceName: string,
+): string {
+  const name = applicantNickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  return `${name} / ${store} 예약챗 진행중`;
+}
 
 /** @deprecated Prefer ownerReservationRequestsNoticeLabel in header-chat-notices. */
 export function ownerNewReservationRequestLabel(spaceName: string): string {
@@ -234,7 +281,10 @@ export function buildCompletedReservationRequestMessages(input: {
   contact.createdAt = at(-3 * 60_000);
   const summary = createReservationSummaryMessage();
   summary.createdAt = at(-2 * 60_000);
-  const sent = createReservationRequestSentMessage(input.spaceName);
+  const sent = createReservationRequestSentMessage(
+    input.spaceName,
+    input.nickname,
+  );
   sent.createdAt = at(0);
   return [start, proceed, contact, summary, sent];
 }
@@ -247,37 +297,33 @@ export function formatReservationSummaryLines(
     `· 매장명: ${fields.spaceName}`,
     `· 날짜: ${formatReservationSummaryDate(fields.dateKey)}`,
     `· 시간: ${fields.time}`,
+    `· 예약자: ${name}`,
     `· 인원: ${fields.partySize} 명`,
-    `· 이름: ${name}`,
-    `· 연락: ${fields.contactPhone}`,
+    `· 연락처: ${fields.contactPhone}`,
   ];
 }
 
 /** Calendar time-table heading for a selected YYYY-MM-DD. */
 export function reservationHopeTimeHeading(
   spaceName: string,
-  nickname: string,
   dateKey: string,
 ): string {
   const store = spaceName.trim() || "매장";
-  const name = nickname.trim() || "회원";
   const month = Number(dateKey.slice(5, 7));
   const day = Number(dateKey.slice(8, 10));
-  return `[${store}] ${name} ${month}월 ${day}일 예약 시간`;
+  return `[${store}] ${month}월 ${day}일 예약 시간`;
 }
 
 /** Calendar party-size heading for a selected date + time. */
 export function reservationPartySizeHeading(
   spaceName: string,
-  nickname: string,
   dateKey: string,
   time: string,
 ): string {
   const store = spaceName.trim() || "매장";
-  const name = nickname.trim() || "회원";
   const month = Number(dateKey.slice(5, 7));
   const day = Number(dateKey.slice(8, 10));
-  return `[${store}] ${name} ${month}월 ${day}일 ${time} 예약 인원`;
+  return `[${store}] ${month}월 ${day}일 ${time} 예약 인원`;
 }
 
 export function createGuestMessage(text: string): ChatMessage {

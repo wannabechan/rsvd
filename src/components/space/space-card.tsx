@@ -28,7 +28,7 @@ export function SpaceCard({
   showMessenger = true,
 }: SpaceCardProps) {
   const router = useRouter();
-  const { isLoggedIn, isReady } = useAuth();
+  const { user, isLoggedIn, isReady } = useAuth();
   const { startChat } = useReservationChat();
   const detailHref = routes.spaceDetail(space.id);
   // Public images are ordered hero → menu → other; list uses hero only.
@@ -49,7 +49,11 @@ export function SpaceCard({
       return;
     }
 
-    startChat({ spaceId: space.id, spaceName: space.name });
+    startChat({
+      spaceId: space.id,
+      spaceName: space.name,
+      applicantNickname: user?.nickname ?? "",
+    });
     router.push(detailHref);
   }
 

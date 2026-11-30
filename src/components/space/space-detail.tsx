@@ -98,7 +98,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
       router.push(routes.login);
       return;
     }
-    startChat({ spaceId: patchedSpace.id, spaceName: patchedSpace.name });
+    startChat({
+      spaceId: patchedSpace.id,
+      spaceName: patchedSpace.name,
+      applicantNickname: user?.nickname ?? "",
+    });
   }
 
   function openPhone() {

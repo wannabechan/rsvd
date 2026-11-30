@@ -23,6 +23,7 @@ import {
   createReservationRequestSentMessage,
   createReservationStartMessage,
   createReservationSummaryMessage,
+  modernizeReservationChatMessageText,
   speakerLabelFor,
   type ChatMessage,
 } from "@/domain/reservation-chat";
@@ -38,7 +39,7 @@ type ReservationChatPanelProps = {
 
 export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const { user } = useAuth();
-  const { activeChat } = useReservationChat();
+  const { activeChat, patchActiveChat } = useReservationChat();
   const viewingAsOwner = Boolean(
     activeChat?.asOwner &&
       activeChat.spaceId === space.id &&
@@ -65,7 +66,18 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const displayNickname = viewingAsOwner
     ? applicantNickname || "손님"
-    : (user?.nickname ?? "");
+    : applicantNickname || user?.nickname || "";
+
+  useEffect(() => {
+    if (!activeChat || activeChat.spaceId !== space.id) {
+      return;
+    }
+    const nick = displayNickname.trim();
+    if (!nick || activeChat.applicantNickname === nick) {
+      return;
+    }
+    patchActiveChat({ applicantNickname: nick });
+  }, [activeChat, space.id, displayNickname, patchActiveChat]);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,13 +122,25 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         return;
       }
 
-      setApplicantNickname(user.nickname ?? "");
+      const guestNick = user.nickname?.trim() || "";
+      setApplicantNickname(guestNick);
       const stored = readReservationChatThread(user.email, space.id);
       if (cancelled) {
         return;
       }
       if (stored) {
-        applyThreadState(stored);
+        const nick = stored.applicantNickname.trim() || guestNick;
+        applyThreadState({
+          ...stored,
+          applicantNickname: nick,
+          messages: stored.messages.map((message) => ({
+            ...message,
+            text: modernizeReservationChatMessageText(message.text, {
+              applicantNickname: nick,
+              spaceName: stored.spaceName || space.name,
+            }),
+          })),
+        });
         if (stored.requestSubmitted) {
           // Mark guest-side read watermark on the shared server thread.
           void fetchReservationRequestThread({
@@ -368,7 +392,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     ) {
       return;
     }
-    const sentMessage = createReservationRequestSentMessage(space.name);
+    const sentMessage = createReservationRequestSentMessage(
+      space.name,
+      displayNickname,
+    );
     const nextMessages = [...messages, sentMessage];
     setRequestSubmitted(true);
     setIsReservationActive(false);
@@ -598,7 +625,6 @@ function ChatBubble({
         <div className="mt-2 w-full max-w-[20rem]">
           <ReservationDateCalendar
             spaceName={spaceName}
-            nickname={nickname}
             booking={booking}
             selectedDate={selectedDate}
             selectedTime={selectedTime}
