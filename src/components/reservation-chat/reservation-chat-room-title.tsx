@@ -8,9 +8,34 @@ type ReservationChatRoomTitleProps = {
   iconClassName?: string;
 };
 
+function RoomTitleSymbol({
+  src,
+  className,
+}: {
+  src: string;
+  className: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block shrink-0 bg-current ${className}`}
+      style={{
+        maskImage: `url(${src})`,
+        WebkitMaskImage: `url(${src})`,
+        maskSize: "contain",
+        WebkitMaskSize: "contain",
+        maskRepeat: "no-repeat",
+        WebkitMaskRepeat: "no-repeat",
+        maskPosition: "center",
+        WebkitMaskPosition: "center",
+      }}
+    />
+  );
+}
+
 /**
- * Room title: [profile symbol] applicant → [store symbol] store name.
- * Symbols match profile-header symbol and owner-home store icons (smaller).
+ * Room title: [setting symbol] applicant → [store symbol] store name.
+ * Glyphs are masked to currentColor so they match the title text.
  */
 export function ReservationChatRoomTitle({
   applicantNickname,
@@ -25,28 +50,12 @@ export function ReservationChatRoomTitle({
     <span
       className={`inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={brandLogos.symbol}
-        alt=""
-        width={800}
-        height={800}
-        className={`shrink-0 object-contain ${iconClassName}`}
-        aria-hidden="true"
-      />
+      <RoomTitleSymbol src={brandLogos.symbolSetting} className={iconClassName} />
       <span className="min-w-0 truncate">{name}</span>
-      <span className="shrink-0 text-rsvd-text-muted" aria-hidden="true">
+      <span className="shrink-0" aria-hidden="true">
         →
       </span>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={brandLogos.symbolStore}
-        alt=""
-        width={800}
-        height={800}
-        className={`shrink-0 object-contain ${iconClassName}`}
-        aria-hidden="true"
-      />
+      <RoomTitleSymbol src={brandLogos.symbolStore} className={iconClassName} />
       <span className="min-w-0 truncate">{store}</span>
     </span>
   );

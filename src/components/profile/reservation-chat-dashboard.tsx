@@ -15,6 +15,7 @@ import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-
 import { normalizeEmail } from "@/domain/auth";
 import { listUnreadPeerMessagesFromThread } from "@/domain/header-chat-notices";
 import {
+  reservationChatDashboardPreviewPrefix,
   reservationChatDashboardRoomTitle,
   reservationChatPreviewFromText,
   sortReservationChatDashboardItems,
@@ -196,57 +197,65 @@ export function ReservationChatDashboard() {
         </div>
       ) : (
         <ul className="divide-y divide-rsvd-border overflow-y-auto">
-          {items.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  startChat({
-                    spaceId: item.spaceId,
-                    spaceName: item.spaceName,
-                    asOwner: item.asOwner,
-                    guestEmail: item.guestEmail,
-                    applicantNickname: item.asOwner
-                      ? item.guestNickname || ""
-                      : user?.nickname || "",
-                    fromDashboard: true,
-                  });
-                  router.push(routes.spaceDetail(item.spaceId));
-                }}
-                className="flex w-full flex-col gap-1 bg-rsvd-surface px-4 py-3.5 text-left transition hover:bg-rsvd-bg"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <p
-                    className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
-                    aria-label={reservationChatDashboardRoomTitle(
-                      item.spaceName,
-                      item.guestNickname ||
-                        (!item.asOwner ? user?.nickname || "" : "") ||
-                        "손님",
-                    )}
-                  >
-                    <ReservationChatRoomTitle
-                      applicantNickname={
-                        item.guestNickname ||
-                        (!item.asOwner ? user?.nickname || "" : "") ||
-                        "손님"
-                      }
-                      spaceName={item.spaceName}
-                    />
+          {items.map((item) => {
+            const previewPrefix = reservationChatDashboardPreviewPrefix(item);
+            const applicantNickname =
+              item.guestNickname ||
+              (!item.asOwner ? user?.nickname || "" : "") ||
+              "손님";
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    startChat({
+                      spaceId: item.spaceId,
+                      spaceName: item.spaceName,
+                      asOwner: item.asOwner,
+                      guestEmail: item.guestEmail,
+                      applicantNickname: item.asOwner
+                        ? item.guestNickname || ""
+                        : user?.nickname || "",
+                      fromDashboard: true,
+                    });
+                    router.push(routes.spaceDetail(item.spaceId));
+                  }}
+                  className="flex w-full flex-col gap-1 bg-rsvd-surface px-4 py-3.5 text-left transition hover:bg-rsvd-bg"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <p
+                      className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
+                      aria-label={reservationChatDashboardRoomTitle(
+                        item.spaceName,
+                        applicantNickname,
+                      )}
+                    >
+                      <ReservationChatRoomTitle
+                        applicantNickname={applicantNickname}
+                        spaceName={item.spaceName}
+                      />
+                    </p>
+                    <time
+                      className="shrink-0 text-[0.7rem] text-rsvd-text-muted"
+                      dateTime={item.lastMessageAt}
+                    >
+                      {formatDashboardTime(item.lastMessageAt)}
+                    </time>
+                  </div>
+                  <p className="flex min-w-0 items-baseline overflow-hidden text-xs text-rsvd-text-muted">
+                    {previewPrefix ? (
+                      <span className="rsvd-status-blink shrink-0 text-rsvd-danger">
+                        {previewPrefix}
+                      </span>
+                    ) : null}
+                    <span className="min-w-0 truncate">
+                      {item.lastMessagePreview}
+                    </span>
                   </p>
-                  <time
-                    className="shrink-0 text-[0.7rem] text-rsvd-text-muted"
-                    dateTime={item.lastMessageAt}
-                  >
-                    {formatDashboardTime(item.lastMessageAt)}
-                  </time>
-                </div>
-                <p className="min-w-0 truncate text-xs text-rsvd-text-muted">
-                  {item.lastMessagePreview}
-                </p>
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

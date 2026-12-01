@@ -296,6 +296,26 @@ export function reservationChatPreviewFromText(text: string): string {
   return trimmed;
 }
 
+/** Dashboard preview prefix for unread chats (trailing space intentional). */
+export const RESERVATION_CHAT_DASHBOARD_UNREAD_PREFIX = "새 예약 ";
+
+/** Dashboard preview prefix for read-but-pending chats. */
+export const RESERVATION_CHAT_DASHBOARD_PENDING_PREFIX = "예약 진행중 ";
+
+/** Unread wins over pending; otherwise null (no status prefix). */
+export function reservationChatDashboardPreviewPrefix(item: {
+  hasUnread?: boolean;
+  isPendingDecision?: boolean;
+}): string | null {
+  if (item.hasUnread) {
+    return RESERVATION_CHAT_DASHBOARD_UNREAD_PREFIX;
+  }
+  if (item.isPendingDecision) {
+    return RESERVATION_CHAT_DASHBOARD_PENDING_PREFIX;
+  }
+  return null;
+}
+
 /**
  * Rebuild a completed guest→owner request thread (for server backfill / sync).
  * Timestamps are anchored to `requestedAt` so message order stays stable.
