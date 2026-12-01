@@ -71,6 +71,8 @@ const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v2";
 const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-chat-copy:v3";
 /** Drop reservation chats where guestEmail is the space admin (self-chat). */
 const OWNER_SELF_CHAT_REPAIR_KEY = "rsvd:rr:repair:owner-self-chats:v1";
+/** One-shot wipe of all reservation-chat Redis data for a clean test reset. */
+const RESERVATION_CHAT_WIPE_KEY = "rsvd:rr:wipe-chats:v2026-12-01a";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -443,6 +445,11 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
     return;
   }
   const redis = getRedis();
+  const wipeDone = await redis.get<string>(RESERVATION_CHAT_WIPE_KEY);
+  if (!wipeDone) {
+    await clearAllReservationRequestData();
+    await redis.set(RESERVATION_CHAT_WIPE_KEY, new Date().toISOString());
+  }
   const done = await redis.get<string>(BACKFILL_KEY);
   if (!done) {
     await backfillMeetingroomRsvdNowRequest();
