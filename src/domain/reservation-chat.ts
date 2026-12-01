@@ -234,6 +234,27 @@ export function formatReservationSummaryDate(dateKey: string): string {
   return `${year}. ${month}. ${day}`;
 }
 
+/**
+ * Compact shared-slot label above free-text composer: `M월 D일 HH:mm`.
+ * Returns null when date/time are missing or invalid.
+ */
+export function formatSharedReservationSlotChipLabel(
+  dateKey: string | null | undefined,
+  time: string | null | undefined,
+): string | null {
+  const key = typeof dateKey === "string" ? dateKey.trim() : "";
+  const slot = typeof time === "string" ? time.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !/^\d{2}:\d{2}$/.test(slot)) {
+    return null;
+  }
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  if (!Number.isFinite(month) || !Number.isFinite(day) || month < 1 || day < 1) {
+    return null;
+  }
+  return `${month}월 ${day}일 ${slot}`;
+}
+
 export function weekdayLabelForDateKey(dateKey: string): string {
   const year = Number(dateKey.slice(0, 4));
   const month = Number(dateKey.slice(5, 7));

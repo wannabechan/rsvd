@@ -562,6 +562,23 @@ async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
   });
 }
 
+/** Newest message timestamp in a thread (0 when empty / unparsable). */
+function latestThreadMessageMs(
+  messages: PersistedChatMessage[] | undefined,
+): number {
+  let latest = 0;
+  if (!Array.isArray(messages)) {
+    return latest;
+  }
+  for (const row of messages) {
+    const createdMs = Date.parse(row.createdAt);
+    if (Number.isFinite(createdMs) && createdMs > latest) {
+      latest = createdMs;
+    }
+  }
+  return latest;
+}
+
 export async function markReservationRequestSeen(input: {
   adminEmail: string;
   spaceId: string;
@@ -579,22 +596,26 @@ export async function markReservationRequestSeen(input: {
     return null;
   }
 
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const latestMs = latestThreadMessageMs(record.thread.messages);
   const prevReadMs = record.ownerLastReadAt
     ? Date.parse(record.ownerLastReadAt)
     : 0;
-  // Skip no-op writes from open-chat polling.
+  // Skip only when already caught up past every row (open-chat poll churn).
+  // Never skip just because we wrote recently — a peer can land inside that window.
   if (
     record.ownerSeenAt &&
     Number.isFinite(prevReadMs) &&
-    Date.now() - prevReadMs < 1_500
+    prevReadMs >= latestMs
   ) {
     return record;
   }
+  // Cover slightly future-skewed createdAt from client clocks / clamp.
+  const watermarkIso = new Date(Math.max(nowMs, latestMs)).toISOString();
   const updated: ReservationRequestRecord = {
     ...record,
-    ownerSeenAt: record.ownerSeenAt ?? nowIso,
-    ownerLastReadAt: nowIso,
+    ownerSeenAt: record.ownerSeenAt ?? watermarkIso,
+    ownerLastReadAt: watermarkIso,
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
   return updated;
@@ -609,16 +630,18 @@ export async function markReservationRequestReadByGuest(input: {
   if (!record || record.guestEmail !== guestEmail) {
     return null;
   }
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const latestMs = latestThreadMessageMs(record.thread.messages);
   const prevReadMs = record.guestLastReadAt
     ? Date.parse(record.guestLastReadAt)
     : 0;
-  if (Number.isFinite(prevReadMs) && Date.now() - prevReadMs < 1_500) {
+  if (Number.isFinite(prevReadMs) && prevReadMs >= latestMs) {
     return record;
   }
+  const watermarkIso = new Date(Math.max(nowMs, latestMs)).toISOString();
   const updated: ReservationRequestRecord = {
     ...record,
-    guestLastReadAt: nowIso,
+    guestLastReadAt: watermarkIso,
   };
   await getRedis().set(threadKey(record.spaceId, guestEmail), updated);
   await addInboxIdToKey(guestInboxKey(guestEmail), record.id);

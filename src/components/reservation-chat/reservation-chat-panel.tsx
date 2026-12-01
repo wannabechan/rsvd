@@ -37,6 +37,7 @@ import {
   createRestaurantMessage,
   isReservationMessagingOpen,
   compareChatMessagesByTime,
+  formatSharedReservationSlotChipLabel,
   mergeChatMessagesById,
   modernizeReservationChatMessageText,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
@@ -96,6 +97,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const sendingRef = useRef(false);
   const imeComposingRef = useRef(false);
   const ignoreDraftUntilRef = useRef(0);
+  /** Keep focus through send-button pointerdown → click on iOS. */
+  const retainFocusUntilRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -104,10 +107,17 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     if (!node) {
       return;
     }
-    // Keep the mobile keyboard open after send / submit button tap.
-    window.requestAnimationFrame(() => {
+    // Soft keyboard usually stays open only if focus never left the field.
+    // Re-focus sync + after paint covers React re-render after setDraft("").
+    const focus = () => {
+      if (document.activeElement === node) {
+        return;
+      }
       node.focus({ preventScroll: true });
-    });
+    };
+    focus();
+    window.requestAnimationFrame(focus);
+    window.setTimeout(focus, 0);
   }
   const displayNickname = viewingAsOwner
     ? applicantNickname || "손님"
@@ -473,6 +483,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      // Leaving the open thread must flush read watermark (list/header alarms).
+      void fetchReservationRequestThread({
+        spaceId: space.id,
+        guestEmail: guestKey,
+        asOwner: viewingAsOwner,
+        markRead: true,
+      });
     };
   }, [
     threadReady,
@@ -880,6 +897,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     sessionEndedAt,
     now: new Date(nowMs),
   });
+  const sharedSlotChipLabel = formatSharedReservationSlotChipLabel(
+    selectedDate,
+    selectedTime,
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-rsvd-bg">
@@ -969,12 +990,26 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
           </div>
         )}
         {messageInputEnabled ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              sendMessage();
-            }}
-          >
+          <div>
+            {sharedSlotChipLabel ? (
+              <div className="mb-2 flex">
+                <button
+                  type="button"
+                  aria-label={`공유 예약 ${sharedSlotChipLabel}`}
+                  className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-rsvd-border bg-rsvd-surface px-2.5 text-xs font-medium text-rsvd-brand"
+                >
+                  <img
+                    src={brandLogos.symbolCalendar}
+                    alt=""
+                    width={14}
+                    height={14}
+                    className="h-3.5 w-3.5 shrink-0 object-contain"
+                    draggable={false}
+                  />
+                  <span className="truncate">{sharedSlotChipLabel}</span>
+                </button>
+              </div>
+            ) : null}
             <label className="sr-only" htmlFor="reservation-chat-input">
               예약 메시지 입력
             </label>
@@ -984,12 +1019,24 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 id="reservation-chat-input"
                 rows={1}
                 value={draft}
+                enterKeyHint="send"
+                autoComplete="off"
                 onChange={(event) => {
                   if (Date.now() < ignoreDraftUntilRef.current) {
                     setDraft("");
                     return;
                   }
                   setDraft(event.target.value);
+                }}
+                onBlur={() => {
+                  // iOS may blur on send-button tap before click; restore only
+                  // around send — not when the user dismisses the keyboard.
+                  if (
+                    sendingRef.current ||
+                    Date.now() < retainFocusUntilRef.current
+                  ) {
+                    keepInputFocused();
+                  }
                 }}
                 onCompositionStart={() => {
                   imeComposingRef.current = true;
@@ -1016,19 +1063,32 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text placeholder:text-rsvd-text-muted"
               />
               <button
-                type="submit"
-                disabled={!draft.trim()}
+                type="button"
                 aria-label="보내기"
-                onMouseDown={(event) => {
-                  // Prevent button focus steal so the keyboard stays open on mobile.
+                aria-disabled={!draft.trim()}
+                onPointerDown={(event) => {
+                  // Must run on pointerdown (not only mouse): iOS dismisses the
+                  // keyboard if the send control takes focus before click.
                   event.preventDefault();
+                  retainFocusUntilRef.current = Date.now() + 800;
+                  keepInputFocused();
                 }}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-brand text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
+                onClick={() => {
+                  if (!draft.trim()) {
+                    return;
+                  }
+                  sendMessage();
+                }}
+                className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition ${
+                  draft.trim()
+                    ? "bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                    : "bg-rsvd-disabled-bg text-rsvd-disabled-text"
+                }`}
               >
                 <SendArrowIcon />
               </button>
             </div>
-          </form>
+          </div>
         ) : null}
       </div>
     </div>
