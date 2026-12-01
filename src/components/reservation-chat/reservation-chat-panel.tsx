@@ -383,20 +383,28 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     }
 
     let cancelled = false;
+    let lastMarkReadAt = 0;
+    let knownRemoteCount = 0;
 
     async function pullServerThread() {
       if (typeof document !== "undefined" && document.hidden) {
         return;
       }
-      // Visible open chat: advance last-read so peer messages count as read.
+      // Mark-read only when new rows appear or every few seconds — keeps
+      // “open chat = read” without rewriting Redis on every 1s poll.
+      const shouldMarkRead =
+        Date.now() - lastMarkReadAt > 4_000 || knownRemoteCount === 0;
       const result = await fetchReservationRequestThread({
         spaceId: space.id,
         guestEmail: guestKey,
         asOwner: viewingAsOwner,
-        markRead: true,
+        markRead: shouldMarkRead,
       });
       if (cancelled || !result.ok) {
         return;
+      }
+      if (shouldMarkRead) {
+        lastMarkReadAt = Date.now();
       }
       const serverThread = reviveReservationChatThread(result.request.thread);
       if (!serverThread) {
@@ -420,6 +428,20 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         displayNickname;
       if (nick && viewingAsOwner) {
         setApplicantNickname(nick);
+      }
+      const remoteCount = serverThread.messages.length;
+      const grew = remoteCount > knownRemoteCount;
+      knownRemoteCount = remoteCount;
+      if (grew && !shouldMarkRead) {
+        // New peer/system rows arrived — bump watermark without waiting.
+        void fetchReservationRequestThread({
+          spaceId: space.id,
+          guestEmail: guestKey,
+          asOwner: viewingAsOwner,
+          markRead: true,
+        }).then(() => {
+          lastMarkReadAt = Date.now();
+        });
       }
       setMessages((current) => {
         const remote = serverThread.messages.map((message) => ({

@@ -629,11 +629,17 @@ export function resolveReservationSessionEndedAt(input: {
   ownerDecision?: "approved" | "rejected" | null;
   selectedDate: string | null;
   selectedTime: string | null;
-  sessionEndedAt?: Date | null;
+  sessionEndedAt?: Date | string | null;
   now?: Date;
 }): Date | null {
   if (input.sessionEndedAt) {
-    return input.sessionEndedAt;
+    const endedAt =
+      input.sessionEndedAt instanceof Date
+        ? input.sessionEndedAt
+        : new Date(input.sessionEndedAt);
+    if (!Number.isNaN(endedAt.getTime())) {
+      return endedAt;
+    }
   }
   if (input.ownerDecision !== "approved") {
     return null;
@@ -660,7 +666,7 @@ export function isReservationMessagingOpen(input: {
   ownerDecision?: "approved" | "rejected" | null;
   selectedDate: string | null;
   selectedTime: string | null;
-  sessionEndedAt?: Date | null;
+  sessionEndedAt?: Date | string | null;
   now?: Date;
 }): boolean {
   if (input.ownerDecision !== "approved") {

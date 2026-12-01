@@ -4,6 +4,7 @@ import {
   normalizeEmail,
   PROFILE_AVATAR_URL_LOOKUP_MAX,
 } from "@/domain/auth";
+import { requireSessionUser } from "@/lib/session";
 import {
   getProfileAvatarPublicUrls,
   isUserStoreConfigured,
@@ -20,6 +21,11 @@ export async function GET(request: Request) {
         { ok: false, error: "프로필 저장소가 연결되지 않았습니다." },
         { status: 503 },
       );
+    }
+
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     const { searchParams } = new URL(request.url);
