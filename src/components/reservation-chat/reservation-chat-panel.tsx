@@ -94,7 +94,21 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [applicantNickname, setApplicantNickname] = useState("");
   const [decisionPending, setDecisionPending] = useState(false);
   const sendingRef = useRef(false);
+  const imeComposingRef = useRef(false);
+  const ignoreDraftUntilRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  function keepInputFocused() {
+    const node = inputRef.current;
+    if (!node) {
+      return;
+    }
+    // Keep the mobile keyboard open after send / submit button tap.
+    window.requestAnimationFrame(() => {
+      node.focus({ preventScroll: true });
+    });
+  }
   const displayNickname = viewingAsOwner
     ? applicantNickname || "손님"
     : applicantNickname || user?.nickname || "";
@@ -797,10 +811,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       ? createRestaurantMessage(text)
       : createGuestMessage(text);
     sendingRef.current = true;
+    // Swallow trailing IME commit into the cleared field (e.g. leftover "ㅏ").
+    ignoreDraftUntilRef.current = Date.now() + 200;
     setDraft("");
     setMessages((current) =>
       [...current, nextMessage].sort(compareChatMessagesByTime),
     );
+    keepInputFocused();
 
     // Append-only on the server — never replace the full thread on send.
     void (async () => {
@@ -822,6 +839,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         setDraft(text);
       }
       sendingRef.current = false;
+      keepInputFocused();
     })();
   }
 
@@ -939,15 +957,37 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             </label>
             <div className="flex items-end gap-2">
               <textarea
+                ref={inputRef}
                 id="reservation-chat-input"
                 rows={1}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    sendMessage();
+                onChange={(event) => {
+                  if (Date.now() < ignoreDraftUntilRef.current) {
+                    setDraft("");
+                    return;
                   }
+                  setDraft(event.target.value);
+                }}
+                onCompositionStart={() => {
+                  imeComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  imeComposingRef.current = false;
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey) {
+                    return;
+                  }
+                  // Korean/Japanese IME: Enter confirms composition — do not send yet.
+                  if (
+                    event.nativeEvent.isComposing ||
+                    event.keyCode === 229 ||
+                    imeComposingRef.current
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  sendMessage();
                 }}
                 placeholder="메시지를 입력하세요"
                 className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text placeholder:text-rsvd-text-muted"
@@ -956,6 +996,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 type="submit"
                 disabled={!draft.trim()}
                 aria-label="보내기"
+                onMouseDown={(event) => {
+                  // Prevent button focus steal so the keyboard stays open on mobile.
+                  event.preventDefault();
+                }}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-brand text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
               >
                 <SendArrowIcon />
