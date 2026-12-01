@@ -28,6 +28,13 @@ export type HeaderChatNotice =
       /** Present when count === 1. */
       senderNickname: string | null;
       target: HeaderChatNoticeTarget | null;
+    }
+  | {
+      kind: "owner_pending_reservations";
+      /** Submitted requests still awaiting approve/reject. */
+      count: number;
+      /** Always null — open the reservation-chat list. */
+      target: null;
     };
 
 export type UnreadReservationRequestItem = {
@@ -69,26 +76,35 @@ export function peerMessagesNoticeLabel(
   return `메세지 ${safeCount}개 도착`;
 }
 
+export function pendingOwnerReservationsNoticeLabel(count: number): string {
+  const safeCount = Math.max(1, Math.floor(count));
+  return `대기중인 예약 ${safeCount}건이 있습니다.`;
+}
+
 export function labelForHeaderChatNotice(notice: HeaderChatNotice): string {
   if (notice.kind === "owner_reservation_requests") {
     return ownerReservationRequestsNoticeLabel(notice.spaceName, notice.count);
+  }
+  if (notice.kind === "owner_pending_reservations") {
+    return pendingOwnerReservationsNoticeLabel(notice.count);
   }
   return peerMessagesNoticeLabel(notice.count, notice.senderNickname);
 }
 
 /**
- * Owner: unread reservation requests win over peer messages.
- * Guest / otherwise: peer messages only.
+ * Owner priority: unread reservation requests → unread peer messages →
+ * pending approve/reject. Guest / otherwise: peer messages only.
  */
 export function selectHeaderChatNotice(input: {
   unreadReservationRequests: UnreadReservationRequestItem[];
   unreadPeerMessages: UnreadPeerMessageItem[];
+  pendingOwnerReservationCount?: number;
 }): HeaderChatNotice | null {
   const requests = [...input.unreadReservationRequests].sort(
     (a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt),
   );
   if (requests.length > 0) {
-    const latest = requests[0];
+    const latest = requests[0]!;
     return {
       kind: "owner_reservation_requests",
       count: requests.length,
@@ -109,28 +125,41 @@ export function selectHeaderChatNotice(input: {
   const messages = [...input.unreadPeerMessages].sort(
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
   );
-  if (messages.length === 0) {
-    return null;
+  if (messages.length > 0) {
+    const latest = messages[0]!;
+    return {
+      kind: "messages",
+      count: messages.length,
+      senderNickname:
+        messages.length === 1
+          ? latest.senderNickname.trim() || latest.spaceName
+          : null,
+      target:
+        messages.length === 1
+          ? {
+              spaceId: latest.spaceId,
+              spaceName: latest.spaceName,
+              asOwner: latest.asOwner,
+              guestEmail: latest.guestEmail,
+              senderNickname: latest.senderNickname.trim() || latest.spaceName,
+            }
+          : null,
+    };
   }
-  const latest = messages[0];
-  return {
-    kind: "messages",
-    count: messages.length,
-    senderNickname:
-      messages.length === 1
-        ? latest.senderNickname.trim() || latest.spaceName
-        : null,
-    target:
-      messages.length === 1
-        ? {
-            spaceId: latest.spaceId,
-            spaceName: latest.spaceName,
-            asOwner: latest.asOwner,
-            guestEmail: latest.guestEmail,
-            senderNickname: latest.senderNickname.trim() || latest.spaceName,
-          }
-        : null,
-  };
+
+  const pending = Math.max(
+    0,
+    Math.floor(Number(input.pendingOwnerReservationCount) || 0),
+  );
+  if (pending > 0) {
+    return {
+      kind: "owner_pending_reservations",
+      count: pending,
+      target: null,
+    };
+  }
+
+  return null;
 }
 
 /** Count peer-role messages after a last-read watermark. */

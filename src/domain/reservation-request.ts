@@ -5,6 +5,9 @@
 
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
 
+/** Owner decision on a submitted reservation request. */
+export type ReservationOwnerDecision = "approved" | "rejected";
+
 export type ReservationRequestRecord = {
   id: string;
   spaceId: string;
@@ -18,8 +21,20 @@ export type ReservationRequestRecord = {
   ownerLastReadAt: string | null;
   /** Guest last-read watermark for peer (restaurant) messages. */
   guestLastReadAt: string | null;
+  /** Null while approve/reject is still pending. */
+  ownerDecision: ReservationOwnerDecision | null;
   thread: PersistedReservationChatThread;
 };
+
+/** Submitted request still waiting for owner approve/reject. */
+export function isReservationRequestAwaitingOwnerDecision(
+  record: Pick<ReservationRequestRecord, "ownerDecision" | "thread">,
+): boolean {
+  if (record.ownerDecision === "approved" || record.ownerDecision === "rejected") {
+    return false;
+  }
+  return Boolean(record.thread.requestSubmitted);
+}
 
 export type OwnerReservationRequestNotice = {
   id: string;

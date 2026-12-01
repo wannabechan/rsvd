@@ -195,6 +195,7 @@ export function listGuestReservationChatDashboardItems(
     const lastMessageAt =
       lastMessage?.createdAt.toISOString() ??
       thread.lastActivityAt.toISOString();
+    const lastRole = lastMessage?.role;
     items.push({
       id: `guest:${thread.spaceId}`,
       spaceId: thread.spaceId,
@@ -205,6 +206,9 @@ export function listGuestReservationChatDashboardItems(
       ),
       asOwner: false,
       guestNickname: thread.applicantNickname.trim() || undefined,
+      // Local guest cache has no read watermark — treat restaurant reply as unread.
+      hasUnread: lastRole === "restaurant",
+      isPendingDecision: Boolean(thread.requestSubmitted),
     });
   }
   return items;

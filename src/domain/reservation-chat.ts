@@ -246,14 +246,34 @@ export type ReservationChatDashboardItem = {
   asOwner: boolean;
   guestEmail?: string;
   guestNickname?: string;
+  /** Unread peer request/message for the viewer. */
+  hasUnread?: boolean;
+  /** Submitted request still awaiting owner approve/reject. */
+  isPendingDecision?: boolean;
 };
 
+/**
+ * Dashboard order:
+ * 1) unread chats
+ * 2) pending approve/reject
+ * 3) most recent activity
+ */
 export function sortReservationChatDashboardItems(
   items: ReservationChatDashboardItem[],
 ): ReservationChatDashboardItem[] {
-  return [...items].sort(
-    (a, b) => Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt),
-  );
+  return [...items].sort((a, b) => {
+    const aUnread = a.hasUnread ? 1 : 0;
+    const bUnread = b.hasUnread ? 1 : 0;
+    if (bUnread !== aUnread) {
+      return bUnread - aUnread;
+    }
+    const aPending = a.isPendingDecision ? 1 : 0;
+    const bPending = b.isPendingDecision ? 1 : 0;
+    if (bPending !== aPending) {
+      return bPending - aPending;
+    }
+    return Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt);
+  });
 }
 
 /** Reservation-chat dashboard room title. */

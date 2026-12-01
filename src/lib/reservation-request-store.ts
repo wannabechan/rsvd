@@ -22,9 +22,11 @@ import {
   type PersistedReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import {
+  isReservationRequestAwaitingOwnerDecision,
   listUnreadOwnerNotices,
   reservationRequestId,
   type OwnerReservationRequestNotice,
+  type ReservationOwnerDecision,
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
 import {
@@ -117,6 +119,8 @@ export async function upsertReservationRequest(input: {
     guestLastReadAt: markUnread
       ? threadActivityAt
       : (existing?.guestLastReadAt ?? threadActivityAt),
+    // Fresh submit clears any prior approve/reject; sync keeps existing decision.
+    ownerDecision: markUnread ? null : (existing?.ownerDecision ?? null),
     thread: {
       ...input.thread,
       spaceId: space.id,
@@ -512,10 +516,14 @@ export async function getHeaderChatNoticeForUser(input: {
 
   const unreadReservationRequests: UnreadReservationRequestItem[] = [];
   const unreadPeerMessages: UnreadPeerMessageItem[] = [];
+  let pendingOwnerReservationCount = 0;
 
   if (input.ownerVerified) {
     const ownerRecords = await listInboxRecordsForOwner(email);
     for (const record of ownerRecords) {
+      if (isReservationRequestAwaitingOwnerDecision(record)) {
+        pendingOwnerReservationCount += 1;
+      }
       if (!record.ownerSeenAt) {
         unreadReservationRequests.push({
           spaceId: record.spaceId,
@@ -570,6 +578,7 @@ export async function getHeaderChatNoticeForUser(input: {
   return selectHeaderChatNotice({
     unreadReservationRequests,
     unreadPeerMessages,
+    pendingOwnerReservationCount,
   });
 }
 
@@ -697,6 +706,14 @@ function normalizeRecord(
       typeof raw.guestLastReadAt === "string" && raw.guestLastReadAt
         ? raw.guestLastReadAt
         : null,
+    ownerDecision: parseOwnerDecision(raw.ownerDecision),
     thread: serializeReservationChatThread(thread),
   };
+}
+
+function parseOwnerDecision(value: unknown): ReservationOwnerDecision | null {
+  if (value === "approved" || value === "rejected") {
+    return value;
+  }
+  return null;
 }

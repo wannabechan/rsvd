@@ -12,12 +12,14 @@ import {
 } from "@/data/reservation-chat-client";
 import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-client";
 import { normalizeEmail } from "@/domain/auth";
+import { listUnreadPeerMessagesFromThread } from "@/domain/header-chat-notices";
 import {
   reservationChatDashboardRoomTitle,
   reservationChatPreviewFromText,
   sortReservationChatDashboardItems,
   type ReservationChatDashboardItem,
 } from "@/domain/reservation-chat";
+import { isReservationRequestAwaitingOwnerDecision } from "@/domain/reservation-request";
 import { routes } from "@/lib/routes";
 
 export function ReservationChatDashboard() {
@@ -118,6 +120,23 @@ export function ReservationChatDashboard() {
           const preview = reservationChatPreviewFromText(
             typeof lastMessage?.text === "string" ? lastMessage.text : "",
           );
+          const unreadPeerCount = listUnreadPeerMessagesFromThread({
+            messages: messages.map((message) => ({
+              role: typeof message.role === "string" ? message.role : "",
+              createdAt:
+                typeof message.createdAt === "string" ? message.createdAt : "",
+              text: typeof message.text === "string" ? message.text : "",
+            })),
+            peerRole: "guest",
+            lastReadAt: request.ownerLastReadAt ?? request.ownerSeenAt,
+            spaceId: request.spaceId,
+            spaceName: request.spaceName,
+            asOwner: true,
+            guestEmail: request.guestEmail,
+            senderNickname: request.guestNickname,
+          }).length;
+          const hasUnread =
+            !request.ownerSeenAt || unreadPeerCount > 0;
           const item: ReservationChatDashboardItem = {
             id: `owner:${request.id}`,
             spaceId: request.spaceId,
@@ -127,6 +146,9 @@ export function ReservationChatDashboard() {
             asOwner: true,
             guestEmail: request.guestEmail,
             guestNickname: request.guestNickname,
+            hasUnread,
+            isPendingDecision:
+              isReservationRequestAwaitingOwnerDecision(request),
           };
           const existing = merged.get(item.id);
           if (
