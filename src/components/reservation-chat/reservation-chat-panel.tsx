@@ -1053,6 +1053,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     sessionEndedAt,
     now: new Date(nowMs),
   });
+  /** Guest-only start/stop CTA — never on owner chat outside decision/messaging. */
+  const showGuestReservationStartFooter =
+    !viewingAsOwner && !messageInputEnabled && !showOwnerRequestPresets;
+  const showBottomChrome =
+    showOwnerRequestPresets ||
+    showGuestReservationStartFooter ||
+    messageInputEnabled;
   const sharedSlotChipLabel = formatSharedReservationSlotChipLabel(
     selectedDate,
     selectedTime,
@@ -1099,7 +1106,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-rsvd-bg">
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4"
+        className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-4 ${
+          showBottomChrome
+            ? "pb-4"
+            : "pb-[max(1rem,env(safe-area-inset-bottom))]"
+        }`}
         aria-label={`${space.name} 예약챗`}
       >
         <div className="flex flex-col gap-3">
@@ -1158,6 +1169,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         </div>
       </div>
 
+      {showBottomChrome ? (
       <div className="shrink-0 border-t border-rsvd-border bg-rsvd-surface px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {showOwnerRequestPresets ? (
           <div className="mb-0 flex min-h-11 flex-wrap items-center gap-2">
@@ -1177,7 +1189,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               {RESERVATION_OWNER_APPROVE_BUTTON_LABEL}
             </button>
           </div>
-        ) : messageInputEnabled ? null : (
+        ) : null}
+        {showGuestReservationStartFooter ? (
           <div className="flex min-h-11 flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1196,7 +1209,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               {isReservationActive ? "예약중단" : "예약하기"}
             </button>
           </div>
-        )}
+        ) : null}
         {messageInputEnabled ? (
           <div>
             {sharedSlotChipLabel ? (
@@ -1338,6 +1351,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
           </div>
         ) : null}
       </div>
+      ) : null}
     </div>
   );
 }
