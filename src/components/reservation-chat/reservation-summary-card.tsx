@@ -2,7 +2,6 @@
 
 import {
   formatReservationSummaryLines,
-  RESERVATION_CONFIRMED_CANCELLED_TITLE_SUFFIX,
   RESERVATION_CONFIRMED_SUMMARY_FOOTER_LABEL,
   RESERVATION_CONFIRMED_SUMMARY_TITLE,
   RESERVATION_REQUEST_BUTTON_LABEL,
@@ -22,7 +21,7 @@ type ReservationSummaryCardProps = {
   emphasized?: boolean;
   /** Owner-approved confirmation variant. */
   variant?: "request" | "confirmed";
-  /** Cancel/reject-done archived booking — title suffix + struck footer. */
+  /** Cancel/reject-done log — strike content + footer (no title suffix). */
   cancelled?: boolean;
 };
 
@@ -40,16 +39,15 @@ export function ReservationSummaryCard({
   // After cancel-done, both variants return to default surface colors.
   const invert = emphasized;
   const title = isConfirmed
-    ? cancelled
-      ? `${RESERVATION_CONFIRMED_SUMMARY_TITLE} ${RESERVATION_CONFIRMED_CANCELLED_TITLE_SUFFIX}`
-      : RESERVATION_CONFIRMED_SUMMARY_TITLE
+    ? RESERVATION_CONFIRMED_SUMMARY_TITLE
     : RESERVATION_SUMMARY_TITLE;
   const footerLabel = isConfirmed
     ? RESERVATION_CONFIRMED_SUMMARY_FOOTER_LABEL
     : requested
       ? RESERVATION_REQUEST_DONE_BUTTON_LABEL
       : RESERVATION_REQUEST_BUTTON_LABEL;
-  const footerDisabled = isConfirmed || requested;
+  const footerDisabled = isConfirmed || requested || cancelled;
+  const struck = cancelled ? "line-through" : undefined;
 
   return (
     <div
@@ -59,14 +57,16 @@ export function ReservationSummaryCard({
           : "border-rsvd-border bg-rsvd-surface text-rsvd-text"
       }`}
       aria-label={
-        isConfirmed
-          ? cancelled
+        cancelled
+          ? isConfirmed
             ? "취소된 확정 예약 정보"
-            : "확정 예약 정보"
-          : "예약 요약"
+            : "취소된 예약 요약"
+          : isConfirmed
+            ? "확정 예약 정보"
+            : "예약 요약"
       }
     >
-      <div className="text-sm leading-relaxed">
+      <div className={`text-sm leading-relaxed ${struck ?? ""}`}>
         <p>{title}</p>
         <p className="mt-0" aria-hidden="true">
           &nbsp;
@@ -85,16 +85,14 @@ export function ReservationSummaryCard({
       <button
         type="button"
         disabled={footerDisabled}
-        onClick={isConfirmed ? undefined : onRequest}
+        onClick={isConfirmed || cancelled ? undefined : onRequest}
         className={`inline-flex h-11 w-full items-center justify-center rounded-full text-sm font-medium transition ${
           invert
             ? "bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint disabled:bg-rsvd-surface/80 disabled:text-rsvd-disabled-text"
             : "bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
         }`}
       >
-        <span className={cancelled && isConfirmed ? "line-through" : undefined}>
-          {footerLabel}
-        </span>
+        <span className={struck}>{footerLabel}</span>
       </button>
     </div>
   );

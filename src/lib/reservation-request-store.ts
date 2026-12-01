@@ -20,6 +20,7 @@ import {
   createReservationDayMorningMessage,
   createReservationFreeChatOpenMessage,
   filterReservationChatMessagesForViewer,
+  isReservationCancelOrRejectDoneMessageId,
   isReservationDayMorningDue,
   isReservationMessagingOpen,
   isSharedReservationSlotChipDisabled,
@@ -236,14 +237,17 @@ export async function upsertReservationRequest(input: {
     input.thread.messages,
   );
   const guestIds = new Set(guestSafeMessages.map((row) => row.id));
-  const preservedRestaurantMessages = (existing?.thread.messages ?? []).filter(
+  // Keep restaurant/confirmed rows and cancel/reject-done boundaries that the
+  // guest payload omitted — otherwise past-cycle archive loses its anchor.
+  const preservedHistoryMessages = (existing?.thread.messages ?? []).filter(
     (row) =>
       !guestIds.has(row.id) &&
       (row.role === "restaurant" ||
-        Boolean(row.showReservationConfirmedSummary)),
+        Boolean(row.showReservationConfirmedSummary) ||
+        isReservationCancelOrRejectDoneMessageId(row.id)),
   );
   const mergedHistory = trimReservationChatMessagesToCap(
-    [...preservedRestaurantMessages, ...guestSafeMessages].sort(
+    [...preservedHistoryMessages, ...guestSafeMessages].sort(
       compareChatMessageRowsByTime,
     ),
   );
@@ -967,7 +971,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
     const stampedMessages = summaryFields
       ? stampReservationSummaryOnMessages(messages, summaryFields)
       : messages;
-    // Drop interactive wizards from the cancelled session; summary/confirmed cards stay.
+    // Drop interactive wizards; keep summary/confirmed as cancelled-booking log.
     const archivedMessages = stampedMessages.map((row) =>
       row.showContactForm || row.showDatePicker
         ? {
@@ -1106,6 +1110,7 @@ export async function applyOwnerReservationRejectFlowStep(input: {
     const stampedMessages = summaryFields
       ? stampReservationSummaryOnMessages(messages, summaryFields)
       : messages;
+    // Keep request summary as cancelled log until the next cycle archives it.
     const archivedMessages = stampedMessages.map((row) =>
       row.showContactForm || row.showDatePicker
         ? {
@@ -1358,10 +1363,12 @@ export async function setReservationOwnerDecision(input: {
       record.thread.applicantNickname || record.guestNickname || "회원",
     contactPhone: record.thread.contactPhone || revived.contactPhone || "",
   });
-  const decisionMessages = trimReservationChatMessagesToCap([
-    ...existingMessages,
-    ...appendedDecisionMessages,
-  ]);
+  const decisionMessages = archivePastReservationCardWidgets(
+    trimReservationChatMessagesToCap([
+      ...existingMessages,
+      ...appendedDecisionMessages,
+    ]),
+  );
   const thread: PersistedReservationChatThread = {
     ...record.thread,
     spaceId: space.id,

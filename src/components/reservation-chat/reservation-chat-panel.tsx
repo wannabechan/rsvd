@@ -29,6 +29,7 @@ import {
 } from "@/domain/auth";
 import {
   archiveAllReservationCardWidgets,
+  archivePastReservationCardWidgets,
   createGuestMessage,
   createGuestReservationCancelFlowMessage,
   createOwnerReservationRejectFlowMessage,
@@ -1111,9 +1112,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       displayNickname,
       space.name,
     );
+    const archived = archivePastReservationCardWidgets(messages);
     const stamped = confirmedFields
-      ? stampReservationSummaryOnMessages(messages, confirmedFields)
-      : messages;
+      ? stampReservationSummaryOnMessages(archived, confirmedFields)
+      : archived;
     const nextMessages = [...stamped, confirmedMessage, freeChatMessage];
     const endedAt = resolveReservationSessionEndedAt({
       ownerDecision: "approved",
@@ -2155,10 +2157,10 @@ function ChatBubble({
                     ownerDecision,
                   })
             }
-            cancelled={
-              Boolean(message.showReservationConfirmedSummary) &&
-              hasGuestCancelDoneAfterMessage(message.id, threadMessages)
-            }
+            cancelled={hasGuestCancelDoneAfterMessage(
+              message.id,
+              threadMessages,
+            )}
             variant={
               message.showReservationConfirmedSummary ? "confirmed" : "request"
             }

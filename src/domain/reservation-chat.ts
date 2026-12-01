@@ -1009,9 +1009,6 @@ export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 export const RESERVATION_CONFIRMED_SUMMARY_TITLE =
   "아래의 예약이 확정되었습니다.";
 
-/** Suffix on confirmed-card title after cancel/reject-done. */
-export const RESERVATION_CONFIRMED_CANCELLED_TITLE_SUFFIX = "(취소 건)";
-
 /** CTA on the final reservation summary card. */
 export const RESERVATION_REQUEST_BUTTON_LABEL = "예약 요청하기";
 
