@@ -157,6 +157,47 @@ export function formatSpaceAddressClipboardText(input: {
   return `[${name}] ${address} - ${pageUrl}`;
 }
 
+function compareSpacesByHomeFeedTail(
+  a: SpaceItem,
+  b: SpaceItem,
+  interestRegions: readonly string[],
+): number {
+  const regions = interestRegions.filter((label) => label.trim().length > 0);
+  if (regions.length > 0) {
+    const aMatch = spaceMatchesAnyInterestRegion(a.address, regions) ? 1 : 0;
+    const bMatch = spaceMatchesAnyInterestRegion(b.address, regions) ? 1 : 0;
+    if (bMatch !== aMatch) {
+      return bMatch - aMatch;
+    }
+  }
+
+  const aReserved = Date.parse(a.lastReservedAt) || 0;
+  const bReserved = Date.parse(b.lastReservedAt) || 0;
+  if (bReserved !== aReserved) {
+    return bReserved - aReserved;
+  }
+
+  const aLiked = Date.parse(a.lastLikedAt) || 0;
+  const bLiked = Date.parse(b.lastLikedAt) || 0;
+  if (bLiked !== aLiked) {
+    return bLiked - aLiked;
+  }
+
+  const aReservationCount = Number(a.totalReservationCount) || 0;
+  const bReservationCount = Number(b.totalReservationCount) || 0;
+  if (bReservationCount !== aReservationCount) {
+    return bReservationCount - aReservationCount;
+  }
+
+  const aLikeCount = Number(a.totalLikeCount) || 0;
+  const bLikeCount = Number(b.totalLikeCount) || 0;
+  if (bLikeCount !== aLikeCount) {
+    return bLikeCount - aLikeCount;
+  }
+
+  return a.name.localeCompare(b.name, "ko");
+}
+
 /**
  * Home feed (below 내 단골) order:
  * 1) interest-region match (skipped when regions empty)
@@ -170,43 +211,39 @@ export function sortSpacesForHomeFeed(
   spaces: SpaceItem[],
   interestRegions: readonly string[] = [],
 ): SpaceItem[] {
-  const regions = interestRegions.filter((label) => label.trim().length > 0);
-  const useRegions = regions.length > 0;
+  return [...spaces].sort((a, b) =>
+    compareSpacesByHomeFeedTail(a, b, interestRegions),
+  );
+}
 
+/**
+ * 「내가 애정하는 단골집」 order:
+ * 1) upcoming approved visit soonest-first (booked spaces before unbooked)
+ * 2) interest-region match (skipped when regions empty)
+ * 3) most recently reserved
+ * 4) most recently liked
+ * 5) cumulative reservations
+ * 6) cumulative likes
+ * 7) name
+ */
+export function sortMyLikedSpacesForHome(
+  spaces: SpaceItem[],
+  upcomingStartsAtMsBySpaceId: Readonly<Record<string, number>> = {},
+  interestRegions: readonly string[] = [],
+): SpaceItem[] {
   return [...spaces].sort((a, b) => {
-    if (useRegions) {
-      const aMatch = spaceMatchesAnyInterestRegion(a.address, regions) ? 1 : 0;
-      const bMatch = spaceMatchesAnyInterestRegion(b.address, regions) ? 1 : 0;
-      if (bMatch !== aMatch) {
-        return bMatch - aMatch;
-      }
+    const aStart = upcomingStartsAtMsBySpaceId[a.id];
+    const bStart = upcomingStartsAtMsBySpaceId[b.id];
+    const aBooked = typeof aStart === "number" && Number.isFinite(aStart);
+    const bBooked = typeof bStart === "number" && Number.isFinite(bStart);
+    if (aBooked && bBooked && aStart !== bStart) {
+      // 다가오는 예약일: sooner visit first.
+      return aStart - bStart;
     }
-
-    const aReserved = Date.parse(a.lastReservedAt) || 0;
-    const bReserved = Date.parse(b.lastReservedAt) || 0;
-    if (bReserved !== aReserved) {
-      return bReserved - aReserved;
+    if (aBooked !== bBooked) {
+      return aBooked ? -1 : 1;
     }
-
-    const aLiked = Date.parse(a.lastLikedAt) || 0;
-    const bLiked = Date.parse(b.lastLikedAt) || 0;
-    if (bLiked !== aLiked) {
-      return bLiked - aLiked;
-    }
-
-    const aReservationCount = Number(a.totalReservationCount) || 0;
-    const bReservationCount = Number(b.totalReservationCount) || 0;
-    if (bReservationCount !== aReservationCount) {
-      return bReservationCount - aReservationCount;
-    }
-
-    const aLikeCount = Number(a.totalLikeCount) || 0;
-    const bLikeCount = Number(b.totalLikeCount) || 0;
-    if (bLikeCount !== aLikeCount) {
-      return bLikeCount - aLikeCount;
-    }
-
-    return a.name.localeCompare(b.name, "ko");
+    return compareSpacesByHomeFeedTail(a, b, interestRegions);
   });
 }
 
@@ -229,14 +266,15 @@ export function sortSpacesByRecentReservationDesc(spaces: SpaceItem[]): SpaceIte
   return sortSpacesForHomeFeed(spaces, []);
 }
 
-/** Spaces the current user liked, ordered by home-feed rules without region boost. */
+/** Spaces the current user liked, ordered by my-liked home rules (no visit map). */
 export function filterSpacesByLikedIds(
   spaces: SpaceItem[],
   likedSpaceIds: readonly string[],
 ): SpaceItem[] {
   const liked = new Set(likedSpaceIds);
-  return sortSpacesForHomeFeed(
+  return sortMyLikedSpacesForHome(
     spaces.filter((space) => liked.has(space.id)),
+    {},
     [],
   );
 }

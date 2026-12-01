@@ -76,11 +76,15 @@ export type UpcomingReservationSpaceCard = {
   space: SpaceItem;
   dateKey: string;
   time: string;
+  startsAtMs: number;
   slotLabel: string;
   slotLabelBlink: boolean;
 };
 
-/** Unique spaces in next-reservation order (first upcoming per space). */
+/**
+ * 「다가오는 단골집 예약」 cards: one per space (soonest visit),
+ * sorted by reservation start soonest-first.
+ */
 export function cardsForUpcomingReservations(
   upcoming: readonly UpcomingGuestReservation[],
   spacesById: ReadonlyMap<string, SpaceItem>,
@@ -88,6 +92,7 @@ export function cardsForUpcomingReservations(
 ): UpcomingReservationSpaceCard[] {
   const seen = new Set<string>();
   const result: UpcomingReservationSpaceCard[] = [];
+  // `upcoming` is already soonest-first — keep the first hit per space.
   for (const row of upcoming) {
     if (seen.has(row.spaceId)) {
       continue;
@@ -101,6 +106,7 @@ export function cardsForUpcomingReservations(
       space,
       dateKey: row.dateKey,
       time: row.time,
+      startsAtMs: row.startsAtMs,
       slotLabel: formatUpcomingReservationSlotLabel(
         row.dateKey,
         row.time,
@@ -109,7 +115,7 @@ export function cardsForUpcomingReservations(
       slotLabelBlink: shouldBlinkUpcomingReservationSlot(row.dateKey, now),
     });
   }
-  return result;
+  return result.sort((a, b) => a.startsAtMs - b.startsAtMs);
 }
 
 /** `M월 D일 HH:mm (n명)` — no ellipsis; used on upcoming reservation cards. */

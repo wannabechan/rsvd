@@ -14,6 +14,7 @@ import {
 } from "@/domain/profile-calendar";
 import {
   MY_LIKED_SPACES_EMPTY_MESSAGE,
+  sortMyLikedSpacesForHome,
   sortSpacesForHomeFeed,
   spaceMatchesHomeSearchQuery,
   type SpaceItem,
@@ -37,6 +38,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
   >({});
   const [favoriteReservationBlinkBySpaceId, setFavoriteReservationBlinkBySpaceId] =
     useState<Record<string, boolean>>({});
+  const [favoriteUpcomingStartsAtBySpaceId, setFavoriteUpcomingStartsAtBySpaceId] =
+    useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!lovedSearchOpen) {
@@ -49,6 +52,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
     if (!isReady || !isLoggedIn) {
       setFavoriteReservationLabels({});
       setFavoriteReservationBlinkBySpaceId({});
+      setFavoriteUpcomingStartsAtBySpaceId({});
       return;
     }
     let cancelled = false;
@@ -61,21 +65,23 @@ export function SpaceList({ spaces }: SpaceListProps) {
       if (!result.ok) {
         setFavoriteReservationLabels({});
         setFavoriteReservationBlinkBySpaceId({});
+        setFavoriteUpcomingStartsAtBySpaceId({});
         return;
       }
       const upcoming = listUpcomingApprovedGuestReservations(result.requests);
       const labels = homeFavoriteReservationLabelsBySpaceId(upcoming);
       const blinks: Record<string, boolean> = {};
-      const seen = new Set<string>();
+      const startsAt: Record<string, number> = {};
       for (const row of upcoming) {
-        if (seen.has(row.spaceId)) {
+        if (startsAt[row.spaceId] != null) {
           continue;
         }
-        seen.add(row.spaceId);
+        startsAt[row.spaceId] = row.startsAtMs;
         blinks[row.spaceId] = shouldBlinkUpcomingReservationSlot(row.dateKey);
       }
       setFavoriteReservationLabels(labels);
       setFavoriteReservationBlinkBySpaceId(blinks);
+      setFavoriteUpcomingStartsAtBySpaceId(startsAt);
     }
 
     void loadFavoriteReservations();
@@ -96,7 +102,11 @@ export function SpaceList({ spaces }: SpaceListProps) {
     );
   }
 
-  const myLikedSpaces = patchedSpaces.filter((space) => space.likedByCurrentUser);
+  const myLikedSpaces = sortMyLikedSpacesForHome(
+    patchedSpaces.filter((space) => space.likedByCurrentUser),
+    favoriteUpcomingStartsAtBySpaceId,
+    interestRegions,
+  );
   const otherSpaces = platformSpaces.filter((space) => !space.likedByCurrentUser);
   const filteredOtherSpaces = lovedSearchOpen
     ? otherSpaces.filter((space) =>

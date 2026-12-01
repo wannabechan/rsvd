@@ -13,6 +13,9 @@ import { routes } from "@/lib/routes";
 
 const LIKE_ICON_SIZE_CLASS = "h-[1.05rem] w-[1.05rem]";
 const MAX_RESERVER_AVATARS = 7;
+/** Address and reservation-slot lines share identical type size. */
+const SPACE_CARD_META_LINE_CLASS =
+  "-mt-[2px] text-[0.84rem] font-normal leading-normal text-rsvd-text";
 
 type SpaceCardProps = {
   space: SpaceItem;
@@ -124,7 +127,7 @@ export function SpaceCard({
 
       {slotText ? (
         <p
-          className={`-mt-[2px] text-[0.84rem] font-normal break-keep text-rsvd-text ${
+          className={`break-keep ${SPACE_CARD_META_LINE_CLASS} ${
             slotLabelBlink ? "rsvd-status-blink text-rsvd-danger" : ""
           }`}
         >
@@ -135,7 +138,7 @@ export function SpaceCard({
           spaceId={space.id}
           name={space.name}
           address={space.address}
-          className="-mt-[2px] truncate text-[0.84rem] font-normal text-rsvd-text"
+          className={`truncate ${SPACE_CARD_META_LINE_CLASS}`}
         />
       )}
 
