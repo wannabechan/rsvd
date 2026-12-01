@@ -179,7 +179,7 @@ export function ReservationDateCalendar({
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-1 overflow-visible">
         {days.map((day, index) => {
           if (!day) {
             return <span key={`empty-${index}`} className="h-9" />;
@@ -213,7 +213,7 @@ export function ReservationDateCalendar({
                 }
                 onSelectDate(dateKey);
               }}
-              className={`relative inline-flex h-9 items-center justify-center rounded-full text-sm transition ${
+              className={`relative inline-flex h-9 items-center justify-center overflow-visible rounded-full text-sm transition ${
                 isToday ? "font-bold" : ""
               } ${
                 isSelected
@@ -227,7 +227,7 @@ export function ReservationDateCalendar({
                         }`
               }`}
             >
-              <span className="relative inline-flex items-center justify-center">
+              <span className="relative inline-flex items-center justify-center overflow-visible">
                 {isToday ? (
                   <span className="text-[0.55rem] font-bold leading-none tracking-tight">
                     TODAY
@@ -238,19 +238,23 @@ export function ReservationDateCalendar({
                 {availability === "soldOut" ? (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center text-current"
+                    className="pointer-events-none absolute top-1/2 left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center text-current"
                   >
-                    {/* 200% of prior 2.793rem mark; 1px stroke; inherits date color */}
+                    {/*
+                      Size vs day cell (h-9): 200% of prior visible mark ≈ 4.5rem.
+                      Must overflow the cell — clipping made rem bumps look identical.
+                    */}
                     <svg
                       viewBox="0 0 24 24"
-                      className="h-[5.586rem] w-[5.586rem]"
+                      className="h-[4.5rem] w-[4.5rem] overflow-visible"
                       fill="none"
                     >
                       <path
-                        d="M5 5l14 14M19 5L5 19"
+                        d="M3 3l18 18M21 3L3 21"
                         stroke="currentColor"
                         strokeWidth="1"
                         strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
                       />
                     </svg>
                   </span>

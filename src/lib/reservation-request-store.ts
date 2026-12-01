@@ -494,6 +494,8 @@ export async function listGuestReservationRequests(
   guestEmail: string,
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
+  // Thread keys can exist while guest-inbox ids were wiped / skipped — repair.
+  await ensureGuestInboxForEmail(guestEmail);
   const records = await listGuestInboxRecords(guestEmail);
   return records
     .map((record) => presentReservationRequestForViewer(record, "guest"))
@@ -502,6 +504,30 @@ export async function listGuestReservationRequests(
       const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
       return bMs - aMs;
     });
+}
+
+/**
+ * Ensure every live thread for this guest is indexed in their guest inbox
+ * (list UI reads the inbox; space detail reads the thread key directly).
+ */
+async function ensureGuestInboxForEmail(guestEmail: string): Promise<void> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return;
+  }
+  const spaces = await listCatalogSpaces();
+  await Promise.all(
+    spaces.map(async (space) => {
+      const record = await readThreadRecord(space.id, normalized);
+      if (!record) {
+        return;
+      }
+      if ((record.thread.messages?.length ?? 0) === 0) {
+        return;
+      }
+      await addInboxIdToKey(guestInboxKey(normalized), record.id);
+    }),
+  );
 }
 
 /** Hide counterpart-private cancel/reject mid-wizard rows in API payloads. */
