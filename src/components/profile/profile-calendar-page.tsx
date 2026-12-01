@@ -240,18 +240,18 @@ function ProfileMonthCalendar({
           const isVisitReserved = reservedDateKeys.has(dateKey);
           const teamCount = ownerTeamCountsByDate[dateKey] ?? 0;
           const showTeams = teamCount > 0;
+          // Owner store teams replace the day glyph (and beat visit heart).
           const ariaParts = [`${label} ${day.getDate()}일`];
-          if (isVisitReserved) {
-            ariaParts.push("내 방문 예약");
-          }
           if (showTeams) {
             ariaParts.push(`단골 ${teamCount}팀`);
+          } else if (isVisitReserved) {
+            ariaParts.push("내 방문 예약");
           }
           return (
             <div
               key={dateKey}
-              className={`flex min-h-9 flex-col items-center justify-center gap-0.5 overflow-visible py-0.5 text-sm ${
-                isVisitReserved
+              className={`flex h-9 items-center justify-center overflow-visible text-sm ${
+                showTeams || isVisitReserved
                   ? "text-rsvd-danger"
                   : isToday
                     ? "font-medium text-rsvd-brand"
@@ -259,7 +259,11 @@ function ProfileMonthCalendar({
               }`}
               aria-label={ariaParts.join(", ")}
             >
-              {isVisitReserved ? (
+              {showTeams ? (
+                <span className="text-center text-sm leading-tight text-rsvd-danger">
+                  단골 {teamCount}팀
+                </span>
+              ) : isVisitReserved ? (
                 <span
                   className={`inline-flex items-center justify-center ${RESERVED_HEART_SIZE_CLASS}`}
                 >
@@ -274,13 +278,8 @@ function ProfileMonthCalendar({
                   TODAY
                 </span>
               ) : (
-                <span>{day.getDate()}</span>
+                day.getDate()
               )}
-              {showTeams ? (
-                <span className="text-[0.66rem] font-medium leading-none tracking-tight text-rsvd-brand">
-                  단골 {teamCount}팀
-                </span>
-              ) : null}
             </div>
           );
         })}
