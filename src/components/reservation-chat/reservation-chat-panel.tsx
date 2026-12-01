@@ -17,12 +17,14 @@ import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import {
   appendApprovedReservationMessage,
   fetchReservationRequestThread,
+  fetchSpaceReservationOccupancy,
   submitGuestReservationCancelFlowStep,
   submitOwnerReservationRejectFlowStep,
   submitReservationOwnerDecision,
   submitReservationRequest,
   syncApprovedReservationMessages,
 } from "@/data/reservation-request-client";
+import type { ReservationOccupancyMap } from "@/domain/reservation-availability";
 import {
   formatPhoneDisplay,
   isValidPhone,
@@ -133,6 +135,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [requestSubmitError, setRequestSubmitError] = useState<string | null>(
     null,
   );
+  const [occupancy, setOccupancy] = useState<ReservationOccupancyMap>({});
   const sendingRef = useRef(false);
   const imeComposingRef = useRef(false);
   const ignoreDraftUntilRef = useRef(0);
@@ -797,6 +800,39 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     ownerDecision,
   ]);
 
+  // Live slot occupancy for calendar sold-out / strikethrough.
+  useEffect(() => {
+    if (!threadReady || viewingAsOwner || !user?.email) {
+      return;
+    }
+    let cancelled = false;
+    async function refreshOccupancy() {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      const result = await fetchSpaceReservationOccupancy(space.id);
+      if (cancelled || !result.ok) {
+        return;
+      }
+      setOccupancy(result.occupancy);
+    }
+    void refreshOccupancy();
+    const timer = window.setInterval(() => {
+      void refreshOccupancy();
+    }, 5_000);
+    function onVisible() {
+      if (!document.hidden) {
+        void refreshOccupancy();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [threadReady, viewingAsOwner, user?.email, space.id]);
+
   function isChatListNearBottom(node: HTMLDivElement): boolean {
     return node.scrollHeight - node.scrollTop - node.clientHeight <= 80;
   }
@@ -926,7 +962,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     if (timeConfirmed || requestSubmitted) {
       return;
     }
-    setSelectedTime(time);
+    setSelectedTime(time.trim() || null);
     setSelectedPartySize(null);
   }
 
@@ -1619,6 +1655,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               message={message}
               spaceName={space.name}
               booking={space.booking}
+              occupancy={occupancy}
               nickname={displayNickname}
               guestEmail={guestEmail}
               guestAvatarUrl={guestAvatarUrl}
@@ -1956,6 +1993,7 @@ function ChatBubble({
   message,
   spaceName,
   booking,
+  occupancy = {},
   nickname,
   guestEmail,
   guestAvatarUrl,
@@ -1996,6 +2034,7 @@ function ChatBubble({
   message: ChatMessage;
   spaceName: string;
   booking: SpaceItem["booking"];
+  occupancy?: ReservationOccupancyMap;
   nickname: string;
   guestEmail: string;
   guestAvatarUrl: string;
@@ -2173,6 +2212,7 @@ function ChatBubble({
           <ReservationDateCalendar
             spaceName={spaceName}
             booking={booking}
+            occupancy={occupancy}
             selectedDate={selectedDate}
             selectedTime={selectedTime}
             selectedPartySize={selectedPartySize}

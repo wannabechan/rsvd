@@ -8,6 +8,7 @@ import {
   isReservationRequestStoreConfigured,
   listGuestReservationRequests,
   presentReservationRequestForViewer,
+  ReservationSlotSoldOutError,
   upsertReservationRequest,
 } from "@/lib/reservation-request-store";
 import { requireSessionUser } from "@/lib/session";
@@ -74,13 +75,24 @@ export async function POST(request: Request) {
       revived.isReservationActive = false;
     }
 
-    const record = await upsertReservationRequest({
-      spaceId,
-      guestEmail: normalizeEmail(auth.email),
-      guestNickname: guestNickname.trim() || auth.user.nickname,
-      thread: serializeReservationChatThread(revived),
-      markOwnerUnread,
-    });
+    let record;
+    try {
+      record = await upsertReservationRequest({
+        spaceId,
+        guestEmail: normalizeEmail(auth.email),
+        guestNickname: guestNickname.trim() || auth.user.nickname,
+        thread: serializeReservationChatThread(revived),
+        markOwnerUnread,
+      });
+    } catch (error) {
+      if (error instanceof ReservationSlotSoldOutError) {
+        return NextResponse.json(
+          { ok: false, error: error.message },
+          { status: 409 },
+        );
+      }
+      throw error;
+    }
     if (!record) {
       return NextResponse.json(
         { ok: false, error: "매장을 찾을 수 없습니다." },

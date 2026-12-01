@@ -102,6 +102,28 @@ export function ReservationDateCalendar({
     return listBookableTimeGroups(booking, selectedDate, occupancy);
   }, [booking, occupancy, selectedDate, today]);
 
+  // Drop a selection that became sold out while the picker is still open.
+  useEffect(() => {
+    if (!selectedDate || timeConfirmed) {
+      return;
+    }
+    if (dayAvailability(booking, selectedDate, today, occupancy) !== "available") {
+      onSelectDate(null);
+      return;
+    }
+    if (!selectedTime) {
+      return;
+    }
+    const stillOpen = timeGroups.some((group) =>
+      group.times.some((option) => option.time === selectedTime && !option.soldOut),
+    );
+    if (!stillOpen) {
+      onSelectTime("");
+    }
+    // Parent handlers are recreated each render — gate on selection + occupancy only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
+  }, [booking, occupancy, selectedDate, selectedTime, timeConfirmed, timeGroups, today]);
+
   const partySizes = useMemo(
     () => listAllowedPartySizes(booking),
     [booking],

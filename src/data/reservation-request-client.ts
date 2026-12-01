@@ -3,6 +3,7 @@
  */
 
 import type { HeaderChatNotice } from "@/domain/header-chat-notices";
+import type { ReservationOccupancyMap } from "@/domain/reservation-availability";
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
 import type {
   OwnerReservationRequestNotice,
@@ -81,6 +82,25 @@ export async function fetchOwnerReservationRequestThreads(): Promise<
     }>;
   } catch {
     return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function fetchSpaceReservationOccupancy(
+  spaceId: string,
+): Promise<ApiResult<{ occupancy: ReservationOccupancyMap }>> {
+  try {
+    const response = await fetch(
+      `/api/reservation-requests/occupancy?spaceId=${encodeURIComponent(spaceId)}`,
+      {
+        credentials: "same-origin",
+        cache: "no-store",
+      },
+    );
+    return (await response.json()) as ApiResult<{
+      occupancy: ReservationOccupancyMap;
+    }>;
+  } catch {
+    return { ok: false, error: "예약 가능 여부를 불러오지 못했습니다." };
   }
 }
 

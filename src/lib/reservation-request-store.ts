@@ -38,6 +38,12 @@ import {
   type OwnerReservationRejectReason,
 } from "@/domain/reservation-chat";
 import {
+  buildReservationOccupancyMap,
+  isBookableStartTimeSoldOut,
+  type ReservationOccupancyMap,
+  type SpaceBookingRules,
+} from "@/domain/reservation-availability";
+import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -203,6 +209,8 @@ export async function upsertReservationRequest(input: {
    * Pass false only for non-alerting metadata repairs (never for local re-seed).
    */
   markOwnerUnread?: boolean;
+  /** When false, skip sold-out enforcement (historical one-shot seeds only). */
+  enforceCapacity?: boolean;
 }): Promise<ReservationRequestRecord | null> {
   const guestEmail = normalizeEmail(input.guestEmail);
   if (!guestEmail || !input.spaceId.trim()) {
@@ -289,6 +297,34 @@ export async function upsertReservationRequest(input: {
     return touched;
   }
 
+  // Capacity: pending + approved holds (exclude this guest's prior hold).
+  if (input.enforceCapacity !== false) {
+    const dateKey =
+      typeof input.thread.selectedDate === "string"
+        ? input.thread.selectedDate.trim()
+        : "";
+    const time =
+      typeof input.thread.selectedTime === "string"
+        ? input.thread.selectedTime.trim()
+        : "";
+    if (!dateKey || !time) {
+      return null;
+    }
+    const occupancy = await getSpaceReservationOccupancy(space.id, {
+      excludeGuestEmail: guestEmail,
+    });
+    if (
+      isBookableStartTimeSoldOut(
+        spaceBookingRulesFromAdminSpace(space),
+        dateKey,
+        time,
+        occupancy,
+      )
+    ) {
+      throw new ReservationSlotSoldOutError();
+    }
+  }
+
   // First insert (even if client asked markOwnerUnread:false) must alert owner.
   const markUnread = true;
   const nowIso = new Date().toISOString();
@@ -368,6 +404,66 @@ export async function getReservationRequest(
   guestEmail: string,
 ): Promise<ReservationRequestRecord | null> {
   return readThreadRecord(spaceId, guestEmail);
+}
+
+/** Slot capacity exhausted for the requested start time. */
+export class ReservationSlotSoldOutError extends Error {
+  readonly code = "slot_sold_out" as const;
+  constructor(message = "선택하신 시간은 예약이 마감되었습니다.") {
+    super(message);
+    this.name = "ReservationSlotSoldOutError";
+  }
+}
+
+/**
+ * Occupancy for one space from owner-inbox holds (pending + approved).
+ * Optionally exclude a guest (their own hold) when validating a resubmit.
+ */
+export async function getSpaceReservationOccupancy(
+  spaceId: string,
+  options?: { excludeGuestEmail?: string },
+): Promise<ReservationOccupancyMap> {
+  await ensureReservationRequestBackfills();
+  const space = await getCatalogSpaceById(spaceId.trim());
+  if (!space) {
+    return {};
+  }
+  const adminEmail = normalizeEmail(space.adminEmail);
+  if (!adminEmail) {
+    return {};
+  }
+  const exclude = normalizeEmail(options?.excludeGuestEmail ?? "");
+  const records = await listInboxRecordsForOwner(adminEmail);
+  const holds = records
+    .filter((record) => record.spaceId === space.id)
+    .filter((record) => !exclude || normalizeEmail(record.guestEmail) !== exclude)
+    .map((record) => ({
+      selectedDate: record.thread.selectedDate,
+      selectedTime: record.thread.selectedTime,
+      requestSubmitted: record.thread.requestSubmitted,
+      ownerDecision: record.ownerDecision ?? record.thread.ownerDecision,
+    }));
+  return buildReservationOccupancyMap(holds);
+}
+
+function spaceBookingRulesFromAdminSpace(space: {
+  bookingBufferDays?: number;
+  maxBookingDays?: number;
+  minPartySize?: number;
+  maxPartySize?: number;
+  weeklyHours: SpaceBookingRules["weeklyHours"];
+  exceptions?: SpaceBookingRules["exceptions"];
+}): SpaceBookingRules {
+  const minPartySize = Math.max(1, Number(space.minPartySize) || 1);
+  const maxPartySize = Math.max(minPartySize, Number(space.maxPartySize) || 6);
+  return {
+    bookingBufferDays: Number(space.bookingBufferDays) || 0,
+    maxBookingDays: Number(space.maxBookingDays) || 0,
+    minPartySize,
+    maxPartySize,
+    weeklyHours: space.weeklyHours,
+    exceptions: space.exceptions ?? [],
+  };
 }
 
 export async function listOwnerUnreadReservationNotices(
@@ -703,6 +799,7 @@ async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
     guestEmail,
     guestNickname: nickname,
     markOwnerUnread: true,
+    enforceCapacity: false,
     thread: serializeReservationChatThread({
       spaceId: space.id,
       spaceName: space.name.trim() || "미팅룸",

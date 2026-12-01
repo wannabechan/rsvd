@@ -244,3 +244,64 @@ export function dayAvailability(
   }
   return "available";
 }
+
+/** Live hold that consumes one bookable start-time unit. */
+export type ReservationSlotHold = {
+  selectedDate: string | null | undefined;
+  selectedTime: string | null | undefined;
+  requestSubmitted?: boolean | null;
+  ownerDecision?: string | null;
+};
+
+/**
+ * Approved bookings and pending submitted requests hold the slot.
+ * Cancelled / rejected / withdrawn rows clear date/time and do not count.
+ */
+export function reservationHoldsBookableSlot(
+  hold: ReservationSlotHold,
+): boolean {
+  const dateKey =
+    typeof hold.selectedDate === "string" ? hold.selectedDate.trim() : "";
+  const time =
+    typeof hold.selectedTime === "string" ? hold.selectedTime.trim() : "";
+  if (!dateKey || !time) {
+    return false;
+  }
+  if (hold.ownerDecision === "approved") {
+    return true;
+  }
+  return Boolean(hold.requestSubmitted) && !hold.ownerDecision;
+}
+
+export function buildReservationOccupancyMap(
+  holds: readonly ReservationSlotHold[],
+): ReservationOccupancyMap {
+  const counts: Record<string, number> = {};
+  for (const hold of holds) {
+    if (!reservationHoldsBookableSlot(hold)) {
+      continue;
+    }
+    const dateKey = hold.selectedDate!.trim();
+    const time = hold.selectedTime!.trim();
+    const key = occupancyKey(dateKey, time);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** True when the start time is missing from rules or already at capacity. */
+export function isBookableStartTimeSoldOut(
+  rules: SpaceBookingRules,
+  dateKey: string,
+  time: string,
+  occupancy: ReservationOccupancyMap = {},
+): boolean {
+  const normalizedTime = time.trim();
+  if (!dateKey.trim() || !normalizedTime) {
+    return true;
+  }
+  const option = listBookableTimeGroups(rules, dateKey, occupancy)
+    .flatMap((group) => group.times)
+    .find((row) => row.time === normalizedTime);
+  return !option || option.soldOut;
+}
