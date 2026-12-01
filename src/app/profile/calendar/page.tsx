@@ -8,7 +8,7 @@ export default function ProfileCalendarRoute() {
   return (
     <Suspense
       fallback={
-        <div className="px-4 py-10">
+        <div className="bg-rsvd-surface px-4 py-10">
           <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
         </div>
       }

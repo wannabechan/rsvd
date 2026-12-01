@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
 import { UserAvatar } from "@/components/auth/user-avatar";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
+import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { InterestRegionPickerModal } from "@/components/profile/interest-region-picker-modal";
 import { PhoneVerifyModal } from "@/components/profile/phone-verify-modal";
@@ -63,6 +65,7 @@ export default function ProfilePage() {
   const [phonePendingClear, setPhonePendingClear] = useState(false);
   const [savingPhoneClear, setSavingPhoneClear] = useState(false);
   const [regionPickerOpen, setRegionPickerOpen] = useState(false);
+  useEndChromeBodyNavWhen(Boolean(showProfileBody && isReady && user));
 
   useEffect(() => {
     if (isReady && !isLoggedIn && !loggingOutRef.current) {
@@ -90,14 +93,16 @@ export default function ProfilePage() {
 
   if (!showProfileBody) {
     return (
-      <div className="min-h-0 flex-1 bg-rsvd-surface" aria-hidden />
+      <div className="min-h-0 flex-1 bg-rsvd-surface">
+        <ChromeBodyLoadingMessage />
+      </div>
     );
   }
 
   if (!isReady || !user) {
     return (
-      <div className="flex flex-1 flex-col px-4 py-10">
-        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
+      <div className="flex flex-1 flex-col bg-rsvd-surface">
+        <ChromeBodyLoadingMessage />
       </div>
     );
   }

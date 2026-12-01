@@ -4,6 +4,10 @@ import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { AuthProvider } from "@/components/auth/auth-context";
 import { LoginBootProvider } from "@/components/auth/login-boot-context";
+import {
+  ChromeBodyNavOverlay,
+  ChromeBodyNavProvider,
+} from "@/components/layout/chrome-body-nav-context";
 import { ProfileEnterProvider } from "@/components/layout/profile-enter-context";
 import { SiteHeader } from "@/components/layout/site-header";
 import { OwnerExitProvider } from "@/components/owner/owner-exit-context";
@@ -19,7 +23,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
     <AuthProvider>
       <LoginBootProvider>
         <Suspense fallback={<div className="min-h-dvh w-full bg-rsvd-bg" />}>
-          <ShellByPath>{children}</ShellByPath>
+          <ChromeBodyNavProvider>
+            <ShellByPath>{children}</ShellByPath>
+            <ChromeBodyNavOverlay />
+          </ChromeBodyNavProvider>
         </Suspense>
       </LoginBootProvider>
     </AuthProvider>

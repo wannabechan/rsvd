@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
+import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { routes } from "@/lib/routes";
 
 type OwnerPageShellProps = {
@@ -14,6 +16,7 @@ export function OwnerPageShell({ children }: OwnerPageShellProps) {
   const router = useRouter();
   const { user, isReady, isLoggedIn } = useAuth();
   const allowed = Boolean(isLoggedIn && user?.ownerVerified);
+  useEndChromeBodyNavWhen(Boolean(isReady && allowed));
 
   useEffect(() => {
     if (!isReady) {
@@ -29,11 +32,7 @@ export function OwnerPageShell({ children }: OwnerPageShellProps) {
   }, [isReady, isLoggedIn, user?.ownerVerified, router]);
 
   if (!isReady || !allowed) {
-    return (
-      <div className="px-4 py-10">
-        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-      </div>
-    );
+    return <ChromeBodyLoadingMessage />;
   }
 
   // Height follows content (no min-h-full) so main only scrolls until

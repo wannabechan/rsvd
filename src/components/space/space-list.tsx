@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconClose, IconSearch } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
+import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
 import { SpaceCard } from "@/components/space/space-card";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
@@ -27,6 +28,8 @@ type SpaceListProps = {
 
 export function SpaceList({ spaces }: SpaceListProps) {
   const { user, isReady, isLoggedIn } = useAuth();
+  // Home paint is immediate from props; end chrome nav as soon as list mounts.
+  useEndChromeBodyNavWhen(true);
   const patchedSpaces = usePatchedSpaces(spaces);
   const interestRegions = normalizeInterestRegions(user?.interestRegions);
   const platformSpaces = sortSpacesForHomeFeed(patchedSpaces, interestRegions);

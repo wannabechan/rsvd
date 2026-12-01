@@ -46,7 +46,6 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   const patchedSpace = usePatchedSpace(space);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteBlinking, setFavoriteBlinking] = useState(false);
-  const [hasUpcomingReservation, setHasUpcomingReservation] = useState(false);
   const [reservationHoursSummary, setReservationHoursSummary] =
     useState<SpaceGuestReservationHoursSummary | null>(null);
   const phoneHref = toTelHref(patchedSpace.contact);
@@ -87,7 +86,6 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
 
   useEffect(() => {
     if (!isReady || !isLoggedIn) {
-      setHasUpcomingReservation(false);
       setReservationHoursSummary(null);
       return;
     }
@@ -99,16 +97,15 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         return;
       }
       if (!result.ok) {
-        setHasUpcomingReservation(false);
         setReservationHoursSummary(null);
         return;
       }
-      const summary = buildSpaceGuestReservationHoursSummary(
-        result.requests,
-        patchedSpace.id,
+      setReservationHoursSummary(
+        buildSpaceGuestReservationHoursSummary(
+          result.requests,
+          patchedSpace.id,
+        ),
       );
-      setReservationHoursSummary(summary);
-      setHasUpcomingReservation(summary != null);
     }
 
     void loadUpcomingForSpace();
@@ -212,8 +209,8 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         spaceName={patchedSpace.name}
         phoneHref={phoneHref}
         onPhoneClick={!isLoggedIn ? openPhone : undefined}
-        showBackLink={isLoggedIn}
-        backLinkVariant={hasUpcomingReservation ? "reserved" : "arrow"}
+        showHomeLink={isLoggedIn}
+        reservedBadgeLabel={reservationHoursSummary?.reservedLabel ?? null}
         showPhone
       />
 

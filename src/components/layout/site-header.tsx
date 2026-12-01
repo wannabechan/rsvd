@@ -10,6 +10,7 @@ import {
   hasPrivilegeAvatarRing,
   UserAvatar,
 } from "@/components/auth/user-avatar";
+import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
 import { HeaderLogo } from "@/components/layout/header-logo";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import {
@@ -73,6 +74,7 @@ export function SiteHeader() {
   const { user, isLoggedIn } = useAuth();
   const { activeChat, endChat, startChat } = useReservationChat();
   const { headerEntering, completeHeaderEnter } = useProfileEnter();
+  const { beginChromeBodyNav } = useChromeBodyNav();
   const { setLeaveHandler } = useOwnerExit();
   const onProfile = isProfilePath(pathname);
   const onOwner = isOwnerPath(pathname);
@@ -203,6 +205,7 @@ export function SiteHeader() {
   }
 
   function leaveProfile() {
+    beginChromeBodyNav(routes.spaceList);
     router.replace(routes.spaceList);
   }
 
@@ -214,6 +217,8 @@ export function SiteHeader() {
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
     setOwnerAnim("to-owner-1");
+    // Clear profile body immediately; dest may update after landing fetch.
+    beginChromeBodyNav(routes.owner);
 
     // Resolve landing: draft → 매장정보, complete → 사장님홈 (timeout → home).
     const controller = new AbortController();
@@ -258,6 +263,7 @@ export function SiteHeader() {
         // Pin selection before expand + replace so path settle doesn't redraw.
         setOwnerModeHold(landingMode);
         setOwnerAnim("to-owner-2");
+        beginChromeBodyNav(dest);
         // replace so owner routes don't sit under profile in history (X = pre-profile).
         router.replace(dest);
         // Fallback if animationend is skipped (tab background / reduced motion).
@@ -283,6 +289,7 @@ export function SiteHeader() {
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
     setOwnerAnim("to-profile-1");
+    beginChromeBodyNav(routes.profileSymbol);
     // Wait for rightmost→manager fold (last delay = modes.length * stagger).
     const collapseMs = profileOwnerSubChoreographyMs(OWNER_PAGE_MODES.length);
     const t1 = window.setTimeout(() => {
@@ -295,7 +302,7 @@ export function SiteHeader() {
       animTimersRef.current.push(t2);
     }, collapseMs);
     animTimersRef.current.push(t1);
-  }, [router]);
+  }, [beginChromeBodyNav, router]);
 
   useEffect(() => {
     setLeaveHandler(leaveOwnerToProfileSettings);
@@ -308,15 +315,18 @@ export function SiteHeader() {
     }
     setProfileMode(mode);
     if (mode === "symbol") {
+      beginChromeBodyNav(routes.profileSymbol);
       router.push(routes.profileSymbol);
       return;
     }
     if (mode === "calendar") {
+      beginChromeBodyNav(routes.profileCalendar);
       router.push(routes.profileCalendar);
       return;
     }
     if (mode === "setting") {
       if (pathname !== routes.profile) {
+        beginChromeBodyNav(routes.profile);
         router.push(routes.profile);
       }
       return;
@@ -326,6 +336,7 @@ export function SiteHeader() {
       return;
     }
     if (mode === "admin") {
+      beginChromeBodyNav(routes.admin);
       router.push(routes.admin);
       return;
     }
@@ -339,7 +350,9 @@ export function SiteHeader() {
     if (ownerAnim !== "idle") {
       return;
     }
-    router.replace(ownerPathForMode(mode));
+    const dest = ownerPathForMode(mode);
+    beginChromeBodyNav(dest);
+    router.replace(dest);
   }
 
   const ownerChromeVisible =
@@ -412,6 +425,7 @@ export function SiteHeader() {
                 setChatNotice(null);
                 // Same as profile → calendar symbol: open reservation list.
                 if (notice.kind === "upcoming_favorite_reservations") {
+                  beginChromeBodyNav(routes.profileCalendar);
                   router.push(routes.profileCalendar);
                   return;
                 }
@@ -420,6 +434,7 @@ export function SiteHeader() {
                   notice.kind === "messages" &&
                   (!notice.target || !notice.target.asOwner)
                 ) {
+                  beginChromeBodyNav(routes.profileSymbol);
                   router.push(routes.profileSymbol);
                   return;
                 }
@@ -437,6 +452,7 @@ export function SiteHeader() {
                   router.push(routes.spaceDetail(notice.target.spaceId));
                   return;
                 }
+                beginChromeBodyNav(routes.profileSymbol);
                 router.push(routes.profileSymbol);
               }}
               className="owner-verify-notice inline-flex h-10 min-w-0 max-w-full items-center gap-1.5 text-left text-sm font-normal text-rsvd-text"
@@ -500,6 +516,9 @@ export function SiteHeader() {
             <Link
               href={routes.profileSymbol}
               aria-label="프로필"
+              onClick={() => {
+                beginChromeBodyNav(routes.profileSymbol);
+              }}
               className="inline-flex h-10 max-w-[11rem] items-center gap-2 rounded-full"
             >
               <span

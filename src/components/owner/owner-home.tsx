@@ -132,7 +132,11 @@ export function OwnerHome() {
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
 
   if (!isReady || loading) {
-    return <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>;
+    return (
+      <p className="text-sm text-rsvd-text-muted" role="status" aria-live="polite">
+        불러오는 중…
+      </p>
+    );
   }
 
   if (error || !view) {
@@ -149,7 +153,7 @@ export function OwnerHome() {
         images={view.complete ? view.images : []}
         spaceName={view.complete ? view.name || "매장" : "매장"}
         phoneHref=""
-        showBackLink={false}
+        showHomeLink={false}
         showPhone={false}
         emptyClassName="bg-rsvd-disabled-bg"
         emptyLogo

@@ -8,6 +8,10 @@ import {
   hasGuestCancelDoneAfterMessage,
   reservationSlotStartsAt,
 } from "@/domain/reservation-chat";
+import {
+  parseDateKey,
+  toDateKey,
+} from "@/domain/reservation-availability";
 import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
 
@@ -16,6 +20,8 @@ export type SpaceGuestReservationHoursSummary = {
   lastVisitLine: string;
   reservationCountLine: string;
   loyaltyIndexLine: string;
+  /** Thumbnail badge, e.g. `reserved (D-3)` or `reserved (D-Day)`. */
+  reservedLabel: string;
 };
 
 type StandingConfirmedVisit = {
@@ -76,7 +82,30 @@ function formatLoyaltyIndexLine(
 ): string {
   const name = spaceName.trim() || "매장";
   const display = indexDisplay.trim() || "10.0";
-  return `${name}과 나 사이의 단골지수 ${display}`;
+  return `나의 ${name} 단골지수 = ${display}`;
+}
+
+/** Calendar-day countdown for thumbnail: `reserved (D-n)` / `reserved (D-Day)`. */
+export function formatReservedCountdownLabel(
+  dateKey: string,
+  now: Date = new Date(),
+): string | null {
+  const key = dateKey.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return null;
+  }
+  const today = parseDateKey(toDateKey(now));
+  const visit = parseDateKey(key);
+  const days = Math.round(
+    (visit.getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  if (!Number.isFinite(days) || days < 0) {
+    return null;
+  }
+  if (days === 0) {
+    return "reserved (D-Day)";
+  }
+  return `reserved (D-${days})`;
 }
 
 function listStandingConfirmedVisits(
@@ -152,11 +181,16 @@ export function buildSpaceGuestReservationHoursSummary(
   // Prefer confirmed-card count; fall back to the live upcoming booking.
   const reservationCount = Math.max(1, visits.length);
   const loyaltyDisplay = loyaltyIndexDisplayForRecord(record, now);
+  const reservedLabel = formatReservedCountdownLabel(upcoming.dateKey, now);
+  if (!reservedLabel) {
+    return null;
+  }
 
   return {
     upcomingLine,
     lastVisitLine: formatLastVisitLine(lastVisitDateKey),
     reservationCountLine: formatReservationCountLine(reservationCount),
     loyaltyIndexLine: formatLoyaltyIndexLine(upcoming.spaceName, loyaltyDisplay),
+    reservedLabel,
   };
 }

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
+import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
@@ -50,6 +52,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [lastReservationDateKey, setLastReservationDateKey] = useState<
     string | null
   >(null);
+  useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
 
   const spacesById = useMemo(() => {
     const map = new Map<string, SpaceItem>();
@@ -120,8 +123,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
 
   if (!isReady || !isLoggedIn) {
     return (
-      <div className="flex flex-1 flex-col px-4 py-10">
-        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
+      <div className="flex flex-1 flex-col bg-rsvd-surface">
+        <ChromeBodyLoadingMessage />
       </div>
     );
   }
@@ -137,7 +140,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
             {UPCOMING_RESERVATIONS_SECTION_TITLE}
           </h2>
           {loading ? (
-            <p className="mt-[17px] text-sm text-rsvd-text-muted">불러오는 중…</p>
+            <div className="mt-[17px]">
+              <ChromeBodyLoadingMessage className="px-0 py-0" />
+            </div>
           ) : upcomingCards.length > 0 ? (
             <div className="mt-[17px] grid grid-cols-2 gap-x-3 gap-y-[26px]">
               {upcomingCards.map((card) => (

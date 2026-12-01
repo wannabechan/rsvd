@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
+import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
@@ -37,6 +39,9 @@ export function ReservationChatDashboard() {
   const { startChat } = useReservationChat();
   const [items, setItems] = useState<ReservationChatDashboardItem[]>([]);
   const [loading, setLoading] = useState(true);
+  useEndChromeBodyNavWhen(
+    Boolean(isReady && isLoggedIn && showProfileBody && !loading),
+  );
 
   useEffect(() => {
     if (isReady && !isLoggedIn) {
@@ -231,8 +236,8 @@ export function ReservationChatDashboard() {
 
   if (!isReady || !isLoggedIn || !showProfileBody) {
     return (
-      <div className="flex flex-1 flex-col px-4 py-10">
-        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
+      <div className="flex flex-1 flex-col bg-rsvd-surface">
+        <ChromeBodyLoadingMessage />
       </div>
     );
   }
@@ -240,9 +245,7 @@ export function ReservationChatDashboard() {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface">
       {loading ? (
-        <div className="px-4 py-10">
-          <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-        </div>
+        <ChromeBodyLoadingMessage />
       ) : items.length === 0 ? (
         <div className="px-4 py-10">
           <p className="text-sm text-rsvd-text-muted">

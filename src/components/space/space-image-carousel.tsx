@@ -10,13 +10,16 @@ type SpaceImageCarouselProps = {
   spaceName: string;
   phoneHref: string;
   onPhoneClick?: () => void;
-  /** Detail page shows ←; owner home omits it. */
-  showBackLink?: boolean;
   /**
-   * When a visit reservation exists for this space, show “reserved”
-   * instead of ← (same color/opacity; store-name font; still goes home).
+   * Detail page: home control left of the phone icon (same style).
+   * Owner home omits it.
    */
-  backLinkVariant?: "arrow" | "reserved";
+  showHomeLink?: boolean;
+  /**
+   * Top-left reserved countdown (e.g. `reserved (D-3)`).
+   * Same color/opacity as overlay icons; store-name font size/weight.
+   */
+  reservedBadgeLabel?: string | null;
   /** Owner home hides the top-right phone control. */
   showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
@@ -33,8 +36,8 @@ export function SpaceImageCarousel({
   spaceName,
   phoneHref,
   onPhoneClick,
-  showBackLink = true,
-  backLinkVariant = "arrow",
+  showHomeLink = true,
+  reservedBadgeLabel = null,
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
   emptyLogo = false,
@@ -42,7 +45,9 @@ export function SpaceImageCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
-  const showOverlay = showBackLink || showPhone;
+  const showOverlay = showHomeLink || showPhone;
+  const reservedLabel =
+    typeof reservedBadgeLabel === "string" ? reservedBadgeLabel.trim() : "";
 
   const syncActiveIndex = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -107,33 +112,29 @@ export function SpaceImageCarousel({
         ))}
       </div>
 
-      {showOverlay ? (
+      {showOverlay || reservedLabel ? (
         <div
           className={`pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center px-3 ${
-            showBackLink ? "justify-between" : "justify-end"
+            reservedLabel ? "justify-between" : "justify-end"
           }`}
         >
-          {showBackLink ? (
-            backLinkVariant === "reserved" ? (
-              <Link
-                href={routes.spaceList}
-                aria-label="홈으로 돌아가기"
-                className="pointer-events-auto inline-flex h-[2.25rem] items-center justify-center text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow"
-              >
-                reserved
-              </Link>
-            ) : (
-              <Link
-                href={routes.spaceList}
-                aria-label="공간 리스트로 돌아가기"
-                className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
-              >
-                ←
-              </Link>
-            )
+          {reservedLabel ? (
+            <span className="inline-flex h-[2.375rem] items-center text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+              {reservedLabel}
+            </span>
           ) : null}
 
           <div className="pointer-events-auto flex items-center gap-1">
+            {showHomeLink ? (
+              <Link
+                href={routes.spaceList}
+                aria-label="홈으로 이동"
+                className="inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+              >
+                <HomeIcon />
+              </Link>
+            ) : null}
+
             {showPhone ? (
               onPhoneClick ? (
                 <button
@@ -180,6 +181,24 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function HomeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-[2.375rem] w-[2.375rem]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4.5 10.5 12 4.5l7.5 6" />
+      <path d="M6.5 9.75V19a.75.75 0 0 0 .75.75h3.5V14.5h2.5V19.75h3.5A.75.75 0 0 0 17.5 19V9.75" />
+    </svg>
   );
 }
 
