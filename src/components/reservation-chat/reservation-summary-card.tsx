@@ -29,7 +29,8 @@ export function ReservationSummaryCard({
 }: ReservationSummaryCardProps) {
   const lines = formatReservationSummaryLines(fields);
   const isConfirmed = variant === "confirmed";
-  const invert = !isConfirmed && emphasized;
+  // Confirmed card always inverted; request card inverts while pending.
+  const invert = isConfirmed || emphasized;
   const title = isConfirmed
     ? RESERVATION_CONFIRMED_SUMMARY_TITLE
     : RESERVATION_SUMMARY_TITLE;

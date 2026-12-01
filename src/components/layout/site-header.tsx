@@ -374,6 +374,14 @@ export function SiteHeader() {
               onClick={() => {
                 const notice = chatNotice;
                 setChatNotice(null);
+                // Applicant “{닉} 메세지 도착” → reservation-chat list (not deep link).
+                if (
+                  notice.kind === "messages" &&
+                  (!notice.target || !notice.target.asOwner)
+                ) {
+                  router.push(routes.profileSymbol);
+                  return;
+                }
                 if (notice.target) {
                   startChat({
                     spaceId: notice.target.spaceId,
