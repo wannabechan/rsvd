@@ -57,7 +57,7 @@ function formatUpcomingReservationPresenceLine(
   if (!dayPart || !/^\d{2}:\d{2}$/.test(slot) || party < 1) {
     return null;
   }
-  return `${dayPart} ${slot} ${party}명 예약되어 있습니다.`;
+  return `${dayPart} ${slot} ${party}명 예약 완료.`;
 }
 
 function formatLastVisitLine(dateKey: string | null): string {

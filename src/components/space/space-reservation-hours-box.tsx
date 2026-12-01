@@ -14,7 +14,7 @@ export function SpaceReservationHoursBox({
       aria-label="예약 현황"
     >
       <ul className="space-y-1">
-        <li className="text-sm font-bold leading-relaxed text-rsvd-text">
+        <li className="text-sm leading-relaxed text-rsvd-danger">
           {summary.upcomingLine}
         </li>
         <li className="text-sm leading-relaxed text-rsvd-text">

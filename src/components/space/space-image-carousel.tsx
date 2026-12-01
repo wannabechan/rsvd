@@ -16,7 +16,7 @@ type SpaceImageCarouselProps = {
    */
   showHomeLink?: boolean;
   /**
-   * Top-left reserved countdown (e.g. `reserved (D-3)`).
+   * Bottom-right reserved countdown (e.g. `reserved (D-3)`).
    * Same color/opacity as overlay icons; store-name font size/weight.
    */
   reservedBadgeLabel?: string | null;
@@ -112,18 +112,8 @@ export function SpaceImageCarousel({
         ))}
       </div>
 
-      {showOverlay || reservedLabel ? (
-        <div
-          className={`pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center px-3 ${
-            reservedLabel ? "justify-between" : "justify-end"
-          }`}
-        >
-          {reservedLabel ? (
-            <span className="inline-flex h-[2.375rem] items-center text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
-              {reservedLabel}
-            </span>
-          ) : null}
-
+      {showOverlay ? (
+        <div className="pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center justify-end px-3">
           <div className="pointer-events-auto flex items-center gap-1">
             {showHomeLink ? (
               <Link
@@ -168,6 +158,14 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
 
+      {reservedLabel ? (
+        <div className="pointer-events-none absolute bottom-3 right-3">
+          <span className="text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+            {reservedLabel}
+          </span>
+        </div>
+      ) : null}
+
       {slides.length > 1 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
           {slides.map((_, index) => (
@@ -189,7 +187,8 @@ function HomeIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="h-[2.375rem] w-[2.375rem]"
+      // Same hit/width as phone; 3px shorter vertically, stroke width unchanged.
+      className="h-[calc(2.375rem-3px)] w-[2.375rem]"
       fill="none"
       stroke="currentColor"
       strokeWidth="1"
