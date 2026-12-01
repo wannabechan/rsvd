@@ -388,6 +388,14 @@ export function modernizeReservationChatMessageText(
     return `${legacyStore} 운영 상황의 이유로 ${legacyName} 님께서 요청하신 ${legacySlot} 예약 거절을 원하실 경우 아래의 <예약 거절> 버튼을 누르고 거절 사유를 선택해주세요.`;
   }
 
+  // sold_out reject done/final: "...사정의 이유로" → "...부득이한 사정으로"
+  if (trimmed.includes('재료 소진 등의 사정의 이유로')) {
+    return trimmed.replaceAll(
+      '재료 소진 등의 사정의 이유로',
+      '재료 소진 등의 부득이한 사정으로',
+    );
+  }
+
   return text;
 }
 
@@ -442,7 +450,9 @@ export type GuestReservationCancelFlowKind =
   | "final_ask"
   | "done"
   /** Day-of cutoff (00:05): abort cancel and keep the reservation. */
-  | "day_blocked";
+  | "day_blocked"
+  /** Withdraw a submitted request before the owner decides (shared). */
+  | "request_cancel";
 
 export function isGuestReservationCancelFlowMessageId(
   id: string | null | undefined,
@@ -461,7 +471,9 @@ export function isReservationCancelOrRejectDoneMessageId(
 ): boolean {
   return (
     typeof id === "string" &&
-    (id.startsWith("guest-cancel-done-") || id.startsWith("owner-reject-done-"))
+    (id.startsWith("guest-cancel-done-") ||
+      id.startsWith("guest-cancel-request_cancel-") ||
+      id.startsWith("owner-reject-done-"))
   );
 }
 
@@ -684,6 +696,7 @@ export function activeGuestCancelUiStepFromMessages(
     if (
       id.startsWith("guest-cancel-continue-") ||
       id.startsWith("guest-cancel-done-") ||
+      id.startsWith("guest-cancel-request_cancel-") ||
       id.startsWith("guest-cancel-day_blocked-")
     ) {
       step = null;
@@ -696,6 +709,8 @@ export const RESERVATION_CANCEL_KEEP_BUTTON_LABEL = "예약 유지";
 export const RESERVATION_CANCEL_PROCEED_BUTTON_LABEL = "예약 취소";
 export const RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL = "취소 확정";
 export const RESERVATION_CANCEL_INPUT_PLACEHOLDER = "예약 취소 진행중";
+/** Guest footer while a submitted request awaits owner decision. */
+export const RESERVATION_GUEST_PENDING_CANCEL_BUTTON_LABEL = "예약 요청 취소";
 
 export function reservationCancelAskText(
   nickname: string,
@@ -736,6 +751,18 @@ export function reservationCancelDoneText(
 }
 
 /** After reservation-day 00:05 — cancel wizard cannot proceed. */
+/** Guest withdraws a pending request before owner approve/reject. */
+export function reservationRequestCancelText(
+  nickname: string,
+  spaceName: string,
+  dateKey: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
+  return `${name} 님께서 ${day} ${store} 예약 요청을 취소합니다.`;
+}
+
 export function reservationCancelDayBlockedText(spaceName: string): string {
   const store = spaceName.trim() || "매장";
   return `당일 취소는 불가능합니다. ${store} 방문 예약을 유지합니다.`;
@@ -764,11 +791,17 @@ export function createGuestReservationCancelFlowMessage(
           ? reservationCancelFinalAskText()
           : kind === "day_blocked"
             ? reservationCancelDayBlockedText(input.spaceName)
-            : reservationCancelDoneText(
-                input.nickname,
-                input.spaceName,
-                input.dateKey,
-              );
+            : kind === "request_cancel"
+              ? reservationRequestCancelText(
+                  input.nickname,
+                  input.spaceName,
+                  input.dateKey,
+                )
+              : reservationCancelDoneText(
+                  input.nickname,
+                  input.spaceName,
+                  input.dateKey,
+                );
   return {
     id: `guest-cancel-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     role: "system",
@@ -807,7 +840,7 @@ export const OWNER_RESERVATION_REJECT_REASONS: ReadonlyArray<{
   {
     id: "sold_out",
     label: "재료사정",
-    messageLabel: "재료 소진 등의 사정",
+    messageLabel: "재료 소진 등의 부득이한 사정",
   },
   { id: "other", label: "기타", messageLabel: "매장의 부득이한 상황" },
 ];
@@ -836,6 +869,17 @@ export function ownerRejectReasonMessageLabel(
     OWNER_RESERVATION_REJECT_REASONS.find((row) => row.id === reason)
       ?.messageLabel ?? "매장의 부득이한 상황"
   );
+}
+
+/** `${reason}의 이유로` / sold_out → `${reason}으로`. */
+export function ownerRejectReasonCausePhrase(
+  reason: OwnerReservationRejectReason | null | undefined,
+): string {
+  const label = ownerRejectReasonMessageLabel(reason);
+  if (reason === "sold_out") {
+    return `${label}으로`;
+  }
+  return `${label}의 이유로`;
 }
 
 export function parseOwnerRejectReason(
@@ -882,7 +926,7 @@ export function reservationOwnerRejectReasonAskText(spaceName: string): string {
 export function reservationOwnerRejectFinalAskText(
   reason: OwnerReservationRejectReason,
 ): string {
-  return `${ownerRejectReasonMessageLabel(reason)}의 이유로 최종 취소를 확정하시겠습니까?`;
+  return `${ownerRejectReasonCausePhrase(reason)} 최종 취소를 확정하시겠습니까?`;
 }
 
 export function reservationOwnerRejectDoneText(
@@ -894,7 +938,7 @@ export function reservationOwnerRejectDoneText(
   const name = nickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
   const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
-  return `${ownerRejectReasonMessageLabel(reason)}의 이유로 ${name} 님의 ${store} ${day} 예약이 취소되었습니다.`;
+  return `${ownerRejectReasonCausePhrase(reason)} ${name} 님께서 ${store} ${day} 예약이 취소되었습니다.`;
 }
 
 /** Active in-chat prompt for owner reject buttons under that system row. */
@@ -1035,6 +1079,7 @@ export const RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER =
   "예약 신청 기다리는 중";
 
 /** Guest composer while the request is submitted and awaiting owner decision. */
+/** @deprecated Pending wait UI uses cancel CTA; kept for older copy references. */
 export const RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER = "응답 대기중";
 
 /** Owner composer while the reject wizard is in progress. */

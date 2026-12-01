@@ -14,9 +14,8 @@ import { HeaderLogo } from "@/components/layout/header-logo";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import {
   PROFILE_OWNER_PRIMARY_MS,
-  PROFILE_OWNER_SUB_MS,
-  PROFILE_OWNER_SUB_STAGGER_MS,
   ProfileHeaderModes,
+  profileOwnerSubChoreographyMs,
   type ProfileOwnerAnim,
 } from "@/components/layout/profile-header-modes";
 import { useOwnerExit } from "@/components/owner/owner-exit-context";
@@ -89,8 +88,13 @@ export function SiteHeader() {
   );
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
   const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
+  // Hold destination mode during expand so route settle doesn't reselect mid-anim.
+  const [ownerModeHold, setOwnerModeHold] = useState<OwnerPageMode | null>(
+    null,
+  );
   const animTimersRef = useRef<number[]>([]);
   const ownerAnimRef = useRef<ProfileOwnerAnim>("idle");
+  const ownerExpandSettledRef = useRef(false);
 
   function clearAnimTimers() {
     for (const id of animTimersRef.current) {
@@ -99,9 +103,33 @@ export function SiteHeader() {
     animTimersRef.current = [];
   }
 
+  function finishOwnerExpand() {
+    if (ownerExpandSettledRef.current || ownerAnimRef.current !== "to-owner-2") {
+      return;
+    }
+    ownerExpandSettledRef.current = true;
+    clearAnimTimers();
+    // Drop animation class only after paint of the final keyframe — avoids a
+    // WebKit flash when removing `animation` while fill-mode still applies.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (ownerAnimRef.current !== "to-owner-2") {
+          return;
+        }
+        setOwnerAnim("idle");
+      });
+    });
+  }
+
   useEffect(() => {
     ownerAnimRef.current = ownerAnim;
   }, [ownerAnim]);
+
+  useEffect(() => {
+    if (ownerModeHold && ownerMode === ownerModeHold) {
+      setOwnerModeHold(null);
+    }
+  }, [ownerMode, ownerModeHold]);
 
   useEffect(() => {
     return () => {
@@ -183,6 +211,8 @@ export function SiteHeader() {
       return;
     }
     clearAnimTimers();
+    ownerExpandSettledRef.current = false;
+    setOwnerModeHold(null);
     setOwnerAnim("to-owner-1");
 
     // Resolve landing: draft → 매장정보, complete → 사장님홈 (timeout → home).
@@ -223,13 +253,17 @@ export function SiteHeader() {
 
     const t1 = window.setTimeout(() => {
       void landingPromise.then((dest) => {
+        const landingMode =
+          ownerModeForPath(dest) ?? DEFAULT_OWNER_PAGE_MODE;
+        // Pin selection before expand + replace so path settle doesn't redraw.
+        setOwnerModeHold(landingMode);
+        setOwnerAnim("to-owner-2");
         // replace so owner routes don't sit under profile in history (X = pre-profile).
         router.replace(dest);
-        setOwnerAnim("to-owner-2");
-        // Buffer past last sub-icon stagger (~165ms) + anim (~340ms).
+        // Fallback if animationend is skipped (tab background / reduced motion).
         const t2 = window.setTimeout(() => {
-          setOwnerAnim("idle");
-        }, PROFILE_OWNER_SUB_MS + 200);
+          finishOwnerExpand();
+        }, profileOwnerSubChoreographyMs(OWNER_PAGE_MODES.length));
         animTimersRef.current.push(t2);
       });
     }, PROFILE_OWNER_PRIMARY_MS);
@@ -246,12 +280,11 @@ export function SiteHeader() {
       return;
     }
     clearAnimTimers();
+    ownerExpandSettledRef.current = false;
+    setOwnerModeHold(null);
     setOwnerAnim("to-profile-1");
     // Wait for rightmost→manager fold (last delay = modes.length * stagger).
-    const collapseMs =
-      PROFILE_OWNER_SUB_MS +
-      OWNER_PAGE_MODES.length * PROFILE_OWNER_SUB_STAGGER_MS +
-      40;
+    const collapseMs = profileOwnerSubChoreographyMs(OWNER_PAGE_MODES.length);
     const t1 = window.setTimeout(() => {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
       router.replace(routes.profileSymbol);
@@ -352,9 +385,12 @@ export function SiteHeader() {
               onSelect={handleProfileModeSelect}
               ownerChrome={ownerChromeVisible}
               ownerModes={OWNER_PAGE_MODES}
-              ownerSelected={ownerMode ?? DEFAULT_OWNER_PAGE_MODE}
+              ownerSelected={
+                ownerModeHold ?? ownerMode ?? DEFAULT_OWNER_PAGE_MODE
+              }
               onOwnerSelect={handleOwnerModeSelect}
               anim={ownerAnim}
+              onOwnerExpandSettled={finishOwnerExpand}
             />
           ) : needsOwnerVerify ? (
             <button

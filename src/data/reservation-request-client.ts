@@ -209,7 +209,13 @@ export async function appendApprovedReservationMessage(input: {
 export async function submitGuestReservationCancelFlowStep(input: {
   spaceId: string;
   guestEmail: string;
-  kind: "ask" | "continue" | "final_ask" | "done" | "day_blocked";
+  kind:
+    | "ask"
+    | "continue"
+    | "final_ask"
+    | "done"
+    | "day_blocked"
+    | "request_cancel";
 }): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
   try {
     const response = await fetch("/api/reservation-requests/messages", {

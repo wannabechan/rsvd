@@ -38,7 +38,8 @@ function parseGuestCancelFlowKind(
     value === "continue" ||
     value === "final_ask" ||
     value === "done" ||
-    value === "day_blocked"
+    value === "day_blocked" ||
+    value === "request_cancel"
     ? value
     : null;
 }

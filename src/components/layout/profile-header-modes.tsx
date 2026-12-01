@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { AnimationEvent, CSSProperties } from "react";
 import { brandLogos } from "@/lib/brand-assets";
 import {
   HEADER_SYMBOL_HEIGHT,
@@ -25,6 +25,13 @@ export const PROFILE_OWNER_PRIMARY_MS = 300;
 export const PROFILE_OWNER_SUB_MS = 340;
 /** Per-icon stagger: enter L→R from manager; exit R→L into manager. */
 export const PROFILE_OWNER_SUB_STAGGER_MS = 55;
+
+/** Full expand/collapse duration including last-icon stagger + small settle buffer. */
+export function profileOwnerSubChoreographyMs(modeCount: number): number {
+  return (
+    PROFILE_OWNER_SUB_MS + modeCount * PROFILE_OWNER_SUB_STAGGER_MS + 40
+  );
+}
 
 export type ProfileOwnerAnim =
   | "idle"
@@ -58,6 +65,8 @@ type ProfileHeaderModesProps = {
   ownerSelected?: OwnerPageMode;
   onOwnerSelect?: (mode: OwnerPageMode) => void;
   anim?: ProfileOwnerAnim;
+  /** Fires once when the last sub-icon expand animation finishes. */
+  onOwnerExpandSettled?: () => void;
 };
 
 export function ProfileHeaderModes({
@@ -69,6 +78,7 @@ export function ProfileHeaderModes({
   ownerSelected,
   onOwnerSelect,
   anim = "idle",
+  onOwnerExpandSettled,
 }: ProfileHeaderModesProps) {
   const active = modes.includes(selected)
     ? selected
@@ -82,6 +92,7 @@ export function ProfileHeaderModes({
   const primaryEntering = anim === "to-profile-2";
   const ownerExpanding = anim === "to-owner-2";
   const ownerCollapsing = anim === "to-profile-1";
+  const lastOwnerIndex = ownerModes.length - 1;
 
   return (
     <div className="relative flex h-10 min-w-0 items-center overflow-visible">
@@ -153,6 +164,7 @@ export function ProfileHeaderModes({
             const stagger = ownerCollapsing
               ? (ownerModes.length - 1 - index) * PROFILE_OWNER_SUB_STAGGER_MS
               : (index + 1) * PROFILE_OWNER_SUB_STAGGER_MS;
+            const isLastExpandIcon = ownerExpanding && index === lastOwnerIndex;
             return (
               <ModeButton
                 key={mode}
@@ -169,6 +181,16 @@ export function ProfileHeaderModes({
                       : ""
                 }
                 style={{ animationDelay: `${stagger}ms` }}
+                onAnimationEnd={
+                  isLastExpandIcon
+                    ? (event) => {
+                        if (event.animationName !== "profile-modes-sub-in") {
+                          return;
+                        }
+                        onOwnerExpandSettled?.();
+                      }
+                    : undefined
+                }
                 onClick={() => {
                   onOwnerSelect?.(mode);
                 }}
@@ -188,6 +210,7 @@ function ModeButton({
   faded = false,
   disabled,
   onClick,
+  onAnimationEnd,
   className = "",
   style,
 }: {
@@ -197,6 +220,7 @@ function ModeButton({
   faded?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  onAnimationEnd?: (event: AnimationEvent<HTMLButtonElement>) => void;
   className?: string;
   style?: CSSProperties;
 }) {
@@ -208,6 +232,7 @@ function ModeButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
+      onAnimationEnd={onAnimationEnd}
       className={`relative inline-flex h-10 shrink-0 items-center justify-center ${className}`}
       style={{ width: PROFILE_MODE_ICON_HEIGHT, ...style }}
     >

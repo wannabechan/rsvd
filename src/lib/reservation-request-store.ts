@@ -965,6 +965,10 @@ export async function applyGuestReservationCancelFlowStep(input: {
   guestEmail: string;
   kind: GuestReservationCancelFlowKind;
 }): Promise<ReservationRequestRecord | null> {
+  if (input.kind === "request_cancel") {
+    return applyGuestPendingRequestCancel(input);
+  }
+
   const authz = await assertApprovedThreadActor({
     actorEmail: input.actorEmail,
     asOwner: false,
@@ -1098,6 +1102,114 @@ export async function applyGuestReservationCancelFlowStep(input: {
   };
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
   await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  return updated;
+}
+
+/**
+ * Guest withdraws a submitted request before owner approve/reject.
+ * Shared system row + pre-request reset (both sides).
+ */
+async function applyGuestPendingRequestCancel(input: {
+  actorEmail: string;
+  spaceId: string;
+  guestEmail: string;
+}): Promise<ReservationRequestRecord | null> {
+  const actorEmail = normalizeEmail(input.actorEmail);
+  const guestEmail = normalizeEmail(input.guestEmail);
+  if (!actorEmail || actorEmail !== guestEmail) {
+    return null;
+  }
+  const space = await getCatalogSpaceById(input.spaceId.trim());
+  if (!space) {
+    return null;
+  }
+  const adminEmail = normalizeEmail(space.adminEmail);
+  if (!adminEmail || adminEmail === guestEmail) {
+    return null;
+  }
+
+  const record = await readThreadRecord(space.id, guestEmail);
+  if (!record || !isReservationRequestAwaitingOwnerDecision(record)) {
+    return null;
+  }
+
+  const dateKey = record.thread.selectedDate;
+  const time = record.thread.selectedTime;
+  if (!dateKey || !time) {
+    return null;
+  }
+
+  const spaceName = space.name.trim() || record.spaceName;
+  const nickname =
+    record.thread.applicantNickname || record.guestNickname;
+  const systemMessage = createGuestReservationCancelFlowMessage(
+    "request_cancel",
+    {
+      nickname,
+      spaceName,
+      dateKey,
+      time,
+    },
+  );
+  const existing = record.thread.messages ?? [];
+  const createdMs = Math.max(Date.now(), latestThreadMessageMs(existing) + 1);
+  const createdIso = new Date(createdMs).toISOString();
+  const persisted: PersistedChatMessage = {
+    id: systemMessage.id,
+    role: "system",
+    text: systemMessage.text,
+    createdAt: createdIso,
+  };
+  const messages = trimReservationChatMessagesToCap([...existing, persisted]);
+  const summaryFields = reservationSummaryFieldsFromBooking({
+    spaceName,
+    dateKey,
+    time,
+    partySize: record.thread.selectedPartySize,
+    nickname,
+    contactPhone: record.thread.contactPhone || "",
+  });
+  const stampedMessages = summaryFields
+    ? stampReservationSummaryOnMessages(messages, summaryFields)
+    : messages;
+  const archivedMessages = stampedMessages.map((row) =>
+    row.showContactForm || row.showDatePicker
+      ? {
+          ...row,
+          showContactForm: undefined,
+          showDatePicker: undefined,
+        }
+      : row,
+  );
+  const updated: ReservationRequestRecord = {
+    ...record,
+    spaceName,
+    ownerDecision: null,
+    guestLastReadAt: createdIso,
+    // Leave ownerLastReadAt so the cancel system row stays unread for owner.
+    thread: {
+      ...record.thread,
+      spaceId: space.id,
+      spaceName,
+      lastActivityAt: createdIso,
+      sessionEndedAt: null,
+      messages: archivedMessages,
+      selectedDate: null,
+      selectedTime: null,
+      selectedPartySize: null,
+      timeConfirmed: false,
+      partyConfirmed: false,
+      contactPhone: "",
+      contactConfirmed: false,
+      requestSubmitted: false,
+      isReservationActive: false,
+      ownerDecision: null,
+      applicantNickname: record.thread.applicantNickname,
+    },
+  };
+  await getRedis().set(threadKey(space.id, guestEmail), updated);
+  await addInboxId(adminEmail, updated.id);
+  await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
   return updated;
 }
 

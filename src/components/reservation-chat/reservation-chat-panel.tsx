@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconClose } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChatSpeakerAvatar } from "@/components/reservation-chat/chat-speaker-avatar";
@@ -57,7 +57,7 @@ import {
   RESERVATION_CANCEL_INPUT_PLACEHOLDER,
   RESERVATION_CANCEL_KEEP_BUTTON_LABEL,
   RESERVATION_CANCEL_PROCEED_BUTTON_LABEL,
-  RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER,
+  RESERVATION_GUEST_PENDING_CANCEL_BUTTON_LABEL,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_PROCEED_BUTTON_LABEL,
@@ -145,12 +145,19 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const pollGenerationRef = useRef(0);
   /** Auto-follow tip only while the user is (or should be) at the bottom. */
   const stickToBottomRef = useRef(true);
+  /** Skip onScroll while we programmatically jump to the tip. */
+  const ignoreChatListScrollRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const messagesRef = useRef<ChatMessage[]>(messages);
 
   useEffect(() => {
     ownerDecisionRef.current = ownerDecision;
   }, [ownerDecision]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   // New thread entry — pin to bottom until the user scrolls away.
   useEffect(() => {
@@ -603,6 +610,18 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       const remoteCount = visibleRemoteMessages.length;
       const grew = remoteCount > knownRemoteCount;
       knownRemoteCount = Math.max(knownRemoteCount, remoteCount);
+      const localVisible = filterReservationChatMessagesForViewer(
+        messagesRef.current,
+        viewer,
+      );
+      const localIds = new Set(localVisible.map((message) => message.id));
+      const hasNewRemote = visibleRemoteMessages.some(
+        (message) => !localIds.has(message.id),
+      );
+      // Open chat + new rows → follow tip (history scroll-up stays until then).
+      if (hasNewRemote || grew) {
+        pinChatListToBottom();
+      }
       if (grew && !shouldMarkRead) {
         // New peer/system rows arrived — bump watermark without waiting.
         // (While pending, poll itself skips mark-read to avoid approve races.)
@@ -616,35 +635,35 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         });
       }
       setMessages((current) => {
-        const localVisible = filterReservationChatMessagesForViewer(
+        const visible = filterReservationChatMessagesForViewer(
           current,
           viewer,
         );
-        const localIds = new Set(localVisible.map((message) => message.id));
-        const hasNewRemote = visibleRemoteMessages.some(
-          (message) => !localIds.has(message.id),
+        const visibleIds = new Set(visible.map((message) => message.id));
+        const remoteHasNew = visibleRemoteMessages.some(
+          (message) => !visibleIds.has(message.id),
         );
         // Skip only when remote has nothing new — count/tip alone can miss
         // approve rows when local already held extra structural cards.
         if (
-          !hasNewRemote &&
+          !remoteHasNew &&
           !grew &&
-          localVisible.length === remoteCount &&
+          visible.length === remoteCount &&
           (remoteCount === 0 ||
-            localVisible[remoteCount - 1]?.id ===
+            visible[remoteCount - 1]?.id ===
               visibleRemoteMessages[remoteCount - 1]?.id)
         ) {
           // Keep the same array identity when nothing changed — avoids a
           // messages effect that would yank scroll back to the tip.
           if (
-            localVisible.length === current.length &&
-            localVisible.every(
+            visible.length === current.length &&
+            visible.every(
               (message, index) => message.id === current[index]?.id,
             )
           ) {
             return current;
           }
-          return localVisible;
+          return visible;
         }
         const remote = visibleRemoteMessages.map((message) => ({
           ...message,
@@ -657,7 +676,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 })
               : message.text,
         }));
-        const merged = mergeChatMessagesById(localVisible, remote);
+        const merged = mergeChatMessagesById(visible, remote);
         if (
           merged.length === current.length &&
           merged.every((message, index) => message.id === current[index]?.id)
@@ -760,15 +779,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     displayNickname,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!stickToBottomRef.current) {
       return;
     }
-    const node = listRef.current;
-    if (!node) {
-      return;
-    }
-    node.scrollTop = node.scrollHeight;
+    scrollChatListToBottom();
   }, [
     messages,
     selectedDate,
@@ -786,11 +801,30 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     return node.scrollHeight - node.scrollTop - node.clientHeight <= 80;
   }
 
+  function scrollChatListToBottom() {
+    const node = listRef.current;
+    if (!node) {
+      return;
+    }
+    ignoreChatListScrollRef.current = true;
+    node.scrollTop = node.scrollHeight;
+    window.requestAnimationFrame(() => {
+      const latest = listRef.current;
+      if (latest && stickToBottomRef.current) {
+        latest.scrollTop = latest.scrollHeight;
+      }
+      ignoreChatListScrollRef.current = false;
+    });
+  }
+
   function pinChatListToBottom() {
     stickToBottomRef.current = true;
   }
 
   function handleChatListScroll() {
+    if (ignoreChatListScrollRef.current) {
+      return;
+    }
     const node = listRef.current;
     if (!node) {
       return;
@@ -1249,6 +1283,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     if (!selectedDate || !selectedTime) {
       return;
     }
+    if (kind === "request_cancel") {
+      return;
+    }
     const cutoffBlocked =
       kind !== "day_blocked" &&
       isSharedReservationSlotChipDisabled({
@@ -1289,6 +1326,50 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     ) {
       setDraft("");
     }
+    setCancelFlowPending(false);
+  }
+
+  /** Withdraw pending request before owner decision (shared system row). */
+  async function cancelPendingReservationRequest() {
+    if (
+      viewingAsOwner ||
+      cancelFlowPending ||
+      !user?.email ||
+      !requestSubmitted ||
+      ownerDecision ||
+      !selectedDate ||
+      !selectedTime
+    ) {
+      return;
+    }
+    setCancelFlowPending(true);
+    const optimistic = createGuestReservationCancelFlowMessage(
+      "request_cancel",
+      {
+        nickname: displayNickname,
+        spaceName: space.name,
+        dateKey: selectedDate,
+        time: selectedTime,
+      },
+    );
+    pinChatListToBottom();
+    setMessages((current) =>
+      [...current, optimistic].sort(compareChatMessagesByTime),
+    );
+    const result = await submitGuestReservationCancelFlowStep({
+      spaceId: space.id,
+      guestEmail: user.email,
+      kind: "request_cancel",
+    });
+    if (!result.ok) {
+      setMessages((current) =>
+        current.filter((message) => message.id !== optimistic.id),
+      );
+      setCancelFlowPending(false);
+      return;
+    }
+    applyServerThreadAfterCancel(result.request);
+    setDraft("");
     setCancelFlowPending(false);
   }
 
@@ -1655,33 +1736,17 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
           </div>
         ) : null}
         {showGuestWaitingComposer ? (
-          <div>
-            <label
-              className="sr-only"
-              htmlFor="reservation-chat-input-guest-waiting"
+          <div className="flex min-h-11 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={cancelFlowPending}
+              onClick={() => {
+                void cancelPendingReservationRequest();
+              }}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
             >
-              예약 메시지 입력
-            </label>
-            <div className="flex items-end gap-2">
-              <textarea
-                id="reservation-chat-input-guest-waiting"
-                rows={1}
-                value=""
-                readOnly
-                aria-disabled
-                placeholder={RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER}
-                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm leading-snug text-rsvd-text-muted placeholder:text-rsvd-text-muted"
-              />
-              <button
-                type="button"
-                aria-label="보내기"
-                aria-disabled
-                disabled
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-disabled-bg text-rsvd-disabled-text"
-              >
-                <SendArrowIcon />
-              </button>
-            </div>
+              {RESERVATION_GUEST_PENDING_CANCEL_BUTTON_LABEL}
+            </button>
           </div>
         ) : null}
         {showOwnerRejectComposer ? (
