@@ -100,7 +100,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
               className="mt-[30px]"
             >
               {lovedSearchOpen ? (
-                <div className="mt-[3px] flex items-end gap-2">
+                <div className="mt-[3px] flex items-center gap-2">
                   <label className="sr-only" htmlFor="loved-spaces-search">
                     매장 이름 또는 주소 검색
                   </label>
@@ -115,13 +115,13 @@ export function SpaceList({ spaces }: SpaceListProps) {
                     placeholder="매장명·주소 검색"
                     autoComplete="off"
                     enterKeyHint="search"
-                    className="min-h-11 min-w-0 flex-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text outline-none placeholder:text-rsvd-text-muted"
+                    className="min-h-11 min-w-0 flex-1 border-0 bg-transparent px-0 py-2.5 text-sm leading-snug text-rsvd-text outline-none placeholder:text-rsvd-text-muted"
                   />
                   <button
                     type="button"
                     aria-label="검색 닫기"
                     onClick={closeLovedSearch}
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-rsvd-text transition hover:bg-rsvd-tint"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
                   >
                     <IconClose className="h-4 w-4" />
                   </button>

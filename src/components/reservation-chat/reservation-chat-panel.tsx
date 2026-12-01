@@ -394,9 +394,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     return () => window.clearInterval(timer);
   }, [threadReady, ownerDecision, sessionEndedAt]);
 
-  // Near-realtime: pull shared Redis thread while a submitted chat is open.
+  // Near-realtime: pull shared Redis thread while a server-backed chat is open.
+  // Owner keeps polling after cancel-done (requestSubmitted false) so a new
+  // guest submit can refresh state; guests only poll once submitted.
   useEffect(() => {
-    if (!threadReady || !requestSubmitted || !user?.email) {
+    if (!threadReady || !user?.email) {
+      return;
+    }
+    if (!viewingAsOwner && !requestSubmitted) {
       return;
     }
     const guestKey = viewingAsOwner ? ownerGuestEmail : user.email;
@@ -435,15 +440,28 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       const decision =
         result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
       setOwnerDecision(decision);
+      // Keep in lockstep with Redis — cancel-done clears requestSubmitted; if we
+      // only null ownerDecision, owner approve/reject presets wrongly reappear.
+      setRequestSubmitted(serverThread.requestSubmitted);
+      setIsReservationActive(serverThread.isReservationActive);
+      setSelectedDate(serverThread.selectedDate);
+      setSelectedTime(serverThread.selectedTime);
+      setSelectedPartySize(serverThread.selectedPartySize);
+      setTimeConfirmed(serverThread.timeConfirmed);
+      setPartyConfirmed(serverThread.partyConfirmed);
+      setContactPhone(
+        serverThread.contactPhone
+          ? formatPhoneDisplay(serverThread.contactPhone)
+          : "",
+      );
+      setContactConfirmed(serverThread.contactConfirmed);
       const endedAt = resolveReservationSessionEndedAt({
         ownerDecision: decision,
         selectedDate: serverThread.selectedDate,
         selectedTime: serverThread.selectedTime,
         sessionEndedAt: serverThread.sessionEndedAt,
       });
-      if (endedAt) {
-        setSessionEndedAt(endedAt);
-      }
+      setSessionEndedAt(endedAt);
       const nick =
         serverThread.applicantNickname.trim() ||
         result.request.guestNickname?.trim() ||
@@ -1024,7 +1042,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const canStartReservation =
     !viewingAsOwner && !isReservationActive && !requestSubmitted;
   const startOrCancelDisabled = viewingAsOwner || requestSubmitted;
-  /** Owner responds while a submitted request is still pending. */
+  /** Owner approve/reject only for a newly submitted request awaiting decision. */
   const showOwnerRequestPresets =
     viewingAsOwner && requestSubmitted && !ownerDecision;
   const emphasizePendingSummary = requestSubmitted && !ownerDecision;
