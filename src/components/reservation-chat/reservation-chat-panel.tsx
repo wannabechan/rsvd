@@ -143,6 +143,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   /** Keep focus through send-button pointerdown → click on iOS. */
   const retainFocusUntilRef = useRef(0);
   const ownerDecisionRef = useRef<ReservationOwnerDecision | null>(null);
+  /** Blocks poll from clearing an optimistic owner approve before Redis lands. */
+  const decisionPendingRef = useRef(false);
   /** Blocks poll from clearing requestSubmitted during submit→Redis race. */
   const submitInFlightRef = useRef(false);
   /** Bumped on submit start/end so in-flight polls discard stale snapshots. */
@@ -158,6 +160,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   useEffect(() => {
     ownerDecisionRef.current = ownerDecision;
   }, [ownerDecision]);
+
+  useEffect(() => {
+    decisionPendingRef.current = decisionPending;
+  }, [decisionPending]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -571,6 +577,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         if (decision) {
           return decision;
         }
+        // Owner approve in flight: stale pending polls must not clear optimistic decision
+        // (that briefly re-shows 거절/승인 buttons).
+        if (viewingAsOwner && decisionPendingRef.current && prev) {
+          return prev;
+        }
         // Guest: don't drop a known decision on a stale pre-upsert snapshot.
         if (!viewingAsOwner && prev) {
           return prev;
@@ -630,12 +641,18 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         setContactConfirmed((prev) => prev || serverThread.contactConfirmed);
       }
       const endedAt = resolveReservationSessionEndedAt({
-        ownerDecision: decision,
+        ownerDecision:
+          decision ??
+          (viewingAsOwner && decisionPendingRef.current
+            ? ownerDecisionRef.current
+            : null),
         selectedDate: serverThread.selectedDate,
         selectedTime: serverThread.selectedTime,
         sessionEndedAt: serverThread.sessionEndedAt,
       });
-      setSessionEndedAt(endedAt);
+      if (!(viewingAsOwner && decisionPendingRef.current && !decision)) {
+        setSessionEndedAt(endedAt);
+      }
       const nick =
         serverThread.applicantNickname.trim() ||
         result.request.guestNickname?.trim() ||
@@ -1234,6 +1251,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     pinChatListToBottom();
     setMessages(nextMessages);
     setDecisionPending(true);
+    // Drop in-flight polls that still see pending (would re-show approve/reject).
+    pollGenerationRef.current += 1;
 
     const thread = serializeReservationChatThread({
       spaceId: space.id,
@@ -1267,6 +1286,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         setMessages(messages);
       }
       setDecisionPending(false);
+      pollGenerationRef.current += 1;
     })();
   }
 
@@ -1459,6 +1479,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
     setRejectFlowPending(true);
+    // Hide approve/reject immediately; drop polls that still look awaiting.
+    pollGenerationRef.current += 1;
     const optimistic = createOwnerReservationRejectFlowMessage(kind, {
       nickname: displayNickname,
       spaceName: space.name,
@@ -1581,7 +1603,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     viewingAsOwner &&
     requestSubmitted &&
     !ownerDecision &&
-    !rejectFlowActive;
+    !rejectFlowActive &&
+    !decisionPending &&
+    !rejectFlowPending;
   /** Confirmed card stays inverted only while the approval is still live. */
   const emphasizeConfirmedSummary = ownerDecision === "approved";
   /** Guest-only start/stop CTA — hide once a request is submitted / messaging open. */
