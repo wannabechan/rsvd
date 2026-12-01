@@ -211,7 +211,7 @@ export function reservationFreeChatOpenText(
 ): string {
   const name = nickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
-  return `${name} 님과 ${store} 매장의 예약이 완료되었습니다. 방문이 종료될 때까지 자유 대화가 가능합니다. 궁금한 질문이나 전달해야 할 사항이 있다면 편하게 이야기 나누세요.`;
+  return `${name} 님과 ${store} 매장의 예약이 완료되었습니다. 방문이 완료될 때까지 자유 대화가 가능합니다. 궁금한 질문이나 전달해야 할 사항이 있다면 편하게 이야기 나누세요.`;
 }
 
 /** Stable id so Redis lazy-inject stays idempotent per reserved date. */
@@ -438,18 +438,125 @@ export function isGuestReservationCancelFlowMessageId(
   return typeof id === "string" && id.startsWith("guest-cancel-");
 }
 
-/** True when a later cancel-done row archived this booking card. */
+export function isOwnerReservationRejectFlowMessageId(
+  id: string | null | undefined,
+): boolean {
+  return typeof id === "string" && id.startsWith("owner-reject-");
+}
+
+export function isReservationCancelOrRejectDoneMessageId(
+  id: string | null | undefined,
+): boolean {
+  return (
+    typeof id === "string" &&
+    (id.startsWith("guest-cancel-done-") || id.startsWith("owner-reject-done-"))
+  );
+}
+
+/** Booking-cycle start: date picker row or `reservation-{digits}` start id. */
+export function isReservationCycleStartMessage(row: {
+  id?: string;
+  showDatePicker?: boolean;
+}): boolean {
+  return (
+    Boolean(row.showDatePicker) ||
+    (typeof row.id === "string" && /^reservation-\d+$/.test(row.id))
+  );
+}
+
+/**
+ * Hide summary/confirmed card widgets from earlier booking cycles.
+ * Keeps message text/history; stops old cards stacking above a new confirmation.
+ * Current cycle = after the latest cancel/reject-done, from the latest start
+ * (date-picker / start id) when present.
+ */
+export function archivePastReservationCardWidgets<
+  T extends {
+    id: string;
+    showDatePicker?: boolean;
+    showReservationSummary?: boolean;
+    showReservationConfirmedSummary?: boolean;
+  },
+>(messages: T[]): T[] {
+  let lastDoneIndex = -1;
+  for (let index = 0; index < messages.length; index += 1) {
+    if (isReservationCancelOrRejectDoneMessageId(messages[index]?.id)) {
+      lastDoneIndex = index;
+    }
+  }
+  // Latest start after the last done — not the earliest (rebook / multi-start).
+  let cycleStartIndex = lastDoneIndex + 1;
+  for (let index = lastDoneIndex + 1; index < messages.length; index += 1) {
+    const row = messages[index];
+    if (row && isReservationCycleStartMessage(row)) {
+      cycleStartIndex = index;
+    }
+  }
+  return messages.map((message, index) => {
+    if (index >= cycleStartIndex) {
+      return message;
+    }
+    if (
+      !message.showReservationSummary &&
+      !message.showReservationConfirmedSummary
+    ) {
+      return message;
+    }
+    return {
+      ...message,
+      showReservationSummary: undefined,
+      showReservationConfirmedSummary: undefined,
+    };
+  });
+}
+
+/**
+ * Clear every summary/confirmed card widget (new booking start before a start
+ * row exists yet — e.g. post-session rebook with no cancel-done boundary).
+ */
+export function archiveAllReservationCardWidgets<
+  T extends {
+    showReservationSummary?: boolean;
+    showReservationConfirmedSummary?: boolean;
+  },
+>(messages: T[]): T[] {
+  return messages.map((message) => {
+    if (
+      !message.showReservationSummary &&
+      !message.showReservationConfirmedSummary
+    ) {
+      return message;
+    }
+    return {
+      ...message,
+      showReservationSummary: undefined,
+      showReservationConfirmedSummary: undefined,
+    };
+  });
+}
+
+/**
+ * True when a cancel/reject-done lands after this card and before the next
+ * booking-cycle start (so a later cycle's cancel does not mark older cards).
+ */
 export function hasGuestCancelDoneAfterMessage(
   messageId: string,
-  messages: Array<{ id: string }>,
+  messages: Array<{ id: string; showDatePicker?: boolean }>,
 ): boolean {
   const index = messages.findIndex((message) => message.id === messageId);
   if (index < 0) {
     return false;
   }
+  let nextCycleStart = messages.length;
+  for (let cursor = index + 1; cursor < messages.length; cursor += 1) {
+    if (isReservationCycleStartMessage(messages[cursor])) {
+      nextCycleStart = cursor;
+      break;
+    }
+  }
   return messages
-    .slice(index + 1)
-    .some((message) => message.id.startsWith("guest-cancel-done-"));
+    .slice(index + 1, nextCycleStart)
+    .some((message) => isReservationCancelOrRejectDoneMessageId(message.id));
 }
 
 /**
@@ -617,6 +724,198 @@ export function createGuestReservationCancelFlowMessage(
   };
 }
 
+/** Owner reject wizard while a submitted request awaits decision. */
+export type OwnerReservationRejectFlowKind =
+  | "ask"
+  | "continue"
+  | "reason_ask"
+  | "final_ask"
+  | "done";
+
+export type OwnerReservationRejectReason =
+  | "no_seat"
+  | "closed"
+  | "sold_out"
+  | "other";
+
+export const OWNER_RESERVATION_REJECT_REASONS: ReadonlyArray<{
+  id: OwnerReservationRejectReason;
+  label: string;
+}> = [
+  { id: "no_seat", label: "좌석 없음" },
+  { id: "closed", label: "영업 휴무" },
+  { id: "sold_out", label: "재료 소진" },
+  { id: "other", label: "기타" },
+];
+
+export function ownerRejectReasonLabel(
+  reason: OwnerReservationRejectReason | null | undefined,
+): string {
+  if (!reason) {
+    return "기타";
+  }
+  return (
+    OWNER_RESERVATION_REJECT_REASONS.find((row) => row.id === reason)?.label ??
+    "기타"
+  );
+}
+
+export function parseOwnerRejectReason(
+  value: string | null | undefined,
+): OwnerReservationRejectReason | null {
+  return value === "no_seat" ||
+    value === "closed" ||
+    value === "sold_out" ||
+    value === "other"
+    ? value
+    : null;
+}
+
+/** Parse reason from `owner-reject-final_ask-{reason}-…` / `owner-reject-done-{reason}-…`. */
+export function ownerRejectReasonFromMessageId(
+  id: string | null | undefined,
+): OwnerReservationRejectReason | null {
+  if (typeof id !== "string") {
+    return null;
+  }
+  const match = /^owner-reject-(?:final_ask|done)-([a-z_]+)-/.exec(id);
+  return match ? parseOwnerRejectReason(match[1]) : null;
+}
+
+export function reservationOwnerRejectAskText(
+  nickname: string,
+  spaceName: string,
+  dateKey: string,
+  time: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  const slot =
+    formatSharedReservationSlotChipLabel(dateKey, time) ??
+    `${dateKey} ${time}`.trim();
+  return `${store} 운영 상황의 이유로 ${name} 님의 예약 요청을 거절하시는 게 맞을까요? ${slot} 예약을 취소하시겠습니까?`;
+}
+
+export function reservationOwnerRejectReasonAskText(spaceName: string): string {
+  const store = spaceName.trim() || "매장";
+  return `${store}의 예약 거절 이유를 선택하세요.`;
+}
+
+export function reservationOwnerRejectFinalAskText(
+  reason: OwnerReservationRejectReason,
+): string {
+  return `${ownerRejectReasonLabel(reason)}의 이유로 최종 취소를 확정하시겠습니까?`;
+}
+
+export function reservationOwnerRejectDoneText(
+  nickname: string,
+  spaceName: string,
+  dateKey: string,
+  reason: OwnerReservationRejectReason,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
+  return `${ownerRejectReasonLabel(reason)}의 이유로 ${name} 님의 ${store} ${day} 예약이 취소되었습니다.`;
+}
+
+/** Active in-chat prompt for owner reject buttons under that system row. */
+export function ownerRejectPromptStepFromMessageId(
+  id: string | null | undefined,
+): "confirm" | "reason" | "final" | null {
+  if (typeof id !== "string") {
+    return null;
+  }
+  if (id.startsWith("owner-reject-ask-")) {
+    return "confirm";
+  }
+  if (id.startsWith("owner-reject-reason_ask-")) {
+    return "reason";
+  }
+  if (id.startsWith("owner-reject-final_ask-")) {
+    return "final";
+  }
+  return null;
+}
+
+/**
+ * Open owner-reject wizard step from thread history (survives leave/re-enter).
+ * Terminal rows (`continue` / `done`) clear the step.
+ */
+export function activeOwnerRejectUiStepFromMessages(
+  messages: ReadonlyArray<{ id: string }>,
+): "confirm" | "reason" | "final" | null {
+  let step: "confirm" | "reason" | "final" | null = null;
+  for (const message of messages) {
+    const id = message.id;
+    if (!isOwnerReservationRejectFlowMessageId(id)) {
+      continue;
+    }
+    if (id.startsWith("owner-reject-ask-")) {
+      step = "confirm";
+      continue;
+    }
+    if (id.startsWith("owner-reject-reason_ask-")) {
+      step = "reason";
+      continue;
+    }
+    if (id.startsWith("owner-reject-final_ask-")) {
+      step = "final";
+      continue;
+    }
+    if (
+      id.startsWith("owner-reject-continue-") ||
+      id.startsWith("owner-reject-done-")
+    ) {
+      step = null;
+    }
+  }
+  return step;
+}
+
+export function createOwnerReservationRejectFlowMessage(
+  kind: OwnerReservationRejectFlowKind,
+  input: {
+    nickname: string;
+    spaceName: string;
+    dateKey: string;
+    time: string;
+    reason?: OwnerReservationRejectReason | null;
+  },
+): ChatMessage {
+  const reason = input.reason ?? "other";
+  const text =
+    kind === "ask"
+      ? reservationOwnerRejectAskText(
+          input.nickname,
+          input.spaceName,
+          input.dateKey,
+          input.time,
+        )
+      : kind === "continue"
+        ? reservationCancelContinueText(input.nickname, input.spaceName)
+        : kind === "reason_ask"
+          ? reservationOwnerRejectReasonAskText(input.spaceName)
+          : kind === "final_ask"
+            ? reservationOwnerRejectFinalAskText(reason)
+            : reservationOwnerRejectDoneText(
+                input.nickname,
+                input.spaceName,
+                input.dateKey,
+                reason,
+              );
+  const idSuffix =
+    kind === "final_ask" || kind === "done"
+      ? `${kind}-${reason}`
+      : kind;
+  return {
+    id: `owner-reject-${idSuffix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    role: "system",
+    text,
+    createdAt: new Date(),
+  };
+}
+
 export function weekdayLabelForDateKey(dateKey: string): string {
   const year = Number(dateKey.slice(0, 4));
   const month = Number(dateKey.slice(5, 7));
@@ -632,6 +931,9 @@ export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 export const RESERVATION_CONFIRMED_SUMMARY_TITLE =
   "아래의 예약이 확정되었습니다.";
 
+/** Suffix on confirmed-card title after cancel/reject-done. */
+export const RESERVATION_CONFIRMED_CANCELLED_TITLE_SUFFIX = "(취소 건)";
+
 /** CTA on the final reservation summary card. */
 export const RESERVATION_REQUEST_BUTTON_LABEL = "예약 요청하기";
 
@@ -640,6 +942,10 @@ export const RESERVATION_REQUEST_DONE_BUTTON_LABEL = "예약 요청 완료";
 
 /** Disabled footer label on the confirmed reservation card. */
 export const RESERVATION_CONFIRMED_SUMMARY_FOOTER_LABEL = "확정 예약 정보";
+
+/** Guest-facing copy when reservation request submit fails. */
+export const RESERVATION_REQUEST_SUBMIT_ERROR =
+  "예약 요청을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.";
 
 /** Owner preset while a submitted reservation request is still pending. */
 export const RESERVATION_OWNER_REJECT_BUTTON_LABEL = "예약 거절하기";
@@ -650,6 +956,12 @@ export const RESERVATION_OWNER_APPROVE_BUTTON_LABEL = "예약 승인하기";
 /** Owner composer while idle / session ended — waiting for a new guest request. */
 export const RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER =
   "예약 신청 기다리는 중";
+
+/** Guest composer while the request is submitted and awaiting owner decision. */
+export const RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER = "응답 대기중";
+
+/** Owner composer while the reject wizard is in progress. */
+export const RESERVATION_OWNER_REJECT_INPUT_PLACEHOLDER = "예약 거절 진행중";
 
 /**
  * Accessible / plain-text room title while a reservation chat is open.
@@ -842,7 +1154,10 @@ export function listUnreadReservationMessagingEvents(input: {
     if (!Number.isFinite(createdMs) || createdMs <= floor) {
       continue;
     }
-    if (isGuestReservationCancelFlowMessageId(message.id)) {
+    if (
+      isGuestReservationCancelFlowMessageId(message.id) ||
+      isOwnerReservationRejectFlowMessageId(message.id)
+    ) {
       events.push({ kind: "cancel_flow", createdAt: message.createdAt });
     }
   }
@@ -863,7 +1178,10 @@ export function listUnreadReservationMessagingEvents(input: {
       continue;
     }
     // Already counted above.
-    if (isGuestReservationCancelFlowMessageId(message.id)) {
+    if (
+      isGuestReservationCancelFlowMessageId(message.id) ||
+      isOwnerReservationRejectFlowMessageId(message.id)
+    ) {
       continue;
     }
     if (message.showReservationConfirmedSummary) {
@@ -1026,14 +1344,17 @@ export function mergeChatMessagesById(
       byId.set(message.id, message);
       continue;
     }
-    // Local wins on same id, but adopt remote booking snapshot when missing
-    // (cancel-done stamps summary/confirmed rows after live fields clear).
-    if (!existing.reservationSummary && message.reservationSummary) {
-      byId.set(message.id, {
-        ...existing,
-        reservationSummary: message.reservationSummary,
-      });
-    }
+    // Local keeps text/role for in-flight sends; adopt remote card flags +
+    // snapshot so cancel-done archival and stamps land while the chat is open.
+    byId.set(message.id, {
+      ...existing,
+      reservationSummary:
+        existing.reservationSummary ?? message.reservationSummary,
+      showDatePicker: message.showDatePicker,
+      showContactForm: message.showContactForm,
+      showReservationSummary: message.showReservationSummary,
+      showReservationConfirmedSummary: message.showReservationConfirmedSummary,
+    });
   }
   return [...byId.values()].sort(compareChatMessagesByTime);
 }

@@ -230,3 +230,30 @@ export async function submitGuestReservationCancelFlowStep(input: {
     return { ok: false, error: "예약 취소를 처리할 수 없습니다." };
   }
 }
+
+export async function submitOwnerReservationRejectFlowStep(input: {
+  spaceId: string;
+  guestEmail: string;
+  kind: "ask" | "continue" | "reason_ask" | "final_ask" | "done";
+  reason?: "no_seat" | "closed" | "sold_out" | "other";
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/messages", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spaceId: input.spaceId,
+        guestEmail: input.guestEmail,
+        asOwner: true,
+        ownerRejectFlowKind: input.kind,
+        ...(input.reason ? { ownerRejectReason: input.reason } : {}),
+      }),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "예약 거절을 처리할 수 없습니다." };
+  }
+}

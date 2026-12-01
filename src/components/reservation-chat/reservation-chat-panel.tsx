@@ -17,6 +17,7 @@ import {
   appendApprovedReservationMessage,
   fetchReservationRequestThread,
   submitGuestReservationCancelFlowStep,
+  submitOwnerReservationRejectFlowStep,
   submitReservationOwnerDecision,
   submitReservationRequest,
   syncApprovedReservationMessages,
@@ -27,8 +28,10 @@ import {
   normalizeEmail,
 } from "@/domain/auth";
 import {
+  archiveAllReservationCardWidgets,
   createGuestMessage,
   createGuestReservationCancelFlowMessage,
+  createOwnerReservationRejectFlowMessage,
   createReservationCancelMessage,
   createReservationConfirmedSummaryMessage,
   createReservationContactFormMessage,
@@ -38,31 +41,42 @@ import {
   createReservationStartMessage,
   createReservationSummaryMessage,
   createRestaurantMessage,
+  hasGuestCancelDoneAfterMessage,
+  isReservationCancelOrRejectDoneMessageId,
   isReservationMessagingOpen,
   compareChatMessagesByTime,
   formatSharedReservationSlotChipLabel,
   isSharedReservationSlotChipDisabled,
   mergeChatMessagesById,
   modernizeReservationChatMessageText,
+  OWNER_RESERVATION_REJECT_REASONS,
   RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL,
   RESERVATION_CANCEL_INPUT_PLACEHOLDER,
   RESERVATION_CANCEL_KEEP_BUTTON_LABEL,
   RESERVATION_CANCEL_PROCEED_BUTTON_LABEL,
+  RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
+  RESERVATION_OWNER_REJECT_INPUT_PLACEHOLDER,
   RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER,
+  RESERVATION_REQUEST_SUBMIT_ERROR,
   reservationSummaryFieldsFromBooking,
   resolveReservationSessionEndedAt,
   stampReservationSummaryOnMessages,
   activeGuestCancelUiStepFromMessages,
+  activeOwnerRejectUiStepFromMessages,
   guestCancelPromptStepFromMessageId,
   isReservationChatSelfMessage,
   isReservationSummaryRequestLocked,
+  ownerRejectPromptStepFromMessageId,
+  ownerRejectReasonFromMessageId,
   shouldEmphasizeReservationRequestSummary,
   speakerLabelFor,
   type ChatMessage,
   type ChatRole,
   type GuestReservationCancelFlowKind,
+  type OwnerReservationRejectFlowKind,
+  type OwnerReservationRejectReason,
 } from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
@@ -111,12 +125,20 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [applicantNickname, setApplicantNickname] = useState("");
   const [decisionPending, setDecisionPending] = useState(false);
   const [cancelFlowPending, setCancelFlowPending] = useState(false);
+  const [rejectFlowPending, setRejectFlowPending] = useState(false);
+  const [requestSubmitError, setRequestSubmitError] = useState<string | null>(
+    null,
+  );
   const sendingRef = useRef(false);
   const imeComposingRef = useRef(false);
   const ignoreDraftUntilRef = useRef(0);
   /** Keep focus through send-button pointerdown → click on iOS. */
   const retainFocusUntilRef = useRef(0);
   const ownerDecisionRef = useRef<ReservationOwnerDecision | null>(null);
+  /** Blocks poll from clearing requestSubmitted during submit→Redis race. */
+  const submitInFlightRef = useRef(false);
+  /** Bumped on submit start/end so in-flight polls discard stale snapshots. */
+  const pollGenerationRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -427,6 +449,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       if (typeof document !== "undefined" && document.hidden) {
         return;
       }
+      // Capture generation before await — submit start/end bumps it to drop stale reads.
+      const pollGeneration = pollGenerationRef.current;
       // Read latest decision from state each tick — avoid restarting this effect
       // (and cancelling in-flight pulls) whenever ownerDecision flips.
       const decisionNow = ownerDecisionRef.current;
@@ -447,7 +471,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         asOwner: viewingAsOwner,
         markRead: shouldMarkRead,
       });
-      if (cancelled || !result.ok) {
+      if (
+        cancelled ||
+        !result.ok ||
+        pollGeneration !== pollGenerationRef.current
+      ) {
         return;
       }
       if (shouldMarkRead) {
@@ -459,7 +487,25 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       }
       const decision =
         result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
+      const tipId =
+        serverThread.messages[serverThread.messages.length - 1]?.id ?? null;
+      const tipIsTerminalDone = isReservationCancelOrRejectDoneMessageId(tipId);
+      // Guest: accept cancel/reject-done reset while open. Skip during submit
+      // race when Redis still shows the previous terminal tip.
+      if (
+        !viewingAsOwner &&
+        !serverThread.requestSubmitted &&
+        tipIsTerminalDone &&
+        !submitInFlightRef.current
+      ) {
+        applyServerThreadAfterCancel(result.request);
+        return;
+      }
       setOwnerDecision((prev) => {
+        // Rebook submit must stay pending — ignore stale approved snapshots mid-flight.
+        if (!viewingAsOwner && submitInFlightRef.current) {
+          return prev;
+        }
         if (decision) {
           return decision;
         }
@@ -470,34 +516,57 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         return decision;
       });
       // Guest submit sets requestSubmitted locally before Redis upsert lands.
-      // A poll in that window used to see false, clear the flag, and stop
-      // polling — so owner approve never arrived until re-open. Never regress
-      // guest true→false here; cancel-done clears via applyServerThreadAfterCancel.
+      // Keep true through that race; terminal done is handled above.
       if (viewingAsOwner) {
         setRequestSubmitted(serverThread.requestSubmitted);
       } else {
-        setRequestSubmitted(
-          (prev) => prev || Boolean(serverThread.requestSubmitted),
-        );
+        setRequestSubmitted((prev) => {
+          if (serverThread.requestSubmitted) {
+            return true;
+          }
+          if (!prev || submitInFlightRef.current) {
+            return prev;
+          }
+          return false;
+        });
       }
       setIsReservationActive(serverThread.isReservationActive);
-      // Never blank booking/contact fields with empty server snapshots — summary
-      // cards render from these, and a racey poll after submit was wiping them.
-      setSelectedDate((prev) => serverThread.selectedDate ?? prev);
-      setSelectedTime((prev) => serverThread.selectedTime ?? prev);
-      setSelectedPartySize((prev) =>
-        serverThread.selectedPartySize != null
-          ? serverThread.selectedPartySize
-          : prev,
-      );
-      setTimeConfirmed((prev) => prev || serverThread.timeConfirmed);
-      setPartyConfirmed((prev) => prev || serverThread.partyConfirmed);
-      setContactPhone((prev) =>
-        serverThread.contactPhone
-          ? formatPhoneDisplay(serverThread.contactPhone)
-          : prev,
-      );
-      setContactConfirmed((prev) => prev || serverThread.contactConfirmed);
+      // Trust cleared booking fields after terminal done / idle owner threads;
+      // otherwise preserve local values against racey empty snapshots.
+      // Skip while submit is in flight — tip may still be the previous done.
+      if (
+        !submitInFlightRef.current &&
+        (tipIsTerminalDone ||
+          (viewingAsOwner && !serverThread.requestSubmitted))
+      ) {
+        setSelectedDate(serverThread.selectedDate);
+        setSelectedTime(serverThread.selectedTime);
+        setSelectedPartySize(serverThread.selectedPartySize);
+        setTimeConfirmed(serverThread.timeConfirmed);
+        setPartyConfirmed(serverThread.partyConfirmed);
+        setContactPhone(
+          serverThread.contactPhone
+            ? formatPhoneDisplay(serverThread.contactPhone)
+            : "",
+        );
+        setContactConfirmed(serverThread.contactConfirmed);
+      } else {
+        setSelectedDate((prev) => serverThread.selectedDate ?? prev);
+        setSelectedTime((prev) => serverThread.selectedTime ?? prev);
+        setSelectedPartySize((prev) =>
+          serverThread.selectedPartySize != null
+            ? serverThread.selectedPartySize
+            : prev,
+        );
+        setTimeConfirmed((prev) => prev || serverThread.timeConfirmed);
+        setPartyConfirmed((prev) => prev || serverThread.partyConfirmed);
+        setContactPhone((prev) =>
+          serverThread.contactPhone
+            ? formatPhoneDisplay(serverThread.contactPhone)
+            : prev,
+        );
+        setContactConfirmed((prev) => prev || serverThread.contactConfirmed);
+      }
       const endedAt = resolveReservationSessionEndedAt({
         ownerDecision: decision,
         selectedDate: serverThread.selectedDate,
@@ -688,16 +757,38 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function startReservation() {
-    if (viewingAsOwner || isReservationActive || requestSubmitted) {
+    const sessionClosedForRebook =
+      ownerDecision === "approved" &&
+      !isReservationMessagingOpen({
+        ownerDecision,
+        selectedDate,
+        selectedTime,
+        sessionEndedAt,
+        now: new Date(nowMs),
+      });
+    if (
+      viewingAsOwner ||
+      isReservationActive ||
+      (requestSubmitted && !sessionClosedForRebook)
+    ) {
       return;
     }
 
     const applicant = user?.nickname?.trim() || "회원";
     setApplicantNickname(applicant);
+    setRequestSubmitError(null);
+    // Post-session rebook: clear prior approved flags so a new request can start.
+    if (sessionClosedForRebook) {
+      setRequestSubmitted(false);
+      setOwnerDecision(null);
+      setSessionEndedAt(null);
+    }
     setIsReservationActive(true);
     resetPickerState();
+    // Clear every prior card widget before the new start row exists (covers
+    // post-session rebook with no cancel-done cycle boundary).
     setMessages((current) => [
-      ...current.map((message) =>
+      ...archiveAllReservationCardWidgets(current).map((message) =>
         message.showDatePicker || message.showContactForm
           ? {
               ...message,
@@ -828,7 +919,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       selectedPartySize == null ||
       !isValidPhone(contactPhone) ||
       requestSubmitted ||
-      !user?.email
+      !user?.email ||
+      submitInFlightRef.current
     ) {
       return;
     }
@@ -840,9 +932,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const time = selectedTime;
     const partySize = selectedPartySize;
     const phone = contactPhone;
+    setRequestSubmitError(null);
     setRequestSubmitted(true);
     setIsReservationActive(false);
     setContactConfirmed(true);
+    // Pending request — clear any prior approved/session state before poll resumes.
+    setOwnerDecision(null);
+    setSessionEndedAt(null);
+    submitInFlightRef.current = true;
+    pollGenerationRef.current += 1;
     const summaryFields = reservationSummaryFieldsFromBooking({
       spaceName: space.name,
       dateKey,
@@ -880,18 +978,40 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         thread,
         markOwnerUnread: true,
       }).then((result) => {
+        submitInFlightRef.current = false;
+        // Drop polls that raced during submit against the previous Redis record.
+        pollGenerationRef.current += 1;
         if (!result.ok) {
+          setRequestSubmitted(false);
+          setIsReservationActive(true);
+          setMessages((local) =>
+            local.filter((message) => message.id !== sentMessage.id),
+          );
+          setRequestSubmitError(
+            result.error?.trim() || RESERVATION_REQUEST_SUBMIT_ERROR,
+          );
           return;
         }
         const serverThread = reviveReservationChatThread(result.request.thread);
         if (!serverThread) {
+          setRequestSubmitted(false);
+          setIsReservationActive(true);
+          setMessages((local) =>
+            local.filter((message) => message.id !== sentMessage.id),
+          );
+          setRequestSubmitError(RESERVATION_REQUEST_SUBMIT_ERROR);
           return;
         }
+        setRequestSubmitError(null);
         // Merge server rows (including structural summary/contact cards).
         setMessages((local) =>
           mergeChatMessagesById(local, serverThread.messages),
         );
         setRequestSubmitted(true);
+        setOwnerDecision(
+          result.request.ownerDecision ?? serverThread.ownerDecision ?? null,
+        );
+        setSessionEndedAt(null);
         setSelectedDate((prev) => serverThread.selectedDate ?? prev);
         setSelectedTime((prev) => serverThread.selectedTime ?? prev);
         setSelectedPartySize((prev) =>
@@ -1107,6 +1227,53 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setCancelFlowPending(false);
   }
 
+  async function runOwnerRejectFlowStep(
+    kind: OwnerReservationRejectFlowKind,
+    reason?: OwnerReservationRejectReason | null,
+  ) {
+    if (
+      !viewingAsOwner ||
+      rejectFlowPending ||
+      !ownerGuestEmail ||
+      !selectedDate ||
+      !selectedTime
+    ) {
+      return;
+    }
+    if ((kind === "final_ask" || kind === "done") && !reason) {
+      return;
+    }
+    setRejectFlowPending(true);
+    const optimistic = createOwnerReservationRejectFlowMessage(kind, {
+      nickname: displayNickname,
+      spaceName: space.name,
+      dateKey: selectedDate,
+      time: selectedTime,
+      reason,
+    });
+    setMessages((current) =>
+      [...current, optimistic].sort(compareChatMessagesByTime),
+    );
+    const result = await submitOwnerReservationRejectFlowStep({
+      spaceId: space.id,
+      guestEmail: ownerGuestEmail,
+      kind,
+      ...(reason ? { reason } : {}),
+    });
+    if (!result.ok) {
+      setMessages((current) =>
+        current.filter((message) => message.id !== optimistic.id),
+      );
+      setRejectFlowPending(false);
+      return;
+    }
+    applyServerThreadAfterCancel(result.request);
+    if (kind === "continue" || kind === "done") {
+      setDraft("");
+    }
+    setRejectFlowPending(false);
+  }
+
   function handleSharedSlotChipClick() {
     if (
       viewingAsOwner ||
@@ -1171,14 +1338,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     })();
   }
 
-  const canStartReservation =
-    !viewingAsOwner && !isReservationActive && !requestSubmitted;
-  const startOrCancelDisabled = viewingAsOwner || requestSubmitted;
-  /** Owner approve/reject only for a newly submitted request awaiting decision. */
-  const showOwnerRequestPresets =
-    viewingAsOwner && requestSubmitted && !ownerDecision;
-  /** Confirmed card stays inverted only while the approval is still live. */
-  const emphasizeConfirmedSummary = ownerDecision === "approved";
   const messageInputEnabled = isReservationMessagingOpen({
     ownerDecision,
     selectedDate,
@@ -1186,18 +1345,54 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     sessionEndedAt,
     now: new Date(nowMs),
   });
+  /** Approved booking whose messaging window already closed — allow rebook. */
+  const sessionClosedForRebook =
+    ownerDecision === "approved" && !messageInputEnabled;
+  const canStartReservation =
+    !viewingAsOwner &&
+    !isReservationActive &&
+    (!requestSubmitted || sessionClosedForRebook);
+  const startOrCancelDisabled =
+    viewingAsOwner || (requestSubmitted && !sessionClosedForRebook);
+  /** Derived from thread so leave/re-enter keeps cancel / reject lock. */
+  const cancelUiStep = activeGuestCancelUiStepFromMessages(messages);
+  const cancelFlowActive = Boolean(cancelUiStep);
+  const rejectUiStep = activeOwnerRejectUiStepFromMessages(messages);
+  const rejectFlowActive = Boolean(rejectUiStep);
+  /** Owner approve/reject only for a newly submitted request awaiting decision. */
+  const showOwnerRequestPresets =
+    viewingAsOwner &&
+    requestSubmitted &&
+    !ownerDecision &&
+    !rejectFlowActive;
+  /** Confirmed card stays inverted only while the approval is still live. */
+  const emphasizeConfirmedSummary = ownerDecision === "approved";
   /** Guest-only start/stop CTA — hide once a request is submitted / messaging open. */
   const showGuestReservationStartFooter =
     !viewingAsOwner &&
     !messageInputEnabled &&
     !showOwnerRequestPresets &&
-    !requestSubmitted;
+    (!requestSubmitted || sessionClosedForRebook);
+  /** Guest submitted, awaiting owner decision — disabled composer chrome. */
+  const showGuestWaitingComposer =
+    !viewingAsOwner &&
+    requestSubmitted &&
+    !ownerDecision &&
+    !messageInputEnabled;
+  /** Owner reject wizard in progress — disabled composer chrome. */
+  const showOwnerRejectComposer =
+    viewingAsOwner && rejectFlowActive && !messageInputEnabled;
   /** Owner idle / session-ended: disabled composer until a new request arrives. */
   const showOwnerWaitingComposer =
-    viewingAsOwner && !messageInputEnabled && !showOwnerRequestPresets;
+    viewingAsOwner &&
+    !messageInputEnabled &&
+    !showOwnerRequestPresets &&
+    !showOwnerRejectComposer;
   const showBottomChrome =
     showOwnerRequestPresets ||
     showGuestReservationStartFooter ||
+    showGuestWaitingComposer ||
+    showOwnerRejectComposer ||
     messageInputEnabled ||
     showOwnerWaitingComposer;
   const sharedSlotChipLabel = formatSharedReservationSlotChipLabel(
@@ -1209,9 +1404,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     selectedDate,
     now: new Date(nowMs),
   });
-  /** Derived from thread so leave/re-enter (guest or owner) keeps cancel lock. */
-  const cancelUiStep = activeGuestCancelUiStepFromMessages(messages);
-  const cancelFlowActive = Boolean(cancelUiStep);
   const composerInputLocked = cancelFlowActive;
   const activeCancelPromptMessageId =
     !viewingAsOwner && cancelUiStep
@@ -1221,6 +1413,19 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             const step = guestCancelPromptStepFromMessageId(message.id);
             return step === cancelUiStep;
           })?.id ?? null
+      : null;
+  const activeRejectPromptMessageId =
+    viewingAsOwner && rejectUiStep
+      ? [...messages]
+          .reverse()
+          .find((message) => {
+            const step = ownerRejectPromptStepFromMessageId(message.id);
+            return step === rejectUiStep;
+          })?.id ?? null
+      : null;
+  const activeRejectReason =
+    activeRejectPromptMessageId
+      ? ownerRejectReasonFromMessageId(activeRejectPromptMessageId)
       : null;
 
   // Mid-cancel past day-of cutoff → notice + abort back to maintained booking.
@@ -1305,26 +1510,55 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onCancelConfirm={() => {
                 void runGuestCancelFlowStep("done");
               }}
+              rejectPromptStep={
+                activeRejectPromptMessageId === message.id
+                  ? rejectUiStep
+                  : null
+              }
+              rejectFlowPending={rejectFlowPending}
+              onRejectKeep={() => {
+                void runOwnerRejectFlowStep("continue");
+              }}
+              onRejectProceed={() => {
+                void runOwnerRejectFlowStep("reason_ask");
+              }}
+              onRejectReason={(reason) => {
+                void runOwnerRejectFlowStep("final_ask", reason);
+              }}
+              onRejectConfirm={() => {
+                void runOwnerRejectFlowStep("done", activeRejectReason);
+              }}
             />
           ))
         )}
         </div>
       </div>
 
+      {requestSubmitError && !viewingAsOwner ? (
+        <div
+          className="shrink-0 border-t border-rsvd-border bg-rsvd-surface px-4 py-2 text-sm text-rsvd-danger"
+          role="alert"
+        >
+          {requestSubmitError}
+        </div>
+      ) : null}
       {showBottomChrome ? (
       <div className="shrink-0 border-t border-rsvd-border bg-rsvd-surface px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {showOwnerRequestPresets ? (
           <div className="mb-0 flex min-h-11 flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={decisionPending}
+              disabled={decisionPending || rejectFlowPending}
+              onClick={() => {
+                void runOwnerRejectFlowStep("ask");
+              }}
               className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
             >
               {RESERVATION_OWNER_REJECT_BUTTON_LABEL}
             </button>
             <button
               type="button"
-              disabled={decisionPending}
+              disabled={decisionPending || rejectFlowPending}
               onClick={handleApproveReservation}
               className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-brand px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
             >
@@ -1350,6 +1584,66 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             >
               {isReservationActive ? "예약중단" : "예약하기"}
             </button>
+          </div>
+        ) : null}
+        {showGuestWaitingComposer ? (
+          <div>
+            <label
+              className="sr-only"
+              htmlFor="reservation-chat-input-guest-waiting"
+            >
+              예약 메시지 입력
+            </label>
+            <div className="flex items-end gap-2">
+              <textarea
+                id="reservation-chat-input-guest-waiting"
+                rows={1}
+                value=""
+                readOnly
+                aria-disabled
+                placeholder={RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER}
+                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm leading-snug text-rsvd-text-muted placeholder:text-rsvd-text-muted"
+              />
+              <button
+                type="button"
+                aria-label="보내기"
+                aria-disabled
+                disabled
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-disabled-bg text-rsvd-disabled-text"
+              >
+                <SendArrowIcon />
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {showOwnerRejectComposer ? (
+          <div>
+            <label
+              className="sr-only"
+              htmlFor="reservation-chat-input-owner-reject"
+            >
+              예약 메시지 입력
+            </label>
+            <div className="flex items-end gap-2">
+              <textarea
+                id="reservation-chat-input-owner-reject"
+                rows={1}
+                value=""
+                readOnly
+                aria-disabled
+                placeholder={RESERVATION_OWNER_REJECT_INPUT_PLACEHOLDER}
+                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm leading-snug text-rsvd-text-muted placeholder:text-rsvd-text-muted"
+              />
+              <button
+                type="button"
+                aria-label="보내기"
+                aria-disabled
+                disabled
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-disabled-bg text-rsvd-disabled-text"
+              >
+                <SendArrowIcon />
+              </button>
+            </div>
           </div>
         ) : null}
         {showOwnerWaitingComposer ? (
@@ -1559,6 +1853,12 @@ function ChatBubble({
   onCancelKeep,
   onCancelProceed,
   onCancelConfirm,
+  rejectPromptStep = null,
+  rejectFlowPending = false,
+  onRejectKeep,
+  onRejectProceed,
+  onRejectReason,
+  onRejectConfirm,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -1593,6 +1893,12 @@ function ChatBubble({
   onCancelKeep?: () => void;
   onCancelProceed?: () => void;
   onCancelConfirm?: () => void;
+  rejectPromptStep?: "confirm" | "reason" | "final" | null;
+  rejectFlowPending?: boolean;
+  onRejectKeep?: () => void;
+  onRejectProceed?: () => void;
+  onRejectReason?: (reason: OwnerReservationRejectReason) => void;
+  onRejectConfirm?: () => void;
 }) {
   const isSelf = isReservationChatSelfMessage(message.role, viewingAsOwner);
   const speakerLabel = speakerLabelFor(message.role, spaceName, nickname);
@@ -1679,6 +1985,53 @@ function ChatBubble({
           )}
         </div>
       ) : null}
+      {rejectPromptStep ? (
+        <div className="mt-2 flex max-w-[82%] flex-wrap items-center gap-2">
+          {rejectPromptStep === "reason" ? (
+            OWNER_RESERVATION_REJECT_REASONS.map((reason) => (
+              <button
+                key={reason.id}
+                type="button"
+                disabled={rejectFlowPending}
+                onClick={() => onRejectReason?.(reason.id)}
+                className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                {reason.label}
+              </button>
+            ))
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={rejectFlowPending}
+                onClick={onRejectKeep}
+                className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                {RESERVATION_CANCEL_KEEP_BUTTON_LABEL}
+              </button>
+              {rejectPromptStep === "confirm" ? (
+                <button
+                  type="button"
+                  disabled={rejectFlowPending}
+                  onClick={onRejectProceed}
+                  className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                >
+                  {RESERVATION_CANCEL_PROCEED_BUTTON_LABEL}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={rejectFlowPending}
+                  onClick={onRejectConfirm}
+                  className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-danger px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:opacity-90 disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                >
+                  {RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      ) : null}
       {hasText ? (
         <p className="mt-1 px-1 text-[0.7rem] text-rsvd-text-muted">{timeLabel}</p>
       ) : null}
@@ -1728,12 +2081,20 @@ function ChatBubble({
             }
             emphasized={
               message.showReservationConfirmedSummary
-                ? emphasizeConfirmedSummary
+                ? emphasizeConfirmedSummary &&
+                  !hasGuestCancelDoneAfterMessage(
+                    message.id,
+                    threadMessages,
+                  )
                 : shouldEmphasizeReservationRequestSummary({
                     messageId: message.id,
                     messages: threadMessages,
                     ownerDecision,
                   })
+            }
+            cancelled={
+              Boolean(message.showReservationConfirmedSummary) &&
+              hasGuestCancelDoneAfterMessage(message.id, threadMessages)
             }
             variant={
               message.showReservationConfirmedSummary ? "confirmed" : "request"

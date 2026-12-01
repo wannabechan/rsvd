@@ -48,7 +48,7 @@ import {
 } from "@/lib/routes";
 
 const OWNER_LANDING_FETCH_MS = 1500;
-const CHAT_NOTICE_POLL_MS = 20_000;
+const CHAT_NOTICE_POLL_MS = 5_000;
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";

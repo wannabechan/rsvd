@@ -4,10 +4,16 @@ import {
   reviveReservationChatThread,
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
-import type { GuestReservationCancelFlowKind } from "@/domain/reservation-chat";
+import type {
+  GuestReservationCancelFlowKind,
+  OwnerReservationRejectFlowKind,
+  OwnerReservationRejectReason,
+} from "@/domain/reservation-chat";
+import { parseOwnerRejectReason } from "@/domain/reservation-chat";
 import {
   appendApprovedReservationChatMessage,
   applyGuestReservationCancelFlowStep,
+  applyOwnerReservationRejectFlowStep,
   isReservationRequestStoreConfigured,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
@@ -21,6 +27,18 @@ function parseGuestCancelFlowKind(
     value === "final_ask" ||
     value === "done" ||
     value === "day_blocked"
+    ? value
+    : null;
+}
+
+function parseOwnerRejectFlowKind(
+  value: unknown,
+): OwnerReservationRejectFlowKind | null {
+  return value === "ask" ||
+    value === "continue" ||
+    value === "reason_ask" ||
+    value === "final_ask" ||
+    value === "done"
     ? value
     : null;
 }
@@ -41,6 +59,8 @@ export async function POST(request: Request) {
       thread?: unknown;
       appendMessage?: unknown;
       guestCancelFlowKind?: unknown;
+      ownerRejectFlowKind?: unknown;
+      ownerRejectReason?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
     const guestEmail = normalizeEmail(
@@ -92,6 +112,34 @@ export async function POST(request: Request) {
       if (!record) {
         return NextResponse.json(
           { ok: false, error: "예약 취소를 처리할 수 없습니다." },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json({ ok: true, request: record });
+    }
+
+    const rejectKind = parseOwnerRejectFlowKind(body.ownerRejectFlowKind);
+    if (rejectKind) {
+      if (!asOwner) {
+        return NextResponse.json(
+          { ok: false, error: "권한이 필요합니다." },
+          { status: 403 },
+        );
+      }
+      const reason: OwnerReservationRejectReason | null =
+        typeof body.ownerRejectReason === "string"
+          ? parseOwnerRejectReason(body.ownerRejectReason)
+          : null;
+      const record = await applyOwnerReservationRejectFlowStep({
+        actorEmail,
+        spaceId,
+        guestEmail,
+        kind: rejectKind,
+        reason,
+      });
+      if (!record) {
+        return NextResponse.json(
+          { ok: false, error: "예약 거절을 처리할 수 없습니다." },
           { status: 404 },
         );
       }

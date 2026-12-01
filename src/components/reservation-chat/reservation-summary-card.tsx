@@ -2,6 +2,7 @@
 
 import {
   formatReservationSummaryLines,
+  RESERVATION_CONFIRMED_CANCELLED_TITLE_SUFFIX,
   RESERVATION_CONFIRMED_SUMMARY_FOOTER_LABEL,
   RESERVATION_CONFIRMED_SUMMARY_TITLE,
   RESERVATION_REQUEST_BUTTON_LABEL,
@@ -21,6 +22,8 @@ type ReservationSummaryCardProps = {
   emphasized?: boolean;
   /** Owner-approved confirmation variant. */
   variant?: "request" | "confirmed";
+  /** Cancel/reject-done archived booking — title suffix + struck footer. */
+  cancelled?: boolean;
 };
 
 export function ReservationSummaryCard({
@@ -29,6 +32,7 @@ export function ReservationSummaryCard({
   requested = false,
   emphasized = false,
   variant = "request",
+  cancelled = false,
 }: ReservationSummaryCardProps) {
   const lines = formatReservationSummaryLines(fields);
   const isConfirmed = variant === "confirmed";
@@ -36,7 +40,9 @@ export function ReservationSummaryCard({
   // After cancel-done, both variants return to default surface colors.
   const invert = emphasized;
   const title = isConfirmed
-    ? RESERVATION_CONFIRMED_SUMMARY_TITLE
+    ? cancelled
+      ? `${RESERVATION_CONFIRMED_SUMMARY_TITLE} ${RESERVATION_CONFIRMED_CANCELLED_TITLE_SUFFIX}`
+      : RESERVATION_CONFIRMED_SUMMARY_TITLE
     : RESERVATION_SUMMARY_TITLE;
   const footerLabel = isConfirmed
     ? RESERVATION_CONFIRMED_SUMMARY_FOOTER_LABEL
@@ -52,7 +58,13 @@ export function ReservationSummaryCard({
           ? "border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand"
           : "border-rsvd-border bg-rsvd-surface text-rsvd-text"
       }`}
-      aria-label={isConfirmed ? "확정 예약 정보" : "예약 요약"}
+      aria-label={
+        isConfirmed
+          ? cancelled
+            ? "취소된 확정 예약 정보"
+            : "확정 예약 정보"
+          : "예약 요약"
+      }
     >
       <div className="text-sm leading-relaxed">
         <p>{title}</p>
@@ -80,7 +92,9 @@ export function ReservationSummaryCard({
             : "bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
         }`}
       >
-        {footerLabel}
+        <span className={cancelled && isConfirmed ? "line-through" : undefined}>
+          {footerLabel}
+        </span>
       </button>
     </div>
   );
