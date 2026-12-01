@@ -901,6 +901,16 @@ export async function applyGuestReservationCancelFlowStep(input: {
     const stampedMessages = summaryFields
       ? stampReservationSummaryOnMessages(messages, summaryFields)
       : messages;
+    // Drop interactive wizards from the cancelled session; summary/confirmed cards stay.
+    const archivedMessages = stampedMessages.map((row) =>
+      row.showContactForm || row.showDatePicker
+        ? {
+            ...row,
+            showContactForm: undefined,
+            showDatePicker: undefined,
+          }
+        : row,
+    );
     const updated: ReservationRequestRecord = {
       ...authz.record,
       spaceName: authz.spaceName,
@@ -912,7 +922,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
         spaceName: authz.spaceName,
         lastActivityAt: createdIso,
         sessionEndedAt: null,
-        messages: stampedMessages,
+        messages: archivedMessages,
         selectedDate: null,
         selectedTime: null,
         selectedPartySize: null,

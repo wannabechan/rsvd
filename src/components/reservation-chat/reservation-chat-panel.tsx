@@ -671,7 +671,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setIsReservationActive(true);
     resetPickerState();
     setMessages((current) => [
-      ...current,
+      ...current.map((message) =>
+        message.showDatePicker || message.showContactForm
+          ? {
+              ...message,
+              showDatePicker: false,
+              showContactForm: false,
+            }
+          : message,
+      ),
       createReservationStartMessage(applicant, space.name),
     ]);
   }
@@ -1261,7 +1269,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onConfirmContact={handleConfirmContact}
               contactConfirmed={contactConfirmed}
               onRequestReservation={handleRequestReservation}
-              requestSubmitted={summaryRequestLocked}
+              requestSubmitted={requestSubmitted}
+              summaryRequestLocked={summaryRequestLocked}
               emphasizePendingSummary={emphasizePendingSummary}
               emphasizeConfirmedSummary={emphasizeConfirmedSummary}
               viewingAsOwner={viewingAsOwner}
@@ -1525,6 +1534,7 @@ function ChatBubble({
   contactConfirmed,
   onRequestReservation,
   requestSubmitted,
+  summaryRequestLocked,
   emphasizePendingSummary,
   emphasizeConfirmedSummary,
   viewingAsOwner,
@@ -1558,6 +1568,8 @@ function ChatBubble({
   contactConfirmed: boolean;
   onRequestReservation: () => void;
   requestSubmitted: boolean;
+  /** Locks summary CTA after submit/cancel-done — not the live contact form. */
+  summaryRequestLocked: boolean;
   emphasizePendingSummary: boolean;
   emphasizeConfirmedSummary: boolean;
   viewingAsOwner: boolean;
@@ -1689,7 +1701,7 @@ function ChatBubble({
           <ReservationSummaryCard
             fields={summaryFields}
             onRequest={onRequestReservation}
-            requested={requestSubmitted}
+            requested={summaryRequestLocked}
             emphasized={
               message.showReservationConfirmedSummary
                 ? emphasizeConfirmedSummary
