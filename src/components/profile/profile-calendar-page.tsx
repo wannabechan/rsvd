@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
-import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
+import {
+  fetchGuestReservationRequestThreads,
+  fetchOwnerReservationRequestThreads,
+} from "@/data/reservation-request-client";
 import { toDateKey } from "@/domain/reservation-availability";
 import {
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
@@ -13,9 +16,11 @@ import {
   buildMonthCalendarDays,
   cardsForUpcomingReservations,
   formatProfileCalendarMonthLabel,
+  latestProfileCalendarAnchorDateKey,
   listProfileCalendarMonthKeys,
   listUpcomingApprovedGuestReservations,
   monthStartFromKey,
+  ownerStoreReservationTeamCountsByDate,
   upcomingReservationDateKeySet,
   type UpcomingReservationSpaceCard,
 } from "@/domain/profile-calendar";
@@ -31,7 +36,7 @@ type ProfileCalendarPageProps = {
 
 export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const router = useRouter();
-  const { isReady, isLoggedIn } = useAuth();
+  const { isReady, isLoggedIn, user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [upcomingCards, setUpcomingCards] = useState<
     UpcomingReservationSpaceCard[]
@@ -39,6 +44,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [reservedDateKeys, setReservedDateKeys] = useState<Set<string>>(
     () => new Set(),
   );
+  const [ownerTeamCountsByDate, setOwnerTeamCountsByDate] = useState<
+    Record<string, number>
+  >({});
   const [lastReservationDateKey, setLastReservationDateKey] = useState<
     string | null
   >(null);
@@ -65,22 +73,30 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
 
     async function load() {
       setLoading(true);
-      const result = await fetchGuestReservationRequestThreads();
+      const [guestResult, ownerResult] = await Promise.all([
+        fetchGuestReservationRequestThreads(),
+        user?.ownerVerified
+          ? fetchOwnerReservationRequestThreads()
+          : Promise.resolve(null),
+      ]);
       if (cancelled) {
         return;
       }
-      if (!result.ok) {
-        setUpcomingCards([]);
-        setReservedDateKeys(new Set());
-        setLastReservationDateKey(null);
-        setLoading(false);
-        return;
-      }
-      const upcoming = listUpcomingApprovedGuestReservations(result.requests);
+
+      const upcoming = guestResult.ok
+        ? listUpcomingApprovedGuestReservations(guestResult.requests)
+        : [];
+      const visitKeys = upcomingReservationDateKeySet(upcoming);
+      const ownerCounts =
+        ownerResult?.ok
+          ? ownerStoreReservationTeamCountsByDate(ownerResult.requests)
+          : {};
+
       setUpcomingCards(cardsForUpcomingReservations(upcoming, spacesById));
-      setReservedDateKeys(upcomingReservationDateKeySet(upcoming));
+      setReservedDateKeys(visitKeys);
+      setOwnerTeamCountsByDate(ownerCounts);
       setLastReservationDateKey(
-        upcoming.length > 0 ? upcoming[upcoming.length - 1]!.dateKey : null,
+        latestProfileCalendarAnchorDateKey(visitKeys, ownerCounts),
       );
       setLoading(false);
     }
@@ -89,7 +105,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, spacesById]);
+  }, [isReady, isLoggedIn, spacesById, user?.ownerVerified]);
 
   const monthKeys = useMemo(
     () => listProfileCalendarMonthKeys(new Date(), lastReservationDateKey),
@@ -142,22 +158,23 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         </section>
 
         {/*
-          Same full-bleed ivory wash as home: rule + fade ending at the bottom
-          of the first month calendar (--rsvd-bg on the white shell).
+          Ivory wash only through the first month calendar, resolving to white
+          (--rsvd-surface) at that calendar’s bottom. Later months stay on white.
         */}
-        <div className="mt-[30px] -mx-4 bg-gradient-to-b from-rsvd-bg to-transparent">
+        <div className="mt-[30px] -mx-4 bg-gradient-to-b from-rsvd-bg to-rsvd-surface">
           <hr
             className="m-0 w-full border-0 border-t border-rsvd-border"
             aria-hidden="true"
           />
           <div className="px-4">
-            <section aria-label="예약 캘린더" className="mt-[30px] pb-2">
+            <section aria-label="예약 캘린더" className="mt-[30px]">
               {firstMonthKey && firstMonthStart ? (
                 <ProfileMonthCalendar
                   key={firstMonthKey}
                   monthStart={firstMonthStart}
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
+                  ownerTeamCountsByDate={ownerTeamCountsByDate}
                 />
               ) : null}
             </section>
@@ -165,7 +182,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         </div>
 
         {restMonthKeys.length > 0 ? (
-          <div className="mt-8 space-y-8 pb-6">
+          <div className="mt-8 space-y-8 bg-rsvd-surface pb-6">
             {restMonthKeys.map((monthKey) => {
               const monthStart = monthStartFromKey(monthKey);
               if (!monthStart) {
@@ -177,6 +194,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   monthStart={monthStart}
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
+                  ownerTeamCountsByDate={ownerTeamCountsByDate}
                 />
               );
             })}
@@ -191,10 +209,12 @@ function ProfileMonthCalendar({
   monthStart,
   todayKey,
   reservedDateKeys,
+  ownerTeamCountsByDate,
 }: {
   monthStart: Date;
   todayKey: string;
   reservedDateKeys: ReadonlySet<string>;
+  ownerTeamCountsByDate: Readonly<Record<string, number>>;
 }) {
   const days = buildMonthCalendarDays(monthStart);
   const label = formatProfileCalendarMonthLabel(monthStart);
@@ -213,28 +233,33 @@ function ProfileMonthCalendar({
         ))}
         {days.map((day, index) => {
           if (!day) {
-            return <div key={`pad-${index}`} className="h-9" aria-hidden />;
+            return <div key={`pad-${index}`} className="min-h-9" aria-hidden />;
           }
           const dateKey = toDateKey(day);
           const isToday = dateKey === todayKey;
-          const isReserved = reservedDateKeys.has(dateKey);
+          const isVisitReserved = reservedDateKeys.has(dateKey);
+          const teamCount = ownerTeamCountsByDate[dateKey] ?? 0;
+          const showTeams = teamCount > 0;
+          const ariaParts = [`${label} ${day.getDate()}일`];
+          if (isVisitReserved) {
+            ariaParts.push("내 방문 예약");
+          }
+          if (showTeams) {
+            ariaParts.push(`매장 ${teamCount}팀`);
+          }
           return (
             <div
               key={dateKey}
-              className={`flex h-9 items-center justify-center overflow-visible rounded-full text-sm ${
-                isReserved
+              className={`flex min-h-9 flex-col items-center justify-center gap-0.5 overflow-visible py-0.5 text-sm ${
+                isVisitReserved
                   ? "text-rsvd-danger"
                   : isToday
                     ? "font-medium text-rsvd-brand"
                     : "text-rsvd-text-muted"
               }`}
-              aria-label={
-                isReserved
-                  ? `${label} ${day.getDate()}일 예약`
-                  : `${label} ${day.getDate()}일`
-              }
+              aria-label={ariaParts.join(", ")}
             >
-              {isReserved ? (
+              {isVisitReserved ? (
                 <span
                   className={`inline-flex items-center justify-center ${RESERVED_HEART_SIZE_CLASS}`}
                 >
@@ -249,8 +274,13 @@ function ProfileMonthCalendar({
                   TODAY
                 </span>
               ) : (
-                day.getDate()
+                <span>{day.getDate()}</span>
               )}
+              {showTeams ? (
+                <span className="text-[0.55rem] font-medium leading-none tracking-tight text-rsvd-brand">
+                  {teamCount}팀
+                </span>
+              ) : null}
             </div>
           );
         })}

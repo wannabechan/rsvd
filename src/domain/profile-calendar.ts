@@ -8,6 +8,7 @@ import {
   parseDateKey,
   toDateKey,
 } from "@/domain/reservation-availability";
+import { reservationHoldsBookableSlot } from "@/domain/reservation-availability";
 import { reservationSlotStartsAt } from "@/domain/reservation-chat";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
 import type { SpaceItem } from "@/domain/space";
@@ -15,13 +16,14 @@ import type { SpaceItem } from "@/domain/space";
 export const UPCOMING_RESERVATIONS_SECTION_TITLE = "다가오는 단골집 예약";
 
 export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
-  "방문할 단골집 예약이 없습니다.";
+  "방문 예약이 없습니다.";
 
 export type UpcomingGuestReservation = {
   spaceId: string;
   spaceName: string;
   dateKey: string;
   time: string;
+  partySize: number | null;
   startsAtMs: number;
 };
 
@@ -50,6 +52,11 @@ export function listUpcomingApprovedGuestReservations(
     if (!startsAt || startsAt.getTime() <= nowMs) {
       continue;
     }
+    const partyRaw = record.thread.selectedPartySize;
+    const partySize =
+      typeof partyRaw === "number" && Number.isFinite(partyRaw) && partyRaw > 0
+        ? Math.floor(partyRaw)
+        : null;
     rows.push({
       spaceId: record.spaceId,
       spaceName:
@@ -58,6 +65,7 @@ export function listUpcomingApprovedGuestReservations(
         "매장",
       dateKey,
       time,
+      partySize,
       startsAtMs: startsAt.getTime(),
     });
   }
@@ -93,31 +101,41 @@ export function cardsForUpcomingReservations(
       space,
       dateKey: row.dateKey,
       time: row.time,
-      slotLabel: formatUpcomingReservationSlotLabel(row.dateKey, row.time),
+      slotLabel: formatUpcomingReservationSlotLabel(
+        row.dateKey,
+        row.time,
+        row.partySize,
+      ),
       slotLabelBlink: shouldBlinkUpcomingReservationSlot(row.dateKey, now),
     });
   }
   return result;
 }
 
-/** `M월 D일 HH:mm` — no ellipsis; used on upcoming reservation cards. */
+/** `M월 D일 HH:mm (n명)` — no ellipsis; used on upcoming reservation cards. */
 export function formatUpcomingReservationSlotLabel(
   dateKey: string,
   time: string,
+  partySize?: number | null,
 ): string {
   const key = dateKey.trim();
   const slot = time.trim();
   const month = Number(key.slice(5, 7));
   const day = Number(key.slice(8, 10));
+  const party =
+    typeof partySize === "number" && Number.isFinite(partySize) && partySize > 0
+      ? Math.floor(partySize)
+      : null;
+  const partySuffix = party != null ? ` (${party}명)` : "";
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(key) ||
     !/^\d{2}:\d{2}$/.test(slot) ||
     !Number.isFinite(month) ||
     !Number.isFinite(day)
   ) {
-    return `${key} ${slot}`.trim();
+    return `${key} ${slot}${partySuffix}`.trim();
   }
-  return `${month}월 ${day}일 ${slot}`;
+  return `${month}월 ${day}일 ${slot}${partySuffix}`;
 }
 
 /** Blink from calendar day (reservation − 2 days) through the reservation day. */
@@ -139,6 +157,67 @@ export function upcomingReservationDateKeySet(
   upcoming: readonly UpcomingGuestReservation[],
 ): Set<string> {
   return new Set(upcoming.map((row) => row.dateKey));
+}
+
+/**
+ * Owner-store holds (pending + approved) counted per calendar day as teams.
+ * Only dates on/after today so past slots do not linger on the profile calendar.
+ */
+export function ownerStoreReservationTeamCountsByDate(
+  records: readonly ReservationRequestRecord[],
+  now: Date = new Date(),
+): Record<string, number> {
+  const todayKey = toDateKey(now);
+  const counts: Record<string, number> = {};
+  for (const record of records) {
+    const decision =
+      record.ownerDecision ?? record.thread.ownerDecision ?? null;
+    if (
+      !reservationHoldsBookableSlot({
+        selectedDate: record.thread.selectedDate,
+        selectedTime: record.thread.selectedTime,
+        requestSubmitted: record.thread.requestSubmitted,
+        ownerDecision: decision,
+      })
+    ) {
+      continue;
+    }
+    const dateKey =
+      typeof record.thread.selectedDate === "string"
+        ? record.thread.selectedDate.trim()
+        : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < todayKey) {
+      continue;
+    }
+    counts[dateKey] = (counts[dateKey] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Latest YYYY-MM-DD among guest visits and owner-store team days. */
+export function latestProfileCalendarAnchorDateKey(
+  visitDateKeys: ReadonlySet<string> | readonly string[],
+  ownerTeamCounts: Readonly<Record<string, number>>,
+): string | null {
+  let latest: string | null = null;
+  const visitList = Array.isArray(visitDateKeys)
+    ? visitDateKeys
+    : [...visitDateKeys];
+  for (const key of visitList) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(key) && (!latest || key > latest)) {
+      latest = key;
+    }
+  }
+  for (const key of Object.keys(ownerTeamCounts)) {
+    if (
+      ownerTeamCounts[key]! > 0 &&
+      /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+      (!latest || key > latest)
+    ) {
+      latest = key;
+    }
+  }
+  return latest;
 }
 
 /**
