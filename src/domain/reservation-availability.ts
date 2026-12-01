@@ -189,21 +189,24 @@ export function listBookableTimeGroups(
   const groups: BookableTimeGroup[] = [];
 
   for (const slot of slots) {
-    const times: BookableTimeOption[] = [];
-    for (const time of generateIntervalTimes(
+    const startTimes = generateIntervalTimes(
       slot.start,
       slot.end,
       slot.intervalMinutes,
-    )) {
-      const reservedCount = occupancy[occupancyKey(dateKey, time)] ?? 0;
-      times.push({
-        time,
-        slotId: slot.id,
-        maxReservations: slot.maxReservations,
-        reservedCount,
-        soldOut: reservedCount >= slot.maxReservations,
-      });
+    );
+    // maxReservations caps the whole period (sum of all start times), not each button.
+    let groupReserved = 0;
+    for (const time of startTimes) {
+      groupReserved += occupancy[occupancyKey(dateKey, time)] ?? 0;
     }
+    const groupSoldOut = groupReserved >= slot.maxReservations;
+    const times: BookableTimeOption[] = startTimes.map((time) => ({
+      time,
+      slotId: slot.id,
+      maxReservations: slot.maxReservations,
+      reservedCount: groupReserved,
+      soldOut: groupSoldOut,
+    }));
     if (times.length > 0) {
       groups.push({
         slotId: slot.id,

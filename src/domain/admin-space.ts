@@ -557,7 +557,7 @@ export function normalizeExceptionDateRange(
 }
 
 export function formatSlotSummary(slot: TimeSlot): string {
-  return `${slot.start} - ${slot.end} · 간격 ${slot.intervalMinutes}분 · 예약 허용 ${slot.maxReservations}회`;
+  return `${slot.start} - ${slot.end} · 간격 ${slot.intervalMinutes}분 · 구간 예약 허용 ${slot.maxReservations}회`;
 }
 
 /** Korean short weekday labels for closed-day summary (목,금,토요일). */

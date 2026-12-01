@@ -349,7 +349,9 @@ function DayCard({
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm text-rsvd-text">예약허용횟수</span>
+                <span className="mb-1 block text-sm text-rsvd-text">
+                  구간 예약허용횟수
+                </span>
                 <input
                   type="number"
                   min={1}
