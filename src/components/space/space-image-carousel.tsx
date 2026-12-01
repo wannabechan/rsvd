@@ -113,18 +113,22 @@ export function SpaceImageCarousel({
       </div>
 
       {showOverlay ? (
-        <div className="pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center justify-end px-3">
-          <div className="pointer-events-auto flex items-center gap-1">
-            {showHomeLink ? (
-              <Link
-                href={routes.spaceList}
-                aria-label="홈으로 이동"
-                className="inline-flex h-[2.375rem] w-[2.375rem] -translate-y-[2px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
-              >
-                <HomeIcon />
-              </Link>
-            ) : null}
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center px-3 ${
+            showHomeLink ? "justify-between" : "justify-end"
+          }`}
+        >
+          {showHomeLink ? (
+            <Link
+              href={routes.spaceList}
+              aria-label="홈으로 이동"
+              className="pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] -translate-y-[1px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+            >
+              <HomeIcon />
+            </Link>
+          ) : null}
 
+          <div className="pointer-events-auto flex items-center gap-1">
             {showPhone ? (
               onPhoneClick ? (
                 <button
