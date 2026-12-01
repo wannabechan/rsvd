@@ -410,6 +410,11 @@ export function SiteHeader() {
               onClick={() => {
                 const notice = chatNotice;
                 setChatNotice(null);
+                // Same as profile → calendar symbol: open reservation list.
+                if (notice.kind === "upcoming_favorite_reservations") {
+                  router.push(routes.profileCalendar);
+                  return;
+                }
                 // Applicant “{닉} 메세지 도착” → reservation-chat list (not deep link).
                 if (
                   notice.kind === "messages" &&

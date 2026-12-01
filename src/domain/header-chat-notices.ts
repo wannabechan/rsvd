@@ -37,6 +37,13 @@ export type HeaderChatNotice =
       count: number;
       /** Always null — open the reservation-chat list. */
       target: null;
+    }
+  | {
+      kind: "upcoming_favorite_reservations";
+      /** Distinct spaces with an upcoming approved visit. */
+      count: number;
+      /** Always null — open the profile calendar (reservation list). */
+      target: null;
     };
 
 export type UnreadReservationRequestItem = {
@@ -83,6 +90,11 @@ export function pendingOwnerReservationsNoticeLabel(count: number): string {
   return `대기 예약 ${safeCount}건이 있습니다.`;
 }
 
+export function upcomingFavoriteReservationsNoticeLabel(count: number): string {
+  const safeCount = Math.max(1, Math.floor(count));
+  return `${safeCount}개 단골집 예약중`;
+}
+
 export function labelForHeaderChatNotice(notice: HeaderChatNotice): string {
   if (notice.kind === "owner_reservation_requests") {
     return ownerReservationRequestsNoticeLabel(notice.spaceName, notice.count);
@@ -90,17 +102,21 @@ export function labelForHeaderChatNotice(notice: HeaderChatNotice): string {
   if (notice.kind === "owner_pending_reservations") {
     return pendingOwnerReservationsNoticeLabel(notice.count);
   }
+  if (notice.kind === "upcoming_favorite_reservations") {
+    return upcomingFavoriteReservationsNoticeLabel(notice.count);
+  }
   return peerMessagesNoticeLabel(notice.count, notice.senderNickname);
 }
 
 /**
- * Owner priority: unread reservation requests → unread peer messages →
- * pending approve/reject. Guest / otherwise: peer messages only.
+ * Priority: unread reservation requests → unread peer messages →
+ * pending approve/reject → upcoming favorite visits.
  */
 export function selectHeaderChatNotice(input: {
   unreadReservationRequests: UnreadReservationRequestItem[];
   unreadPeerMessages: UnreadPeerMessageItem[];
   pendingOwnerReservationCount?: number;
+  upcomingFavoriteReservationCount?: number;
 }): HeaderChatNotice | null {
   const requests = [...input.unreadReservationRequests].sort(
     (a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt),
@@ -157,6 +173,18 @@ export function selectHeaderChatNotice(input: {
     return {
       kind: "owner_pending_reservations",
       count: pending,
+      target: null,
+    };
+  }
+
+  const upcoming = Math.max(
+    0,
+    Math.floor(Number(input.upcomingFavoriteReservationCount) || 0),
+  );
+  if (upcoming > 0) {
+    return {
+      kind: "upcoming_favorite_reservations",
+      count: upcoming,
       target: null,
     };
   }

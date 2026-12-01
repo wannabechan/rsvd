@@ -10,6 +10,7 @@ import {
   type UnreadPeerMessageItem,
   type UnreadReservationRequestItem,
 } from "@/domain/header-chat-notices";
+import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import {
   archivePastReservationCardWidgets,
   buildCompletedReservationRequestMessages,
@@ -1941,10 +1942,17 @@ export async function getHeaderChatNoticeForUser(input: {
     );
   }
 
+  const upcomingFavoriteReservationCount = new Set(
+    listUpcomingApprovedGuestReservations(guestRecords).map(
+      (row) => row.spaceId,
+    ),
+  ).size;
+
   return selectHeaderChatNotice({
     unreadReservationRequests,
     unreadPeerMessages,
     pendingOwnerReservationCount,
+    upcomingFavoriteReservationCount,
   });
 }
 

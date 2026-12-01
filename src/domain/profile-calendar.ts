@@ -16,7 +16,7 @@ import type { SpaceItem } from "@/domain/space";
 export const UPCOMING_RESERVATIONS_SECTION_TITLE = "다가오는 단골집 예약";
 
 export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
-  "방문 예약이 없습니다.";
+  "방문 예정 예약이 없습니다.";
 
 export type UpcomingGuestReservation = {
   spaceId: string;
