@@ -3,6 +3,11 @@
  * Keep free of React/Next/DOM.
  */
 
+import {
+  addDays,
+  parseDateKey,
+  toDateKey,
+} from "@/domain/reservation-availability";
 import { reservationSlotStartsAt } from "@/domain/reservation-chat";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
 import type { SpaceItem } from "@/domain/space";
@@ -10,7 +15,7 @@ import type { SpaceItem } from "@/domain/space";
 export const UPCOMING_RESERVATIONS_SECTION_TITLE = "다가오는 단골집 예약";
 
 export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
-  "다가오는 예약이 없습니다.";
+  "방문할 단골집 예약이 없습니다.";
 
 export type UpcomingGuestReservation = {
   spaceId: string;
@@ -59,13 +64,22 @@ export function listUpcomingApprovedGuestReservations(
   return rows.sort((a, b) => a.startsAtMs - b.startsAtMs);
 }
 
+export type UpcomingReservationSpaceCard = {
+  space: SpaceItem;
+  dateKey: string;
+  time: string;
+  slotLabel: string;
+  slotLabelBlink: boolean;
+};
+
 /** Unique spaces in next-reservation order (first upcoming per space). */
-export function spacesForUpcomingReservations(
+export function cardsForUpcomingReservations(
   upcoming: readonly UpcomingGuestReservation[],
   spacesById: ReadonlyMap<string, SpaceItem>,
-): SpaceItem[] {
+  now: Date = new Date(),
+): UpcomingReservationSpaceCard[] {
   const seen = new Set<string>();
-  const result: SpaceItem[] = [];
+  const result: UpcomingReservationSpaceCard[] = [];
   for (const row of upcoming) {
     if (seen.has(row.spaceId)) {
       continue;
@@ -75,9 +89,49 @@ export function spacesForUpcomingReservations(
       continue;
     }
     seen.add(row.spaceId);
-    result.push(space);
+    result.push({
+      space,
+      dateKey: row.dateKey,
+      time: row.time,
+      slotLabel: formatUpcomingReservationSlotLabel(row.dateKey, row.time),
+      slotLabelBlink: shouldBlinkUpcomingReservationSlot(row.dateKey, now),
+    });
   }
   return result;
+}
+
+/** `M월 D일 HH:mm` — no ellipsis; used on upcoming reservation cards. */
+export function formatUpcomingReservationSlotLabel(
+  dateKey: string,
+  time: string,
+): string {
+  const key = dateKey.trim();
+  const slot = time.trim();
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(key) ||
+    !/^\d{2}:\d{2}$/.test(slot) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(day)
+  ) {
+    return `${key} ${slot}`.trim();
+  }
+  return `${month}월 ${day}일 ${slot}`;
+}
+
+/** Blink from calendar day (reservation − 2 days) through the reservation day. */
+export function shouldBlinkUpcomingReservationSlot(
+  dateKey: string,
+  now: Date = new Date(),
+): boolean {
+  const key = dateKey.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return false;
+  }
+  const todayKey = toDateKey(now);
+  const blinkStartKey = toDateKey(addDays(parseDateKey(key), -2));
+  return todayKey >= blinkStartKey && todayKey <= key;
 }
 
 /** Date keys that have at least one upcoming reservation. */
@@ -89,14 +143,14 @@ export function upcomingReservationDateKeySet(
 
 /**
  * Month keys `YYYY-MM` from the month containing `now` through at least
- * three months later, or through the month of the last upcoming reservation.
+ * two more months (3 calendars total), or through the last upcoming reservation.
  */
 export function listProfileCalendarMonthKeys(
   now: Date,
   lastReservationDateKey: string | null,
 ): string[] {
   const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  let end = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+  let end = new Date(now.getFullYear(), now.getMonth() + 2, 1);
   const lastKey =
     typeof lastReservationDateKey === "string"
       ? lastReservationDateKey.trim()

@@ -4,23 +4,26 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { SpaceCard } from "@/components/space/space-card";
+import { HeartIcon } from "@/components/ui/heart-icon";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import { toDateKey } from "@/domain/reservation-availability";
 import {
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
   UPCOMING_RESERVATIONS_SECTION_TITLE,
   buildMonthCalendarDays,
+  cardsForUpcomingReservations,
   formatProfileCalendarMonthLabel,
   listProfileCalendarMonthKeys,
   listUpcomingApprovedGuestReservations,
   monthStartFromKey,
-  spacesForUpcomingReservations,
   upcomingReservationDateKeySet,
+  type UpcomingReservationSpaceCard,
 } from "@/domain/profile-calendar";
 import type { SpaceItem } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
+const RESERVED_HEART_SIZE_CLASS = "h-[1.05rem] w-[1.05rem]";
 
 type ProfileCalendarPageProps = {
   spaces: SpaceItem[];
@@ -30,7 +33,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const router = useRouter();
   const { isReady, isLoggedIn } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [upcomingSpaces, setUpcomingSpaces] = useState<SpaceItem[]>([]);
+  const [upcomingCards, setUpcomingCards] = useState<
+    UpcomingReservationSpaceCard[]
+  >([]);
   const [reservedDateKeys, setReservedDateKeys] = useState<Set<string>>(
     () => new Set(),
   );
@@ -65,14 +70,14 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         return;
       }
       if (!result.ok) {
-        setUpcomingSpaces([]);
+        setUpcomingCards([]);
         setReservedDateKeys(new Set());
         setLastReservationDateKey(null);
         setLoading(false);
         return;
       }
       const upcoming = listUpcomingApprovedGuestReservations(result.requests);
-      setUpcomingSpaces(spacesForUpcomingReservations(upcoming, spacesById));
+      setUpcomingCards(cardsForUpcomingReservations(upcoming, spacesById));
       setReservedDateKeys(upcomingReservationDateKeySet(upcoming));
       setLastReservationDateKey(
         upcoming.length > 0 ? upcoming[upcoming.length - 1]!.dateKey : null,
@@ -90,6 +95,11 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     () => listProfileCalendarMonthKeys(new Date(), lastReservationDateKey),
     [lastReservationDateKey],
   );
+  const firstMonthKey = monthKeys[0] ?? null;
+  const restMonthKeys = monthKeys.slice(1);
+  const firstMonthStart = firstMonthKey
+    ? monthStartFromKey(firstMonthKey)
+    : null;
   const todayKey = useMemo(() => toDateKey(new Date()), []);
 
   if (!isReady || !isLoggedIn) {
@@ -112,10 +122,16 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           </h2>
           {loading ? (
             <p className="mt-[17px] text-sm text-rsvd-text-muted">불러오는 중…</p>
-          ) : upcomingSpaces.length > 0 ? (
+          ) : upcomingCards.length > 0 ? (
             <div className="mt-[17px] grid grid-cols-2 gap-x-3 gap-y-[26px]">
-              {upcomingSpaces.map((space) => (
-                <SpaceCard key={space.id} space={space} />
+              {upcomingCards.map((card) => (
+                <SpaceCard
+                  key={card.space.id}
+                  space={card.space}
+                  slotLabel={card.slotLabel}
+                  slotLabelBlink={card.slotLabelBlink}
+                  chatReturnPath={routes.profileCalendar}
+                />
               ))}
             </div>
           ) : (
@@ -126,8 +142,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         </section>
 
         {/*
-          Same full-bleed ivory wash as home: rule + fade through the first
-          calendar block (--rsvd-bg on the white shell).
+          Same full-bleed ivory wash as home: rule + fade ending at the bottom
+          of the first month calendar (--rsvd-bg on the white shell).
         */}
         <div className="mt-[30px] -mx-4 bg-gradient-to-b from-rsvd-bg to-transparent">
           <hr
@@ -135,24 +151,37 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
             aria-hidden="true"
           />
           <div className="px-4">
-            <section aria-label="예약 캘린더" className="mt-[30px] space-y-8 pb-6">
-              {monthKeys.map((monthKey) => {
-                const monthStart = monthStartFromKey(monthKey);
-                if (!monthStart) {
-                  return null;
-                }
-                return (
-                  <ProfileMonthCalendar
-                    key={monthKey}
-                    monthStart={monthStart}
-                    todayKey={todayKey}
-                    reservedDateKeys={reservedDateKeys}
-                  />
-                );
-              })}
+            <section aria-label="예약 캘린더" className="mt-[30px] pb-2">
+              {firstMonthKey && firstMonthStart ? (
+                <ProfileMonthCalendar
+                  key={firstMonthKey}
+                  monthStart={firstMonthStart}
+                  todayKey={todayKey}
+                  reservedDateKeys={reservedDateKeys}
+                />
+              ) : null}
             </section>
           </div>
         </div>
+
+        {restMonthKeys.length > 0 ? (
+          <div className="mt-8 space-y-8 pb-6">
+            {restMonthKeys.map((monthKey) => {
+              const monthStart = monthStartFromKey(monthKey);
+              if (!monthStart) {
+                return null;
+              }
+              return (
+                <ProfileMonthCalendar
+                  key={monthKey}
+                  monthStart={monthStart}
+                  todayKey={todayKey}
+                  reservedDateKeys={reservedDateKeys}
+                />
+              );
+            })}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -194,7 +223,7 @@ function ProfileMonthCalendar({
               key={dateKey}
               className={`flex h-9 items-center justify-center overflow-visible rounded-full text-sm ${
                 isReserved
-                  ? "bg-rsvd-tint font-medium text-rsvd-brand"
+                  ? "text-rsvd-danger"
                   : isToday
                     ? "font-medium text-rsvd-brand"
                     : "text-rsvd-text-muted"
@@ -205,7 +234,17 @@ function ProfileMonthCalendar({
                   : `${label} ${day.getDate()}일`
               }
             >
-              {isToday ? (
+              {isReserved ? (
+                <span
+                  className={`inline-flex items-center justify-center ${RESERVED_HEART_SIZE_CLASS}`}
+                >
+                  <HeartIcon
+                    filled
+                    strokeWidth={1.5}
+                    className={`text-rsvd-danger ${RESERVED_HEART_SIZE_CLASS}`}
+                  />
+                </span>
+              ) : isToday ? (
                 <span className="text-[0.55rem] font-bold leading-none tracking-tight">
                   TODAY
                 </span>

@@ -452,20 +452,26 @@ export function SiteHeader() {
             <button
               type="button"
               aria-label={
-                activeChat.fromDashboard
-                  ? "예약챗 목록으로 돌아가기"
+                activeChat.returnPath || activeChat.fromDashboard
+                  ? "이전 화면으로 돌아가기"
                   : "예약챗 닫기"
               }
               onClick={() => {
-                const returnToDashboard = Boolean(activeChat.fromDashboard);
+                const returnPath =
+                  activeChat.returnPath?.trim() ||
+                  (activeChat.fromDashboard ? routes.profileSymbol : "");
                 endChat();
-                if (returnToDashboard) {
-                  router.replace(routes.profileSymbol);
+                if (returnPath) {
+                  router.replace(returnPath);
                 }
               }}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
             >
-              <HeaderActionIcon asBack={Boolean(activeChat.fromDashboard)} />
+              <HeaderActionIcon
+                asBack={Boolean(
+                  activeChat.returnPath?.trim() || activeChat.fromDashboard,
+                )}
+              />
             </button>
           ) : showBackAction ? (
             <button

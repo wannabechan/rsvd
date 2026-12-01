@@ -20,12 +20,24 @@ type SpaceCardProps = {
   heartOutline?: boolean;
   /** Messenger CTA — hidden for non-liked feed cards. Default shown. */
   showMessenger?: boolean;
+  /**
+   * Replaces the address line (e.g. upcoming reservation slot).
+   * Rendered without truncation when set.
+   */
+  slotLabel?: string | null;
+  /** Blink the slot label (within 2 days of the reservation). */
+  slotLabelBlink?: boolean;
+  /** Header back target after opening messenger from this card. */
+  chatReturnPath?: string;
 };
 
 export function SpaceCard({
   space,
   heartOutline = false,
   showMessenger = true,
+  slotLabel = null,
+  slotLabelBlink = false,
+  chatReturnPath,
 }: SpaceCardProps) {
   const router = useRouter();
   const { user, isLoggedIn, isReady } = useAuth();
@@ -34,6 +46,7 @@ export function SpaceCard({
   // Public images are ordered hero → menu → other; list uses hero only.
   const thumbnail = space.images[0] ?? "";
   const recentReservers = space.recentReservers.slice(0, MAX_RESERVER_AVATARS);
+  const slotText = typeof slotLabel === "string" ? slotLabel.trim() : "";
 
   function openReservationChat() {
     if (!showMessenger || !isReady) {
@@ -53,6 +66,9 @@ export function SpaceCard({
       spaceId: space.id,
       spaceName: space.name,
       applicantNickname: user?.nickname ?? "",
+      ...(chatReturnPath?.trim()
+        ? { returnPath: chatReturnPath.trim() }
+        : {}),
     });
     router.push(detailHref);
   }
@@ -106,12 +122,22 @@ export function SpaceCard({
         ) : null}
       </div>
 
-      <SpaceAddressCopy
-        spaceId={space.id}
-        name={space.name}
-        address={space.address}
-        className="-mt-[2px] truncate text-[0.84rem] font-normal text-rsvd-text"
-      />
+      {slotText ? (
+        <p
+          className={`-mt-[2px] text-[0.84rem] font-normal break-keep text-rsvd-text ${
+            slotLabelBlink ? "rsvd-status-blink text-rsvd-danger" : ""
+          }`}
+        >
+          {slotText}
+        </p>
+      ) : (
+        <SpaceAddressCopy
+          spaceId={space.id}
+          name={space.name}
+          address={space.address}
+          className="-mt-[2px] truncate text-[0.84rem] font-normal text-rsvd-text"
+        />
+      )}
 
       <div className="flex min-w-0 items-center justify-between gap-2 pt-1">
         {recentReservers.length > 0 ? (

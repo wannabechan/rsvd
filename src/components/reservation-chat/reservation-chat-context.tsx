@@ -23,6 +23,11 @@ export type ActiveReservationChat = {
   guestEmail?: string;
   /** Opened from profile reservation-chat dashboard → header shows back. */
   fromDashboard?: boolean;
+  /**
+   * When set, header shows back and returns here on dismiss
+   * (e.g. profile calendar). Overrides fromDashboard destination.
+   */
+  returnPath?: string;
 };
 
 type ReservationChatContextValue = {
