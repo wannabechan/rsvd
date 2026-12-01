@@ -5,6 +5,7 @@ import {
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import {
+  appendApprovedReservationChatMessage,
   isReservationRequestStoreConfigured,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
@@ -24,14 +25,14 @@ export async function POST(request: Request) {
       guestEmail?: unknown;
       asOwner?: unknown;
       thread?: unknown;
+      appendMessage?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
     const guestEmail = normalizeEmail(
       typeof body.guestEmail === "string" ? body.guestEmail : "",
     );
     const asOwner = body.asOwner === true;
-    const revived = reviveReservationChatThread(body.thread);
-    if (!spaceId || !guestEmail || !revived) {
+    if (!spaceId || !guestEmail) {
       return NextResponse.json(
         { ok: false, error: "예약 메시지 정보가 올바르지 않습니다." },
         { status: 400 },
@@ -57,6 +58,51 @@ export async function POST(request: Request) {
         );
       }
       actorEmail = auth.email;
+    }
+
+    const appendRaw =
+      body.appendMessage && typeof body.appendMessage === "object"
+        ? (body.appendMessage as Record<string, unknown>)
+        : null;
+    if (appendRaw) {
+      const role =
+        appendRaw.role === "guest" ||
+        appendRaw.role === "restaurant" ||
+        appendRaw.role === "system"
+          ? appendRaw.role
+          : null;
+      const id = typeof appendRaw.id === "string" ? appendRaw.id : "";
+      const text = typeof appendRaw.text === "string" ? appendRaw.text : "";
+      const createdAt =
+        typeof appendRaw.createdAt === "string" ? appendRaw.createdAt : "";
+      if (!role || !id || !text || !createdAt) {
+        return NextResponse.json(
+          { ok: false, error: "예약 메시지 정보가 올바르지 않습니다." },
+          { status: 400 },
+        );
+      }
+      const record = await appendApprovedReservationChatMessage({
+        actorEmail,
+        asOwner,
+        spaceId,
+        guestEmail,
+        message: { id, role, text, createdAt },
+      });
+      if (!record) {
+        return NextResponse.json(
+          { ok: false, error: "예약 메시지를 저장할 수 없습니다." },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json({ ok: true, request: record });
+    }
+
+    const revived = reviveReservationChatThread(body.thread);
+    if (!revived) {
+      return NextResponse.json(
+        { ok: false, error: "예약 메시지 정보가 올바르지 않습니다." },
+        { status: 400 },
+      );
     }
 
     const record = await syncApprovedReservationChatThread({

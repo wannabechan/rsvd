@@ -1,9 +1,11 @@
 /**
  * Reservation-chat thread persistence rules (no React/Next/DOM).
  *
- * Retention = max(60 days from last activity, open session duration).
+ * Retention = max(60 days from last activity, sessionEndedAt).
+ * Redis applies the same rule on thread read (expired rows are deleted).
  * After owner approve, free-text messaging stays open until the reserved
  * slot start; then `sessionEndedAt` is set to that instant.
+ * Message cap keeps the newest `RESERVATION_CHAT_MAX_MESSAGES` rows.
  */
 
 import { isValidPhone, normalizePhone } from "@/domain/auth";
@@ -16,8 +18,16 @@ import {
 /** Minimum retention window after last activity. */
 export const RESERVATION_CHAT_RETENTION_DAYS = 60;
 
-/** Soft cap against tampered/localStorage self-DoS when reviving threads. */
+/** Soft cap — keep the newest N messages when over the limit. */
 export const RESERVATION_CHAT_MAX_MESSAGES = 400;
+
+/** Drop oldest rows so at most `RESERVATION_CHAT_MAX_MESSAGES` remain. */
+export function trimReservationChatMessagesToCap<T>(messages: T[]): T[] {
+  if (messages.length <= RESERVATION_CHAT_MAX_MESSAGES) {
+    return messages;
+  }
+  return messages.slice(-RESERVATION_CHAT_MAX_MESSAGES);
+}
 
 const RETENTION_MS =
   RESERVATION_CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
@@ -94,7 +104,9 @@ export function serializeReservationChatThread(
     sessionEndedAt: thread.sessionEndedAt
       ? thread.sessionEndedAt.toISOString()
       : null,
-    messages: thread.messages.map(serializeChatMessage),
+    messages: trimReservationChatMessagesToCap(
+      thread.messages.map(serializeChatMessage),
+    ),
     selectedDate: thread.selectedDate,
     selectedTime: thread.selectedTime,
     selectedPartySize: thread.selectedPartySize,
@@ -138,13 +150,13 @@ export function reviveReservationChatThread(
     return null;
   }
   const messages: ChatMessage[] = [];
-  const rawMessages = value.messages.slice(0, RESERVATION_CHAT_MAX_MESSAGES);
+  const rawMessages = trimReservationChatMessagesToCap(value.messages);
   for (const item of rawMessages) {
     const message = reviveChatMessage(item);
-    if (!message) {
-      return null;
+    // Skip corrupt rows instead of dropping the whole thread.
+    if (message) {
+      messages.push(message);
     }
-    messages.push(message);
   }
 
   const selectedDate =

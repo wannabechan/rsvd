@@ -13,6 +13,7 @@ import {
 } from "@/data/reservation-chat-client";
 import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import {
+  appendApprovedReservationMessage,
   fetchReservationRequestThread,
   submitReservationOwnerDecision,
   submitReservationRequest,
@@ -92,6 +93,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [threadReady, setThreadReady] = useState(false);
   const [applicantNickname, setApplicantNickname] = useState("");
   const [decisionPending, setDecisionPending] = useState(false);
+  const sendingRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const displayNickname = viewingAsOwner
     ? applicantNickname || "손님"
@@ -407,10 +409,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setMessages((current) => {
         const remote = serverThread.messages.map((message) => ({
           ...message,
-          text: modernizeReservationChatMessageText(message.text, {
-            applicantNickname: nick,
-            spaceName: serverThread.spaceName || space.name,
-          }),
+          // Only rewrite legacy system copy — never mutate free-text peers.
+          text:
+            message.role === "system"
+              ? modernizeReservationChatMessageText(message.text, {
+                  applicantNickname: nick,
+                  spaceName: serverThread.spaceName || space.name,
+                })
+              : message.text,
         }));
         const merged = mergeChatMessagesById(current, remote);
         if (
@@ -779,7 +785,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
   function sendMessage() {
     const text = draft.trim();
-    if (!text || !messageInputEnabled) {
+    if (!text || !messageInputEnabled || sendingRef.current) {
       return;
     }
     const guestKey = viewingAsOwner ? ownerGuestEmail : (user?.email ?? "");
@@ -790,31 +796,32 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const nextMessage = viewingAsOwner
       ? createRestaurantMessage(text)
       : createGuestMessage(text);
+    sendingRef.current = true;
     setDraft("");
+    setMessages((current) =>
+      [...current, nextMessage].sort(compareChatMessagesByTime),
+    );
 
-    // Pull-then-merge before write so concurrent peer messages are not clobbered.
+    // Append-only on the server — never replace the full thread on send.
     void (async () => {
-      let base = messages;
-      const latest = await fetchReservationRequestThread({
+      const result = await appendApprovedReservationMessage({
         spaceId: space.id,
         guestEmail: guestKey,
         asOwner: viewingAsOwner,
-        markRead: false,
+        message: {
+          id: nextMessage.id,
+          role: nextMessage.role,
+          text: nextMessage.text,
+          createdAt: nextMessage.createdAt.toISOString(),
+        },
       });
-      if (latest.ok) {
-        const serverThread = reviveReservationChatThread(latest.request.thread);
-        if (serverThread) {
-          base = mergeChatMessagesById(messages, serverThread.messages);
-        }
+      if (!result.ok) {
+        setMessages((current) =>
+          current.filter((message) => message.id !== nextMessage.id),
+        );
+        setDraft(text);
       }
-      const nextMessages = [...base, nextMessage].sort(compareChatMessagesByTime);
-      setMessages(nextMessages);
-      await syncApprovedReservationMessages({
-        spaceId: space.id,
-        guestEmail: guestKey,
-        asOwner: viewingAsOwner,
-        thread: buildCurrentThread(nextMessages, sessionEndedAt),
-      });
+      sendingRef.current = false;
     })();
   }
 

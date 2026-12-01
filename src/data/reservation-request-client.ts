@@ -174,3 +174,34 @@ export async function syncApprovedReservationMessages(input: {
     return { ok: false, error: "예약 메시지 저장에 실패했습니다." };
   }
 }
+
+export async function appendApprovedReservationMessage(input: {
+  spaceId: string;
+  guestEmail: string;
+  asOwner: boolean;
+  message: {
+    id: string;
+    role: "guest" | "restaurant" | "system";
+    text: string;
+    createdAt: string;
+  };
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/messages", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spaceId: input.spaceId,
+        guestEmail: input.guestEmail,
+        asOwner: input.asOwner,
+        appendMessage: input.message,
+      }),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "예약 메시지 저장에 실패했습니다." };
+  }
+}

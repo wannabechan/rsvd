@@ -548,9 +548,13 @@ export function reservationPartySizeHeading(
   return `[${store}] ${month}월 ${day}일 ${time} 예약 인원`;
 }
 
+function createChatMessageId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
 export function createGuestMessage(text: string): ChatMessage {
   return {
-    id: `guest-${Date.now()}`,
+    id: createChatMessageId("guest"),
     role: "guest",
     text,
     createdAt: new Date(),
@@ -570,8 +574,9 @@ export function compareChatMessagesByTime(
 }
 
 /**
- * Merge local + server chat rows by id (keeps optimistic local-only sends).
- * Same id prefers the remote row (server truth), then sorts oldest → newest.
+ * Merge local + server chat rows by id.
+ * Local wins on the same id (protects in-flight optimistic sends);
+ * remote-only rows are appended. Result is oldest → newest.
  */
 export function mergeChatMessagesById(
   local: ChatMessage[],
@@ -582,15 +587,16 @@ export function mergeChatMessagesById(
     byId.set(message.id, message);
   }
   for (const message of remote) {
-    // Remote wins on conflict so peer/system rows stay authoritative.
-    byId.set(message.id, message);
+    if (!byId.has(message.id)) {
+      byId.set(message.id, message);
+    }
   }
   return [...byId.values()].sort(compareChatMessagesByTime);
 }
 
 export function createRestaurantMessage(text: string): ChatMessage {
   return {
-    id: `restaurant-${Date.now()}`,
+    id: createChatMessageId("restaurant"),
     role: "restaurant",
     text,
     createdAt: new Date(),

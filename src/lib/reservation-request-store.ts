@@ -19,8 +19,10 @@ import {
   SYSTEM_SPEAKER,
 } from "@/domain/reservation-chat";
 import {
+  isReservationChatThreadExpired,
   reviveReservationChatThread,
   serializeReservationChatThread,
+  trimReservationChatMessagesToCap,
   type PersistedReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import {
@@ -519,17 +521,18 @@ export async function markReservationRequestReadByGuest(input: {
   return updated;
 }
 
-/**
- * Sync shared thread after owner approval (free-text messages / session end).
- * Guest or space admin may call while decision is approved.
- */
-export async function syncApprovedReservationChatThread(input: {
+async function assertApprovedThreadActor(input: {
   actorEmail: string;
   asOwner: boolean;
   spaceId: string;
   guestEmail: string;
-  thread: PersistedReservationChatThread;
-}): Promise<ReservationRequestRecord | null> {
+}): Promise<{
+  spaceId: string;
+  guestEmail: string;
+  adminEmail: string;
+  record: ReservationRequestRecord;
+  spaceName: string;
+} | null> {
   const actorEmail = normalizeEmail(input.actorEmail);
   const guestEmail = normalizeEmail(input.guestEmail);
   const space = await getCatalogSpaceById(input.spaceId.trim());
@@ -552,35 +555,155 @@ export async function syncApprovedReservationChatThread(input: {
   if (!record || record.ownerDecision !== "approved") {
     return null;
   }
+  return {
+    spaceId: space.id,
+    guestEmail,
+    adminEmail,
+    record,
+    spaceName: space.name.trim() || record.spaceName,
+  };
+}
 
-  const revived = reviveReservationChatThread(input.thread);
-  if (!revived || revived.spaceId !== space.id) {
+/**
+ * Append one free-text message after approval (idempotent by message id).
+ * Avoids full-thread replace races that drop or duplicate peer sends.
+ */
+export async function appendApprovedReservationChatMessage(input: {
+  actorEmail: string;
+  asOwner: boolean;
+  spaceId: string;
+  guestEmail: string;
+  message: {
+    id: string;
+    role: "guest" | "restaurant" | "system";
+    text: string;
+    createdAt: string;
+  };
+}): Promise<ReservationRequestRecord | null> {
+  const authz = await assertApprovedThreadActor(input);
+  if (!authz) {
+    return null;
+  }
+  const expectedRole = input.asOwner ? "restaurant" : "guest";
+  if (input.message.role !== expectedRole) {
+    return null;
+  }
+  const text =
+    typeof input.message.text === "string" ? input.message.text.trim() : "";
+  if (!input.message.id.trim() || !text || text.length > 4000) {
+    return null;
+  }
+  const createdAt = input.message.createdAt;
+  if (!createdAt || Number.isNaN(Date.parse(createdAt))) {
     return null;
   }
 
+  const existing = authz.record.thread.messages ?? [];
+  if (existing.some((row) => row.id === input.message.id)) {
+    return authz.record;
+  }
+
   const nowIso = new Date().toISOString();
-  const thread = serializeReservationChatThread({
+  const thread: PersistedReservationChatThread = {
+    ...authz.record.thread,
+    spaceId: authz.spaceId,
+    spaceName: authz.spaceName,
+    lastActivityAt: nowIso,
+    requestSubmitted: true,
+    isReservationActive: false,
+    ownerDecision: "approved",
+    messages: trimReservationChatMessagesToCap([
+      ...existing,
+      {
+        id: input.message.id.trim().slice(0, 80),
+        role: expectedRole,
+        text,
+        createdAt,
+      },
+    ]),
+  };
+
+  const updated: ReservationRequestRecord = {
+    ...authz.record,
+    spaceName: authz.spaceName,
+    ownerDecision: "approved",
+    ownerSeenAt: authz.record.ownerSeenAt ?? nowIso,
+    ownerLastReadAt: input.asOwner ? nowIso : authz.record.ownerLastReadAt,
+    guestLastReadAt: input.asOwner ? authz.record.guestLastReadAt : nowIso,
+    thread,
+  };
+  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await addInboxId(authz.adminEmail, updated.id);
+  await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  return updated;
+}
+
+/**
+ * Sync shared thread after owner approval (session end / bulk state).
+ * Guest or space admin may call while decision is approved.
+ */
+export async function syncApprovedReservationChatThread(input: {
+  actorEmail: string;
+  asOwner: boolean;
+  spaceId: string;
+  guestEmail: string;
+  thread: PersistedReservationChatThread;
+}): Promise<ReservationRequestRecord | null> {
+  const authz = await assertApprovedThreadActor(input);
+  if (!authz) {
+    return null;
+  }
+
+  const revived = reviveReservationChatThread(input.thread);
+  if (!revived || revived.spaceId !== authz.spaceId) {
+    return null;
+  }
+
+  // Merge message lists by id so a stale full-thread sync cannot drop peers.
+  const existingIds = new Set(
+    (authz.record.thread.messages ?? []).map((row) => row.id),
+  );
+  const incoming = serializeReservationChatThread({
     ...revived,
-    spaceId: space.id,
-    spaceName: space.name.trim() || revived.spaceName,
+    spaceId: authz.spaceId,
+    spaceName: authz.spaceName,
     lastActivityAt: new Date(),
     requestSubmitted: true,
     isReservationActive: false,
     ownerDecision: "approved",
   });
+  const mergedMessages = [...(authz.record.thread.messages ?? [])];
+  for (const message of incoming.messages) {
+    if (!existingIds.has(message.id)) {
+      mergedMessages.push(message);
+      existingIds.add(message.id);
+    }
+  }
+  mergedMessages.sort(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+  );
+
+  const nowIso = new Date().toISOString();
+  const thread: PersistedReservationChatThread = {
+    ...incoming,
+    messages: trimReservationChatMessagesToCap(mergedMessages),
+    sessionEndedAt:
+      incoming.sessionEndedAt ?? authz.record.thread.sessionEndedAt ?? null,
+    lastActivityAt: nowIso,
+  };
 
   const updated: ReservationRequestRecord = {
-    ...record,
-    spaceName: space.name.trim() || record.spaceName,
+    ...authz.record,
+    spaceName: authz.spaceName,
     ownerDecision: "approved",
-    ownerSeenAt: record.ownerSeenAt ?? nowIso,
-    ownerLastReadAt: input.asOwner ? nowIso : record.ownerLastReadAt,
-    guestLastReadAt: input.asOwner ? record.guestLastReadAt : nowIso,
+    ownerSeenAt: authz.record.ownerSeenAt ?? nowIso,
+    ownerLastReadAt: input.asOwner ? nowIso : authz.record.ownerLastReadAt,
+    guestLastReadAt: input.asOwner ? authz.record.guestLastReadAt : nowIso,
     thread,
   };
-  await getRedis().set(threadKey(space.id, guestEmail), updated);
-  await addInboxId(adminEmail, updated.id);
-  await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
+  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await addInboxId(authz.adminEmail, updated.id);
+  await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
   return updated;
 }
 
@@ -757,7 +880,38 @@ async function readThreadRecord(
   const raw = await getRedis().get<ReservationRequestRecord | null>(
     threadKey(spaceId, normalizedGuest),
   );
-  return normalizeRecord(raw);
+  const record = normalizeRecord(raw);
+  if (!record) {
+    return null;
+  }
+
+  const lastActivityAt = new Date(record.thread.lastActivityAt);
+  const sessionEndedAt = record.thread.sessionEndedAt
+    ? new Date(record.thread.sessionEndedAt)
+    : null;
+  if (
+    Number.isNaN(lastActivityAt.getTime()) ||
+    isReservationChatThreadExpired({
+      lastActivityAt,
+      sessionEndedAt:
+        sessionEndedAt && !Number.isNaN(sessionEndedAt.getTime())
+          ? sessionEndedAt
+          : null,
+    })
+  ) {
+    const space = await getCatalogSpaceById(record.spaceId);
+    const adminEmail = normalizeEmail(space?.adminEmail ?? "");
+    if (adminEmail) {
+      await deleteReservationRequestRecord(record, adminEmail);
+    } else {
+      const redis = getRedis();
+      await redis.del(threadKey(record.spaceId, normalizedGuest));
+      await removeInboxIdFromKey(guestInboxKey(normalizedGuest), record.id);
+    }
+    return null;
+  }
+
+  return record;
 }
 
 async function listInboxRecords(
