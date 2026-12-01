@@ -57,6 +57,8 @@ import {
   activeGuestCancelUiStepFromMessages,
   guestCancelPromptStepFromMessageId,
   isReservationChatSelfMessage,
+  isReservationSummaryRequestLocked,
+  shouldEmphasizeReservationRequestSummary,
   speakerLabelFor,
   type ChatMessage,
   type ChatRole,
@@ -1150,19 +1152,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   /** Owner approve/reject only for a newly submitted request awaiting decision. */
   const showOwnerRequestPresets =
     viewingAsOwner && requestSubmitted && !ownerDecision;
-  /**
-   * Request summary stays inverted while awaiting owner decision.
-   * Confirmed card stays inverted only while the approval is still live.
-   * After cancel-done both return to default surface colors.
-   */
-  const emphasizePendingSummary =
-    requestSubmitted && ownerDecision !== "approved";
+  /** Confirmed card stays inverted only while the approval is still live. */
   const emphasizeConfirmedSummary = ownerDecision === "approved";
-  /** Keep request CTA locked after submit, reject, or final cancel. */
-  const summaryRequestLocked =
-    requestSubmitted ||
-    ownerDecision != null ||
-    messages.some((message) => message.id.startsWith("guest-cancel-done-"));
   const messageInputEnabled = isReservationMessagingOpen({
     ownerDecision,
     selectedDate,
@@ -1270,10 +1261,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               contactConfirmed={contactConfirmed}
               onRequestReservation={handleRequestReservation}
               requestSubmitted={requestSubmitted}
-              summaryRequestLocked={summaryRequestLocked}
-              emphasizePendingSummary={emphasizePendingSummary}
+              ownerDecision={ownerDecision}
               emphasizeConfirmedSummary={emphasizeConfirmedSummary}
               viewingAsOwner={viewingAsOwner}
+              threadMessages={messages}
               cancelPromptStep={
                 activeCancelPromptMessageId === message.id
                   ? cancelUiStep
@@ -1534,10 +1525,10 @@ function ChatBubble({
   contactConfirmed,
   onRequestReservation,
   requestSubmitted,
-  summaryRequestLocked,
-  emphasizePendingSummary,
+  ownerDecision,
   emphasizeConfirmedSummary,
   viewingAsOwner,
+  threadMessages,
   cancelPromptStep = null,
   cancelFlowPending = false,
   onCancelKeep,
@@ -1568,11 +1559,10 @@ function ChatBubble({
   contactConfirmed: boolean;
   onRequestReservation: () => void;
   requestSubmitted: boolean;
-  /** Locks summary CTA after submit/cancel-done — not the live contact form. */
-  summaryRequestLocked: boolean;
-  emphasizePendingSummary: boolean;
+  ownerDecision: ReservationOwnerDecision | null;
   emphasizeConfirmedSummary: boolean;
   viewingAsOwner: boolean;
+  threadMessages: ChatMessage[];
   cancelPromptStep?: "confirm" | "final" | null;
   cancelFlowPending?: boolean;
   onCancelKeep?: () => void;
@@ -1701,11 +1691,24 @@ function ChatBubble({
           <ReservationSummaryCard
             fields={summaryFields}
             onRequest={onRequestReservation}
-            requested={summaryRequestLocked}
+            requested={
+              message.showReservationConfirmedSummary
+                ? true
+                : isReservationSummaryRequestLocked({
+                    messageId: message.id,
+                    messages: threadMessages,
+                    requestSubmitted,
+                    ownerDecision,
+                  })
+            }
             emphasized={
               message.showReservationConfirmedSummary
                 ? emphasizeConfirmedSummary
-                : emphasizePendingSummary
+                : shouldEmphasizeReservationRequestSummary({
+                    messageId: message.id,
+                    messages: threadMessages,
+                    ownerDecision,
+                  })
             }
             variant={
               message.showReservationConfirmedSummary ? "confirmed" : "request"

@@ -438,6 +438,52 @@ export function isGuestReservationCancelFlowMessageId(
   return typeof id === "string" && id.startsWith("guest-cancel-");
 }
 
+/** True when a later cancel-done row archived this booking card. */
+export function hasGuestCancelDoneAfterMessage(
+  messageId: string,
+  messages: Array<{ id: string }>,
+): boolean {
+  const index = messages.findIndex((message) => message.id === messageId);
+  if (index < 0) {
+    return false;
+  }
+  return messages
+    .slice(index + 1)
+    .some((message) => message.id.startsWith("guest-cancel-done-"));
+}
+
+/**
+ * Request-summary CTA lock for one card.
+ * Current draft stays "예약 요청하기" until submit; older cards after a
+ * cancel-done (or while a live request/decision exists) stay completed.
+ */
+export function isReservationSummaryRequestLocked(input: {
+  messageId: string;
+  messages: Array<{ id: string }>;
+  requestSubmitted: boolean;
+  ownerDecision?: "approved" | "rejected" | null;
+}): boolean {
+  if (input.requestSubmitted || input.ownerDecision != null) {
+    return true;
+  }
+  return hasGuestCancelDoneAfterMessage(input.messageId, input.messages);
+}
+
+/**
+ * Invert request summary from contact-confirm until owner approve,
+ * unless this card was archived by a later cancel-done.
+ */
+export function shouldEmphasizeReservationRequestSummary(input: {
+  messageId: string;
+  messages: Array<{ id: string }>;
+  ownerDecision?: "approved" | "rejected" | null;
+}): boolean {
+  if (input.ownerDecision === "approved") {
+    return false;
+  }
+  return !hasGuestCancelDoneAfterMessage(input.messageId, input.messages);
+}
+
 /** Active in-chat prompt for guest cancel buttons under that system row. */
 export function guestCancelPromptStepFromMessageId(
   id: string | null | undefined,
