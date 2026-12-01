@@ -14,7 +14,10 @@ type ReservationSummaryCardProps = {
   fields: ReservationSummaryFields;
   onRequest?: () => void;
   requested?: boolean;
-  /** Pending request — invert card colors for emphasis. */
+  /**
+   * Invert card colors while the booking is actively pending/confirmed.
+   * Cleared after cancel-done so both variants return to default surface.
+   */
   emphasized?: boolean;
   /** Owner-approved confirmation variant. */
   variant?: "request" | "confirmed";
@@ -29,8 +32,9 @@ export function ReservationSummaryCard({
 }: ReservationSummaryCardProps) {
   const lines = formatReservationSummaryLines(fields);
   const isConfirmed = variant === "confirmed";
-  // Confirmed card always inverted; request card inverts while pending.
-  const invert = isConfirmed || emphasized;
+  // Invert only while parent marks the card active (pending request / live confirm).
+  // After cancel-done, both variants return to default surface colors.
+  const invert = emphasized;
   const title = isConfirmed
     ? RESERVATION_CONFIRMED_SUMMARY_TITLE
     : RESERVATION_SUMMARY_TITLE;

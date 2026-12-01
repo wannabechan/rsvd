@@ -24,7 +24,9 @@ import {
   reservationDayMorningMessageId,
   reservationRequestSentText,
   reservationStartText,
+  reservationSummaryFieldsFromBooking,
   resolveReservationSessionEndedAt,
+  stampReservationSummaryOnMessages,
   SYSTEM_SPEAKER,
   type GuestReservationCancelFlowKind,
 } from "@/domain/reservation-chat";
@@ -214,6 +216,17 @@ export async function upsertReservationRequest(input: {
       ? input.thread.lastActivityAt
       : nowIso;
   const safeMessages = sanitizeGuestSubmittedMessages(input.thread.messages);
+  const submitSummaryFields = reservationSummaryFieldsFromBooking({
+    spaceName: spaceName || input.thread.spaceName,
+    dateKey: input.thread.selectedDate,
+    time: input.thread.selectedTime,
+    partySize: input.thread.selectedPartySize,
+    nickname,
+    contactPhone: input.thread.contactPhone || "",
+  });
+  const stampedSubmitMessages = submitSummaryFields
+    ? stampReservationSummaryOnMessages(safeMessages, submitSummaryFields)
+    : safeMessages;
   const record: ReservationRequestRecord = {
     id,
     spaceId: space.id,
@@ -235,7 +248,7 @@ export async function upsertReservationRequest(input: {
       isReservationActive: false,
       ownerDecision: null,
       lastActivityAt: threadActivityAt,
-      messages: safeMessages,
+      messages: stampedSubmitMessages,
       sessionEndedAt: null,
     },
   };
@@ -875,6 +888,19 @@ export async function applyGuestReservationCancelFlowStep(input: {
   const messages = trimReservationChatMessagesToCap([...existing, persisted]);
 
   if (kind === "done") {
+    // Freeze booking onto summary/confirmed cards before clearing live fields
+    // so open/re-entered chats still show the cancelled reservation details.
+    const summaryFields = reservationSummaryFieldsFromBooking({
+      spaceName,
+      dateKey,
+      time,
+      partySize: authz.record.thread.selectedPartySize,
+      nickname,
+      contactPhone: authz.record.thread.contactPhone || "",
+    });
+    const stampedMessages = summaryFields
+      ? stampReservationSummaryOnMessages(messages, summaryFields)
+      : messages;
     const updated: ReservationRequestRecord = {
       ...authz.record,
       spaceName: authz.spaceName,
@@ -886,7 +912,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
         spaceName: authz.spaceName,
         lastActivityAt: createdIso,
         sessionEndedAt: null,
-        messages,
+        messages: stampedMessages,
         selectedDate: null,
         selectedTime: null,
         selectedPartySize: null,
@@ -1056,7 +1082,16 @@ export async function setReservationOwnerDecision(input: {
       ...appendedDecisionMessages,
     ].some((row) => row.showReservationConfirmedSummary);
     if (!hasConfirmed) {
-      const confirmed = createReservationConfirmedSummaryMessage();
+      const confirmedFields = reservationSummaryFieldsFromBooking({
+        spaceName: space.name.trim() || record.spaceName,
+        dateKey: record.thread.selectedDate,
+        time: record.thread.selectedTime,
+        partySize: record.thread.selectedPartySize,
+        nickname:
+          record.thread.applicantNickname || record.guestNickname || "회원",
+        contactPhone: record.thread.contactPhone || "",
+      });
+      const confirmed = createReservationConfirmedSummaryMessage(confirmedFields);
       if (!mergedIds.has(confirmed.id)) {
         appendedDecisionMessages.push({
           id: confirmed.id,
@@ -1064,6 +1099,9 @@ export async function setReservationOwnerDecision(input: {
           text: confirmed.text,
           createdAt: confirmed.createdAt.toISOString(),
           showReservationConfirmedSummary: true,
+          ...(confirmed.reservationSummary
+            ? { reservationSummary: confirmed.reservationSummary }
+            : {}),
         });
         mergedIds.add(confirmed.id);
       }
@@ -1096,6 +1134,19 @@ export async function setReservationOwnerDecision(input: {
     selectedTime: record.thread.selectedTime ?? revived.selectedTime,
     sessionEndedAt: revived.sessionEndedAt,
   });
+  const decisionSummaryFields = reservationSummaryFieldsFromBooking({
+    spaceName: space.name.trim() || record.spaceName,
+    dateKey: record.thread.selectedDate ?? revived.selectedDate,
+    time: record.thread.selectedTime ?? revived.selectedTime,
+    partySize: record.thread.selectedPartySize ?? revived.selectedPartySize,
+    nickname:
+      record.thread.applicantNickname || record.guestNickname || "회원",
+    contactPhone: record.thread.contactPhone || revived.contactPhone || "",
+  });
+  const decisionMessages = trimReservationChatMessagesToCap([
+    ...existingMessages,
+    ...appendedDecisionMessages,
+  ]);
   const thread: PersistedReservationChatThread = {
     ...record.thread,
     spaceId: space.id,
@@ -1109,10 +1160,12 @@ export async function setReservationOwnerDecision(input: {
     selectedPartySize:
       record.thread.selectedPartySize ?? revived.selectedPartySize,
     sessionEndedAt: endedAt ? endedAt.toISOString() : null,
-    messages: trimReservationChatMessagesToCap([
-      ...existingMessages,
-      ...appendedDecisionMessages,
-    ]),
+    messages: decisionSummaryFields
+      ? stampReservationSummaryOnMessages(
+          decisionMessages,
+          decisionSummaryFields,
+        )
+      : decisionMessages,
   };
 
   const updated: ReservationRequestRecord = {

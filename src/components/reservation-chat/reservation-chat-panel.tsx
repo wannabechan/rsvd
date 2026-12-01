@@ -51,7 +51,9 @@ import {
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER,
+  reservationSummaryFieldsFromBooking,
   resolveReservationSessionEndedAt,
+  stampReservationSummaryOnMessages,
   activeGuestCancelUiStepFromMessages,
   guestCancelPromptStepFromMessageId,
   isReservationChatSelfMessage,
@@ -452,17 +454,23 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       // only null ownerDecision, owner approve/reject presets wrongly reappear.
       setRequestSubmitted(serverThread.requestSubmitted);
       setIsReservationActive(serverThread.isReservationActive);
-      setSelectedDate(serverThread.selectedDate);
-      setSelectedTime(serverThread.selectedTime);
-      setSelectedPartySize(serverThread.selectedPartySize);
-      setTimeConfirmed(serverThread.timeConfirmed);
-      setPartyConfirmed(serverThread.partyConfirmed);
-      setContactPhone(
+      // Never blank booking/contact fields with empty server snapshots — summary
+      // cards render from these, and a racey poll after submit was wiping them.
+      setSelectedDate((prev) => serverThread.selectedDate ?? prev);
+      setSelectedTime((prev) => serverThread.selectedTime ?? prev);
+      setSelectedPartySize((prev) =>
+        serverThread.selectedPartySize != null
+          ? serverThread.selectedPartySize
+          : prev,
+      );
+      setTimeConfirmed((prev) => prev || serverThread.timeConfirmed);
+      setPartyConfirmed((prev) => prev || serverThread.partyConfirmed);
+      setContactPhone((prev) =>
         serverThread.contactPhone
           ? formatPhoneDisplay(serverThread.contactPhone)
-          : "",
+          : prev,
       );
-      setContactConfirmed(serverThread.contactConfirmed);
+      setContactConfirmed((prev) => prev || serverThread.contactConfirmed);
       const endedAt = resolveReservationSessionEndedAt({
         ownerDecision: decision,
         selectedDate: serverThread.selectedDate,
@@ -479,9 +487,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       }
       const remoteCount = serverThread.messages.length;
       const grew = remoteCount > knownRemoteCount;
-      knownRemoteCount = remoteCount;
+      knownRemoteCount = Math.max(knownRemoteCount, remoteCount);
       if (grew && !shouldMarkRead) {
         // New peer/system rows arrived — bump watermark without waiting.
+        // (While pending, poll itself skips mark-read to avoid approve races.)
         void fetchReservationRequestThread({
           spaceId: space.id,
           guestEmail: guestKey,
@@ -492,8 +501,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         });
       }
       setMessages((current) => {
-        // Append-only threads: skip merge work when the remote tip is unchanged.
+        const localIds = new Set(current.map((message) => message.id));
+        const hasNewRemote = serverThread.messages.some(
+          (message) => !localIds.has(message.id),
+        );
+        // Skip only when remote has nothing new — count/tip alone can miss
+        // approve rows when local already held extra structural cards.
         if (
+          !hasNewRemote &&
           !grew &&
           current.length === remoteCount &&
           (remoteCount === 0 ||
@@ -744,12 +759,31 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   function handleConfirmContact() {
-    if (!isValidPhone(contactPhone) || contactConfirmed || requestSubmitted) {
+    if (
+      !isValidPhone(contactPhone) ||
+      contactConfirmed ||
+      requestSubmitted ||
+      !selectedDate ||
+      !selectedTime ||
+      selectedPartySize == null
+    ) {
       return;
     }
     setContactConfirmed(true);
-    setContactPhone(formatPhoneDisplay(contactPhone));
-    setMessages((current) => [...current, createReservationSummaryMessage()]);
+    const phone = formatPhoneDisplay(contactPhone);
+    setContactPhone(phone);
+    const summaryFields = reservationSummaryFieldsFromBooking({
+      spaceName: space.name,
+      dateKey: selectedDate,
+      time: selectedTime,
+      partySize: selectedPartySize,
+      nickname: displayNickname,
+      contactPhone: phone,
+    });
+    setMessages((current) => [
+      ...current,
+      createReservationSummaryMessage(summaryFields),
+    ]);
   }
 
   function handleRequestReservation() {
@@ -768,34 +802,76 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       space.name,
       displayNickname,
     );
-    const nextMessages = [...messages, sentMessage];
+    const dateKey = selectedDate;
+    const time = selectedTime;
+    const partySize = selectedPartySize;
+    const phone = contactPhone;
     setRequestSubmitted(true);
     setIsReservationActive(false);
-    setMessages(nextMessages);
-
-    const thread = serializeReservationChatThread({
-      spaceId: space.id,
+    setContactConfirmed(true);
+    const summaryFields = reservationSummaryFieldsFromBooking({
       spaceName: space.name,
-      lastActivityAt: new Date(),
-      sessionEndedAt: null,
-      messages: nextMessages,
-      selectedDate,
-      selectedTime,
-      selectedPartySize,
-      timeConfirmed,
-      partyConfirmed,
-      contactPhone,
-      contactConfirmed: true,
-      requestSubmitted: true,
-      isReservationActive: false,
-      applicantNickname: displayNickname,
-      ownerDecision: null,
+      dateKey,
+      time,
+      partySize,
+      nickname: displayNickname,
+      contactPhone: phone,
     });
-    void submitReservationRequest({
-      spaceId: space.id,
-      guestNickname: displayNickname,
-      thread,
-      markOwnerUnread: true,
+    setMessages((current) => {
+      const stamped = summaryFields
+        ? stampReservationSummaryOnMessages(current, summaryFields)
+        : current;
+      const nextMessages = [...stamped, sentMessage];
+      const thread = serializeReservationChatThread({
+        spaceId: space.id,
+        spaceName: space.name,
+        lastActivityAt: new Date(),
+        sessionEndedAt: null,
+        messages: nextMessages,
+        selectedDate: dateKey,
+        selectedTime: time,
+        selectedPartySize: partySize,
+        timeConfirmed,
+        partyConfirmed,
+        contactPhone: phone,
+        contactConfirmed: true,
+        requestSubmitted: true,
+        isReservationActive: false,
+        applicantNickname: displayNickname,
+        ownerDecision: null,
+      });
+      void submitReservationRequest({
+        spaceId: space.id,
+        guestNickname: displayNickname,
+        thread,
+        markOwnerUnread: true,
+      }).then((result) => {
+        if (!result.ok) {
+          return;
+        }
+        const serverThread = reviveReservationChatThread(result.request.thread);
+        if (!serverThread) {
+          return;
+        }
+        // Merge server rows (including structural summary/contact cards).
+        setMessages((local) =>
+          mergeChatMessagesById(local, serverThread.messages),
+        );
+        setSelectedDate((prev) => serverThread.selectedDate ?? prev);
+        setSelectedTime((prev) => serverThread.selectedTime ?? prev);
+        setSelectedPartySize((prev) =>
+          serverThread.selectedPartySize != null
+            ? serverThread.selectedPartySize
+            : prev,
+        );
+        setContactPhone((prev) =>
+          serverThread.contactPhone
+            ? formatPhoneDisplay(serverThread.contactPhone)
+            : prev,
+        );
+        setContactConfirmed(true);
+      });
+      return nextMessages;
     });
   }
 
@@ -813,12 +889,24 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
 
-    const confirmedMessage = createReservationConfirmedSummaryMessage();
+    const confirmedFields = reservationSummaryFieldsFromBooking({
+      spaceName: space.name,
+      dateKey: selectedDate,
+      time: selectedTime,
+      partySize: selectedPartySize,
+      nickname: displayNickname,
+      contactPhone,
+    });
+    const confirmedMessage =
+      createReservationConfirmedSummaryMessage(confirmedFields);
     const freeChatMessage = createReservationFreeChatOpenMessage(
       displayNickname,
       space.name,
     );
-    const nextMessages = [...messages, confirmedMessage, freeChatMessage];
+    const stamped = confirmedFields
+      ? stampReservationSummaryOnMessages(messages, confirmedFields)
+      : messages;
+    const nextMessages = [...stamped, confirmedMessage, freeChatMessage];
     const endedAt = resolveReservationSessionEndedAt({
       ownerDecision: "approved",
       selectedDate,
@@ -1055,10 +1143,18 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const showOwnerRequestPresets =
     viewingAsOwner && requestSubmitted && !ownerDecision;
   /**
-   * Request summary card stays inverted from contact-confirm until owner approve;
-   * then it returns to default while the confirmed card stays inverted.
+   * Request summary stays inverted while awaiting owner decision.
+   * Confirmed card stays inverted only while the approval is still live.
+   * After cancel-done both return to default surface colors.
    */
-  const emphasizePendingSummary = ownerDecision !== "approved";
+  const emphasizePendingSummary =
+    requestSubmitted && ownerDecision !== "approved";
+  const emphasizeConfirmedSummary = ownerDecision === "approved";
+  /** Keep request CTA locked after submit, reject, or final cancel. */
+  const summaryRequestLocked =
+    requestSubmitted ||
+    ownerDecision != null ||
+    messages.some((message) => message.id.startsWith("guest-cancel-done-"));
   const messageInputEnabled = isReservationMessagingOpen({
     ownerDecision,
     selectedDate,
@@ -1066,9 +1162,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     sessionEndedAt,
     now: new Date(nowMs),
   });
-  /** Guest-only start/stop CTA — never on owner chat outside decision/messaging. */
+  /** Guest-only start/stop CTA — hide once a request is submitted / messaging open. */
   const showGuestReservationStartFooter =
-    !viewingAsOwner && !messageInputEnabled && !showOwnerRequestPresets;
+    !viewingAsOwner &&
+    !messageInputEnabled &&
+    !showOwnerRequestPresets &&
+    !requestSubmitted;
   /** Owner idle / session-ended: disabled composer until a new request arrives. */
   const showOwnerWaitingComposer =
     viewingAsOwner && !messageInputEnabled && !showOwnerRequestPresets;
@@ -1162,8 +1261,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onConfirmContact={handleConfirmContact}
               contactConfirmed={contactConfirmed}
               onRequestReservation={handleRequestReservation}
-              requestSubmitted={requestSubmitted}
+              requestSubmitted={summaryRequestLocked}
               emphasizePendingSummary={emphasizePendingSummary}
+              emphasizeConfirmedSummary={emphasizeConfirmedSummary}
               viewingAsOwner={viewingAsOwner}
               cancelPromptStep={
                 activeCancelPromptMessageId === message.id
@@ -1426,6 +1526,7 @@ function ChatBubble({
   onRequestReservation,
   requestSubmitted,
   emphasizePendingSummary,
+  emphasizeConfirmedSummary,
   viewingAsOwner,
   cancelPromptStep = null,
   cancelFlowPending = false,
@@ -1458,6 +1559,7 @@ function ChatBubble({
   onRequestReservation: () => void;
   requestSubmitted: boolean;
   emphasizePendingSummary: boolean;
+  emphasizeConfirmedSummary: boolean;
   viewingAsOwner: boolean;
   cancelPromptStep?: "confirm" | "final" | null;
   cancelFlowPending?: boolean;
@@ -1480,20 +1582,17 @@ function ChatBubble({
     message.showContactForm ||
     message.showReservationSummary ||
     message.showReservationConfirmedSummary;
+  const liveSummaryFields = reservationSummaryFieldsFromBooking({
+    spaceName,
+    dateKey: selectedDate,
+    time: selectedTime,
+    partySize: selectedPartySize,
+    nickname,
+    contactPhone: formatPhoneDisplay(contactPhone),
+  });
   const summaryFields =
-    (message.showReservationSummary ||
-      message.showReservationConfirmedSummary) &&
-    selectedDate &&
-    selectedTime &&
-    selectedPartySize != null
-      ? {
-          spaceName,
-          dateKey: selectedDate,
-          time: selectedTime,
-          partySize: selectedPartySize,
-          nickname,
-          contactPhone: formatPhoneDisplay(contactPhone),
-        }
+    message.showReservationSummary || message.showReservationConfirmedSummary
+      ? (message.reservationSummary ?? liveSummaryFields)
       : null;
 
   return (
@@ -1592,9 +1691,9 @@ function ChatBubble({
             onRequest={onRequestReservation}
             requested={requestSubmitted}
             emphasized={
-              Boolean(message.showReservationSummary) &&
-              !message.showReservationConfirmedSummary &&
-              emphasizePendingSummary
+              message.showReservationConfirmedSummary
+                ? emphasizeConfirmedSummary
+                : emphasizePendingSummary
             }
             variant={
               message.showReservationConfirmedSummary ? "confirmed" : "request"

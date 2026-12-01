@@ -13,6 +13,7 @@ import {
   modernizeReservationChatMessageText,
   type ChatMessage,
   type ChatRole,
+  type ReservationSummaryFields,
 } from "@/domain/reservation-chat";
 
 /** Minimum retention window after last activity. */
@@ -45,6 +46,8 @@ export type PersistedChatMessage = {
   showContactForm?: boolean;
   showReservationSummary?: boolean;
   showReservationConfirmedSummary?: boolean;
+  /** Frozen booking rows — kept after cancel-done clears live picker fields. */
+  reservationSummary?: ReservationSummaryFields;
 };
 
 export type PersistedReservationChatThread = {
@@ -231,6 +234,9 @@ export function isReservationChatThreadExpired(
 }
 
 function serializeChatMessage(message: ChatMessage): PersistedChatMessage {
+  const reservationSummary = sanitizeReservationSummaryFields(
+    message.reservationSummary,
+  );
   return {
     id: message.id,
     role: message.role,
@@ -240,6 +246,7 @@ function serializeChatMessage(message: ChatMessage): PersistedChatMessage {
     showContactForm: message.showContactForm,
     showReservationSummary: message.showReservationSummary,
     showReservationConfirmedSummary: message.showReservationConfirmedSummary,
+    ...(reservationSummary ? { reservationSummary } : {}),
   };
 }
 
@@ -269,6 +276,9 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
   const showReservationConfirmedSummary = value.showReservationConfirmedSummary
     ? true
     : undefined;
+  const reservationSummary = sanitizeReservationSummaryFields(
+    value.reservationSummary,
+  );
   return {
     id: value.id,
     // Contact step is always the reservation applicant (legacy rows were system).
@@ -284,6 +294,49 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
     showContactForm,
     showReservationSummary: value.showReservationSummary ? true : undefined,
     showReservationConfirmedSummary,
+    ...(reservationSummary ? { reservationSummary } : {}),
+  };
+}
+
+function sanitizeReservationSummaryFields(
+  raw: unknown,
+): ReservationSummaryFields | undefined {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+  const value = raw as Partial<ReservationSummaryFields>;
+  const spaceName =
+    typeof value.spaceName === "string" ? value.spaceName.trim().slice(0, 80) : "";
+  const dateKey =
+    typeof value.dateKey === "string" ? value.dateKey.trim() : "";
+  const time = typeof value.time === "string" ? value.time.trim() : "";
+  const nickname =
+    typeof value.nickname === "string" ? value.nickname.trim().slice(0, 40) : "";
+  const contactPhone =
+    typeof value.contactPhone === "string"
+      ? value.contactPhone.trim().slice(0, 40)
+      : "";
+  const partySize =
+    typeof value.partySize === "number" && Number.isFinite(value.partySize)
+      ? Math.floor(value.partySize)
+      : NaN;
+  if (
+    !spaceName ||
+    !DATE_KEY_RE.test(dateKey) ||
+    !TIME_RE.test(time) ||
+    !Number.isFinite(partySize) ||
+    partySize < 1 ||
+    partySize > 99
+  ) {
+    return undefined;
+  }
+  return {
+    spaceName,
+    dateKey,
+    time,
+    partySize,
+    nickname: nickname || "회원",
+    contactPhone,
   };
 }
 

@@ -5,6 +5,15 @@
 
 export type ChatRole = "system" | "restaurant" | "guest";
 
+export type ReservationSummaryFields = {
+  spaceName: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+  nickname: string;
+  contactPhone: string;
+};
+
 export type ChatMessage = {
   id: string;
   role: ChatRole;
@@ -17,16 +26,61 @@ export type ChatMessage = {
   showReservationSummary?: boolean;
   /** Owner-approved confirmation card (same layout as summary). */
   showReservationConfirmedSummary?: boolean;
+  /**
+   * Frozen booking rows for summary/confirmed cards.
+   * Survives cancel-done clearing live thread picker fields.
+   */
+  reservationSummary?: ReservationSummaryFields;
 };
 
-export type ReservationSummaryFields = {
+/** Build summary card fields from live thread picker state. */
+export function reservationSummaryFieldsFromBooking(input: {
   spaceName: string;
-  dateKey: string;
-  time: string;
-  partySize: number;
+  dateKey: string | null | undefined;
+  time: string | null | undefined;
+  partySize: number | null | undefined;
   nickname: string;
   contactPhone: string;
-};
+}): ReservationSummaryFields | null {
+  const dateKey = input.dateKey?.trim() ?? "";
+  const time = input.time?.trim() ?? "";
+  if (!dateKey || !time || input.partySize == null) {
+    return null;
+  }
+  return {
+    spaceName: input.spaceName.trim() || "매장",
+    dateKey,
+    time,
+    partySize: input.partySize,
+    nickname: input.nickname.trim() || "회원",
+    contactPhone: input.contactPhone.trim(),
+  };
+}
+
+/**
+ * Attach booking snapshot to summary/confirmed rows that lack one.
+ * Used on submit / approve / cancel-done so cards keep content after reset.
+ */
+export function stampReservationSummaryOnMessages<
+  T extends {
+    showReservationSummary?: boolean;
+    showReservationConfirmedSummary?: boolean;
+    reservationSummary?: ReservationSummaryFields;
+  },
+>(messages: T[], fields: ReservationSummaryFields): T[] {
+  return messages.map((message) => {
+    if (
+      !(
+        message.showReservationSummary ||
+        message.showReservationConfirmedSummary
+      ) ||
+      message.reservationSummary
+    ) {
+      return message;
+    }
+    return { ...message, reservationSummary: fields };
+  });
+}
 
 /** System speaker label for automated messages. */
 export const SYSTEM_SPEAKER = "rsvd.manager";
@@ -87,24 +141,30 @@ export function createReservationContactFormMessage(): ChatMessage {
 }
 
 /** Final summary card before sending the request to the owner. */
-export function createReservationSummaryMessage(): ChatMessage {
+export function createReservationSummaryMessage(
+  fields?: ReservationSummaryFields | null,
+): ChatMessage {
   return {
     id: `reservation-summary-${Date.now()}`,
     role: "system",
     text: "",
     createdAt: new Date(),
     showReservationSummary: true,
+    ...(fields ? { reservationSummary: fields } : {}),
   };
 }
 
 /** After owner taps 예약 승인하기 — confirmed summary card (from the store). */
-export function createReservationConfirmedSummaryMessage(): ChatMessage {
+export function createReservationConfirmedSummaryMessage(
+  fields?: ReservationSummaryFields | null,
+): ChatMessage {
   return {
     id: `reservation-confirmed-${Date.now()}`,
     role: "restaurant",
     text: "",
     createdAt: new Date(),
     showReservationConfirmedSummary: true,
+    ...(fields ? { reservationSummary: fields } : {}),
   };
 }
 
@@ -915,8 +975,18 @@ export function mergeChatMessagesById(
     byId.set(message.id, message);
   }
   for (const message of remote) {
-    if (!byId.has(message.id)) {
+    const existing = byId.get(message.id);
+    if (!existing) {
       byId.set(message.id, message);
+      continue;
+    }
+    // Local wins on same id, but adopt remote booking snapshot when missing
+    // (cancel-done stamps summary/confirmed rows after live fields clear).
+    if (!existing.reservationSummary && message.reservationSummary) {
+      byId.set(message.id, {
+        ...existing,
+        reservationSummary: message.reservationSummary,
+      });
     }
   }
   return [...byId.values()].sort(compareChatMessagesByTime);
