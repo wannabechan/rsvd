@@ -498,6 +498,31 @@ export function isPrivateGuestCancelFlowMessageId(
 }
 
 /**
+ * Guest booking-input steps before the final 예약 요청하기 — actor-only.
+ * Owner still sees summary + request-sent (the delivered request package).
+ */
+export function isPrivateGuestBookingProcessMessage(message: {
+  id?: string;
+  showDatePicker?: boolean;
+  showContactForm?: boolean;
+}): boolean {
+  const id = typeof message.id === "string" ? message.id : "";
+  if (message.showDatePicker || /^reservation-\d+$/.test(id)) {
+    return true;
+  }
+  if (id.startsWith("reservation-cancel-")) {
+    return true;
+  }
+  if (id.startsWith("reservation-proceed-")) {
+    return true;
+  }
+  if (message.showContactForm || id.startsWith("reservation-contact-")) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Owner reject wizard rows before final done — actor-only (guest must not see).
  * Includes ask/continue/reason_ask/final_ask.
  */
@@ -510,13 +535,26 @@ export function isPrivateOwnerRejectFlowMessageId(
   );
 }
 
-/** Strip counterpart-private cancel/reject mid-wizard rows for a viewer. */
+/**
+ * Strip counterpart-private rows for a viewer:
+ * - owner: guest cancel mid-wizard + guest booking-input process
+ * - guest: owner reject mid-wizard
+ */
 export function filterReservationChatMessagesForViewer<
-  T extends { id: string },
+  T extends {
+    id: string;
+    showDatePicker?: boolean;
+    showContactForm?: boolean;
+  },
 >(messages: readonly T[], viewer: "guest" | "owner"): T[] {
   return messages.filter((message) => {
-    if (viewer === "owner" && isPrivateGuestCancelFlowMessageId(message.id)) {
-      return false;
+    if (viewer === "owner") {
+      if (isPrivateGuestCancelFlowMessageId(message.id)) {
+        return false;
+      }
+      if (isPrivateGuestBookingProcessMessage(message)) {
+        return false;
+      }
     }
     if (viewer === "guest" && isPrivateOwnerRejectFlowMessageId(message.id)) {
       return false;
