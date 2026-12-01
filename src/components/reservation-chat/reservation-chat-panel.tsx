@@ -388,11 +388,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       if (typeof document !== "undefined" && document.hidden) {
         return;
       }
+      // Visible open chat: advance last-read so peer messages count as read.
       const result = await fetchReservationRequestThread({
         spaceId: space.id,
         guestEmail: guestKey,
         asOwner: viewingAsOwner,
-        markRead: false,
+        markRead: true,
       });
       if (cancelled || !result.ok) {
         return;
