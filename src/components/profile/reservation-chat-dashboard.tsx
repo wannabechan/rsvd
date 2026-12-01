@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
+import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
 import {
   clearReservationChatThread,
   listGuestReservationChatDashboardItems,
@@ -215,13 +216,23 @@ export function ReservationChatDashboard() {
                 className="flex w-full flex-col gap-1 bg-rsvd-surface px-4 py-3.5 text-left transition hover:bg-rsvd-bg"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="min-w-0 truncate text-sm font-medium text-rsvd-text">
-                    {reservationChatDashboardRoomTitle(
+                  <p
+                    className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
+                    aria-label={reservationChatDashboardRoomTitle(
                       item.spaceName,
                       item.guestNickname ||
                         (!item.asOwner ? user?.nickname || "" : "") ||
                         "손님",
                     )}
+                  >
+                    <ReservationChatRoomTitle
+                      applicantNickname={
+                        item.guestNickname ||
+                        (!item.asOwner ? user?.nickname || "" : "") ||
+                        "손님"
+                      }
+                      spaceName={item.spaceName}
+                    />
                   </p>
                   <time
                     className="shrink-0 text-[0.7rem] text-rsvd-text-muted"

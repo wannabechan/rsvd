@@ -78,7 +78,7 @@ export function peerMessagesNoticeLabel(
 
 export function pendingOwnerReservationsNoticeLabel(count: number): string {
   const safeCount = Math.max(1, Math.floor(count));
-  return `대기중인 예약 ${safeCount}건이 있습니다.`;
+  return `대기 예약 ${safeCount}건이 있습니다.`;
 }
 
 export function labelForHeaderChatNotice(notice: HeaderChatNotice): string {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
+import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
 import { reservationChatInProgressLabel } from "@/domain/reservation-chat";
 import { brandLogos } from "@/lib/brand-assets";
 import {
@@ -27,13 +28,12 @@ export function HeaderLogo() {
   // Space detail matches the list: main logo, no guide copy.
   const pinSymbol = isChatActive;
   const displaySymbol = pinSymbol || (!isLoggedIn && showSymbol);
+  const applicantNickname =
+    activeChat?.applicantNickname ||
+    (!activeChat?.asOwner ? user?.nickname ?? "" : "") ||
+    "";
   const statusLabel = activeChat
-    ? reservationChatInProgressLabel(
-        activeChat.applicantNickname ||
-          (!activeChat.asOwner ? user?.nickname ?? "" : "") ||
-          "",
-        activeChat.spaceName,
-      )
+    ? reservationChatInProgressLabel(applicantNickname, activeChat.spaceName)
     : START_CHAT_LABEL;
   const showStatusLabel = displaySymbol;
   const instantSwap = pinSymbol;
@@ -59,7 +59,21 @@ export function HeaderLogo() {
     width: HEADER_LOGO_SLOT_WIDTH,
   } as const;
 
-  const visuals: ReactNode = (
+  const visuals: ReactNode = activeChat ? (
+    <span
+      className="pointer-events-none absolute top-1/2 left-0 max-w-[min(18rem,calc(100vw-7.5rem))] -translate-y-1/2 text-sm font-normal leading-none text-rsvd-text-muted"
+      style={{
+        transform: `translateY(calc(-50% + ${HEADER_SYMBOL_NUDGE_Y}))`,
+      }}
+    >
+      <ReservationChatRoomTitle
+        applicantNickname={applicantNickname}
+        spaceName={activeChat.spaceName}
+        className="text-rsvd-text-muted"
+        iconClassName="h-3.5 w-3.5"
+      />
+    </span>
+  ) : (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img

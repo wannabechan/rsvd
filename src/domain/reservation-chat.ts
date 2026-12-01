@@ -220,14 +220,17 @@ export const RESERVATION_OWNER_REJECT_BUTTON_LABEL = "예약 거절하기";
 /** Owner preset while a submitted reservation request is still pending. */
 export const RESERVATION_OWNER_APPROVE_BUTTON_LABEL = "예약 승인하기";
 
-/** Header status while a reservation chat session is open. */
+/**
+ * Accessible / plain-text room title while a reservation chat is open.
+ * Visual UI uses profile-symbol + store-symbol beside the names.
+ */
 export function reservationChatInProgressLabel(
   applicantNickname: string,
   spaceName: string,
 ): string {
   const name = applicantNickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
-  return `${name} / ${store} 예약챗`;
+  return `${name} → ${store}`;
 }
 
 /** @deprecated Prefer ownerReservationRequestsNoticeLabel in header-chat-notices. */
@@ -276,14 +279,12 @@ export function sortReservationChatDashboardItems(
   });
 }
 
-/** Reservation-chat dashboard room title. */
+/** Plain-text dashboard room title (matches in-progress accessible label). */
 export function reservationChatDashboardRoomTitle(
   spaceName: string,
   applicantNickname: string,
 ): string {
-  const store = spaceName.trim() || "매장";
-  const name = applicantNickname.trim() || "회원";
-  return `${store} / ${name}`;
+  return reservationChatInProgressLabel(applicantNickname, spaceName);
 }
 
 /** Normalize preview text; UI truncates to one line by layout width. */
