@@ -154,6 +154,86 @@ export function reservationFreeChatOpenText(
   return `${name} 님과 ${store} 매장의 예약이 완료되었습니다. 방문이 종료될 때까지 자유 대화가 가능합니다. 궁금한 질문이나 전달해야 할 사항이 있다면 편하게 이야기 나누세요.`;
 }
 
+/** Stable id so Redis lazy-inject stays idempotent per reserved date. */
+export function reservationDayMorningMessageId(dateKey: string): string {
+  return `reservation-day-morning:${dateKey.trim()}`;
+}
+
+export function isReservationDayMorningMessageId(
+  id: string | null | undefined,
+): boolean {
+  return (
+    typeof id === "string" && id.startsWith("reservation-day-morning:")
+  );
+}
+
+/** Reservation-day 09:30 (Asia/Seoul) system copy. */
+export function reservationDayMorningText(
+  nickname: string,
+  spaceName: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  return `오늘은 ${name} 님이 애정하는 단골집, ${store} 예약일입니다. 시간에 맞추어 방문 부탁드립니다. 맛있게 드세요!`;
+}
+
+function isAtOrAfterSeoulDateTime(
+  dateKey: string | null | undefined,
+  timeHm: string,
+  now: Date,
+): boolean {
+  const key = typeof dateKey === "string" ? dateKey.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !/^\d{2}:\d{2}$/.test(timeHm)) {
+    return false;
+  }
+  const threshold = new Date(`${key}T${timeHm}:00+09:00`);
+  if (Number.isNaN(threshold.getTime())) {
+    return false;
+  }
+  return now.getTime() >= threshold.getTime();
+}
+
+/**
+ * True once Asia/Seoul clock reaches 09:30 on the reserved date
+ * (also true any time after that instant).
+ */
+export function isReservationDayMorningDue(
+  dateKey: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  return isAtOrAfterSeoulDateTime(dateKey, "09:30", now);
+}
+
+/**
+ * Shared-slot chip above composer: inactive on/after reservation-day 00:05
+ * (Asia/Seoul).
+ */
+export function isSharedReservationSlotChipDisabled(input: {
+  selectedDate: string | null | undefined;
+  now?: Date;
+}): boolean {
+  return isAtOrAfterSeoulDateTime(
+    input.selectedDate,
+    "00:05",
+    input.now ?? new Date(),
+  );
+}
+
+export function createReservationDayMorningMessage(
+  nickname: string,
+  spaceName: string,
+  dateKey: string,
+): ChatMessage {
+  const key = dateKey.trim();
+  const atNineThirty = new Date(`${key}T09:30:00+09:00`);
+  return {
+    id: reservationDayMorningMessageId(key),
+    role: "system",
+    text: reservationDayMorningText(nickname, spaceName),
+    createdAt: Number.isNaN(atNineThirty.getTime()) ? new Date() : atNineThirty,
+  };
+}
+
 export function reservationStartText(
   nickname: string,
   spaceName: string,
@@ -253,6 +333,122 @@ export function formatSharedReservationSlotChipLabel(
     return null;
   }
   return `${month}월 ${day}일 ${slot}`;
+}
+
+/** `M월 D일` for cancel-complete copy (no time). */
+export function formatReservationSlotDateLabel(
+  dateKey: string | null | undefined,
+): string | null {
+  const key = typeof dateKey === "string" ? dateKey.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return null;
+  }
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  if (!Number.isFinite(month) || !Number.isFinite(day) || month < 1 || day < 1) {
+    return null;
+  }
+  return `${month}월 ${day}일`;
+}
+
+/** Guest-only cancel wizard steps (owner never runs this). */
+export type GuestReservationCancelFlowKind =
+  | "ask"
+  | "continue"
+  | "final_ask"
+  | "done"
+  /** Day-of cutoff (00:05): abort cancel and keep the reservation. */
+  | "day_blocked";
+
+export function isGuestReservationCancelFlowMessageId(
+  id: string | null | undefined,
+): boolean {
+  return typeof id === "string" && id.startsWith("guest-cancel-");
+}
+
+export const RESERVATION_CANCEL_KEEP_BUTTON_LABEL = "예약 유지";
+export const RESERVATION_CANCEL_PROCEED_BUTTON_LABEL = "예약 취소";
+export const RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL = "취소 확정";
+export const RESERVATION_CANCEL_INPUT_PLACEHOLDER = "예약 취소 진행중";
+
+export function reservationCancelAskText(
+  nickname: string,
+  spaceName: string,
+  dateKey: string,
+  time: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  const slot =
+    formatSharedReservationSlotChipLabel(dateKey, time) ??
+    `${dateKey} ${time}`.trim();
+  return `${name} 님의 ${store} ${slot} 예약을 취소하시겠습니까?`;
+}
+
+export function reservationCancelContinueText(
+  nickname: string,
+  spaceName: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  return `${name} 님의 ${store} 예약이 계속됩니다.`;
+}
+
+export function reservationCancelFinalAskText(): string {
+  return "예약 취소가 완료되면 같은 일정의 재예약이 힘들 수도 있습니다. 최종 취소를 확정하시겠습니까?";
+}
+
+export function reservationCancelDoneText(
+  nickname: string,
+  spaceName: string,
+  dateKey: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
+  return `${name} 님의 ${store} ${day} 예약이 취소되었습니다.`;
+}
+
+/** After reservation-day 00:05 — cancel wizard cannot proceed. */
+export function reservationCancelDayBlockedText(spaceName: string): string {
+  const store = spaceName.trim() || "매장";
+  return `당일 취소는 불가능합니다. ${store} 방문 예약을 유지합니다.`;
+}
+
+export function createGuestReservationCancelFlowMessage(
+  kind: GuestReservationCancelFlowKind,
+  input: {
+    nickname: string;
+    spaceName: string;
+    dateKey: string;
+    time: string;
+  },
+): ChatMessage {
+  const text =
+    kind === "ask"
+      ? reservationCancelAskText(
+          input.nickname,
+          input.spaceName,
+          input.dateKey,
+          input.time,
+        )
+      : kind === "continue"
+        ? reservationCancelContinueText(input.nickname, input.spaceName)
+        : kind === "final_ask"
+          ? reservationCancelFinalAskText()
+          : kind === "day_blocked"
+            ? reservationCancelDayBlockedText(input.spaceName)
+            : reservationCancelDoneText(
+                input.nickname,
+                input.spaceName,
+                input.dateKey,
+              );
+  return {
+    id: `guest-cancel-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    role: "system",
+    text,
+    createdAt: new Date(),
+  };
 }
 
 export function weekdayLabelForDateKey(dateKey: string): string {
@@ -414,6 +610,7 @@ export function reservationChatDashboardPreviewPrefix(item: {
 }
 
 type ReservationMessagingUnreadMessage = {
+  id?: string;
   role: string;
   createdAt: string;
   text?: string;
@@ -421,16 +618,15 @@ type ReservationMessagingUnreadMessage = {
 };
 
 export type ReservationMessagingUnreadEvent = {
-  /** Confirmed system card vs peer free-text. */
-  kind: "confirmed" | "peer";
+  /** Confirmed card, peer free-text, day-morning, or guest cancel-flow system. */
+  kind: "confirmed" | "peer" | "day_morning" | "cancel_flow";
   createdAt: string;
 };
 
 /**
- * Unread events from the confirmed-reservation card onward (inclusive).
- * Applies after owner approve, including after the reservation session ends
- * (list still shows “새 메세지”). Owner normally won't see `confirmed` as
- * unread because approve updates their last-read watermark.
+ * Unread events for list/header “새 메세지”.
+ * - Guest cancel-flow system rows count even after cancel resets approval.
+ * - After approve: confirmed card, day-morning, and peer free-text also count.
  */
 export function listUnreadReservationMessagingEvents(input: {
   messages: ReservationMessagingUnreadMessage[];
@@ -438,8 +634,22 @@ export function listUnreadReservationMessagingEvents(input: {
   lastReadAt: string | null;
   ownerDecision?: "approved" | "rejected" | null;
 }): ReservationMessagingUnreadEvent[] {
+  const lastReadMs = input.lastReadAt ? Date.parse(input.lastReadAt) : 0;
+  const floor = Number.isFinite(lastReadMs) ? lastReadMs : 0;
+  const events: ReservationMessagingUnreadEvent[] = [];
+
+  for (const message of input.messages) {
+    const createdMs = Date.parse(message.createdAt);
+    if (!Number.isFinite(createdMs) || createdMs <= floor) {
+      continue;
+    }
+    if (isGuestReservationCancelFlowMessageId(message.id)) {
+      events.push({ kind: "cancel_flow", createdAt: message.createdAt });
+    }
+  }
+
   if (input.ownerDecision !== "approved") {
-    return [];
+    return events;
   }
 
   const confirmedIndex = input.messages.findIndex(
@@ -448,17 +658,21 @@ export function listUnreadReservationMessagingEvents(input: {
   const periodMessages =
     confirmedIndex >= 0 ? input.messages.slice(confirmedIndex) : input.messages;
 
-  const lastReadMs = input.lastReadAt ? Date.parse(input.lastReadAt) : 0;
-  const floor = Number.isFinite(lastReadMs) ? lastReadMs : 0;
-  const events: ReservationMessagingUnreadEvent[] = [];
-
   for (const message of periodMessages) {
     const createdMs = Date.parse(message.createdAt);
     if (!Number.isFinite(createdMs) || createdMs <= floor) {
       continue;
     }
+    // Already counted above.
+    if (isGuestReservationCancelFlowMessageId(message.id)) {
+      continue;
+    }
     if (message.showReservationConfirmedSummary) {
       events.push({ kind: "confirmed", createdAt: message.createdAt });
+      continue;
+    }
+    if (isReservationDayMorningMessageId(message.id)) {
+      events.push({ kind: "day_morning", createdAt: message.createdAt });
       continue;
     }
     if (message.role !== input.peerRole) {

@@ -12,13 +12,19 @@ import {
 } from "@/domain/header-chat-notices";
 import {
   buildCompletedReservationRequestMessages,
+  createGuestReservationCancelFlowMessage,
+  createReservationDayMorningMessage,
+  isReservationDayMorningDue,
   isReservationMessagingOpen,
+  isSharedReservationSlotChipDisabled,
   listUnreadReservationMessagingEvents,
   modernizeReservationChatMessageText,
+  reservationDayMorningMessageId,
   reservationRequestSentText,
   reservationStartText,
   resolveReservationSessionEndedAt,
   SYSTEM_SPEAKER,
+  type GuestReservationCancelFlowKind,
 } from "@/domain/reservation-chat";
 import {
   isReservationChatThreadExpired,
@@ -302,9 +308,12 @@ async function listInboxRecordsForOwner(
   return withoutSelf.filter((record) => ownedIds.has(record.spaceId));
 }
 
+/** Process-local: one-shot repairs need not re-hit Redis every notice poll. */
+let reservationRepairsSettled = false;
+
 /** Seed historical shared requests that only lived in guest localStorage. */
 export async function ensureReservationRequestBackfills(): Promise<void> {
-  if (!isRedisConfigured()) {
+  if (!isRedisConfigured() || reservationRepairsSettled) {
     return;
   }
   const redis = getRedis();
@@ -318,6 +327,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
     ensureMeetingroomSentCopyRepaired(),
     ensureOwnerSelfReservationChatsCleared(),
   ]);
+  reservationRepairsSettled = true;
 }
 
 /**
@@ -783,6 +793,125 @@ export async function appendApprovedReservationChatMessage(input: {
 }
 
 /**
+ * Guest-only cancel wizard system rows (+ final reset to pre-request).
+ * Owner actors are rejected.
+ */
+export async function applyGuestReservationCancelFlowStep(input: {
+  actorEmail: string;
+  spaceId: string;
+  guestEmail: string;
+  kind: GuestReservationCancelFlowKind;
+}): Promise<ReservationRequestRecord | null> {
+  const authz = await assertApprovedThreadActor({
+    actorEmail: input.actorEmail,
+    asOwner: false,
+    spaceId: input.spaceId,
+    guestEmail: input.guestEmail,
+  });
+  if (!authz) {
+    return null;
+  }
+
+  const dateKey = authz.record.thread.selectedDate;
+  const time = authz.record.thread.selectedTime;
+  if (!dateKey || !time) {
+    return null;
+  }
+
+  // Day-of cancel cutoff (00:05): any cancel action → keep reservation + notice.
+  const kind: GuestReservationCancelFlowKind =
+    input.kind !== "day_blocked" &&
+    isSharedReservationSlotChipDisabled({ selectedDate: dateKey })
+      ? "day_blocked"
+      : input.kind;
+
+  if (
+    kind !== "done" &&
+    kind !== "day_blocked" &&
+    !isReservationMessagingOpen({
+      ownerDecision: "approved",
+      selectedDate: dateKey,
+      selectedTime: time,
+      sessionEndedAt: authz.record.thread.sessionEndedAt,
+    })
+  ) {
+    return null;
+  }
+
+  const nickname =
+    authz.record.thread.applicantNickname || authz.record.guestNickname;
+  const spaceName = authz.spaceName || authz.record.spaceName;
+  const systemMessage = createGuestReservationCancelFlowMessage(kind, {
+    nickname,
+    spaceName,
+    dateKey,
+    time,
+  });
+  const persisted: PersistedChatMessage = {
+    id: systemMessage.id,
+    role: "system",
+    text: systemMessage.text,
+    createdAt: systemMessage.createdAt.toISOString(),
+  };
+  const existing = authz.record.thread.messages ?? [];
+  const messages = trimReservationChatMessagesToCap([...existing, persisted]);
+  const nowIso = new Date().toISOString();
+
+  if (kind === "done") {
+    const updated: ReservationRequestRecord = {
+      ...authz.record,
+      spaceName: authz.spaceName,
+      ownerDecision: null,
+      guestLastReadAt: nowIso,
+      thread: {
+        ...authz.record.thread,
+        spaceId: authz.spaceId,
+        spaceName: authz.spaceName,
+        lastActivityAt: nowIso,
+        sessionEndedAt: null,
+        messages,
+        selectedDate: null,
+        selectedTime: null,
+        selectedPartySize: null,
+        timeConfirmed: false,
+        partyConfirmed: false,
+        contactPhone: "",
+        contactConfirmed: false,
+        requestSubmitted: false,
+        isReservationActive: false,
+        ownerDecision: null,
+        applicantNickname: authz.record.thread.applicantNickname,
+      },
+    };
+    await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+    await addInboxId(authz.adminEmail, updated.id);
+    await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+    return updated;
+  }
+
+  const updated: ReservationRequestRecord = {
+    ...authz.record,
+    spaceName: authz.spaceName,
+    ownerDecision: "approved",
+    guestLastReadAt: nowIso,
+    thread: {
+      ...authz.record.thread,
+      spaceId: authz.spaceId,
+      spaceName: authz.spaceName,
+      lastActivityAt: nowIso,
+      requestSubmitted: true,
+      isReservationActive: false,
+      ownerDecision: "approved",
+      messages,
+    },
+  };
+  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await addInboxId(authz.adminEmail, updated.id);
+  await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  return updated;
+}
+
+/**
  * Sync shared thread after owner approval (session end / bulk state).
  * Guest or space admin may call while decision is approved.
  */
@@ -944,11 +1073,13 @@ export async function getHeaderChatNoticeForUser(input: {
         });
         continue;
       }
+      const ownerLastRead = record.ownerLastReadAt ?? record.ownerSeenAt;
+      const threadMessages = record.thread.messages ?? [];
       unreadPeerMessages.push(
         ...listUnreadPeerMessagesFromThread({
-          messages: record.thread.messages,
+          messages: threadMessages,
           peerRole: "guest",
-          lastReadAt: record.ownerLastReadAt ?? record.ownerSeenAt,
+          lastReadAt: ownerLastRead,
           spaceId: record.spaceId,
           spaceName: record.spaceName,
           asOwner: true,
@@ -956,34 +1087,50 @@ export async function getHeaderChatNoticeForUser(input: {
           senderNickname: record.guestNickname,
         }),
       );
+      // Persisted rows already match unread-event shape — no remap.
+      const systemUnreadEvents = listUnreadReservationMessagingEvents({
+        messages: threadMessages,
+        peerRole: "guest",
+        lastReadAt: ownerLastRead,
+        ownerDecision: record.ownerDecision,
+      }).filter(
+        (event) =>
+          event.kind === "day_morning" || event.kind === "cancel_flow",
+      );
+      for (const event of systemUnreadEvents) {
+        unreadPeerMessages.push({
+          spaceId: record.spaceId,
+          spaceName: record.spaceName,
+          asOwner: true,
+          guestEmail: record.guestEmail,
+          senderNickname: SYSTEM_SPEAKER,
+          createdAt: event.createdAt,
+        });
+      }
     }
   }
 
   const guestRecords = await listGuestInboxRecords(email);
-  const spaces = await listCatalogSpaces();
-  const users = await listCatalogUsers();
+  const [spaces, users] = await Promise.all([
+    listCatalogSpaces(),
+    listCatalogUsers(),
+  ]);
+  const spaceById = new Map(spaces.map((row) => [row.id, row]));
+  const userByEmail = new Map(
+    users.map((row) => [normalizeEmail(row.email), row]),
+  );
   for (const record of guestRecords) {
-    const space = spaces.find((row) => row.id === record.spaceId);
+    const space = spaceById.get(record.spaceId);
     const adminEmail = normalizeEmail(space?.adminEmail ?? "");
-    const ownerUser = users.find(
-      (user) => normalizeEmail(user.email) === adminEmail,
-    );
+    const ownerUser = userByEmail.get(adminEmail);
     const ownerNickname =
       (typeof ownerUser?.nickname === "string" && ownerUser.nickname.trim()) ||
       record.spaceName;
+    const threadMessages = record.thread.messages ?? [];
     if (record.ownerDecision === "approved") {
       // Guest: confirmed system card + restaurant free-text (incl. post-session).
-      // Owner does not get the confirmed card as unread (approve bumps last-read).
       const events = listUnreadReservationMessagingEvents({
-        messages: (record.thread.messages ?? []).map((message) => ({
-          role: typeof message.role === "string" ? message.role : "",
-          createdAt:
-            typeof message.createdAt === "string" ? message.createdAt : "",
-          text: typeof message.text === "string" ? message.text : "",
-          showReservationConfirmedSummary: Boolean(
-            message.showReservationConfirmedSummary,
-          ),
-        })),
+        messages: threadMessages,
         peerRole: "restaurant",
         lastReadAt: record.guestLastReadAt,
         ownerDecision: record.ownerDecision,
@@ -995,15 +1142,35 @@ export async function getHeaderChatNoticeForUser(input: {
           asOwner: false,
           guestEmail: record.guestEmail,
           senderNickname:
-            event.kind === "confirmed" ? SYSTEM_SPEAKER : ownerNickname,
+            event.kind === "confirmed" ||
+            event.kind === "day_morning" ||
+            event.kind === "cancel_flow"
+              ? SYSTEM_SPEAKER
+              : ownerNickname,
           createdAt: event.createdAt,
         });
       }
       continue;
     }
+    const cancelUnreadEvents = listUnreadReservationMessagingEvents({
+      messages: threadMessages,
+      peerRole: "restaurant",
+      lastReadAt: record.guestLastReadAt,
+      ownerDecision: record.ownerDecision,
+    }).filter((event) => event.kind === "cancel_flow");
+    for (const event of cancelUnreadEvents) {
+      unreadPeerMessages.push({
+        spaceId: record.spaceId,
+        spaceName: record.spaceName,
+        asOwner: false,
+        guestEmail: record.guestEmail,
+        senderNickname: SYSTEM_SPEAKER,
+        createdAt: event.createdAt,
+      });
+    }
     unreadPeerMessages.push(
       ...listUnreadPeerMessagesFromThread({
-        messages: record.thread.messages,
+        messages: threadMessages,
         peerRole: "restaurant",
         lastReadAt: record.guestLastReadAt,
         spaceId: record.spaceId,
@@ -1020,6 +1187,59 @@ export async function getHeaderChatNoticeForUser(input: {
     unreadPeerMessages,
     pendingOwnerReservationCount,
   });
+}
+
+/**
+ * Lazy-send reservation-day 09:30 system copy when a thread is read
+ * (no separate cron). Idempotent by message id.
+ */
+async function ensureReservationDayMorningMessage(
+  record: ReservationRequestRecord,
+): Promise<ReservationRequestRecord> {
+  if (record.ownerDecision !== "approved") {
+    return record;
+  }
+  const dateKey = record.thread.selectedDate;
+  if (!dateKey || !isReservationDayMorningDue(dateKey)) {
+    return record;
+  }
+  const messageId = reservationDayMorningMessageId(dateKey);
+  const existing = record.thread.messages ?? [];
+  if (existing.some((row) => row.id === messageId)) {
+    return record;
+  }
+
+  const morning = createReservationDayMorningMessage(
+    record.thread.applicantNickname || record.guestNickname,
+    record.spaceName || record.thread.spaceName,
+    dateKey,
+  );
+  const persistedMorning: PersistedChatMessage = {
+    id: morning.id,
+    role: morning.role,
+    text: morning.text,
+    createdAt: morning.createdAt.toISOString(),
+  };
+  const merged = trimReservationChatMessagesToCap(
+    [...existing, persistedMorning].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+    ),
+  );
+  const activityMs = Math.max(
+    Date.parse(record.thread.lastActivityAt) || 0,
+    morning.createdAt.getTime(),
+    Date.now(),
+  );
+  const updated: ReservationRequestRecord = {
+    ...record,
+    thread: {
+      ...record.thread,
+      messages: merged,
+      lastActivityAt: new Date(activityMs).toISOString(),
+    },
+  };
+  await getRedis().set(threadKey(record.spaceId, record.guestEmail), updated);
+  return updated;
 }
 
 async function readThreadRecord(
@@ -1064,7 +1284,7 @@ async function readThreadRecord(
     return null;
   }
 
-  return record;
+  return ensureReservationDayMorningMessage(record);
 }
 
 async function listInboxRecords(
@@ -1086,20 +1306,24 @@ async function listRecordsByInboxKey(
   if (!Array.isArray(ids) || ids.length === 0) {
     return [];
   }
-  const records: ReservationRequestRecord[] = [];
+  const pairs: Array<{ spaceId: string; guestEmail: string }> = [];
   for (const id of ids) {
     if (typeof id !== "string" || !id.includes(":")) {
       continue;
     }
     const separator = id.indexOf(":");
-    const spaceId = id.slice(0, separator);
-    const guestEmail = id.slice(separator + 1);
-    const record = await readThreadRecord(spaceId, guestEmail);
-    if (record) {
-      records.push(record);
-    }
+    pairs.push({
+      spaceId: id.slice(0, separator),
+      guestEmail: id.slice(separator + 1),
+    });
   }
-  return records;
+  // Parallel hydrate — sequential awaits were the inbox/header bottleneck.
+  const hydrated = await Promise.all(
+    pairs.map(({ spaceId, guestEmail }) => readThreadRecord(spaceId, guestEmail)),
+  );
+  return hydrated.filter((record): record is ReservationRequestRecord =>
+    Boolean(record),
+  );
 }
 
 async function addInboxId(adminEmail: string, id: string): Promise<void> {
@@ -1109,6 +1333,10 @@ async function addInboxId(adminEmail: string, id: string): Promise<void> {
 async function addInboxIdToKey(key: string, id: string): Promise<void> {
   const redis = getRedis();
   const current = (await redis.get<string[] | null>(key)) ?? [];
+  // Already newest — skip rewrite on mark-read / append churn.
+  if (current[0] === id) {
+    return;
+  }
   const next = [
     id,
     ...current.filter((item) => typeof item === "string" && item !== id),

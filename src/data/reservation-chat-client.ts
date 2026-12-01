@@ -200,6 +200,7 @@ export function listGuestReservationChatDashboardItems(
     // Local cache has no last-read watermark — approximate until server enrich.
     const hasUnreadMessaging = hasUnreadReservationMessaging({
       messages: thread.messages.map((message) => ({
+        id: message.id,
         role: message.role,
         createdAt: message.createdAt.toISOString(),
         text: message.text,

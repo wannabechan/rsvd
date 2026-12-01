@@ -205,3 +205,28 @@ export async function appendApprovedReservationMessage(input: {
     return { ok: false, error: "예약 메시지 저장에 실패했습니다." };
   }
 }
+
+export async function submitGuestReservationCancelFlowStep(input: {
+  spaceId: string;
+  guestEmail: string;
+  kind: "ask" | "continue" | "final_ask" | "done" | "day_blocked";
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/messages", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spaceId: input.spaceId,
+        guestEmail: input.guestEmail,
+        asOwner: false,
+        guestCancelFlowKind: input.kind,
+      }),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "예약 취소를 처리할 수 없습니다." };
+  }
+}

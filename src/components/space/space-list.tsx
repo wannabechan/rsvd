@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { IconClose, IconSearch } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
 import { SpaceCard } from "@/components/space/space-card";
@@ -7,6 +9,7 @@ import { normalizeInterestRegions } from "@/domain/interest-region";
 import {
   MY_LIKED_SPACES_EMPTY_MESSAGE,
   sortSpacesForHomeFeed,
+  spaceMatchesHomeSearchQuery,
   type SpaceItem,
 } from "@/domain/space";
 import { usePatchedSpaces } from "@/lib/space-like-state";
@@ -20,6 +23,16 @@ export function SpaceList({ spaces }: SpaceListProps) {
   const patchedSpaces = usePatchedSpaces(spaces);
   const interestRegions = normalizeInterestRegions(user?.interestRegions);
   const platformSpaces = sortSpacesForHomeFeed(patchedSpaces, interestRegions);
+  const [lovedSearchOpen, setLovedSearchOpen] = useState(false);
+  const [lovedSearchQuery, setLovedSearchQuery] = useState("");
+  const lovedSearchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!lovedSearchOpen) {
+      return;
+    }
+    lovedSearchInputRef.current?.focus();
+  }, [lovedSearchOpen]);
 
   // Paint the feed immediately; refine liked/other split once auth is ready.
   if (!isReady || !isLoggedIn || !user) {
@@ -35,10 +48,20 @@ export function SpaceList({ spaces }: SpaceListProps) {
 
   const myLikedSpaces = patchedSpaces.filter((space) => space.likedByCurrentUser);
   const otherSpaces = platformSpaces.filter((space) => !space.likedByCurrentUser);
+  const filteredOtherSpaces = lovedSearchOpen
+    ? otherSpaces.filter((space) =>
+        spaceMatchesHomeSearchQuery(space, lovedSearchQuery),
+      )
+    : otherSpaces;
   // First grid row (2 cols) sits inside the ivory wash; remaining rows stay on white.
-  const lovedFirstRow = otherSpaces.slice(0, 2);
-  const lovedRestRows = otherSpaces.slice(2);
+  const lovedFirstRow = filteredOtherSpaces.slice(0, 2);
+  const lovedRestRows = filteredOtherSpaces.slice(2);
   const needsFavoriteAttention = myLikedSpaces.length === 0;
+
+  function closeLovedSearch() {
+    setLovedSearchOpen(false);
+    setLovedSearchQuery("");
+  }
 
   return (
     <>
@@ -73,21 +96,70 @@ export function SpaceList({ spaces }: SpaceListProps) {
           />
           <div className="px-4">
             <section
-              aria-labelledby="loved-spaces-heading"
+              aria-label="rsvd.에서 사랑받는 매장들"
               className="mt-[30px]"
             >
-              <h2
-                id="loved-spaces-heading"
-                className="mt-[3px] text-sm font-medium text-rsvd-text"
-              >
-                rsvd.에서 사랑받는 매장들
-              </h2>
+              <div className="mt-[3px] flex min-h-8 items-center justify-between gap-2">
+                {lovedSearchOpen ? (
+                  <>
+                    <label className="sr-only" htmlFor="loved-spaces-search">
+                      매장 이름 또는 주소 검색
+                    </label>
+                    <input
+                      ref={lovedSearchInputRef}
+                      id="loved-spaces-search"
+                      type="search"
+                      value={lovedSearchQuery}
+                      onChange={(event) =>
+                        setLovedSearchQuery(event.target.value)
+                      }
+                      placeholder="매장명·주소 검색"
+                      autoComplete="off"
+                      enterKeyHint="search"
+                      className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-medium text-rsvd-text outline-none placeholder:font-normal placeholder:text-rsvd-text-muted"
+                    />
+                    <button
+                      type="button"
+                      aria-label="검색 닫기"
+                      onClick={closeLovedSearch}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
+                    >
+                      <IconClose className="h-4 w-4" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h2
+                      id="loved-spaces-heading"
+                      className="min-w-0 text-sm font-medium text-rsvd-text"
+                    >
+                      rsvd.에서 사랑받는 매장들
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label="매장 검색"
+                      onClick={() => setLovedSearchOpen(true)}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
+                    >
+                      <IconSearch className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </div>
               <div className="mt-[17px]">
-                <SpaceGrid
-                  spaces={lovedFirstRow}
-                  heartOutline
-                  showMessenger={false}
-                />
+                {filteredOtherSpaces.length === 0 ? (
+                  <p className="text-sm text-rsvd-text-muted">
+                    {lovedSearchOpen && lovedSearchQuery.trim()
+                      ? "검색 결과가 없습니다."
+                      : "표시할 매장이 없습니다."}
+                  </p>
+                ) : (
+                  <SpaceGrid
+                    spaces={lovedFirstRow}
+                    heartOutline
+                    showMessenger={false}
+                  />
+                )}
               </div>
             </section>
           </div>

@@ -119,3 +119,20 @@ export function IconNotice({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+/** Close / dismiss — same line weight as search. */
+export function IconClose({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden
+    >
+      <path d="M6 6 18 18" strokeLinecap="round" />
+      <path d="M18 6 6 18" strokeLinecap="round" />
+    </svg>
+  );
+}

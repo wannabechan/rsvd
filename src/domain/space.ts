@@ -210,6 +210,20 @@ export function sortSpacesForHomeFeed(
   });
 }
 
+/** Home loved-stores search: match store name or address (case-insensitive). */
+export function spaceMatchesHomeSearchQuery(
+  space: Pick<SpaceItem, "name" | "address">,
+  query: string,
+): boolean {
+  const needle = query.trim().toLocaleLowerCase("ko-KR");
+  if (!needle) {
+    return true;
+  }
+  const name = space.name.trim().toLocaleLowerCase("ko-KR");
+  const address = space.address.trim().toLocaleLowerCase("ko-KR");
+  return name.includes(needle) || address.includes(needle);
+}
+
 /** @deprecated Prefer sortSpacesForHomeFeed — recent reservation then like then name. */
 export function sortSpacesByRecentReservationDesc(spaces: SpaceItem[]): SpaceItem[] {
   return sortSpacesForHomeFeed(spaces, []);

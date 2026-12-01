@@ -167,19 +167,12 @@ export function ReservationChatDashboard() {
               lastMessage?.showReservationConfirmedSummary,
             ),
           });
-          const mappedMessages = messages.map((message) => ({
-            role: typeof message.role === "string" ? message.role : "",
-            createdAt:
-              typeof message.createdAt === "string" ? message.createdAt : "",
-            text: typeof message.text === "string" ? message.text : "",
-            showReservationConfirmedSummary: Boolean(
-              message.showReservationConfirmedSummary,
-            ),
-          }));
+          const ownerLastRead =
+            request.ownerLastReadAt ?? request.ownerSeenAt;
           const unreadPeerCount = listUnreadPeerMessagesFromThread({
-            messages: mappedMessages,
+            messages,
             peerRole: "guest",
-            lastReadAt: request.ownerLastReadAt ?? request.ownerSeenAt,
+            lastReadAt: ownerLastRead,
             spaceId: request.spaceId,
             spaceName: request.spaceName,
             asOwner: true,
@@ -187,9 +180,9 @@ export function ReservationChatDashboard() {
             senderNickname: request.guestNickname,
           }).length;
           const hasUnreadMessaging = hasUnreadReservationMessaging({
-            messages: mappedMessages,
+            messages,
             peerRole: "guest",
-            lastReadAt: request.ownerLastReadAt ?? request.ownerSeenAt,
+            lastReadAt: ownerLastRead,
             ownerDecision: request.ownerDecision,
           });
           const awaiting = isReservationRequestAwaitingOwnerDecision(request);
@@ -324,47 +317,26 @@ export function ReservationChatDashboard() {
 function guestDashboardItemFromRequest(
   request: ReservationRequestRecord,
 ): ReservationChatDashboardItem | null {
-  const stored = reviveReservationChatThread(request.thread);
-  const messages = stored?.messages ?? [];
-  if (messages.length === 0 && !(request.thread.messages?.length > 0)) {
+  // Use persisted rows directly — avoid revive/modernize on every list paint.
+  const rawMessages = request.thread.messages ?? [];
+  if (rawMessages.length === 0) {
     return null;
   }
-  const lastStored = messages[messages.length - 1];
-  const rawMessages = request.thread.messages ?? [];
   const lastRaw = rawMessages[rawMessages.length - 1];
   const lastMessageAt =
-    lastStored?.createdAt.toISOString() ||
-    (typeof lastRaw?.createdAt === "string" ? lastRaw.createdAt : "") ||
+    (typeof lastRaw?.createdAt === "string" && lastRaw.createdAt) ||
     request.thread.lastActivityAt ||
     request.requestedAt;
-  const mappedMessages = (
-    messages.length > 0
-      ? messages.map((message) => ({
-          role: message.role,
-          createdAt: message.createdAt.toISOString(),
-          text: message.text,
-          showReservationConfirmedSummary:
-            message.showReservationConfirmedSummary,
-        }))
-      : rawMessages.map((message) => ({
-          role: typeof message.role === "string" ? message.role : "",
-          createdAt:
-            typeof message.createdAt === "string" ? message.createdAt : "",
-          text: typeof message.text === "string" ? message.text : "",
-          showReservationConfirmedSummary: Boolean(
-            message.showReservationConfirmedSummary,
-          ),
-        }))
-  );
-  const decision = request.ownerDecision ?? stored?.ownerDecision ?? null;
+  const decision =
+    request.ownerDecision ?? request.thread.ownerDecision ?? null;
   const hasUnreadMessaging = hasUnreadReservationMessaging({
-    messages: mappedMessages,
+    messages: rawMessages,
     peerRole: "restaurant",
     lastReadAt: request.guestLastReadAt,
     ownerDecision: decision,
   });
   const unreadPeerCount = listUnreadPeerMessagesFromThread({
-    messages: mappedMessages,
+    messages: rawMessages,
     peerRole: "restaurant",
     lastReadAt: request.guestLastReadAt,
     spaceId: request.spaceId,
@@ -373,30 +345,23 @@ function guestDashboardItemFromRequest(
     guestEmail: request.guestEmail,
     senderNickname: request.spaceName,
   }).length;
-  const previewSource = lastStored
-    ? {
-        text: lastStored.text,
-        showReservationSummary: lastStored.showReservationSummary,
-        showReservationConfirmedSummary:
-          lastStored.showReservationConfirmedSummary,
-      }
-    : {
-        text: typeof lastRaw?.text === "string" ? lastRaw.text : "",
-        showReservationSummary: Boolean(lastRaw?.showReservationSummary),
-        showReservationConfirmedSummary: Boolean(
-          lastRaw?.showReservationConfirmedSummary,
-        ),
-      };
 
   return {
     id: `guest:${request.spaceId}`,
     spaceId: request.spaceId,
     spaceName: request.spaceName,
     lastMessageAt,
-    lastMessagePreview: reservationChatPreviewFromMessage(previewSource),
+    lastMessagePreview: reservationChatPreviewFromMessage({
+      text: typeof lastRaw?.text === "string" ? lastRaw.text : "",
+      showReservationSummary: Boolean(lastRaw?.showReservationSummary),
+      showReservationConfirmedSummary: Boolean(
+        lastRaw?.showReservationConfirmedSummary,
+      ),
+    }),
     asOwner: false,
     guestNickname:
-      stored?.applicantNickname.trim() ||
+      (typeof request.thread.applicantNickname === "string" &&
+        request.thread.applicantNickname.trim()) ||
       request.guestNickname ||
       undefined,
     hasUnreadMessaging,

@@ -15,6 +15,7 @@ import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import {
   appendApprovedReservationMessage,
   fetchReservationRequestThread,
+  submitGuestReservationCancelFlowStep,
   submitReservationOwnerDecision,
   submitReservationRequest,
   syncApprovedReservationMessages,
@@ -26,6 +27,7 @@ import {
 } from "@/domain/auth";
 import {
   createGuestMessage,
+  createGuestReservationCancelFlowMessage,
   createReservationCancelMessage,
   createReservationConfirmedSummaryMessage,
   createReservationContactFormMessage,
@@ -38,8 +40,13 @@ import {
   isReservationMessagingOpen,
   compareChatMessagesByTime,
   formatSharedReservationSlotChipLabel,
+  isSharedReservationSlotChipDisabled,
   mergeChatMessagesById,
   modernizeReservationChatMessageText,
+  RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL,
+  RESERVATION_CANCEL_INPUT_PLACEHOLDER,
+  RESERVATION_CANCEL_KEEP_BUTTON_LABEL,
+  RESERVATION_CANCEL_PROCEED_BUTTON_LABEL,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   resolveReservationSessionEndedAt,
@@ -47,6 +54,7 @@ import {
   speakerLabelFor,
   type ChatMessage,
   type ChatRole,
+  type GuestReservationCancelFlowKind,
 } from "@/domain/reservation-chat";
 import {
   reviveReservationChatThread,
@@ -94,6 +102,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [threadReady, setThreadReady] = useState(false);
   const [applicantNickname, setApplicantNickname] = useState("");
   const [decisionPending, setDecisionPending] = useState(false);
+  /** Guest cancel wizard: null = idle, confirm = 1st ask, final = 2nd ask. */
+  const [cancelUiStep, setCancelUiStep] = useState<"confirm" | "final" | null>(
+    null,
+  );
+  const [cancelFlowPending, setCancelFlowPending] = useState(false);
   const sendingRef = useRef(false);
   const imeComposingRef = useRef(false);
   const ignoreDraftUntilRef = useRef(0);
@@ -454,6 +467,16 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         });
       }
       setMessages((current) => {
+        // Append-only threads: skip merge work when the remote tip is unchanged.
+        if (
+          !grew &&
+          current.length === remoteCount &&
+          (remoteCount === 0 ||
+            current[remoteCount - 1]?.id ===
+              serverThread.messages[remoteCount - 1]?.id)
+        ) {
+          return current;
+        }
         const remote = serverThread.messages.map((message) => ({
           ...message,
           // Only rewrite legacy system copy — never mutate free-text peers.
@@ -837,9 +860,135 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     });
   }
 
+  function applyServerThreadAfterCancel(
+    request: {
+      ownerDecision?: ReservationOwnerDecision | null;
+      guestNickname?: string | null;
+      thread: unknown;
+    },
+  ) {
+    const serverThread = reviveReservationChatThread(request.thread);
+    if (!serverThread) {
+      return;
+    }
+    const decision =
+      request.ownerDecision ?? serverThread.ownerDecision ?? null;
+    setOwnerDecision(decision);
+    setRequestSubmitted(serverThread.requestSubmitted);
+    setIsReservationActive(serverThread.isReservationActive);
+    setSelectedDate(serverThread.selectedDate);
+    setSelectedTime(serverThread.selectedTime);
+    setSelectedPartySize(serverThread.selectedPartySize);
+    setTimeConfirmed(serverThread.timeConfirmed);
+    setPartyConfirmed(serverThread.partyConfirmed);
+    setContactPhone(
+      serverThread.contactPhone
+        ? formatPhoneDisplay(serverThread.contactPhone)
+        : "",
+    );
+    setContactConfirmed(serverThread.contactConfirmed);
+    setSessionEndedAt(serverThread.sessionEndedAt);
+    const nick =
+      serverThread.applicantNickname.trim() ||
+      request.guestNickname?.trim() ||
+      displayNickname;
+    if (nick) {
+      setApplicantNickname(nick);
+    }
+    setMessages(
+      serverThread.messages.map((message) => ({
+        ...message,
+        text:
+          message.role === "system"
+            ? modernizeReservationChatMessageText(message.text, {
+                applicantNickname: nick,
+                spaceName: serverThread.spaceName || space.name,
+              })
+            : message.text,
+      })),
+    );
+  }
+
+  async function runGuestCancelFlowStep(kind: GuestReservationCancelFlowKind) {
+    if (viewingAsOwner || cancelFlowPending || !user?.email) {
+      return;
+    }
+    if (!selectedDate || !selectedTime) {
+      return;
+    }
+    const cutoffBlocked =
+      kind !== "day_blocked" &&
+      isSharedReservationSlotChipDisabled({
+        selectedDate,
+        now: new Date(nowMs),
+      });
+    const effectiveKind: GuestReservationCancelFlowKind = cutoffBlocked
+      ? "day_blocked"
+      : kind;
+    const previousStep = cancelUiStep;
+    setCancelFlowPending(true);
+    if (effectiveKind === "ask") {
+      setCancelUiStep("confirm");
+    } else if (effectiveKind === "final_ask") {
+      setCancelUiStep("final");
+    } else {
+      // continue | done | day_blocked → leave cancel UI
+      setCancelUiStep(null);
+    }
+    const optimistic = createGuestReservationCancelFlowMessage(effectiveKind, {
+      nickname: displayNickname,
+      spaceName: space.name,
+      dateKey: selectedDate,
+      time: selectedTime,
+    });
+    setMessages((current) =>
+      [...current, optimistic].sort(compareChatMessagesByTime),
+    );
+    const result = await submitGuestReservationCancelFlowStep({
+      spaceId: space.id,
+      guestEmail: user.email,
+      kind: effectiveKind,
+    });
+    if (!result.ok) {
+      setMessages((current) =>
+        current.filter((message) => message.id !== optimistic.id),
+      );
+      setCancelUiStep(previousStep);
+      setCancelFlowPending(false);
+      return;
+    }
+    applyServerThreadAfterCancel(result.request);
+    if (
+      effectiveKind === "continue" ||
+      effectiveKind === "done" ||
+      effectiveKind === "day_blocked"
+    ) {
+      setDraft("");
+    }
+    setCancelFlowPending(false);
+  }
+
+  function handleSharedSlotChipClick() {
+    if (
+      viewingAsOwner ||
+      sharedSlotChipDisabled ||
+      cancelUiStep ||
+      cancelFlowPending ||
+      !messageInputEnabled
+    ) {
+      return;
+    }
+    void runGuestCancelFlowStep("ask");
+  }
+
   function sendMessage() {
     const text = draft.trim();
-    if (!text || !messageInputEnabled || sendingRef.current) {
+    if (
+      !text ||
+      !messageInputEnabled ||
+      cancelUiStep ||
+      sendingRef.current
+    ) {
       return;
     }
     const guestKey = viewingAsOwner ? ownerGuestEmail : (user?.email ?? "");
@@ -901,6 +1050,32 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     selectedDate,
     selectedTime,
   );
+
+  const sharedSlotChipDisabled = isSharedReservationSlotChipDisabled({
+    selectedDate,
+    now: new Date(nowMs),
+  });
+  const cancelFlowActive = Boolean(cancelUiStep);
+  const composerInputLocked = cancelFlowActive;
+
+  // Mid-cancel past day-of cutoff → notice + abort back to maintained booking.
+  useEffect(() => {
+    if (
+      viewingAsOwner ||
+      !cancelUiStep ||
+      cancelFlowPending ||
+      !sharedSlotChipDisabled
+    ) {
+      return;
+    }
+    void runGuestCancelFlowStep("day_blocked");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional cutoff gate
+  }, [
+    viewingAsOwner,
+    cancelUiStep,
+    cancelFlowPending,
+    sharedSlotChipDisabled,
+  ]);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-rsvd-bg">
@@ -995,19 +1170,70 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               <div className="mb-2 flex">
                 <button
                   type="button"
+                  disabled={
+                    viewingAsOwner ||
+                    sharedSlotChipDisabled ||
+                    cancelFlowPending
+                  }
                   aria-label={`공유 예약 ${sharedSlotChipLabel}`}
-                  className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-rsvd-border bg-rsvd-surface px-2.5 text-xs font-medium text-rsvd-brand"
+                  onClick={handleSharedSlotChipClick}
+                  className={`inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
+                    cancelFlowActive
+                      ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger"
+                      : "border-rsvd-border bg-rsvd-surface text-rsvd-brand"
+                  }`}
                 >
                   <img
                     src={brandLogos.symbolCalendar}
                     alt=""
-                    width={14}
-                    height={14}
-                    className="h-3.5 w-3.5 shrink-0 object-contain"
+                    width={16}
+                    height={16}
+                    className={`h-4 w-4 shrink-0 object-contain ${
+                      viewingAsOwner || sharedSlotChipDisabled
+                        ? "opacity-50"
+                        : ""
+                    }`}
                     draggable={false}
                   />
                   <span className="truncate">{sharedSlotChipLabel}</span>
                 </button>
+              </div>
+            ) : null}
+            {!viewingAsOwner && cancelUiStep ? (
+              <div className="mb-2 flex min-h-11 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={cancelFlowPending}
+                  onClick={() => {
+                    void runGuestCancelFlowStep("continue");
+                  }}
+                  className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                >
+                  {RESERVATION_CANCEL_KEEP_BUTTON_LABEL}
+                </button>
+                {cancelUiStep === "confirm" ? (
+                  <button
+                    type="button"
+                    disabled={cancelFlowPending}
+                    onClick={() => {
+                      void runGuestCancelFlowStep("final_ask");
+                    }}
+                    className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                  >
+                    {RESERVATION_CANCEL_PROCEED_BUTTON_LABEL}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={cancelFlowPending}
+                    onClick={() => {
+                      void runGuestCancelFlowStep("done");
+                    }}
+                    className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-danger px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:opacity-90 disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                  >
+                    {RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL}
+                  </button>
+                )}
               </div>
             ) : null}
             <label className="sr-only" htmlFor="reservation-chat-input">
@@ -1018,10 +1244,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 ref={inputRef}
                 id="reservation-chat-input"
                 rows={1}
-                value={draft}
+                value={composerInputLocked ? "" : draft}
                 enterKeyHint="send"
                 autoComplete="off"
+                readOnly={composerInputLocked}
+                aria-disabled={composerInputLocked}
                 onChange={(event) => {
+                  if (composerInputLocked) {
+                    return;
+                  }
                   if (Date.now() < ignoreDraftUntilRef.current) {
                     setDraft("");
                     return;
@@ -1029,8 +1260,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                   setDraft(event.target.value);
                 }}
                 onBlur={() => {
-                  // iOS may blur on send-button tap before click; restore only
-                  // around send — not when the user dismisses the keyboard.
+                  if (composerInputLocked) {
+                    return;
+                  }
                   if (
                     sendingRef.current ||
                     Date.now() < retainFocusUntilRef.current
@@ -1045,10 +1277,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                   imeComposingRef.current = false;
                 }}
                 onKeyDown={(event) => {
+                  if (composerInputLocked) {
+                    event.preventDefault();
+                    return;
+                  }
                   if (event.key !== "Enter" || event.shiftKey) {
                     return;
                   }
-                  // Korean/Japanese IME: Enter confirms composition — do not send yet.
                   if (
                     event.nativeEvent.isComposing ||
                     event.keyCode === 229 ||
@@ -1059,28 +1294,33 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                   event.preventDefault();
                   sendMessage();
                 }}
-                placeholder="메시지를 입력하세요"
-                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text placeholder:text-rsvd-text-muted"
+                placeholder={
+                  composerInputLocked
+                    ? RESERVATION_CANCEL_INPUT_PLACEHOLDER
+                    : "메시지를 입력하세요"
+                }
+                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text placeholder:text-rsvd-text-muted read-only:bg-rsvd-bg read-only:text-rsvd-text-muted"
               />
               <button
                 type="button"
                 aria-label="보내기"
-                aria-disabled={!draft.trim()}
+                aria-disabled={composerInputLocked || !draft.trim()}
                 onPointerDown={(event) => {
-                  // Must run on pointerdown (not only mouse): iOS dismisses the
-                  // keyboard if the send control takes focus before click.
                   event.preventDefault();
+                  if (composerInputLocked) {
+                    return;
+                  }
                   retainFocusUntilRef.current = Date.now() + 800;
                   keepInputFocused();
                 }}
                 onClick={() => {
-                  if (!draft.trim()) {
+                  if (composerInputLocked || !draft.trim()) {
                     return;
                   }
                   sendMessage();
                 }}
                 className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition ${
-                  draft.trim()
+                  !composerInputLocked && draft.trim()
                     ? "bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong"
                     : "bg-rsvd-disabled-bg text-rsvd-disabled-text"
                 }`}

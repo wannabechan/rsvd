@@ -4,12 +4,26 @@ import {
   reviveReservationChatThread,
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
+import type { GuestReservationCancelFlowKind } from "@/domain/reservation-chat";
 import {
   appendApprovedReservationChatMessage,
+  applyGuestReservationCancelFlowStep,
   isReservationRequestStoreConfigured,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
 import { requireOwnerSession, requireSessionUser } from "@/lib/session";
+
+function parseGuestCancelFlowKind(
+  value: unknown,
+): GuestReservationCancelFlowKind | null {
+  return value === "ask" ||
+    value === "continue" ||
+    value === "final_ask" ||
+    value === "done" ||
+    value === "day_blocked"
+    ? value
+    : null;
+}
 
 export async function POST(request: Request) {
   try {
@@ -26,6 +40,7 @@ export async function POST(request: Request) {
       asOwner?: unknown;
       thread?: unknown;
       appendMessage?: unknown;
+      guestCancelFlowKind?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
     const guestEmail = normalizeEmail(
@@ -58,6 +73,29 @@ export async function POST(request: Request) {
         );
       }
       actorEmail = auth.email;
+    }
+
+    const cancelKind = parseGuestCancelFlowKind(body.guestCancelFlowKind);
+    if (cancelKind) {
+      if (asOwner) {
+        return NextResponse.json(
+          { ok: false, error: "권한이 필요합니다." },
+          { status: 403 },
+        );
+      }
+      const record = await applyGuestReservationCancelFlowStep({
+        actorEmail,
+        spaceId,
+        guestEmail,
+        kind: cancelKind,
+      });
+      if (!record) {
+        return NextResponse.json(
+          { ok: false, error: "예약 취소를 처리할 수 없습니다." },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json({ ok: true, request: record });
     }
 
     const appendRaw =

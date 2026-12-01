@@ -54,18 +54,17 @@ export function HeaderLogo() {
     };
   }, [pinSymbol, isLoggedIn]);
 
-  const slotStyle = {
-    height: HEADER_SYMBOL_HEIGHT,
-    width: HEADER_LOGO_SLOT_WIDTH,
-  } as const;
+  // Chat title aligns to the same h-10 action row as the back control;
+  // idle logo keeps the compact symbol slot + optical nudge.
+  const slotStyle = isChatActive
+    ? ({ height: "2.5rem", width: HEADER_LOGO_SLOT_WIDTH } as const)
+    : ({
+        height: HEADER_SYMBOL_HEIGHT,
+        width: HEADER_LOGO_SLOT_WIDTH,
+      } as const);
 
   const visuals: ReactNode = activeChat ? (
-    <span
-      className="pointer-events-none absolute top-1/2 left-0 max-w-[min(18rem,calc(100vw-7.5rem))] -translate-y-1/2 text-sm font-normal leading-none text-rsvd-text-muted"
-      style={{
-        transform: `translateY(calc(-50% + ${HEADER_SYMBOL_NUDGE_Y}))`,
-      }}
-    >
+    <span className="pointer-events-none absolute inset-y-0 left-0 flex max-w-[min(18rem,calc(100vw-7.5rem))] items-center text-sm font-normal leading-none text-rsvd-text-muted">
       <ReservationChatRoomTitle
         applicantNickname={applicantNickname}
         spaceName={activeChat.spaceName}
