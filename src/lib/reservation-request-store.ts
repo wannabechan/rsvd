@@ -88,6 +88,48 @@ export function isReservationRequestStoreConfigured(): boolean {
   return isRedisConfigured();
 }
 
+/**
+ * Delete every reservation-request thread + owner/guest inbox list.
+ * Keeps one-shot backfill/repair markers set so historical seeds do not return.
+ */
+export async function clearAllReservationRequestData(): Promise<{
+  deletedThreads: number;
+  deletedOwnerInboxes: number;
+  deletedGuestInboxes: number;
+}> {
+  const redis = getRedis();
+  const patterns = [
+    `${THREAD_PREFIX}*`,
+    `${INBOX_PREFIX}*`,
+    `${GUEST_INBOX_PREFIX}*`,
+  ] as const;
+  const counts = [0, 0, 0];
+  for (let index = 0; index < patterns.length; index += 1) {
+    const keys = await redis.keys(patterns[index]);
+    counts[index] = keys.length;
+    if (keys.length === 0) {
+      continue;
+    }
+    const chunkSize = 100;
+    for (let offset = 0; offset < keys.length; offset += chunkSize) {
+      const chunk = keys.slice(offset, offset + chunkSize);
+      await redis.del(...chunk);
+    }
+  }
+  const now = new Date().toISOString();
+  await redis.set(BACKFILL_KEY, now);
+  await redis.set(GUEST_INBOX_REPAIR_KEY, now);
+  await redis.set(SENT_COPY_REPAIR_KEY, now);
+  await redis.set(OWNER_SELF_CHAT_REPAIR_KEY, now);
+  // Process-local repairs should not re-run against an empty store this boot.
+  reservationRepairsSettled = true;
+  return {
+    deletedThreads: counts[0],
+    deletedOwnerInboxes: counts[1],
+    deletedGuestInboxes: counts[2],
+  };
+}
+
 /** Guest submit may include guest/system rows only — never forge restaurant voice. */
 function sanitizeGuestSubmittedMessages(
   messages: PersistedChatMessage[] | undefined,
