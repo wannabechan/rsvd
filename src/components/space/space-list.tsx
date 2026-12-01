@@ -270,6 +270,7 @@ function SpaceGrid({
           showMessenger={showMessenger}
           slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
           slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
+          showReservedMark={Boolean(slotLabelsBySpaceId?.[space.id])}
         />
       ))}
     </div>

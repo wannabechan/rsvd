@@ -151,6 +151,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   space={card.space}
                   slotLabel={card.slotLabel}
                   slotLabelBlink={card.slotLabelBlink}
+                  showReservedMark
                   chatReturnPath={routes.profileCalendar}
                 />
               ))}

@@ -119,7 +119,7 @@ export function SpaceImageCarousel({
               <Link
                 href={routes.spaceList}
                 aria-label="홈으로 이동"
-                className="inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+                className="inline-flex h-[2.375rem] w-[2.375rem] -translate-y-[2px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
               >
                 <HomeIcon />
               </Link>

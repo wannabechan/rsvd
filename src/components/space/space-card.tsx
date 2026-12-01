@@ -33,6 +33,10 @@ type SpaceCardProps = {
   slotLabel?: string | null;
   /** Blink the slot label (within 2 days of the reservation). */
   slotLabelBlink?: boolean;
+  /**
+   * Thumbnail bottom-right “reserved” mark (no D-day) for booked favorites.
+   */
+  showReservedMark?: boolean;
   /** Header back target after opening messenger from this card. */
   chatReturnPath?: string;
 };
@@ -43,6 +47,7 @@ export function SpaceCard({
   showMessenger = true,
   slotLabel = null,
   slotLabelBlink = false,
+  showReservedMark = false,
   chatReturnPath,
 }: SpaceCardProps) {
   const router = useRouter();
@@ -86,10 +91,10 @@ export function SpaceCard({
       alt={space.name}
       loading="lazy"
       decoding="async"
-      className="aspect-[3/4] w-full rounded-2xl object-cover"
+      className="aspect-[3/4] w-full object-cover"
     />
   ) : (
-    <div aria-hidden="true" className="aspect-[3/4] w-full rounded-2xl bg-rsvd-tint" />
+    <div aria-hidden="true" className="aspect-[3/4] w-full bg-rsvd-tint" />
   );
 
   return (
@@ -99,7 +104,14 @@ export function SpaceCard({
         className="block shrink-0 pb-1"
         aria-label={`${space.name} 상세 보기`}
       >
-        {thumbnailMedia}
+        <div className="relative overflow-hidden rounded-2xl">
+          {thumbnailMedia}
+          {showReservedMark ? (
+            <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+              reserved
+            </span>
+          ) : null}
+        </div>
       </Link>
 
       <div className={`mt-2 ${SPACE_CARD_TITLE_ROW_CLASS}`}>
