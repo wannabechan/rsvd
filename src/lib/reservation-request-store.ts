@@ -90,6 +90,28 @@ export function isReservationRequestStoreConfigured(): boolean {
   return isRedisConfigured();
 }
 
+/** Run the versioned one-shot chat wipe if it has not completed yet. */
+export async function ensureReservationChatWipeOnce(): Promise<{
+  wiped: boolean;
+  deletedThreads: number;
+  deletedOwnerInboxes: number;
+  deletedGuestInboxes: number;
+}> {
+  const redis = getRedis();
+  const wipeDone = await redis.get<string>(RESERVATION_CHAT_WIPE_KEY);
+  if (wipeDone) {
+    return {
+      wiped: false,
+      deletedThreads: 0,
+      deletedOwnerInboxes: 0,
+      deletedGuestInboxes: 0,
+    };
+  }
+  const result = await clearAllReservationRequestData();
+  await redis.set(RESERVATION_CHAT_WIPE_KEY, new Date().toISOString());
+  return { wiped: true, ...result };
+}
+
 /**
  * Delete every reservation-request thread + owner/guest inbox list.
  * Keeps one-shot backfill/repair markers set so historical seeds do not return.
@@ -445,11 +467,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
     return;
   }
   const redis = getRedis();
-  const wipeDone = await redis.get<string>(RESERVATION_CHAT_WIPE_KEY);
-  if (!wipeDone) {
-    await clearAllReservationRequestData();
-    await redis.set(RESERVATION_CHAT_WIPE_KEY, new Date().toISOString());
-  }
+  await ensureReservationChatWipeOnce();
   const done = await redis.get<string>(BACKFILL_KEY);
   if (!done) {
     await backfillMeetingroomRsvdNowRequest();
