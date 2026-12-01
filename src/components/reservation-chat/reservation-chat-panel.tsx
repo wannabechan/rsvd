@@ -140,12 +140,19 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const submitInFlightRef = useRef(false);
   /** Bumped on submit start/end so in-flight polls discard stale snapshots. */
   const pollGenerationRef = useRef(0);
+  /** Auto-follow tip only while the user is (or should be) at the bottom. */
+  const stickToBottomRef = useRef(true);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     ownerDecisionRef.current = ownerDecision;
   }, [ownerDecision]);
+
+  // New thread entry — pin to bottom until the user scrolls away.
+  useEffect(() => {
+    stickToBottomRef.current = true;
+  }, [space.id, viewingAsOwner, ownerGuestEmail, user?.email]);
 
   function keepInputFocused() {
     const node = inputRef.current;
@@ -622,6 +629,16 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             localVisible[remoteCount - 1]?.id ===
               visibleRemoteMessages[remoteCount - 1]?.id)
         ) {
+          // Keep the same array identity when nothing changed — avoids a
+          // messages effect that would yank scroll back to the tip.
+          if (
+            localVisible.length === current.length &&
+            localVisible.every(
+              (message, index) => message.id === current[index]?.id,
+            )
+          ) {
+            return current;
+          }
           return localVisible;
         }
         const remote = visibleRemoteMessages.map((message) => ({
@@ -739,6 +756,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   ]);
 
   useEffect(() => {
+    if (!stickToBottomRef.current) {
+      return;
+    }
     const node = listRef.current;
     if (!node) {
       return;
@@ -756,6 +776,22 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     threadReady,
     ownerDecision,
   ]);
+
+  function isChatListNearBottom(node: HTMLDivElement): boolean {
+    return node.scrollHeight - node.scrollTop - node.clientHeight <= 80;
+  }
+
+  function pinChatListToBottom() {
+    stickToBottomRef.current = true;
+  }
+
+  function handleChatListScroll() {
+    const node = listRef.current;
+    if (!node) {
+      return;
+    }
+    stickToBottomRef.current = isChatListNearBottom(node);
+  }
 
   function resetPickerState() {
     setSelectedDate(null);
@@ -796,6 +832,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     }
     setIsReservationActive(true);
     resetPickerState();
+    pinChatListToBottom();
     // Clear every prior card widget before the new start row exists (covers
     // post-session rebook with no cancel-done cycle boundary).
     setMessages((current) => [
@@ -819,6 +856,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
     setIsReservationActive(false);
     resetPickerState();
+    pinChatListToBottom();
     setMessages((current) => [
       ...current.map((message) =>
         message.showDatePicker ||
@@ -891,6 +929,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     );
     const contactMessage = createReservationContactFormMessage();
     contactMessage.createdAt = new Date(proceedMessage.createdAt.getTime() + 1);
+    pinChatListToBottom();
     setMessages((current) => [...current, proceedMessage, contactMessage]);
   }
 
@@ -916,6 +955,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       nickname: displayNickname,
       contactPhone: phone,
     });
+    pinChatListToBottom();
     setMessages((current) => [
       ...current,
       createReservationSummaryMessage(summaryFields),
@@ -950,6 +990,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     // Pending request — clear any prior approved/session state before poll resumes.
     setOwnerDecision(null);
     setSessionEndedAt(null);
+    pinChatListToBottom();
     submitInFlightRef.current = true;
     pollGenerationRef.current += 1;
     const summaryFields = reservationSummaryFieldsFromBooking({
@@ -1081,6 +1122,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     });
     setOwnerDecision("approved");
     setSessionEndedAt(endedAt);
+    pinChatListToBottom();
     setMessages(nextMessages);
     setDecisionPending(true);
 
@@ -1217,6 +1259,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       dateKey: selectedDate,
       time: selectedTime,
     });
+    pinChatListToBottom();
     setMessages((current) =>
       [...current, optimistic].sort(compareChatMessagesByTime),
     );
@@ -1267,6 +1310,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       time: selectedTime,
       reason,
     });
+    pinChatListToBottom();
     setMessages((current) =>
       [...current, optimistic].sort(compareChatMessagesByTime),
     );
@@ -1325,6 +1369,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     // Swallow trailing IME commit into the cleared field (e.g. leftover "ㅏ").
     ignoreDraftUntilRef.current = Date.now() + 200;
     setDraft("");
+    pinChatListToBottom();
     setMessages((current) =>
       [...current, nextMessage].sort(compareChatMessagesByTime),
     );
@@ -1467,6 +1512,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-rsvd-bg">
       <div
         ref={listRef}
+        onScroll={handleChatListScroll}
         className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-4 ${
           showBottomChrome
             ? "pb-4"

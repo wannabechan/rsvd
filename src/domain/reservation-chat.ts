@@ -376,6 +376,18 @@ export function modernizeReservationChatMessageText(
     return `${legacyName} 님께서 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
   }
 
+  // Legacy owner reject ask → single confirm sentence with slot.
+  const legacyOwnerRejectAsk =
+    /^(.+?) 운영 상황의 이유로 (.+?) 님(?:께서|의) (?:예약 요청을 거절하시는 게 맞을까요\?(?: 예약 취소를 희망하시는 게 맞을까요\?)? )?(\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
+  const ownerRejectAskMatch = trimmed.match(legacyOwnerRejectAsk);
+  if (ownerRejectAskMatch) {
+    const legacyStore =
+      (ownerRejectAskMatch[1] ?? "").trim() || spaceHint || "매장";
+    const legacyName = (ownerRejectAskMatch[2] ?? "").trim() || nickname;
+    const legacySlot = (ownerRejectAskMatch[3] ?? "").trim();
+    return `${legacyStore} 운영 상황의 이유로 ${legacyName} 님께서 요청하신 ${legacySlot} 예약을 거절하시겠습니까?`;
+  }
+
   return text;
 }
 
@@ -859,7 +871,7 @@ export function reservationOwnerRejectAskText(
   const slot =
     formatSharedReservationSlotChipLabel(dateKey, time) ??
     `${dateKey} ${time}`.trim();
-  return `${store} 운영 상황의 이유로 ${name} 님의 예약 요청을 거절하시는 게 맞을까요? ${slot} 예약을 취소하시겠습니까?`;
+  return `${store} 운영 상황의 이유로 ${name} 님께서 요청하신 ${slot} 예약을 거절하시겠습니까?`;
 }
 
 export function reservationOwnerRejectReasonAskText(spaceName: string): string {
