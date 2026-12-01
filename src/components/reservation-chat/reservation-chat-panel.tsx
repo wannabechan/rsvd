@@ -50,6 +50,7 @@ import {
   RESERVATION_CANCEL_PROCEED_BUTTON_LABEL,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
+  RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER,
   resolveReservationSessionEndedAt,
   activeGuestCancelUiStepFromMessages,
   guestCancelPromptStepFromMessageId,
@@ -1056,10 +1057,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   /** Guest-only start/stop CTA — never on owner chat outside decision/messaging. */
   const showGuestReservationStartFooter =
     !viewingAsOwner && !messageInputEnabled && !showOwnerRequestPresets;
+  /** Owner idle / session-ended: disabled composer until a new request arrives. */
+  const showOwnerWaitingComposer =
+    viewingAsOwner && !messageInputEnabled && !showOwnerRequestPresets;
   const showBottomChrome =
     showOwnerRequestPresets ||
     showGuestReservationStartFooter ||
-    messageInputEnabled;
+    messageInputEnabled ||
+    showOwnerWaitingComposer;
   const sharedSlotChipLabel = formatSharedReservationSlotChipLabel(
     selectedDate,
     selectedTime,
@@ -1208,6 +1213,33 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             >
               {isReservationActive ? "예약중단" : "예약하기"}
             </button>
+          </div>
+        ) : null}
+        {showOwnerWaitingComposer ? (
+          <div>
+            <label className="sr-only" htmlFor="reservation-chat-input-waiting">
+              예약 메시지 입력
+            </label>
+            <div className="flex items-end gap-2">
+              <textarea
+                id="reservation-chat-input-waiting"
+                rows={1}
+                value=""
+                readOnly
+                aria-disabled
+                placeholder={RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER}
+                className="reservation-chat-input max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm leading-snug text-rsvd-text-muted placeholder:text-rsvd-text-muted"
+              />
+              <button
+                type="button"
+                aria-label="보내기"
+                aria-disabled
+                disabled
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rsvd-disabled-bg text-rsvd-disabled-text"
+              >
+                <SendArrowIcon />
+              </button>
+            </div>
           </div>
         ) : null}
         {messageInputEnabled ? (

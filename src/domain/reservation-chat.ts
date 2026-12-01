@@ -541,6 +541,10 @@ export const RESERVATION_OWNER_REJECT_BUTTON_LABEL = "예약 거절하기";
 /** Owner preset while a submitted reservation request is still pending. */
 export const RESERVATION_OWNER_APPROVE_BUTTON_LABEL = "예약 승인하기";
 
+/** Owner composer while idle / session ended — waiting for a new guest request. */
+export const RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER =
+  "예약 신청 기다리는 중";
+
 /**
  * Accessible / plain-text room title while a reservation chat is open.
  * Visual UI uses profile-symbol + store-symbol beside the names.
