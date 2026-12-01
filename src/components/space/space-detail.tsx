@@ -10,7 +10,13 @@ import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
+import { SpaceReservationHoursBox } from "@/components/space/space-reservation-hours-box";
 import { HeartIcon } from "@/components/ui/heart-icon";
+import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
+import {
+  buildSpaceGuestReservationHoursSummary,
+  type SpaceGuestReservationHoursSummary,
+} from "@/domain/space-reservation-summary";
 import {
   canViewerRegisterSpaceLike,
   displayLikeCount,
@@ -40,6 +46,9 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   const patchedSpace = usePatchedSpace(space);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteBlinking, setFavoriteBlinking] = useState(false);
+  const [hasUpcomingReservation, setHasUpcomingReservation] = useState(false);
+  const [reservationHoursSummary, setReservationHoursSummary] =
+    useState<SpaceGuestReservationHoursSummary | null>(null);
   const phoneHref = toTelHref(patchedSpace.contact);
   const recentReservers = patchedSpace.recentReservers.slice(
     0,
@@ -75,6 +84,38 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     showMessenger,
     ownerViewingRequest,
   ]);
+
+  useEffect(() => {
+    if (!isReady || !isLoggedIn) {
+      setHasUpcomingReservation(false);
+      setReservationHoursSummary(null);
+      return;
+    }
+    let cancelled = false;
+
+    async function loadUpcomingForSpace() {
+      const result = await fetchGuestReservationRequestThreads();
+      if (cancelled) {
+        return;
+      }
+      if (!result.ok) {
+        setHasUpcomingReservation(false);
+        setReservationHoursSummary(null);
+        return;
+      }
+      const summary = buildSpaceGuestReservationHoursSummary(
+        result.requests,
+        patchedSpace.id,
+      );
+      setReservationHoursSummary(summary);
+      setHasUpcomingReservation(summary != null);
+    }
+
+    void loadUpcomingForSpace();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, isLoggedIn, patchedSpace.id]);
 
   if (!isReady) {
     return (
@@ -172,6 +213,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         phoneHref={phoneHref}
         onPhoneClick={!isLoggedIn ? openPhone : undefined}
         showBackLink={isLoggedIn}
+        backLinkVariant={hasUpcomingReservation ? "logo" : "arrow"}
         showPhone
       />
 
@@ -243,7 +285,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         </div>
       </div>
 
-      <SpaceHoursBox lines={patchedSpace.weeklyHoursLines} />
+      {reservationHoursSummary ? (
+        <SpaceReservationHoursBox summary={reservationHoursSummary} />
+      ) : (
+        <SpaceHoursBox lines={patchedSpace.weeklyHoursLines} />
+      )}
 
       <SpaceAddressCopy
         spaceId={patchedSpace.id}

@@ -12,6 +12,11 @@ type SpaceImageCarouselProps = {
   onPhoneClick?: () => void;
   /** Detail page shows ←; owner home omits it. */
   showBackLink?: boolean;
+  /**
+   * When a visit reservation exists for this space, show the main logo
+   * instead of ← (same color/opacity; still goes home).
+   */
+  backLinkVariant?: "arrow" | "logo";
   /** Owner home hides the top-right phone control. */
   showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
@@ -29,6 +34,7 @@ export function SpaceImageCarousel({
   phoneHref,
   onPhoneClick,
   showBackLink = true,
+  backLinkVariant = "arrow",
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
   emptyLogo = false,
@@ -108,13 +114,31 @@ export function SpaceImageCarousel({
           }`}
         >
           {showBackLink ? (
-            <Link
-              href={routes.spaceList}
-              aria-label="공간 리스트로 돌아가기"
-              className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
-            >
-              ←
-            </Link>
+            backLinkVariant === "logo" ? (
+              <Link
+                href={routes.spaceList}
+                aria-label="홈으로 돌아가기"
+                className="pointer-events-auto inline-flex h-[2.25rem] items-center justify-center opacity-75 drop-shadow"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={brandLogos.main}
+                  alt=""
+                  width={800}
+                  height={320}
+                  className="h-[1.35rem] w-auto max-w-[5.5rem] brightness-0 invert"
+                  draggable={false}
+                />
+              </Link>
+            ) : (
+              <Link
+                href={routes.spaceList}
+                aria-label="공간 리스트로 돌아가기"
+                className="pointer-events-auto inline-flex h-[2.25rem] w-[2.25rem] items-center justify-center text-[1.9125rem] font-thin leading-none text-rsvd-on-brand opacity-75 drop-shadow"
+              >
+                ←
+              </Link>
+            )
           ) : null}
 
           <div className="pointer-events-auto flex items-center gap-1">
