@@ -10,10 +10,11 @@ import {
   clearReservationChatThread,
   listGuestReservationChatDashboardItems,
   syncSubmittedGuestReservationRequests,
+  writeReservationChatThread,
 } from "@/data/reservation-chat-client";
 import {
+  fetchGuestReservationRequestThreads,
   fetchOwnerReservationRequestThreads,
-  fetchReservationRequestThread,
 } from "@/data/reservation-request-client";
 import { normalizeEmail } from "@/domain/auth";
 import { listUnreadPeerMessagesFromThread } from "@/domain/header-chat-notices";
@@ -26,7 +27,10 @@ import {
   type ReservationChatDashboardItem,
 } from "@/domain/reservation-chat";
 import { reviveReservationChatThread } from "@/domain/reservation-chat-persistence";
-import { isReservationRequestAwaitingOwnerDecision } from "@/domain/reservation-request";
+import {
+  isReservationRequestAwaitingOwnerDecision,
+  type ReservationRequestRecord,
+} from "@/domain/reservation-request";
 import { routes } from "@/lib/routes";
 
 export function ReservationChatDashboard() {
@@ -90,96 +94,54 @@ export function ReservationChatDashboard() {
         nickname: user.nickname ?? "",
       });
 
+      const guestThreadsTask = fetchGuestReservationRequestThreads();
       const ownerThreadsTask = user.ownerVerified
         ? fetchOwnerReservationRequestThreads()
         : Promise.resolve(null);
 
-      const [ownedSpaceId, , ownerResult] = await Promise.all([
+      const [ownedSpaceId, , guestResult, ownerResult] = await Promise.all([
         ownedSpaceTask,
         syncTask,
+        guestThreadsTask,
         ownerThreadsTask,
       ]);
       if (cancelled) {
         return;
       }
 
-      const guestItems = listGuestReservationChatDashboardItems(user.email).filter(
-        (item) => !ownedSpaceId || item.spaceId !== ownedSpaceId,
-      );
-      const enrichedGuestItems = await Promise.all(
-        guestItems.map(async (item) => {
-          const result = await fetchReservationRequestThread({
-            spaceId: item.spaceId,
-            guestEmail: user.email,
-            markRead: false,
-          });
-          if (!result.ok) {
-            return item;
+      const merged = new Map<string, ReservationChatDashboardItem>();
+
+      // Server guest inbox is source of truth (localStorage alone can be empty
+      // after device switch / cache clear while Redis still has the thread).
+      if (guestResult.ok) {
+        for (const request of guestResult.requests) {
+          if (ownedSpaceId && request.spaceId === ownedSpaceId) {
+            continue;
           }
-          const stored = reviveReservationChatThread(result.request.thread);
-          if (!stored) {
-            return item;
+          const item = guestDashboardItemFromRequest(request);
+          if (!item) {
+            continue;
           }
-          const messages = stored.messages;
-          const lastMessage = messages[messages.length - 1];
-          const lastMessageAt =
-            lastMessage?.createdAt.toISOString() ||
-            stored.lastActivityAt.toISOString();
-          const decision =
-            result.request.ownerDecision ?? stored.ownerDecision ?? null;
-          const hasUnreadMessaging = hasUnreadReservationMessaging({
-            messages: messages.map((message) => ({
-              role: message.role,
-              createdAt: message.createdAt.toISOString(),
-              text: message.text,
-              showReservationConfirmedSummary:
-                message.showReservationConfirmedSummary,
-            })),
-            peerRole: "restaurant",
-            lastReadAt: result.request.guestLastReadAt,
-            ownerDecision: decision,
-          });
-          const unreadPeerCount = listUnreadPeerMessagesFromThread({
-            messages: messages.map((message) => ({
-              role: message.role,
-              createdAt: message.createdAt.toISOString(),
-              text: message.text,
-            })),
-            peerRole: "restaurant",
-            lastReadAt: result.request.guestLastReadAt,
-            spaceId: stored.spaceId,
-            spaceName: stored.spaceName,
-            asOwner: false,
-            guestEmail: result.request.guestEmail,
-            senderNickname: stored.spaceName,
-          }).length;
-          return {
-            ...item,
-            lastMessageAt,
-            lastMessagePreview: reservationChatPreviewFromMessage({
-              text: lastMessage?.text ?? "",
-              showReservationSummary: lastMessage?.showReservationSummary,
-              showReservationConfirmedSummary:
-                lastMessage?.showReservationConfirmedSummary,
-            }),
-            guestNickname:
-              stored.applicantNickname.trim() ||
-              result.request.guestNickname ||
-              item.guestNickname,
-            hasUnreadMessaging,
-            hasUnread: !hasUnreadMessaging && unreadPeerCount > 0,
-            isPendingDecision:
-              isReservationRequestAwaitingOwnerDecision(result.request),
-          } satisfies ReservationChatDashboardItem;
-        }),
-      );
-      if (cancelled) {
-        return;
+          const stored = reviveReservationChatThread(request.thread);
+          if (stored) {
+            writeReservationChatThread(user.email, {
+              ...stored,
+              ownerDecision:
+                request.ownerDecision ?? stored.ownerDecision ?? null,
+            });
+          }
+          merged.set(item.id, item);
+        }
       }
 
-      const merged = new Map<string, ReservationChatDashboardItem>();
-      for (const item of enrichedGuestItems) {
-        merged.set(item.id, item);
+      // Keep in-progress local-only threads that are not yet on the server.
+      const localGuestItems = listGuestReservationChatDashboardItems(
+        user.email,
+      ).filter((item) => !ownedSpaceId || item.spaceId !== ownedSpaceId);
+      for (const item of localGuestItems) {
+        if (!merged.has(item.id)) {
+          merged.set(item.id, item);
+        }
       }
 
       if (ownerResult?.ok) {
@@ -357,6 +319,93 @@ export function ReservationChatDashboard() {
       )}
     </div>
   );
+}
+
+function guestDashboardItemFromRequest(
+  request: ReservationRequestRecord,
+): ReservationChatDashboardItem | null {
+  const stored = reviveReservationChatThread(request.thread);
+  const messages = stored?.messages ?? [];
+  if (messages.length === 0 && !(request.thread.messages?.length > 0)) {
+    return null;
+  }
+  const lastStored = messages[messages.length - 1];
+  const rawMessages = request.thread.messages ?? [];
+  const lastRaw = rawMessages[rawMessages.length - 1];
+  const lastMessageAt =
+    lastStored?.createdAt.toISOString() ||
+    (typeof lastRaw?.createdAt === "string" ? lastRaw.createdAt : "") ||
+    request.thread.lastActivityAt ||
+    request.requestedAt;
+  const mappedMessages = (
+    messages.length > 0
+      ? messages.map((message) => ({
+          role: message.role,
+          createdAt: message.createdAt.toISOString(),
+          text: message.text,
+          showReservationConfirmedSummary:
+            message.showReservationConfirmedSummary,
+        }))
+      : rawMessages.map((message) => ({
+          role: typeof message.role === "string" ? message.role : "",
+          createdAt:
+            typeof message.createdAt === "string" ? message.createdAt : "",
+          text: typeof message.text === "string" ? message.text : "",
+          showReservationConfirmedSummary: Boolean(
+            message.showReservationConfirmedSummary,
+          ),
+        }))
+  );
+  const decision = request.ownerDecision ?? stored?.ownerDecision ?? null;
+  const hasUnreadMessaging = hasUnreadReservationMessaging({
+    messages: mappedMessages,
+    peerRole: "restaurant",
+    lastReadAt: request.guestLastReadAt,
+    ownerDecision: decision,
+  });
+  const unreadPeerCount = listUnreadPeerMessagesFromThread({
+    messages: mappedMessages,
+    peerRole: "restaurant",
+    lastReadAt: request.guestLastReadAt,
+    spaceId: request.spaceId,
+    spaceName: request.spaceName,
+    asOwner: false,
+    guestEmail: request.guestEmail,
+    senderNickname: request.spaceName,
+  }).length;
+  const previewSource = lastStored
+    ? {
+        text: lastStored.text,
+        showReservationSummary: lastStored.showReservationSummary,
+        showReservationConfirmedSummary:
+          lastStored.showReservationConfirmedSummary,
+      }
+    : {
+        text: typeof lastRaw?.text === "string" ? lastRaw.text : "",
+        showReservationSummary: Boolean(lastRaw?.showReservationSummary),
+        showReservationConfirmedSummary: Boolean(
+          lastRaw?.showReservationConfirmedSummary,
+        ),
+      };
+
+  return {
+    id: `guest:${request.spaceId}`,
+    spaceId: request.spaceId,
+    spaceName: request.spaceName,
+    lastMessageAt,
+    lastMessagePreview: reservationChatPreviewFromMessage(previewSource),
+    asOwner: false,
+    guestNickname:
+      stored?.applicantNickname.trim() ||
+      request.guestNickname ||
+      undefined,
+    hasUnreadMessaging,
+    hasUnread:
+      !hasUnreadMessaging &&
+      decision !== "approved" &&
+      unreadPeerCount > 0,
+    isPendingDecision: isReservationRequestAwaitingOwnerDecision(request),
+  };
 }
 
 function formatDashboardTime(iso: string) {

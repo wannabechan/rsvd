@@ -43,7 +43,8 @@ const INBOX_PREFIX = "rsvd:rr:inbox:";
 const GUEST_INBOX_PREFIX = "rsvd:rr:guest-inbox:";
 /** One-shot seed for the live rsvd.now → 미팅룸 request that predated Redis inbox. */
 const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
-const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v1";
+/** Bump to re-mirror owner-inbox ids into guest inboxes on prod. */
+const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v2";
 /** Rewrite legacy system copy on the live 미팅룸 thread. */
 const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-chat-copy:v3";
 /** Drop reservation chats where guestEmail is the space admin (self-chat). */
@@ -161,6 +162,19 @@ export async function listOwnerReservationRequests(
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
   const records = await listInboxRecordsForOwner(adminEmail);
+  return records.sort((a, b) => {
+    const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
+    const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
+    return bMs - aMs;
+  });
+}
+
+/** All request threads where this user is the reservation applicant. */
+export async function listGuestReservationRequests(
+  guestEmail: string,
+): Promise<ReservationRequestRecord[]> {
+  await ensureReservationRequestBackfills();
+  const records = await listGuestInboxRecords(guestEmail);
   return records.sort((a, b) => {
     const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
     const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;

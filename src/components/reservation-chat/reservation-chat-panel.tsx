@@ -172,47 +172,49 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
       const guestNick = user.nickname?.trim() || "";
       setApplicantNickname(guestNick);
-      const stored = readReservationChatThread(user.email, space.id);
+
+      // Production source of truth is Redis — do not require localStorage first.
+      const serverResult = await fetchReservationRequestThread({
+        spaceId: space.id,
+        guestEmail: user.email,
+      });
       if (cancelled) {
         return;
       }
-      if (stored?.requestSubmitted) {
-        const serverResult = await fetchReservationRequestThread({
-          spaceId: space.id,
-          guestEmail: user.email,
-        });
-        if (cancelled) {
+      if (serverResult.ok) {
+        const serverThread = reviveReservationChatThread(
+          serverResult.request.thread,
+        );
+        if (serverThread && serverThread.messages.length > 0) {
+          const nick =
+            serverThread.applicantNickname.trim() ||
+            serverResult.request.guestNickname?.trim() ||
+            guestNick;
+          applyThreadState({
+            ...serverThread,
+            applicantNickname: nick,
+            ownerDecision:
+              serverResult.request.ownerDecision ??
+              serverThread.ownerDecision ??
+              null,
+            messages: serverThread.messages.map((message) => ({
+              ...message,
+              text: modernizeReservationChatMessageText(message.text, {
+                applicantNickname: nick,
+                spaceName: serverThread.spaceName || space.name,
+              }),
+            })),
+          });
+          setDraft("");
+          setThreadReady(true);
           return;
         }
-        if (serverResult.ok) {
-          const serverThread = reviveReservationChatThread(
-            serverResult.request.thread,
-          );
-          if (serverThread) {
-            const nick =
-              serverThread.applicantNickname.trim() ||
-              serverResult.request.guestNickname?.trim() ||
-              guestNick;
-            applyThreadState({
-              ...serverThread,
-              applicantNickname: nick,
-              ownerDecision:
-                serverResult.request.ownerDecision ??
-                serverThread.ownerDecision ??
-                null,
-              messages: serverThread.messages.map((message) => ({
-                ...message,
-                text: modernizeReservationChatMessageText(message.text, {
-                  applicantNickname: nick,
-                  spaceName: serverThread.spaceName || space.name,
-                }),
-              })),
-            });
-            setDraft("");
-            setThreadReady(true);
-            return;
-          }
-        }
+      }
+
+      // Draft / in-progress only — local cache until the request is submitted.
+      const stored = readReservationChatThread(user.email, space.id);
+      if (cancelled) {
+        return;
       }
       if (stored) {
         const nick = stored.applicantNickname.trim() || guestNick;

@@ -84,6 +84,22 @@ export async function fetchOwnerReservationRequestThreads(): Promise<
   }
 }
 
+export async function fetchGuestReservationRequestThreads(): Promise<
+  ApiResult<{ requests: ReservationRequestRecord[] }>
+> {
+  try {
+    const response = await fetch("/api/reservation-requests", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{
+      requests: ReservationRequestRecord[];
+    }>;
+  } catch {
+    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
 export async function fetchReservationRequestThread(input: {
   spaceId: string;
   guestEmail: string;
