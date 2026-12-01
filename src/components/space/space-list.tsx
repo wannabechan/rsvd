@@ -5,7 +5,13 @@ import { IconClose, IconSearch } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
 import { SpaceCard } from "@/components/space/space-card";
+import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import { normalizeInterestRegions } from "@/domain/interest-region";
+import {
+  homeFavoriteReservationLabelsBySpaceId,
+  listUpcomingApprovedGuestReservations,
+  shouldBlinkUpcomingReservationSlot,
+} from "@/domain/profile-calendar";
 import {
   MY_LIKED_SPACES_EMPTY_MESSAGE,
   sortSpacesForHomeFeed,
@@ -26,6 +32,11 @@ export function SpaceList({ spaces }: SpaceListProps) {
   const [lovedSearchOpen, setLovedSearchOpen] = useState(false);
   const [lovedSearchQuery, setLovedSearchQuery] = useState("");
   const lovedSearchInputRef = useRef<HTMLInputElement>(null);
+  const [favoriteReservationLabels, setFavoriteReservationLabels] = useState<
+    Record<string, string>
+  >({});
+  const [favoriteReservationBlinkBySpaceId, setFavoriteReservationBlinkBySpaceId] =
+    useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!lovedSearchOpen) {
@@ -33,6 +44,45 @@ export function SpaceList({ spaces }: SpaceListProps) {
     }
     lovedSearchInputRef.current?.focus();
   }, [lovedSearchOpen]);
+
+  useEffect(() => {
+    if (!isReady || !isLoggedIn) {
+      setFavoriteReservationLabels({});
+      setFavoriteReservationBlinkBySpaceId({});
+      return;
+    }
+    let cancelled = false;
+
+    async function loadFavoriteReservations() {
+      const result = await fetchGuestReservationRequestThreads();
+      if (cancelled) {
+        return;
+      }
+      if (!result.ok) {
+        setFavoriteReservationLabels({});
+        setFavoriteReservationBlinkBySpaceId({});
+        return;
+      }
+      const upcoming = listUpcomingApprovedGuestReservations(result.requests);
+      const labels = homeFavoriteReservationLabelsBySpaceId(upcoming);
+      const blinks: Record<string, boolean> = {};
+      const seen = new Set<string>();
+      for (const row of upcoming) {
+        if (seen.has(row.spaceId)) {
+          continue;
+        }
+        seen.add(row.spaceId);
+        blinks[row.spaceId] = shouldBlinkUpcomingReservationSlot(row.dateKey);
+      }
+      setFavoriteReservationLabels(labels);
+      setFavoriteReservationBlinkBySpaceId(blinks);
+    }
+
+    void loadFavoriteReservations();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, isLoggedIn]);
 
   // Paint the feed immediately; refine liked/other split once auth is ready.
   if (!isReady || !isLoggedIn || !user) {
@@ -75,7 +125,11 @@ export function SpaceList({ spaces }: SpaceListProps) {
           </h2>
           {myLikedSpaces.length > 0 ? (
             <div className="mt-[17px]">
-              <SpaceGrid spaces={myLikedSpaces} />
+              <SpaceGrid
+                spaces={myLikedSpaces}
+                slotLabelsBySpaceId={favoriteReservationLabels}
+                slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
+              />
             </div>
           ) : (
             <p className="mt-[17px] whitespace-pre-line text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
@@ -184,10 +238,14 @@ function SpaceGrid({
   spaces,
   heartOutline = false,
   showMessenger = true,
+  slotLabelsBySpaceId,
+  slotLabelBlinkBySpaceId,
 }: {
   spaces: SpaceItem[];
   heartOutline?: boolean;
   showMessenger?: boolean;
+  slotLabelsBySpaceId?: Readonly<Record<string, string>>;
+  slotLabelBlinkBySpaceId?: Readonly<Record<string, boolean>>;
 }) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-[26px]">
@@ -197,6 +255,8 @@ function SpaceGrid({
           space={space}
           heartOutline={heartOutline}
           showMessenger={showMessenger}
+          slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
+          slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
         />
       ))}
     </div>

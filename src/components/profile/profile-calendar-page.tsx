@@ -245,7 +245,7 @@ function ProfileMonthCalendar({
             ariaParts.push("내 방문 예약");
           }
           if (showTeams) {
-            ariaParts.push(`매장 ${teamCount}팀`);
+            ariaParts.push(`단골 ${teamCount}팀`);
           }
           return (
             <div
@@ -277,8 +277,8 @@ function ProfileMonthCalendar({
                 <span>{day.getDate()}</span>
               )}
               {showTeams ? (
-                <span className="text-[0.55rem] font-medium leading-none tracking-tight text-rsvd-brand">
-                  {teamCount}팀
+                <span className="text-[0.66rem] font-medium leading-none tracking-tight text-rsvd-brand">
+                  단골 {teamCount}팀
                 </span>
               ) : null}
             </div>

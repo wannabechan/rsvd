@@ -138,6 +138,43 @@ export function formatUpcomingReservationSlotLabel(
   return `${month}월 ${day}일 ${slot}${partySuffix}`;
 }
 
+/** Home favorites address line: `M월 D일 HH:mm 예약완료`. */
+export function formatHomeFavoriteReservationLabel(
+  dateKey: string,
+  time: string,
+): string {
+  const key = dateKey.trim();
+  const slot = time.trim();
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(key) ||
+    !/^\d{2}:\d{2}$/.test(slot) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(day)
+  ) {
+    return `${key} ${slot} 예약완료`.trim();
+  }
+  return `${month}월 ${day}일 ${slot} 예약완료`;
+}
+
+/** First upcoming approved visit label per spaceId (home favorites). */
+export function homeFavoriteReservationLabelsBySpaceId(
+  upcoming: readonly UpcomingGuestReservation[],
+): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const row of upcoming) {
+    if (labels[row.spaceId]) {
+      continue;
+    }
+    labels[row.spaceId] = formatHomeFavoriteReservationLabel(
+      row.dateKey,
+      row.time,
+    );
+  }
+  return labels;
+}
+
 /** Blink from calendar day (reservation − 2 days) through the reservation day. */
 export function shouldBlinkUpcomingReservationSlot(
   dateKey: string,
