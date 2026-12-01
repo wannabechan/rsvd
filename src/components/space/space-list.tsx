@@ -115,7 +115,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
                     placeholder="매장명·주소 검색"
                     autoComplete="off"
                     enterKeyHint="search"
-                    className="min-h-11 min-w-0 flex-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text outline-none placeholder:text-rsvd-text-muted"
+                    className="reservation-chat-input min-h-11 min-w-0 flex-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text outline-none placeholder:text-rsvd-text-muted"
                   />
                   <button
                     type="button"

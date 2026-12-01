@@ -413,6 +413,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     let cancelled = false;
     let lastMarkReadAt = 0;
     let knownRemoteCount = 0;
+    // While a request is still awaiting owner decision, guest mark-read full-record
+    // writes can race and wipe a concurrent approve. Poll without mark-read then.
+    const markReadOnPoll =
+      viewingAsOwner ||
+      ownerDecision === "approved" ||
+      ownerDecision === "rejected";
 
     async function pullServerThread() {
       if (typeof document !== "undefined" && document.hidden) {
@@ -421,7 +427,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       // Mark-read only when new rows appear or every few seconds — keeps
       // “open chat = read” without rewriting Redis on every 1s poll.
       const shouldMarkRead =
-        Date.now() - lastMarkReadAt > 4_000 || knownRemoteCount === 0;
+        markReadOnPoll &&
+        (Date.now() - lastMarkReadAt > 4_000 || knownRemoteCount === 0);
       const result = await fetchReservationRequestThread({
         spaceId: space.id,
         guestEmail: guestKey,
@@ -536,6 +543,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     threadReady,
     requestSubmitted,
     viewingAsOwner,
+    ownerDecision,
     ownerGuestEmail,
     user?.email,
     space.id,
@@ -1046,7 +1054,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   /** Owner approve/reject only for a newly submitted request awaiting decision. */
   const showOwnerRequestPresets =
     viewingAsOwner && requestSubmitted && !ownerDecision;
-  const emphasizePendingSummary = requestSubmitted && !ownerDecision;
+  /**
+   * Request summary card stays inverted from contact-confirm until owner approve;
+   * then it returns to default while the confirmed card stays inverted.
+   */
+  const emphasizePendingSummary = ownerDecision !== "approved";
   const messageInputEnabled = isReservationMessagingOpen({
     ownerDecision,
     selectedDate,
@@ -1581,6 +1593,7 @@ function ChatBubble({
             requested={requestSubmitted}
             emphasized={
               Boolean(message.showReservationSummary) &&
+              !message.showReservationConfirmedSummary &&
               emphasizePendingSummary
             }
             variant={

@@ -13,7 +13,9 @@ import {
 import {
   buildCompletedReservationRequestMessages,
   createGuestReservationCancelFlowMessage,
+  createReservationConfirmedSummaryMessage,
   createReservationDayMorningMessage,
+  createReservationFreeChatOpenMessage,
   isReservationDayMorningDue,
   isReservationMessagingOpen,
   isSharedReservationSlotChipDisabled,
@@ -90,10 +92,19 @@ function sanitizeGuestSubmittedMessages(
       continue;
     }
     const id = typeof row.id === "string" ? row.id.trim().slice(0, 80) : "";
-    const text = typeof row.text === "string" ? row.text.trim() : "";
+    const text = typeof row.text === "string" ? row.text : "";
     const createdAt =
       typeof row.createdAt === "string" ? row.createdAt.trim() : "";
-    if (!id || !text || text.length > 4000 || !Number.isFinite(Date.parse(createdAt))) {
+    if (!id || text.length > 4000 || !Number.isFinite(Date.parse(createdAt))) {
+      continue;
+    }
+    const isStructural =
+      Boolean(row.showReservationSummary) ||
+      Boolean(row.showContactForm) ||
+      Boolean(row.showDatePicker) ||
+      Boolean(row.showReservationConfirmedSummary);
+    // Summary/contact/date cards are empty-text structural rows — keep them.
+    if (!isStructural && !text.trim()) {
       continue;
     }
     cleaned.push({
@@ -601,48 +612,29 @@ export async function markReservationRequestSeen(input: {
     return null;
   }
 
-  // Re-read immediately before write so concurrent appends are not clobbered.
-  const record = await readThreadRecord(space.id, guestEmail);
-  if (!record) {
-    return null;
-  }
-
-  const latestMs = latestThreadMessageMs(record.thread.messages);
-  const watermarkMs = latestMs > 0 ? latestMs : Date.now();
-  const prevReadMs = record.ownerLastReadAt
-    ? Date.parse(record.ownerLastReadAt)
-    : 0;
-  // Skip only when already pinned to the tip. If watermark drifted ahead of
-  // the tip (legacy wall-clock mark-read), clamp it back down.
-  if (
-    record.ownerSeenAt &&
-    Number.isFinite(prevReadMs) &&
-    prevReadMs === watermarkMs
-  ) {
-    return record;
-  }
-  const watermarkIso = new Date(watermarkMs).toISOString();
+  // Read immediately before write so concurrent decision/append is less likely
+  // to be clobbered by a stale watermark patch.
   const fresh = await readThreadRecord(space.id, guestEmail);
   if (!fresh) {
     return null;
   }
-  const freshLatestMs = latestThreadMessageMs(fresh.thread.messages);
-  const freshWatermarkMs = freshLatestMs > 0 ? freshLatestMs : watermarkMs;
-  const freshWatermarkIso = new Date(freshWatermarkMs).toISOString();
-  const freshPrevReadMs = fresh.ownerLastReadAt
+  const latestMs = latestThreadMessageMs(fresh.thread.messages);
+  const watermarkMs = latestMs > 0 ? latestMs : Date.now();
+  const prevReadMs = fresh.ownerLastReadAt
     ? Date.parse(fresh.ownerLastReadAt)
     : 0;
   if (
     fresh.ownerSeenAt &&
-    Number.isFinite(freshPrevReadMs) &&
-    freshPrevReadMs === freshWatermarkMs
+    Number.isFinite(prevReadMs) &&
+    prevReadMs === watermarkMs
   ) {
     return fresh;
   }
+  const watermarkIso = new Date(watermarkMs).toISOString();
   const updated: ReservationRequestRecord = {
     ...fresh,
-    ownerSeenAt: fresh.ownerSeenAt ?? freshWatermarkIso,
-    ownerLastReadAt: freshWatermarkIso,
+    ownerSeenAt: fresh.ownerSeenAt ?? watermarkIso,
+    ownerLastReadAt: watermarkIso,
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
   return updated;
@@ -654,38 +646,22 @@ export async function markReservationRequestReadByGuest(input: {
 }): Promise<ReservationRequestRecord | null> {
   const guestEmail = normalizeEmail(input.guestEmail);
   const spaceId = input.spaceId.trim();
-  const record = await readThreadRecord(spaceId, guestEmail);
-  if (!record || record.guestEmail !== guestEmail) {
-    return null;
-  }
-  const latestMs = latestThreadMessageMs(record.thread.messages);
-  const watermarkMs = latestMs > 0 ? latestMs : Date.now();
-  const prevReadMs = record.guestLastReadAt
-    ? Date.parse(record.guestLastReadAt)
-    : 0;
-  if (Number.isFinite(prevReadMs) && prevReadMs === watermarkMs) {
-    return record;
-  }
-  // Re-read tip before write — avoid wiping a concurrent peer append.
   const fresh = await readThreadRecord(spaceId, guestEmail);
   if (!fresh || fresh.guestEmail !== guestEmail) {
     return null;
   }
-  const freshLatestMs = latestThreadMessageMs(fresh.thread.messages);
-  const freshWatermarkMs = freshLatestMs > 0 ? freshLatestMs : watermarkMs;
-  const freshWatermarkIso = new Date(freshWatermarkMs).toISOString();
-  const freshPrevReadMs = fresh.guestLastReadAt
+  const latestMs = latestThreadMessageMs(fresh.thread.messages);
+  const watermarkMs = latestMs > 0 ? latestMs : Date.now();
+  const prevReadMs = fresh.guestLastReadAt
     ? Date.parse(fresh.guestLastReadAt)
     : 0;
-  if (
-    Number.isFinite(freshPrevReadMs) &&
-    freshPrevReadMs === freshWatermarkMs
-  ) {
+  if (Number.isFinite(prevReadMs) && prevReadMs === watermarkMs) {
     return fresh;
   }
+  const watermarkIso = new Date(watermarkMs).toISOString();
   const updated: ReservationRequestRecord = {
     ...fresh,
-    guestLastReadAt: freshWatermarkIso,
+    guestLastReadAt: watermarkIso,
   };
   await getRedis().set(threadKey(fresh.spaceId, guestEmail), updated);
   await addInboxIdToKey(guestInboxKey(guestEmail), fresh.id);
@@ -1048,14 +1024,78 @@ export async function setReservationOwnerDecision(input: {
   const existingMessages = record.thread.messages ?? [];
   const existingIds = new Set(existingMessages.map((row) => row.id));
   const incoming = serializeReservationChatThread(revived).messages;
-  const appendedSystem = incoming.filter(
-    (row) =>
-      !existingIds.has(row.id) &&
-      row.role === "system" &&
-      typeof row.text === "string" &&
-      row.text.trim().length > 0 &&
-      row.text.trim().length <= 4000,
+  const appendedDecisionMessages: PersistedChatMessage[] = incoming.flatMap(
+    (row) => {
+      if (existingIds.has(row.id)) {
+        return [];
+      }
+      if (typeof row.text !== "string" || row.text.length > 4000) {
+        return [];
+      }
+      // Confirmed card is from the store; request summary stays system.
+      if (row.showReservationConfirmedSummary) {
+        if (row.role !== "restaurant" && row.role !== "system") {
+          return [];
+        }
+        return [{ ...row, role: "restaurant" as const }];
+      }
+      if (row.showReservationSummary) {
+        return row.role === "system" ? [row] : [];
+      }
+      return row.role === "system" && row.text.trim().length > 0 ? [row] : [];
+    },
   );
+
+  if (input.decision === "approved") {
+    const mergedIds = new Set([
+      ...existingIds,
+      ...appendedDecisionMessages.map((row) => row.id),
+    ]);
+    const hasConfirmed = [
+      ...existingMessages,
+      ...appendedDecisionMessages,
+    ].some((row) => row.showReservationConfirmedSummary);
+    if (!hasConfirmed) {
+      const confirmed = createReservationConfirmedSummaryMessage();
+      if (!mergedIds.has(confirmed.id)) {
+        appendedDecisionMessages.push({
+          id: confirmed.id,
+          role: "restaurant",
+          text: confirmed.text,
+          createdAt: confirmed.createdAt.toISOString(),
+          showReservationConfirmedSummary: true,
+        });
+        mergedIds.add(confirmed.id);
+      }
+    }
+    const hasFreeChat = [
+      ...existingMessages,
+      ...appendedDecisionMessages,
+    ].some((row) => row.id.startsWith("reservation-free-chat-"));
+    if (!hasFreeChat) {
+      const nickname =
+        record.thread.applicantNickname || record.guestNickname || "회원";
+      const freeChat = createReservationFreeChatOpenMessage(
+        nickname,
+        space.name.trim() || record.spaceName,
+      );
+      if (!mergedIds.has(freeChat.id)) {
+        appendedDecisionMessages.push({
+          id: freeChat.id,
+          role: "system",
+          text: freeChat.text,
+          createdAt: freeChat.createdAt.toISOString(),
+        });
+      }
+    }
+  }
+
+  const endedAt = resolveReservationSessionEndedAt({
+    ownerDecision: input.decision,
+    selectedDate: record.thread.selectedDate ?? revived.selectedDate,
+    selectedTime: record.thread.selectedTime ?? revived.selectedTime,
+    sessionEndedAt: revived.sessionEndedAt,
+  });
   const thread: PersistedReservationChatThread = {
     ...record.thread,
     spaceId: space.id,
@@ -1064,10 +1104,14 @@ export async function setReservationOwnerDecision(input: {
     requestSubmitted: true,
     isReservationActive: false,
     ownerDecision: input.decision,
-    sessionEndedAt: null,
+    selectedDate: record.thread.selectedDate ?? revived.selectedDate,
+    selectedTime: record.thread.selectedTime ?? revived.selectedTime,
+    selectedPartySize:
+      record.thread.selectedPartySize ?? revived.selectedPartySize,
+    sessionEndedAt: endedAt ? endedAt.toISOString() : null,
     messages: trimReservationChatMessagesToCap([
       ...existingMessages,
-      ...appendedSystem,
+      ...appendedDecisionMessages,
     ]),
   };
 

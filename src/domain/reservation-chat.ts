@@ -97,11 +97,11 @@ export function createReservationSummaryMessage(): ChatMessage {
   };
 }
 
-/** After owner taps 예약 승인하기 — confirmed summary card. */
+/** After owner taps 예약 승인하기 — confirmed summary card (from the store). */
 export function createReservationConfirmedSummaryMessage(): ChatMessage {
   return {
     id: `reservation-confirmed-${Date.now()}`,
-    role: "system",
+    role: "restaurant",
     text: "",
     createdAt: new Date(),
     showReservationConfirmedSummary: true,

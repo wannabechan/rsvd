@@ -266,18 +266,24 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
     return null;
   }
   const showContactForm = value.showContactForm ? true : undefined;
+  const showReservationConfirmedSummary = value.showReservationConfirmedSummary
+    ? true
+    : undefined;
   return {
     id: value.id,
     // Contact step is always the reservation applicant (legacy rows were system).
-    role: showContactForm ? "guest" : value.role,
+    // Confirmed summary is spoken by the store (legacy rows were system).
+    role: showContactForm
+      ? "guest"
+      : showReservationConfirmedSummary
+        ? "restaurant"
+        : value.role,
     text: value.text,
     createdAt,
     showDatePicker: value.showDatePicker ? true : undefined,
     showContactForm,
     showReservationSummary: value.showReservationSummary ? true : undefined,
-    showReservationConfirmedSummary: value.showReservationConfirmedSummary
-      ? true
-      : undefined,
+    showReservationConfirmedSummary,
   };
 }
 
