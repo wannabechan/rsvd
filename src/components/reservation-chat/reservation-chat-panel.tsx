@@ -28,6 +28,7 @@ import {
   createReservationCancelMessage,
   createReservationConfirmedSummaryMessage,
   createReservationContactFormMessage,
+  createReservationFreeChatOpenMessage,
   createReservationProceedMessage,
   createReservationRequestSentMessage,
   createReservationStartMessage,
@@ -611,7 +612,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     }
 
     const confirmedMessage = createReservationConfirmedSummaryMessage();
-    const nextMessages = [...messages, confirmedMessage];
+    const freeChatMessage = createReservationFreeChatOpenMessage(
+      displayNickname,
+      space.name,
+    );
+    const nextMessages = [...messages, confirmedMessage, freeChatMessage];
     const endedAt = resolveReservationSessionEndedAt({
       ownerDecision: "approved",
       selectedDate,

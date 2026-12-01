@@ -108,6 +108,21 @@ export function createReservationConfirmedSummaryMessage(): ChatMessage {
   };
 }
 
+/** Right after the confirmed summary card — free-chat window intro. */
+export function createReservationFreeChatOpenMessage(
+  nickname: string,
+  spaceName: string,
+): ChatMessage {
+  const now = Date.now();
+  return {
+    id: `reservation-free-chat-${now}`,
+    role: "system",
+    text: reservationFreeChatOpenText(nickname, spaceName),
+    // Keep after the confirmed card when both are created in the same tick.
+    createdAt: new Date(now + 1),
+  };
+}
+
 /** After guest taps 예약 요청하기. */
 export function createReservationRequestSentMessage(
   spaceName: string,
@@ -128,6 +143,15 @@ export function reservationRequestSentText(
   const store = spaceName.trim() || "매장";
   const name = nickname.trim() || "회원";
   return `${store} 사장님께 ${name} 님의 예약 정보가 전달되었습니다. 사장님의 응답을 기다리고 있습니다.`;
+}
+
+export function reservationFreeChatOpenText(
+  nickname: string,
+  spaceName: string,
+): string {
+  const name = nickname.trim() || "회원";
+  const store = spaceName.trim() || "매장";
+  return `${name} 님과 ${store} 매장의 예약이 완료되었습니다. 방문이 종료될 때까지 자유 대화가 가능합니다. 궁금한 질문이나 전달해야 할 사항이 있다면 편하게 이야기 나누세요.`;
 }
 
 export function reservationStartText(
