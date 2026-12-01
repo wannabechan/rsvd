@@ -13,11 +13,13 @@ import {
 import {
   archivePastReservationCardWidgets,
   buildCompletedReservationRequestMessages,
+  compareChatMessageRowsByTime,
   createGuestReservationCancelFlowMessage,
   createOwnerReservationRejectFlowMessage,
   createReservationConfirmedSummaryMessage,
   createReservationDayMorningMessage,
   createReservationFreeChatOpenMessage,
+  filterReservationChatMessagesForViewer,
   isReservationDayMorningDue,
   isReservationMessagingOpen,
   isSharedReservationSlotChipDisabled,
@@ -241,13 +243,9 @@ export async function upsertReservationRequest(input: {
         Boolean(row.showReservationConfirmedSummary)),
   );
   const mergedHistory = trimReservationChatMessagesToCap(
-    [...preservedRestaurantMessages, ...guestSafeMessages].sort((a, b) => {
-      const delta = Date.parse(a.createdAt) - Date.parse(b.createdAt);
-      if (delta !== 0) {
-        return delta;
-      }
-      return a.id.localeCompare(b.id);
-    }),
+    [...preservedRestaurantMessages, ...guestSafeMessages].sort(
+      compareChatMessageRowsByTime,
+    ),
   );
   const safeMessages = archivePastReservationCardWidgets(mergedHistory);
   const submitSummaryFields = reservationSummaryFieldsFromBooking({
@@ -316,11 +314,13 @@ export async function listOwnerReservationRequests(
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
   const records = await listInboxRecordsForOwner(adminEmail);
-  return records.sort((a, b) => {
-    const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
-    const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
-    return bMs - aMs;
-  });
+  return records
+    .map((record) => presentReservationRequestForViewer(record, "owner"))
+    .sort((a, b) => {
+      const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
+      const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
+      return bMs - aMs;
+    });
 }
 
 /** All request threads where this user is the reservation applicant. */
@@ -329,11 +329,32 @@ export async function listGuestReservationRequests(
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
   const records = await listGuestInboxRecords(guestEmail);
-  return records.sort((a, b) => {
-    const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
-    const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
-    return bMs - aMs;
-  });
+  return records
+    .map((record) => presentReservationRequestForViewer(record, "guest"))
+    .sort((a, b) => {
+      const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
+      const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
+      return bMs - aMs;
+    });
+}
+
+/** Hide counterpart-private cancel/reject mid-wizard rows in API payloads. */
+export function presentReservationRequestForViewer(
+  record: ReservationRequestRecord,
+  viewer: "guest" | "owner",
+): ReservationRequestRecord {
+  const messages = record.thread.messages ?? [];
+  const filtered = filterReservationChatMessagesForViewer(messages, viewer);
+  if (filtered.length === messages.length) {
+    return record;
+  }
+  return {
+    ...record,
+    thread: {
+      ...record.thread,
+      messages: filtered,
+    },
+  };
 }
 
 /**
@@ -666,7 +687,12 @@ export async function markReservationRequestSeen(input: {
   if (!fresh) {
     return null;
   }
-  const latestMs = latestThreadMessageMs(fresh.thread.messages);
+  // Ignore guest-private cancel mid-wizard when advancing the owner watermark.
+  const visibleMessages = filterReservationChatMessagesForViewer(
+    fresh.thread.messages ?? [],
+    "owner",
+  );
+  const latestMs = latestThreadMessageMs(visibleMessages);
   const watermarkMs = latestMs > 0 ? latestMs : Date.now();
   const prevReadMs = fresh.ownerLastReadAt
     ? Date.parse(fresh.ownerLastReadAt)
@@ -698,7 +724,12 @@ export async function markReservationRequestReadByGuest(input: {
   if (!fresh || fresh.guestEmail !== guestEmail) {
     return null;
   }
-  const latestMs = latestThreadMessageMs(fresh.thread.messages);
+  // Ignore owner-private reject mid-wizard when advancing the guest watermark.
+  const visibleMessages = filterReservationChatMessagesForViewer(
+    fresh.thread.messages ?? [],
+    "guest",
+  );
+  const latestMs = latestThreadMessageMs(visibleMessages);
   const watermarkMs = latestMs > 0 ? latestMs : Date.now();
   const prevReadMs = fresh.guestLastReadAt
     ? Date.parse(fresh.guestLastReadAt)
@@ -977,6 +1008,8 @@ export async function applyGuestReservationCancelFlowStep(input: {
     return updated;
   }
 
+  // Mid-wizard / keep-reservation rows stay on the shared Redis thread for the
+  // guest actor only — do not bump activity or the owner inbox.
   const updated: ReservationRequestRecord = {
     ...authz.record,
     spaceName: authz.spaceName,
@@ -986,7 +1019,6 @@ export async function applyGuestReservationCancelFlowStep(input: {
       ...authz.record.thread,
       spaceId: authz.spaceId,
       spaceName: authz.spaceName,
-      lastActivityAt: createdIso,
       requestSubmitted: true,
       isReservationActive: false,
       ownerDecision: "approved",
@@ -994,7 +1026,6 @@ export async function applyGuestReservationCancelFlowStep(input: {
     },
   };
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
-  await addInboxId(authz.adminEmail, updated.id);
   await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
   return updated;
 }
@@ -1116,6 +1147,7 @@ export async function applyOwnerReservationRejectFlowStep(input: {
     return updated;
   }
 
+  // Mid-wizard / keep-request rows stay actor-private — no guest inbox bump.
   const updated: ReservationRequestRecord = {
     ...record,
     spaceName,
@@ -1126,7 +1158,6 @@ export async function applyOwnerReservationRejectFlowStep(input: {
       ...record.thread,
       spaceId: space.id,
       spaceName,
-      lastActivityAt: createdIso,
       requestSubmitted: true,
       isReservationActive: false,
       ownerDecision: null,
@@ -1135,7 +1166,6 @@ export async function applyOwnerReservationRejectFlowStep(input: {
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
   await addInboxId(adminEmail, updated.id);
-  await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
   return updated;
 }
 

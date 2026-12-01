@@ -41,6 +41,7 @@ import {
   createReservationStartMessage,
   createReservationSummaryMessage,
   createRestaurantMessage,
+  filterReservationChatMessagesForViewer,
   hasGuestCancelDoneAfterMessage,
   isReservationCancelOrRejectDoneMessageId,
   isReservationMessagingOpen,
@@ -485,10 +486,16 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       if (!serverThread) {
         return;
       }
+      const viewer = viewingAsOwner ? "owner" : "guest";
+      // Drop counterpart-private cancel/reject mid-wizard rows (and sticky locals).
+      const visibleRemoteMessages = filterReservationChatMessagesForViewer(
+        serverThread.messages,
+        viewer,
+      );
       const decision =
         result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
       const tipId =
-        serverThread.messages[serverThread.messages.length - 1]?.id ?? null;
+        visibleRemoteMessages[visibleRemoteMessages.length - 1]?.id ?? null;
       const tipIsTerminalDone = isReservationCancelOrRejectDoneMessageId(tipId);
       // Guest: accept cancel/reject-done reset while open. Skip during submit
       // race when Redis still shows the previous terminal tip.
@@ -581,7 +588,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       if (nick && viewingAsOwner) {
         setApplicantNickname(nick);
       }
-      const remoteCount = serverThread.messages.length;
+      const remoteCount = visibleRemoteMessages.length;
       const grew = remoteCount > knownRemoteCount;
       knownRemoteCount = Math.max(knownRemoteCount, remoteCount);
       if (grew && !shouldMarkRead) {
@@ -597,8 +604,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         });
       }
       setMessages((current) => {
-        const localIds = new Set(current.map((message) => message.id));
-        const hasNewRemote = serverThread.messages.some(
+        const localVisible = filterReservationChatMessagesForViewer(
+          current,
+          viewer,
+        );
+        const localIds = new Set(localVisible.map((message) => message.id));
+        const hasNewRemote = visibleRemoteMessages.some(
           (message) => !localIds.has(message.id),
         );
         // Skip only when remote has nothing new — count/tip alone can miss
@@ -606,14 +617,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         if (
           !hasNewRemote &&
           !grew &&
-          current.length === remoteCount &&
+          localVisible.length === remoteCount &&
           (remoteCount === 0 ||
-            current[remoteCount - 1]?.id ===
-              serverThread.messages[remoteCount - 1]?.id)
+            localVisible[remoteCount - 1]?.id ===
+              visibleRemoteMessages[remoteCount - 1]?.id)
         ) {
-          return current;
+          return localVisible;
         }
-        const remote = serverThread.messages.map((message) => ({
+        const remote = visibleRemoteMessages.map((message) => ({
           ...message,
           // Only rewrite legacy system copy — never mutate free-text peers.
           text:
@@ -624,7 +635,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 })
               : message.text,
         }));
-        const merged = mergeChatMessagesById(current, remote);
+        const merged = mergeChatMessagesById(localVisible, remote);
         if (
           merged.length === current.length &&
           merged.every((message, index) => message.id === current[index]?.id)
@@ -870,17 +881,17 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setContactConfirmed(false);
     setContactPhone(user?.phone ? formatPhoneDisplay(user.phone) : "");
     // Keep the date-picker message (calendar + selection) visible above.
-    setMessages((current) => [
-      ...current,
-      createReservationProceedMessage(
-        displayNickname,
-        space.name,
-        selectedDate,
-        selectedTime,
-        selectedPartySize,
-      ),
-      createReservationContactFormMessage(),
-    ]);
+    // Stagger contact createdAt so same-tick sorts keep “아래에서 입력” above the form.
+    const proceedMessage = createReservationProceedMessage(
+      displayNickname,
+      space.name,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+    );
+    const contactMessage = createReservationContactFormMessage();
+    contactMessage.createdAt = new Date(proceedMessage.createdAt.getTime() + 1);
+    setMessages((current) => [...current, proceedMessage, contactMessage]);
   }
 
   function handleConfirmContact() {
@@ -1140,6 +1151,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     if (!serverThread) {
       return;
     }
+    const viewer = viewingAsOwner ? "owner" : "guest";
+    const visibleMessages = filterReservationChatMessagesForViewer(
+      serverThread.messages,
+      viewer,
+    );
     const decision =
       request.ownerDecision ?? serverThread.ownerDecision ?? null;
     setOwnerDecision(decision);
@@ -1165,7 +1181,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setApplicantNickname(nick);
     }
     setMessages(
-      serverThread.messages.map((message) => ({
+      visibleMessages.map((message) => ({
         ...message,
         text:
           message.role === "system"

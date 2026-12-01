@@ -6,6 +6,7 @@ import {
   isReservationRequestStoreConfigured,
   markReservationRequestReadByGuest,
   markReservationRequestSeen,
+  presentReservationRequestForViewer,
 } from "@/lib/reservation-request-store";
 import { requireOwnerSession, requireSessionUser } from "@/lib/session";
 
@@ -53,7 +54,10 @@ export async function GET(request: Request) {
             { status: 404 },
           );
         }
-        return NextResponse.json({ ok: true, request: record });
+        return NextResponse.json({
+          ok: true,
+          request: presentReservationRequestForViewer(record, "owner"),
+        });
       }
       const record = await markReservationRequestSeen({
         adminEmail: auth.email,
@@ -66,7 +70,10 @@ export async function GET(request: Request) {
           { status: 404 },
         );
       }
-      return NextResponse.json({ ok: true, request: record });
+      return NextResponse.json({
+        ok: true,
+        request: presentReservationRequestForViewer(record, "owner"),
+      });
     }
 
     const auth = await requireSessionUser();
@@ -88,7 +95,10 @@ export async function GET(request: Request) {
           { status: 404 },
         );
       }
-      return NextResponse.json({ ok: true, request: record });
+      return NextResponse.json({
+        ok: true,
+        request: presentReservationRequestForViewer(record, "guest"),
+      });
     }
 
     const marked = await markReservationRequestReadByGuest({
@@ -103,7 +113,10 @@ export async function GET(request: Request) {
         { status: 404 },
       );
     }
-    return NextResponse.json({ ok: true, request: record });
+    return NextResponse.json({
+      ok: true,
+      request: presentReservationRequestForViewer(record, "guest"),
+    });
   } catch (error) {
     console.error("reservation-requests thread GET failed", error);
     return NextResponse.json(

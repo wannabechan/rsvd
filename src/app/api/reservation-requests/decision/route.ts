@@ -7,6 +7,7 @@ import {
 import type { ReservationOwnerDecision } from "@/domain/reservation-request";
 import {
   isReservationRequestStoreConfigured,
+  presentReservationRequestForViewer,
   setReservationOwnerDecision,
 } from "@/lib/reservation-request-store";
 import { requireOwnerSession } from "@/lib/session";
@@ -66,7 +67,10 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, request: record });
+    return NextResponse.json({
+      ok: true,
+      request: presentReservationRequestForViewer(record, "owner"),
+    });
   } catch (error) {
     console.error("reservation-requests decision POST failed", error);
     return NextResponse.json(

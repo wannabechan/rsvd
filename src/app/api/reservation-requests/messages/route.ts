@@ -10,14 +10,26 @@ import type {
   OwnerReservationRejectReason,
 } from "@/domain/reservation-chat";
 import { parseOwnerRejectReason } from "@/domain/reservation-chat";
+import type { ReservationRequestRecord } from "@/domain/reservation-request";
 import {
   appendApprovedReservationChatMessage,
   applyGuestReservationCancelFlowStep,
   applyOwnerReservationRejectFlowStep,
   isReservationRequestStoreConfigured,
+  presentReservationRequestForViewer,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
 import { requireOwnerSession, requireSessionUser } from "@/lib/session";
+
+function presentForActor(
+  record: ReservationRequestRecord,
+  asOwner: boolean,
+): ReservationRequestRecord {
+  return presentReservationRequestForViewer(
+    record,
+    asOwner ? "owner" : "guest",
+  );
+}
 
 function parseGuestCancelFlowKind(
   value: unknown,
@@ -115,7 +127,10 @@ export async function POST(request: Request) {
           { status: 404 },
         );
       }
-      return NextResponse.json({ ok: true, request: record });
+      return NextResponse.json({
+        ok: true,
+        request: presentForActor(record, asOwner),
+      });
     }
 
     const rejectKind = parseOwnerRejectFlowKind(body.ownerRejectFlowKind);
@@ -143,7 +158,10 @@ export async function POST(request: Request) {
           { status: 404 },
         );
       }
-      return NextResponse.json({ ok: true, request: record });
+      return NextResponse.json({
+        ok: true,
+        request: presentForActor(record, asOwner),
+      });
     }
 
     const appendRaw =
@@ -180,7 +198,10 @@ export async function POST(request: Request) {
           { status: 404 },
         );
       }
-      return NextResponse.json({ ok: true, request: record });
+      return NextResponse.json({
+        ok: true,
+        request: presentForActor(record, asOwner),
+      });
     }
 
     const revived = reviveReservationChatThread(body.thread);
@@ -210,7 +231,10 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, request: record });
+    return NextResponse.json({
+      ok: true,
+      request: presentForActor(record, asOwner),
+    });
   } catch (error) {
     console.error("reservation-requests messages POST failed", error);
     return NextResponse.json(

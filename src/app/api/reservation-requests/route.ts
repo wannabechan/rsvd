@@ -7,6 +7,7 @@ import {
 import {
   isReservationRequestStoreConfigured,
   listGuestReservationRequests,
+  presentReservationRequestForViewer,
   upsertReservationRequest,
 } from "@/lib/reservation-request-store";
 import { requireSessionUser } from "@/lib/session";
@@ -87,7 +88,10 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, request: record });
+    return NextResponse.json({
+      ok: true,
+      request: presentReservationRequestForViewer(record, "guest"),
+    });
   } catch (error) {
     console.error("reservation-requests POST failed", error);
     return NextResponse.json(

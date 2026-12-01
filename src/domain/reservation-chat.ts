@@ -453,6 +453,47 @@ export function isReservationCancelOrRejectDoneMessageId(
   );
 }
 
+/**
+ * Guest cancel wizard rows before final done — actor-only (owner must not see).
+ * Includes ask/continue/final_ask/day_blocked.
+ */
+export function isPrivateGuestCancelFlowMessageId(
+  id: string | null | undefined,
+): boolean {
+  return (
+    isGuestReservationCancelFlowMessageId(id) &&
+    !isReservationCancelOrRejectDoneMessageId(id)
+  );
+}
+
+/**
+ * Owner reject wizard rows before final done — actor-only (guest must not see).
+ * Includes ask/continue/reason_ask/final_ask.
+ */
+export function isPrivateOwnerRejectFlowMessageId(
+  id: string | null | undefined,
+): boolean {
+  return (
+    isOwnerReservationRejectFlowMessageId(id) &&
+    !isReservationCancelOrRejectDoneMessageId(id)
+  );
+}
+
+/** Strip counterpart-private cancel/reject mid-wizard rows for a viewer. */
+export function filterReservationChatMessagesForViewer<
+  T extends { id: string },
+>(messages: readonly T[], viewer: "guest" | "owner"): T[] {
+  return messages.filter((message) => {
+    if (viewer === "owner" && isPrivateGuestCancelFlowMessageId(message.id)) {
+      return false;
+    }
+    if (viewer === "guest" && isPrivateOwnerRejectFlowMessageId(message.id)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 /** Booking-cycle start: date picker row or `reservation-{digits}` start id. */
 export function isReservationCycleStartMessage(row: {
   id?: string;
@@ -740,14 +781,26 @@ export type OwnerReservationRejectReason =
 
 export const OWNER_RESERVATION_REJECT_REASONS: ReadonlyArray<{
   id: OwnerReservationRejectReason;
+  /** Chip / button text. */
   label: string;
+  /** Phrase embedded in final_ask / done system copy. */
+  messageLabel: string;
 }> = [
-  { id: "no_seat", label: "좌석 없음" },
-  { id: "closed", label: "영업 휴무" },
-  { id: "sold_out", label: "재료 소진" },
-  { id: "other", label: "기타" },
+  { id: "no_seat", label: "만석", messageLabel: "매장 만석" },
+  {
+    id: "closed",
+    label: "휴무",
+    messageLabel: "정기 또는 임시 휴무",
+  },
+  {
+    id: "sold_out",
+    label: "재료사정",
+    messageLabel: "재료 소진 등의 사정",
+  },
+  { id: "other", label: "기타", messageLabel: "기타 사정" },
 ];
 
+/** Button label for a reject reason chip. */
 export function ownerRejectReasonLabel(
   reason: OwnerReservationRejectReason | null | undefined,
 ): string {
@@ -757,6 +810,19 @@ export function ownerRejectReasonLabel(
   return (
     OWNER_RESERVATION_REJECT_REASONS.find((row) => row.id === reason)?.label ??
     "기타"
+  );
+}
+
+/** Reason phrase shown in follow-up cancel/reject system messages. */
+export function ownerRejectReasonMessageLabel(
+  reason: OwnerReservationRejectReason | null | undefined,
+): string {
+  if (!reason) {
+    return "기타 사정";
+  }
+  return (
+    OWNER_RESERVATION_REJECT_REASONS.find((row) => row.id === reason)
+      ?.messageLabel ?? "기타 사정"
   );
 }
 
@@ -804,7 +870,7 @@ export function reservationOwnerRejectReasonAskText(spaceName: string): string {
 export function reservationOwnerRejectFinalAskText(
   reason: OwnerReservationRejectReason,
 ): string {
-  return `${ownerRejectReasonLabel(reason)}의 이유로 최종 취소를 확정하시겠습니까?`;
+  return `${ownerRejectReasonMessageLabel(reason)}의 이유로 최종 취소를 확정하시겠습니까?`;
 }
 
 export function reservationOwnerRejectDoneText(
@@ -816,7 +882,7 @@ export function reservationOwnerRejectDoneText(
   const name = nickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
   const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
-  return `${ownerRejectReasonLabel(reason)}의 이유로 ${name} 님의 ${store} ${day} 예약이 취소되었습니다.`;
+  return `${ownerRejectReasonMessageLabel(reason)}의 이유로 ${name} 님의 ${store} ${day} 예약이 취소되었습니다.`;
 }
 
 /** Active in-chat prompt for owner reject buttons under that system row. */
@@ -1154,10 +1220,8 @@ export function listUnreadReservationMessagingEvents(input: {
     if (!Number.isFinite(createdMs) || createdMs <= floor) {
       continue;
     }
-    if (
-      isGuestReservationCancelFlowMessageId(message.id) ||
-      isOwnerReservationRejectFlowMessageId(message.id)
-    ) {
+    // Only final cancel/reject-done is shared — mid-wizard stays private.
+    if (isReservationCancelOrRejectDoneMessageId(message.id)) {
       events.push({ kind: "cancel_flow", createdAt: message.createdAt });
     }
   }
@@ -1177,7 +1241,7 @@ export function listUnreadReservationMessagingEvents(input: {
     if (!Number.isFinite(createdMs) || createdMs <= floor) {
       continue;
     }
-    // Already counted above.
+    // Already counted above (done) or private mid-wizard — skip.
     if (
       isGuestReservationCancelFlowMessageId(message.id) ||
       isOwnerReservationRejectFlowMessageId(message.id)
@@ -1313,16 +1377,84 @@ export function createGuestMessage(text: string): ChatMessage {
   };
 }
 
-/** Stable chronological order: createdAt, then id (same-ms ties). */
+type ChatMessageFlowSortable = {
+  id: string;
+  createdAt: Date | string;
+  showDatePicker?: boolean;
+  showContactForm?: boolean;
+  showReservationSummary?: boolean;
+  showReservationConfirmedSummary?: boolean;
+};
+
+/**
+ * Same-ms tie-break for reservation flow widgets.
+ * Id localeCompare puts `reservation-contact-` before `reservation-proceed-`,
+ * which flips the “아래에서 연락처 입력” prompt above the form.
+ */
+function chatMessageFlowRank(message: ChatMessageFlowSortable): number {
+  if (message.showDatePicker || message.id.startsWith("reservation-start-")) {
+    return 10;
+  }
+  if (message.id.startsWith("reservation-proceed-")) {
+    return 20;
+  }
+  if (
+    message.showContactForm ||
+    message.id.startsWith("reservation-contact-")
+  ) {
+    return 30;
+  }
+  if (
+    message.showReservationSummary ||
+    message.id.startsWith("reservation-summary-")
+  ) {
+    return 40;
+  }
+  if (
+    message.showReservationConfirmedSummary ||
+    message.id.startsWith("reservation-confirmed-")
+  ) {
+    return 50;
+  }
+  if (message.id.startsWith("reservation-free-chat-")) {
+    return 60;
+  }
+  if (message.id.startsWith("reservation-sent-")) {
+    return 70;
+  }
+  return 100;
+}
+
+function chatMessageCreatedMs(createdAt: Date | string): number {
+  if (createdAt instanceof Date) {
+    return createdAt.getTime();
+  }
+  const parsed = Date.parse(createdAt);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Stable chronological order: createdAt, flow rank, then id (same-ms ties). */
+export function compareChatMessageRowsByTime(
+  a: ChatMessageFlowSortable,
+  b: ChatMessageFlowSortable,
+): number {
+  const delta = chatMessageCreatedMs(a.createdAt) - chatMessageCreatedMs(b.createdAt);
+  if (delta !== 0) {
+    return delta;
+  }
+  const rankDelta = chatMessageFlowRank(a) - chatMessageFlowRank(b);
+  if (rankDelta !== 0) {
+    return rankDelta;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+/** Date-typed chat rows — same rules as {@link compareChatMessageRowsByTime}. */
 export function compareChatMessagesByTime(
   a: ChatMessage,
   b: ChatMessage,
 ): number {
-  const delta = a.createdAt.getTime() - b.createdAt.getTime();
-  if (delta !== 0) {
-    return delta;
-  }
-  return a.id.localeCompare(b.id);
+  return compareChatMessageRowsByTime(a, b);
 }
 
 /**
