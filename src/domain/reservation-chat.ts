@@ -388,6 +388,13 @@ export function modernizeReservationChatMessageText(
     return `${legacyStore} 운영 상황의 이유로 ${legacyName} 님께서 요청하신 ${legacySlot} 예약 거절을 원하실 경우 아래의 <예약 거절> 버튼을 누르고 거절 사유를 선택해주세요.`;
   }
 
+  if (trimmed.includes('예약 요청을 취소합니다.')) {
+    return trimmed.replaceAll(
+      '예약 요청을 취소합니다.',
+      '예약 요청을 취소하였습니다.',
+    );
+  }
+
   // sold_out reject done/final: "...사정의 이유로" → "...부득이한 사정으로"
   if (trimmed.includes('재료 소진 등의 사정의 이유로')) {
     return trimmed.replaceAll(
@@ -750,7 +757,6 @@ export function reservationCancelDoneText(
   return `${name} 님의 ${store} ${day} 예약이 취소되었습니다.`;
 }
 
-/** After reservation-day 00:05 — cancel wizard cannot proceed. */
 /** Guest withdraws a pending request before owner approve/reject. */
 export function reservationRequestCancelText(
   nickname: string,
@@ -760,9 +766,10 @@ export function reservationRequestCancelText(
   const name = nickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
   const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
-  return `${name} 님께서 ${day} ${store} 예약 요청을 취소합니다.`;
+  return `${name} 님께서 ${day} ${store} 예약 요청을 취소하였습니다.`;
 }
 
+/** After reservation-day 00:05 — cancel wizard cannot proceed. */
 export function reservationCancelDayBlockedText(spaceName: string): string {
   const store = spaceName.trim() || "매장";
   return `당일 취소는 불가능합니다. ${store} 방문 예약을 유지합니다.`;
