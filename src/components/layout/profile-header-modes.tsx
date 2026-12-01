@@ -42,7 +42,8 @@ export type ProfileOwnerAnim =
 
 const MODE_ICON: Record<ProfileHeaderMode, string> = {
   symbol: brandLogos.symbol,
-  calendar: brandLogos.symbolCalendar,
+  // Profile 2nd button (after 예약챗): open mark — not the calendar glyph.
+  calendar: brandLogos.symbolOpen,
   setting: brandLogos.symbolSetting,
   lock: brandLogos.symbolLock,
   manager: brandLogos.symbolManager,
@@ -52,7 +53,8 @@ const MODE_ICON: Record<ProfileHeaderMode, string> = {
 const OWNER_MODE_ICON: Record<OwnerPageMode, string> = {
   home: brandLogos.symbolStore,
   edit: brandLogos.symbolEdit,
-  open: brandLogos.symbolOpen,
+  // 영업시간설정 uses the calendar mark.
+  open: brandLogos.symbolCalendar,
   exception: brandLogos.symbolException,
 };
 
