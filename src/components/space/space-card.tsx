@@ -13,9 +13,15 @@ import { routes } from "@/lib/routes";
 
 const LIKE_ICON_SIZE_CLASS = "h-[1.05rem] w-[1.05rem]";
 const MAX_RESERVER_AVATARS = 7;
-/** Address and reservation-slot lines share identical type size. */
+/**
+ * Address / reservation-slot meta: one truncated line, shared metrics so
+ * neighboring cards keep title→meta→footer rows aligned in the 2-col grid.
+ */
 const SPACE_CARD_META_LINE_CLASS =
-  "-mt-[2px] text-[0.84rem] font-normal leading-normal text-rsvd-text";
+  "mt-0 block h-[1.25rem] w-full min-w-0 truncate text-left text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text";
+/** Title row matches messenger tap target even when the CTA is hidden. */
+const SPACE_CARD_TITLE_ROW_CLASS =
+  "flex min-h-[2.625rem] min-w-0 items-center gap-2";
 
 type SpaceCardProps = {
   space: SpaceItem;
@@ -23,10 +29,7 @@ type SpaceCardProps = {
   heartOutline?: boolean;
   /** Messenger CTA — hidden for non-liked feed cards. Default shown. */
   showMessenger?: boolean;
-  /**
-   * Replaces the address line (e.g. upcoming reservation slot).
-   * Rendered without truncation when set.
-   */
+  /** Replaces the address line (e.g. upcoming reservation slot). */
   slotLabel?: string | null;
   /** Blink the slot label (within 2 days of the reservation). */
   slotLabelBlink?: boolean;
@@ -90,16 +93,16 @@ export function SpaceCard({
   );
 
   return (
-    <article className="min-w-0 space-y-2">
+    <article className="flex h-full min-w-0 flex-col">
       <Link
         href={detailHref}
-        className="block pb-1"
+        className="block shrink-0 pb-1"
         aria-label={`${space.name} 상세 보기`}
       >
         {thumbnailMedia}
       </Link>
 
-      <div className="flex min-w-0 items-center gap-2">
+      <div className={`mt-2 ${SPACE_CARD_TITLE_ROW_CLASS}`}>
         <h2
           className="min-w-0 flex-1 truncate text-[1.1221875rem] font-medium text-rsvd-text"
           title={space.name}
@@ -122,27 +125,39 @@ export function SpaceCard({
               className="h-[1.875rem] w-[1.875rem]"
             />
           </button>
-        ) : null}
+        ) : (
+          <span
+            aria-hidden="true"
+            className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0 translate-x-[3px]"
+          />
+        )}
       </div>
 
-      {slotText ? (
-        <p
-          className={`break-keep ${SPACE_CARD_META_LINE_CLASS} ${
-            slotLabelBlink ? "rsvd-status-blink text-rsvd-danger" : ""
-          }`}
-        >
-          {slotText}
-        </p>
-      ) : (
-        <SpaceAddressCopy
-          spaceId={space.id}
-          name={space.name}
-          address={space.address}
-          className={`truncate ${SPACE_CARD_META_LINE_CLASS}`}
-        />
-      )}
+      <div className="mt-2 min-h-[1.25rem] min-w-0">
+        {slotText ? (
+          <p
+            title={slotText}
+            className={`${SPACE_CARD_META_LINE_CLASS} ${
+              slotLabelBlink ? "rsvd-status-blink text-rsvd-danger" : ""
+            }`}
+          >
+            {slotText}
+          </p>
+        ) : space.address.trim() ? (
+          <SpaceAddressCopy
+            spaceId={space.id}
+            name={space.name}
+            address={space.address}
+            className={SPACE_CARD_META_LINE_CLASS}
+          />
+        ) : (
+          <span className={SPACE_CARD_META_LINE_CLASS} aria-hidden="true">
+            {"\u00A0"}
+          </span>
+        )}
+      </div>
 
-      <div className="flex min-w-0 items-center justify-between gap-2 pt-1">
+      <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-3">
         {recentReservers.length > 0 ? (
           <div className="flex min-w-0 items-center" aria-label="단골 사용자">
             {recentReservers.map((reserver, index) => (
