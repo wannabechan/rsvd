@@ -35,6 +35,8 @@ import {
   createReservationSummaryMessage,
   createRestaurantMessage,
   isReservationMessagingOpen,
+  compareChatMessagesByTime,
+  mergeChatMessagesById,
   modernizeReservationChatMessageText,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
@@ -55,6 +57,9 @@ import { brandLogos } from "@/lib/brand-assets";
 type ReservationChatPanelProps = {
   space: SpaceItem;
 };
+
+/** Near-realtime pull while a submitted reservation chat is open. */
+const RESERVATION_CHAT_POLL_MS = 1000;
 
 export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const { user } = useAuth();
@@ -350,6 +355,92 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, [threadReady, ownerDecision, sessionEndedAt]);
+
+  // Near-realtime: pull shared Redis thread while a submitted chat is open.
+  useEffect(() => {
+    if (!threadReady || !requestSubmitted || !user?.email) {
+      return;
+    }
+    const guestKey = viewingAsOwner ? ownerGuestEmail : user.email;
+    if (!guestKey) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function pullServerThread() {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      const result = await fetchReservationRequestThread({
+        spaceId: space.id,
+        guestEmail: guestKey,
+        asOwner: viewingAsOwner,
+        markRead: false,
+      });
+      if (cancelled || !result.ok) {
+        return;
+      }
+      const serverThread = reviveReservationChatThread(result.request.thread);
+      if (!serverThread) {
+        return;
+      }
+      const decision =
+        result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
+      setOwnerDecision(decision);
+      const endedAt = resolveReservationSessionEndedAt({
+        ownerDecision: decision,
+        selectedDate: serverThread.selectedDate,
+        selectedTime: serverThread.selectedTime,
+        sessionEndedAt: serverThread.sessionEndedAt,
+      });
+      if (endedAt) {
+        setSessionEndedAt(endedAt);
+      }
+      const nick =
+        serverThread.applicantNickname.trim() ||
+        result.request.guestNickname?.trim() ||
+        displayNickname;
+      if (nick && viewingAsOwner) {
+        setApplicantNickname(nick);
+      }
+      setMessages((current) => {
+        const remote = serverThread.messages.map((message) => ({
+          ...message,
+          text: modernizeReservationChatMessageText(message.text, {
+            applicantNickname: nick,
+            spaceName: serverThread.spaceName || space.name,
+          }),
+        }));
+        const merged = mergeChatMessagesById(current, remote);
+        if (
+          merged.length === current.length &&
+          merged.every((message, index) => message.id === current[index]?.id)
+        ) {
+          return current;
+        }
+        return merged;
+      });
+    }
+
+    void pullServerThread();
+    const timer = window.setInterval(() => {
+      void pullServerThread();
+    }, RESERVATION_CHAT_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    threadReady,
+    requestSubmitted,
+    viewingAsOwner,
+    ownerGuestEmail,
+    user?.email,
+    space.id,
+    space.name,
+    displayNickname,
+  ]);
 
   useEffect(() => {
     if (!threadReady || ownerDecision !== "approved" || sessionEndedAt) {
@@ -699,16 +790,32 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const nextMessage = viewingAsOwner
       ? createRestaurantMessage(text)
       : createGuestMessage(text);
-    const nextMessages = [...messages, nextMessage];
-    setMessages(nextMessages);
     setDraft("");
 
-    void syncApprovedReservationMessages({
-      spaceId: space.id,
-      guestEmail: guestKey,
-      asOwner: viewingAsOwner,
-      thread: buildCurrentThread(nextMessages, sessionEndedAt),
-    });
+    // Pull-then-merge before write so concurrent peer messages are not clobbered.
+    void (async () => {
+      let base = messages;
+      const latest = await fetchReservationRequestThread({
+        spaceId: space.id,
+        guestEmail: guestKey,
+        asOwner: viewingAsOwner,
+        markRead: false,
+      });
+      if (latest.ok) {
+        const serverThread = reviveReservationChatThread(latest.request.thread);
+        if (serverThread) {
+          base = mergeChatMessagesById(messages, serverThread.messages);
+        }
+      }
+      const nextMessages = [...base, nextMessage].sort(compareChatMessagesByTime);
+      setMessages(nextMessages);
+      await syncApprovedReservationMessages({
+        spaceId: space.id,
+        guestEmail: guestKey,
+        asOwner: viewingAsOwner,
+        thread: buildCurrentThread(nextMessages, sessionEndedAt),
+      });
+    })();
   }
 
   const canStartReservation =

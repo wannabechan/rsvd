@@ -557,6 +557,37 @@ export function createGuestMessage(text: string): ChatMessage {
   };
 }
 
+/** Stable chronological order: createdAt, then id (same-ms ties). */
+export function compareChatMessagesByTime(
+  a: ChatMessage,
+  b: ChatMessage,
+): number {
+  const delta = a.createdAt.getTime() - b.createdAt.getTime();
+  if (delta !== 0) {
+    return delta;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Merge local + server chat rows by id (keeps optimistic local-only sends).
+ * Same id prefers the remote row (server truth), then sorts oldest → newest.
+ */
+export function mergeChatMessagesById(
+  local: ChatMessage[],
+  remote: ChatMessage[],
+): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  for (const message of local) {
+    byId.set(message.id, message);
+  }
+  for (const message of remote) {
+    // Remote wins on conflict so peer/system rows stay authoritative.
+    byId.set(message.id, message);
+  }
+  return [...byId.values()].sort(compareChatMessagesByTime);
+}
+
 export function createRestaurantMessage(text: string): ChatMessage {
   return {
     id: `restaurant-${Date.now()}`,
