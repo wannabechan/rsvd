@@ -14,7 +14,9 @@ import {
 import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import {
   fetchReservationRequestThread,
+  submitReservationOwnerDecision,
   submitReservationRequest,
+  syncApprovedReservationMessages,
 } from "@/data/reservation-request-client";
 import {
   formatPhoneDisplay,
@@ -24,14 +26,18 @@ import {
 import {
   createGuestMessage,
   createReservationCancelMessage,
+  createReservationConfirmedSummaryMessage,
   createReservationContactFormMessage,
   createReservationProceedMessage,
   createReservationRequestSentMessage,
   createReservationStartMessage,
   createReservationSummaryMessage,
+  createRestaurantMessage,
+  isReservationMessagingOpen,
   modernizeReservationChatMessageText,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
+  resolveReservationSessionEndedAt,
   isReservationChatSelfMessage,
   speakerLabelFor,
   type ChatMessage,
@@ -41,6 +47,7 @@ import {
   reviveReservationChatThread,
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
+import type { ReservationOwnerDecision } from "@/domain/reservation-request";
 import type { SpaceItem } from "@/domain/space";
 import { brandLogos } from "@/lib/brand-assets";
 
@@ -71,9 +78,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [contactPhone, setContactPhone] = useState("");
   const [contactConfirmed, setContactConfirmed] = useState(false);
   const [requestSubmitted, setRequestSubmitted] = useState(false);
+  const [ownerDecision, setOwnerDecision] =
+    useState<ReservationOwnerDecision | null>(null);
+  const [sessionEndedAt, setSessionEndedAt] = useState<Date | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [isReservationActive, setIsReservationActive] = useState(false);
   const [threadReady, setThreadReady] = useState(false);
   const [applicantNickname, setApplicantNickname] = useState("");
+  const [decisionPending, setDecisionPending] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const displayNickname = viewingAsOwner
     ? applicantNickname || "손님"
@@ -142,6 +154,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               ...stored,
               applicantNickname:
                 fromRequest || stored.applicantNickname || "",
+              ownerDecision:
+                result.request.ownerDecision ?? stored.ownerDecision ?? null,
             });
             setDraft("");
             setThreadReady(true);
@@ -161,11 +175,50 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       if (cancelled) {
         return;
       }
+      if (stored?.requestSubmitted) {
+        const serverResult = await fetchReservationRequestThread({
+          spaceId: space.id,
+          guestEmail: user.email,
+        });
+        if (cancelled) {
+          return;
+        }
+        if (serverResult.ok) {
+          const serverThread = reviveReservationChatThread(
+            serverResult.request.thread,
+          );
+          if (serverThread) {
+            const nick =
+              serverThread.applicantNickname.trim() ||
+              serverResult.request.guestNickname?.trim() ||
+              guestNick;
+            applyThreadState({
+              ...serverThread,
+              applicantNickname: nick,
+              ownerDecision:
+                serverResult.request.ownerDecision ??
+                serverThread.ownerDecision ??
+                null,
+              messages: serverThread.messages.map((message) => ({
+                ...message,
+                text: modernizeReservationChatMessageText(message.text, {
+                  applicantNickname: nick,
+                  spaceName: serverThread.spaceName || space.name,
+                }),
+              })),
+            });
+            setDraft("");
+            setThreadReady(true);
+            return;
+          }
+        }
+      }
       if (stored) {
         const nick = stored.applicantNickname.trim() || guestNick;
         applyThreadState({
           ...stored,
           applicantNickname: nick,
+          ownerDecision: stored.ownerDecision ?? null,
           messages: stored.messages.map((message) => ({
             ...message,
             text: modernizeReservationChatMessageText(message.text, {
@@ -174,13 +227,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             }),
           })),
         });
-        if (stored.requestSubmitted) {
-          // Mark guest-side read watermark on the shared server thread.
-          void fetchReservationRequestThread({
-            spaceId: space.id,
-            guestEmail: user.email,
-          });
-        }
       } else {
         resetThreadState();
       }
@@ -200,7 +246,16 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       requestSubmitted: boolean;
       isReservationActive: boolean;
       applicantNickname?: string;
+      ownerDecision?: ReservationOwnerDecision | null;
+      sessionEndedAt?: Date | null;
     }) {
+      const decision = stored.ownerDecision ?? null;
+      const endedAt = resolveReservationSessionEndedAt({
+        ownerDecision: decision,
+        selectedDate: stored.selectedDate,
+        selectedTime: stored.selectedTime,
+        sessionEndedAt: stored.sessionEndedAt ?? null,
+      });
       setMessages(stored.messages);
       setSelectedDate(stored.selectedDate);
       setSelectedTime(stored.selectedTime);
@@ -211,6 +266,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setContactConfirmed(stored.contactConfirmed);
       setRequestSubmitted(stored.requestSubmitted);
       setIsReservationActive(stored.isReservationActive);
+      setOwnerDecision(decision);
+      setSessionEndedAt(endedAt);
       if (stored.applicantNickname?.trim()) {
         setApplicantNickname(stored.applicantNickname.trim());
       }
@@ -226,6 +283,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setContactPhone("");
       setContactConfirmed(false);
       setRequestSubmitted(false);
+      setOwnerDecision(null);
+      setSessionEndedAt(null);
       setIsReservationActive(false);
       if (!viewingAsOwner) {
         setApplicantNickname(user?.nickname ?? "");
@@ -246,8 +305,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       spaceId: space.id,
       spaceName: space.name,
       lastActivityAt: new Date(),
-      // Session-end detection deferred — retention uses the 60-day floor.
-      sessionEndedAt: null,
+      sessionEndedAt,
       messages,
       selectedDate,
       selectedTime,
@@ -259,6 +317,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       requestSubmitted,
       isReservationActive,
       applicantNickname: displayNickname,
+      ownerDecision,
     });
   }, [
     threadReady,
@@ -277,6 +336,82 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     requestSubmitted,
     displayNickname,
     isReservationActive,
+    ownerDecision,
+    sessionEndedAt,
+  ]);
+
+  useEffect(() => {
+    if (!threadReady || ownerDecision !== "approved" || sessionEndedAt) {
+      return;
+    }
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [threadReady, ownerDecision, sessionEndedAt]);
+
+  useEffect(() => {
+    if (!threadReady || ownerDecision !== "approved" || sessionEndedAt) {
+      return;
+    }
+    const endedAt = resolveReservationSessionEndedAt({
+      ownerDecision,
+      selectedDate,
+      selectedTime,
+      sessionEndedAt,
+      now: new Date(nowMs),
+    });
+    if (!endedAt) {
+      return;
+    }
+    setSessionEndedAt(endedAt);
+    setDraft("");
+
+    const guestKey = viewingAsOwner ? ownerGuestEmail : (user?.email ?? "");
+    if (!guestKey || !selectedDate || !selectedTime) {
+      return;
+    }
+    const thread = serializeReservationChatThread({
+      spaceId: space.id,
+      spaceName: space.name,
+      lastActivityAt: new Date(),
+      sessionEndedAt: endedAt,
+      messages,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+      timeConfirmed,
+      partyConfirmed,
+      contactPhone,
+      contactConfirmed,
+      requestSubmitted: true,
+      isReservationActive: false,
+      applicantNickname: displayNickname,
+      ownerDecision: "approved",
+    });
+    void syncApprovedReservationMessages({
+      spaceId: space.id,
+      guestEmail: guestKey,
+      asOwner: viewingAsOwner,
+      thread,
+    });
+  }, [
+    threadReady,
+    ownerDecision,
+    sessionEndedAt,
+    selectedDate,
+    selectedTime,
+    selectedPartySize,
+    nowMs,
+    viewingAsOwner,
+    ownerGuestEmail,
+    user?.email,
+    space.id,
+    space.name,
+    messages,
+    timeConfirmed,
+    partyConfirmed,
+    contactPhone,
+    contactConfirmed,
+    displayNickname,
   ]);
 
   useEffect(() => {
@@ -295,6 +430,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     contactConfirmed,
     requestSubmitted,
     threadReady,
+    ownerDecision,
   ]);
 
   function resetPickerState() {
@@ -450,6 +586,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       requestSubmitted: true,
       isReservationActive: false,
       applicantNickname: displayNickname,
+      ownerDecision: null,
     });
     void submitReservationRequest({
       spaceId: space.id,
@@ -459,23 +596,128 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     });
   }
 
-  function sendMessage() {
-    const text = draft.trim();
-    if (!text) {
+  function handleApproveReservation() {
+    if (
+      !viewingAsOwner ||
+      !ownerGuestEmail ||
+      !requestSubmitted ||
+      ownerDecision ||
+      decisionPending ||
+      !selectedDate ||
+      !selectedTime ||
+      selectedPartySize == null
+    ) {
       return;
     }
 
-    setMessages((current) => [...current, createGuestMessage(text)]);
+    const confirmedMessage = createReservationConfirmedSummaryMessage();
+    const nextMessages = [...messages, confirmedMessage];
+    const endedAt = resolveReservationSessionEndedAt({
+      ownerDecision: "approved",
+      selectedDate,
+      selectedTime,
+      sessionEndedAt: null,
+    });
+    setOwnerDecision("approved");
+    setSessionEndedAt(endedAt);
+    setMessages(nextMessages);
+    setDecisionPending(true);
+
+    const thread = serializeReservationChatThread({
+      spaceId: space.id,
+      spaceName: space.name,
+      lastActivityAt: new Date(),
+      sessionEndedAt: endedAt,
+      messages: nextMessages,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+      timeConfirmed,
+      partyConfirmed,
+      contactPhone,
+      contactConfirmed: true,
+      requestSubmitted: true,
+      isReservationActive: false,
+      applicantNickname: displayNickname,
+      ownerDecision: "approved",
+    });
+
+    void (async () => {
+      const result = await submitReservationOwnerDecision({
+        spaceId: space.id,
+        guestEmail: ownerGuestEmail,
+        decision: "approved",
+        thread,
+      });
+      if (!result.ok) {
+        setOwnerDecision(null);
+        setSessionEndedAt(null);
+        setMessages(messages);
+      }
+      setDecisionPending(false);
+    })();
+  }
+
+  function buildCurrentThread(nextMessages: ChatMessage[], endedAt: Date | null) {
+    return serializeReservationChatThread({
+      spaceId: space.id,
+      spaceName: space.name,
+      lastActivityAt: new Date(),
+      sessionEndedAt: endedAt,
+      messages: nextMessages,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+      timeConfirmed,
+      partyConfirmed,
+      contactPhone,
+      contactConfirmed,
+      requestSubmitted,
+      isReservationActive,
+      applicantNickname: displayNickname,
+      ownerDecision,
+    });
+  }
+
+  function sendMessage() {
+    const text = draft.trim();
+    if (!text || !messageInputEnabled) {
+      return;
+    }
+    const guestKey = viewingAsOwner ? ownerGuestEmail : (user?.email ?? "");
+    if (!guestKey) {
+      return;
+    }
+
+    const nextMessage = viewingAsOwner
+      ? createRestaurantMessage(text)
+      : createGuestMessage(text);
+    const nextMessages = [...messages, nextMessage];
+    setMessages(nextMessages);
     setDraft("");
+
+    void syncApprovedReservationMessages({
+      spaceId: space.id,
+      guestEmail: guestKey,
+      asOwner: viewingAsOwner,
+      thread: buildCurrentThread(nextMessages, sessionEndedAt),
+    });
   }
 
   const canStartReservation =
     !viewingAsOwner && !isReservationActive && !requestSubmitted;
   const startOrCancelDisabled = viewingAsOwner || requestSubmitted;
   /** Owner responds while a submitted request is still pending. */
-  const showOwnerRequestPresets = viewingAsOwner && requestSubmitted;
-  // Free-text input stays off for the current reservation flow; enable later.
-  const messageInputEnabled = false;
+  const showOwnerRequestPresets =
+    viewingAsOwner && requestSubmitted && !ownerDecision;
+  const emphasizePendingSummary = requestSubmitted && !ownerDecision;
+  const messageInputEnabled = isReservationMessagingOpen({
+    ownerDecision,
+    selectedDate,
+    selectedTime,
+    sessionEndedAt,
+    now: new Date(nowMs),
+  });
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-rsvd-bg">
@@ -517,7 +759,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               contactConfirmed={contactConfirmed}
               onRequestReservation={handleRequestReservation}
               requestSubmitted={requestSubmitted}
-              emphasizePendingSummary={requestSubmitted}
+              emphasizePendingSummary={emphasizePendingSummary}
               viewingAsOwner={viewingAsOwner}
             />
           ))
@@ -526,27 +768,26 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       </div>
 
       <div className="shrink-0 border-t border-rsvd-border bg-rsvd-surface px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div
-          className={`flex min-h-11 flex-wrap items-center gap-2 ${
-            messageInputEnabled ? "mb-3" : ""
-          }`}
-        >
-          {showOwnerRequestPresets ? (
-            <>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
-              >
-                {RESERVATION_OWNER_REJECT_BUTTON_LABEL}
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-brand px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
-              >
-                {RESERVATION_OWNER_APPROVE_BUTTON_LABEL}
-              </button>
-            </>
-          ) : (
+        {showOwnerRequestPresets ? (
+          <div className="mb-0 flex min-h-11 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={decisionPending}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              {RESERVATION_OWNER_REJECT_BUTTON_LABEL}
+            </button>
+            <button
+              type="button"
+              disabled={decisionPending}
+              onClick={handleApproveReservation}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-brand px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              {RESERVATION_OWNER_APPROVE_BUTTON_LABEL}
+            </button>
+          </div>
+        ) : messageInputEnabled ? null : (
+          <div className="flex min-h-11 flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={startOrCancelDisabled}
@@ -563,8 +804,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             >
               {isReservationActive ? "예약중단" : "예약하기"}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {messageInputEnabled ? (
           <form
             onSubmit={(event) => {
@@ -674,7 +915,23 @@ function ChatBubble({
   const showInteractiveShell =
     hasText ||
     message.showContactForm ||
-    message.showReservationSummary;
+    message.showReservationSummary ||
+    message.showReservationConfirmedSummary;
+  const summaryFields =
+    (message.showReservationSummary ||
+      message.showReservationConfirmedSummary) &&
+    selectedDate &&
+    selectedTime &&
+    selectedPartySize != null
+      ? {
+          spaceName,
+          dateKey: selectedDate,
+          time: selectedTime,
+          partySize: selectedPartySize,
+          nickname,
+          contactPhone: formatPhoneDisplay(contactPhone),
+        }
+      : null;
 
   return (
     <div className={`flex flex-col ${isSelf ? "items-end" : "items-start"}`}>
@@ -734,23 +991,19 @@ function ChatBubble({
           />
         </div>
       ) : null}
-      {message.showReservationSummary &&
-      selectedDate &&
-      selectedTime &&
-      selectedPartySize != null ? (
+      {summaryFields ? (
         <div className="mt-1 w-full">
           <ReservationSummaryCard
-            fields={{
-              spaceName,
-              dateKey: selectedDate,
-              time: selectedTime,
-              partySize: selectedPartySize,
-              nickname,
-              contactPhone: formatPhoneDisplay(contactPhone),
-            }}
+            fields={summaryFields}
             onRequest={onRequestReservation}
             requested={requestSubmitted}
-            emphasized={emphasizePendingSummary}
+            emphasized={
+              Boolean(message.showReservationSummary) &&
+              emphasizePendingSummary
+            }
+            variant={
+              message.showReservationConfirmedSummary ? "confirmed" : "request"
+            }
           />
         </div>
       ) : null}

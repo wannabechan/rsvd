@@ -5,7 +5,8 @@
 
 import { normalizeEmail } from "@/domain/auth";
 import {
-  reservationChatPreviewFromText,
+  hasUnreadReservationMessaging,
+  reservationChatPreviewFromMessage,
   type ReservationChatDashboardItem,
 } from "@/domain/reservation-chat";
 import {
@@ -196,19 +197,41 @@ export function listGuestReservationChatDashboardItems(
       lastMessage?.createdAt.toISOString() ??
       thread.lastActivityAt.toISOString();
     const lastRole = lastMessage?.role;
+    // Local cache has no last-read watermark — approximate until server enrich.
+    const hasUnreadMessaging = hasUnreadReservationMessaging({
+      messages: thread.messages.map((message) => ({
+        role: message.role,
+        createdAt: message.createdAt.toISOString(),
+        text: message.text,
+        showReservationConfirmedSummary:
+          message.showReservationConfirmedSummary,
+      })),
+      peerRole: "restaurant",
+      // Treat as unread until the guest opens the thread (server watermark).
+      lastReadAt: null,
+      ownerDecision: thread.ownerDecision,
+    });
     items.push({
       id: `guest:${thread.spaceId}`,
       spaceId: thread.spaceId,
       spaceName: thread.spaceName,
       lastMessageAt,
-      lastMessagePreview: reservationChatPreviewFromText(
-        lastMessage?.text ?? "",
-      ),
+      lastMessagePreview: reservationChatPreviewFromMessage({
+        text: lastMessage?.text ?? "",
+        showReservationSummary: lastMessage?.showReservationSummary,
+        showReservationConfirmedSummary:
+          lastMessage?.showReservationConfirmedSummary,
+      }),
       asOwner: false,
       guestNickname: thread.applicantNickname.trim() || undefined,
-      // Local guest cache has no read watermark — treat restaurant reply as unread.
-      hasUnread: lastRole === "restaurant",
-      isPendingDecision: Boolean(thread.requestSubmitted),
+      hasUnread:
+        !hasUnreadMessaging &&
+        thread.ownerDecision !== "approved" &&
+        Boolean(thread.requestSubmitted) &&
+        lastRole === "restaurant",
+      hasUnreadMessaging,
+      isPendingDecision:
+        Boolean(thread.requestSubmitted) && !thread.ownerDecision,
     });
   }
   return items;

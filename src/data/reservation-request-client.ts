@@ -4,8 +4,11 @@
 
 import type { HeaderChatNotice } from "@/domain/header-chat-notices";
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
-import type { OwnerReservationRequestNotice } from "@/domain/reservation-request";
-import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import type {
+  OwnerReservationRequestNotice,
+  ReservationOwnerDecision,
+  ReservationRequestRecord,
+} from "@/domain/reservation-request";
 
 type ApiResult<T> =
   | ({ ok: true } & T)
@@ -85,6 +88,8 @@ export async function fetchReservationRequestThread(input: {
   spaceId: string;
   guestEmail: string;
   asOwner?: boolean;
+  /** Default true. Pass false for list/preview so unread watermarks stay. */
+  markRead?: boolean;
 }): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
   try {
     const params = new URLSearchParams({
@@ -93,6 +98,9 @@ export async function fetchReservationRequestThread(input: {
     });
     if (input.asOwner) {
       params.set("asOwner", "1");
+    }
+    if (input.markRead === false) {
+      params.set("markRead", "0");
     }
     const response = await fetch(
       `/api/reservation-requests/thread?${params.toString()}`,
@@ -106,5 +114,47 @@ export async function fetchReservationRequestThread(input: {
     }>;
   } catch {
     return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function submitReservationOwnerDecision(input: {
+  spaceId: string;
+  guestEmail: string;
+  decision: ReservationOwnerDecision;
+  thread: PersistedReservationChatThread;
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/decision", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "예약 결정 저장에 실패했습니다." };
+  }
+}
+
+export async function syncApprovedReservationMessages(input: {
+  spaceId: string;
+  guestEmail: string;
+  asOwner: boolean;
+  thread: PersistedReservationChatThread;
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/messages", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "예약 메시지 저장에 실패했습니다." };
   }
 }

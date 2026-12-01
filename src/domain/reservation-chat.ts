@@ -15,6 +15,8 @@ export type ChatMessage = {
   showContactForm?: boolean;
   /** Final reservation summary + request button. */
   showReservationSummary?: boolean;
+  /** Owner-approved confirmation card (same layout as summary). */
+  showReservationConfirmedSummary?: boolean;
 };
 
 export type ReservationSummaryFields = {
@@ -92,6 +94,17 @@ export function createReservationSummaryMessage(): ChatMessage {
     text: "",
     createdAt: new Date(),
     showReservationSummary: true,
+  };
+}
+
+/** After owner taps 예약 승인하기 — confirmed summary card. */
+export function createReservationConfirmedSummaryMessage(): ChatMessage {
+  return {
+    id: `reservation-confirmed-${Date.now()}`,
+    role: "system",
+    text: "",
+    createdAt: new Date(),
+    showReservationConfirmedSummary: true,
   };
 }
 
@@ -208,11 +221,18 @@ export function weekdayLabelForDateKey(dateKey: string): string {
 /** Heading above the final reservation summary card body. */
 export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 
+/** Heading on the owner-approved confirmation card. */
+export const RESERVATION_CONFIRMED_SUMMARY_TITLE =
+  "아래의 예약이 확정되었습니다.";
+
 /** CTA on the final reservation summary card. */
 export const RESERVATION_REQUEST_BUTTON_LABEL = "예약 요청하기";
 
 /** Disabled CTA label after the guest has submitted the request. */
 export const RESERVATION_REQUEST_DONE_BUTTON_LABEL = "예약 요청 완료";
+
+/** Disabled footer label on the confirmed reservation card. */
+export const RESERVATION_CONFIRMED_SUMMARY_FOOTER_LABEL = "확정 예약 정보";
 
 /** Owner preset while a submitted reservation request is still pending. */
 export const RESERVATION_OWNER_REJECT_BUTTON_LABEL = "예약 거절하기";
@@ -249,8 +269,13 @@ export type ReservationChatDashboardItem = {
   asOwner: boolean;
   guestEmail?: string;
   guestNickname?: string;
-  /** Unread peer request/message for the viewer. */
+  /** Unread peer request/message for the viewer (pre-approve “새 예약”). */
   hasUnread?: boolean;
+  /**
+   * Unread after owner approve (confirmed system card + peer free-text),
+   * including after the reservation session ends → “새 메세지”.
+   */
+  hasUnreadMessaging?: boolean;
   /** Submitted request still awaiting owner approve/reject. */
   isPendingDecision?: boolean;
 };
@@ -265,8 +290,8 @@ export function sortReservationChatDashboardItems(
   items: ReservationChatDashboardItem[],
 ): ReservationChatDashboardItem[] {
   return [...items].sort((a, b) => {
-    const aUnread = a.hasUnread ? 1 : 0;
-    const bUnread = b.hasUnread ? 1 : 0;
+    const aUnread = a.hasUnread || a.hasUnreadMessaging ? 1 : 0;
+    const bUnread = b.hasUnread || b.hasUnreadMessaging ? 1 : 0;
     if (bUnread !== aUnread) {
       return bUnread - aUnread;
     }
@@ -296,17 +321,44 @@ export function reservationChatPreviewFromText(text: string): string {
   return trimmed;
 }
 
+/** Dashboard/list preview for a chat message (handles card-only system rows). */
+export function reservationChatPreviewFromMessage(message: {
+  text?: string | null;
+  showReservationSummary?: boolean;
+  showReservationConfirmedSummary?: boolean;
+}): string {
+  if (message.showReservationConfirmedSummary) {
+    return RESERVATION_CONFIRMED_SUMMARY_TITLE;
+  }
+  if (message.showReservationSummary) {
+    return RESERVATION_SUMMARY_TITLE;
+  }
+  return reservationChatPreviewFromText(
+    typeof message.text === "string" ? message.text : "",
+  );
+}
+
 /** Dashboard preview prefix for unread chats (trailing space intentional). */
 export const RESERVATION_CHAT_DASHBOARD_UNREAD_PREFIX = "새 예약 ";
+
+/** Unread during post-approve free-text messaging window. */
+export const RESERVATION_CHAT_DASHBOARD_NEW_MESSAGE_PREFIX = "새 메세지 ";
 
 /** Dashboard preview prefix for read-but-pending chats. */
 export const RESERVATION_CHAT_DASHBOARD_PENDING_PREFIX = "예약 진행중 ";
 
-/** Unread wins over pending; otherwise null (no status prefix). */
+/**
+ * Messaging-window unread → “새 메세지”; else request unread → “새 예약”;
+ * else pending → “예약 진행중”.
+ */
 export function reservationChatDashboardPreviewPrefix(item: {
   hasUnread?: boolean;
+  hasUnreadMessaging?: boolean;
   isPendingDecision?: boolean;
 }): string | null {
+  if (item.hasUnreadMessaging) {
+    return RESERVATION_CHAT_DASHBOARD_NEW_MESSAGE_PREFIX;
+  }
   if (item.hasUnread) {
     return RESERVATION_CHAT_DASHBOARD_UNREAD_PREFIX;
   }
@@ -314,6 +366,89 @@ export function reservationChatDashboardPreviewPrefix(item: {
     return RESERVATION_CHAT_DASHBOARD_PENDING_PREFIX;
   }
   return null;
+}
+
+type ReservationMessagingUnreadMessage = {
+  role: string;
+  createdAt: string;
+  text?: string;
+  showReservationConfirmedSummary?: boolean;
+};
+
+export type ReservationMessagingUnreadEvent = {
+  /** Confirmed system card vs peer free-text. */
+  kind: "confirmed" | "peer";
+  createdAt: string;
+};
+
+/**
+ * Unread events from the confirmed-reservation card onward (inclusive).
+ * Applies after owner approve, including after the reservation session ends
+ * (list still shows “새 메세지”). Owner normally won't see `confirmed` as
+ * unread because approve updates their last-read watermark.
+ */
+export function listUnreadReservationMessagingEvents(input: {
+  messages: ReservationMessagingUnreadMessage[];
+  peerRole: "guest" | "restaurant";
+  lastReadAt: string | null;
+  ownerDecision?: "approved" | "rejected" | null;
+}): ReservationMessagingUnreadEvent[] {
+  if (input.ownerDecision !== "approved") {
+    return [];
+  }
+
+  const confirmedIndex = input.messages.findIndex(
+    (message) => message.showReservationConfirmedSummary,
+  );
+  const periodMessages =
+    confirmedIndex >= 0 ? input.messages.slice(confirmedIndex) : input.messages;
+
+  const lastReadMs = input.lastReadAt ? Date.parse(input.lastReadAt) : 0;
+  const floor = Number.isFinite(lastReadMs) ? lastReadMs : 0;
+  const events: ReservationMessagingUnreadEvent[] = [];
+
+  for (const message of periodMessages) {
+    const createdMs = Date.parse(message.createdAt);
+    if (!Number.isFinite(createdMs) || createdMs <= floor) {
+      continue;
+    }
+    if (message.showReservationConfirmedSummary) {
+      events.push({ kind: "confirmed", createdAt: message.createdAt });
+      continue;
+    }
+    if (message.role !== input.peerRole) {
+      continue;
+    }
+    if (typeof message.text === "string" && !message.text.trim()) {
+      continue;
+    }
+    events.push({ kind: "peer", createdAt: message.createdAt });
+  }
+  return events;
+}
+
+/** True when listUnreadReservationMessagingEvents is non-empty. */
+export function hasUnreadReservationMessaging(input: {
+  messages: ReservationMessagingUnreadMessage[];
+  peerRole: "guest" | "restaurant";
+  lastReadAt: string | null;
+  ownerDecision?: "approved" | "rejected" | null;
+}): boolean {
+  return listUnreadReservationMessagingEvents(input).length > 0;
+}
+
+/** @deprecated Use hasUnreadReservationMessaging (includes post-session unread). */
+export function hasUnreadInActiveReservationMessaging(input: {
+  messages: ReservationMessagingUnreadMessage[];
+  peerRole: "guest" | "restaurant";
+  lastReadAt: string | null;
+  ownerDecision?: "approved" | "rejected" | null;
+  selectedDate?: string | null;
+  selectedTime?: string | null;
+  sessionEndedAt?: Date | string | null;
+  now?: Date;
+}): boolean {
+  return hasUnreadReservationMessaging(input);
 }
 
 /**
@@ -396,6 +531,88 @@ export function createGuestMessage(text: string): ChatMessage {
     text,
     createdAt: new Date(),
   };
+}
+
+export function createRestaurantMessage(text: string): ChatMessage {
+  return {
+    id: `restaurant-${Date.now()}`,
+    role: "restaurant",
+    text,
+    createdAt: new Date(),
+  };
+}
+
+/**
+ * Reserved slot start in Asia/Seoul (product TZ).
+ * Session messaging closes at this instant (end = immediately after start).
+ */
+export function reservationSlotStartsAt(
+  dateKey: string,
+  time: string,
+): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) {
+    return null;
+  }
+  if (!/^\d{2}:\d{2}$/.test(time.trim())) {
+    return null;
+  }
+  const date = new Date(`${dateKey.trim()}T${time.trim()}:00+09:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * First reservation-session end = reserved slot start (messaging stops then).
+ * Returns existing sessionEndedAt, or the slot start once that time has passed.
+ */
+export function resolveReservationSessionEndedAt(input: {
+  ownerDecision?: "approved" | "rejected" | null;
+  selectedDate: string | null;
+  selectedTime: string | null;
+  sessionEndedAt?: Date | null;
+  now?: Date;
+}): Date | null {
+  if (input.sessionEndedAt) {
+    return input.sessionEndedAt;
+  }
+  if (input.ownerDecision !== "approved") {
+    return null;
+  }
+  if (!input.selectedDate || !input.selectedTime) {
+    return null;
+  }
+  const slotStart = reservationSlotStartsAt(
+    input.selectedDate,
+    input.selectedTime,
+  );
+  if (!slotStart) {
+    return null;
+  }
+  const now = input.now ?? new Date();
+  if (now.getTime() >= slotStart.getTime()) {
+    return slotStart;
+  }
+  return null;
+}
+
+/** Free-text chat after owner approve, until the reserved slot start. */
+export function isReservationMessagingOpen(input: {
+  ownerDecision?: "approved" | "rejected" | null;
+  selectedDate: string | null;
+  selectedTime: string | null;
+  sessionEndedAt?: Date | null;
+  now?: Date;
+}): boolean {
+  if (input.ownerDecision !== "approved") {
+    return false;
+  }
+  const endedAt = resolveReservationSessionEndedAt(input);
+  if (endedAt) {
+    return false;
+  }
+  if (!input.selectedDate || !input.selectedTime) {
+    return false;
+  }
+  return reservationSlotStartsAt(input.selectedDate, input.selectedTime) != null;
 }
 
 export function speakerLabelFor(

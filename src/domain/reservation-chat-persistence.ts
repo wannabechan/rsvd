@@ -2,8 +2,8 @@
  * Reservation-chat thread persistence rules (no React/Next/DOM).
  *
  * Retention = max(60 days from last activity, open session duration).
- * Session-end detection is deferred — until then, `sessionEndedAt` stays null
- * and threads expire only after the 60-day floor.
+ * After owner approve, free-text messaging stays open until the reserved
+ * slot start; then `sessionEndedAt` is set to that instant.
  */
 
 import { isValidPhone, normalizePhone } from "@/domain/auth";
@@ -34,6 +34,7 @@ export type PersistedChatMessage = {
   showDatePicker?: boolean;
   showContactForm?: boolean;
   showReservationSummary?: boolean;
+  showReservationConfirmedSummary?: boolean;
 };
 
 export type PersistedReservationChatThread = {
@@ -58,6 +59,8 @@ export type PersistedReservationChatThread = {
   isReservationActive: boolean;
   /** Reservation applicant nickname (not the store owner). */
   applicantNickname: string;
+  /** Mirrored from the request record for guest local cache / dashboard. */
+  ownerDecision?: "approved" | "rejected" | null;
 };
 
 export type ReservationChatThreadState = {
@@ -77,6 +80,8 @@ export type ReservationChatThreadState = {
   isReservationActive: boolean;
   /** Reservation applicant nickname (not the store owner). */
   applicantNickname: string;
+  /** Mirrored from the request record for guest local cache / dashboard. */
+  ownerDecision?: "approved" | "rejected" | null;
 };
 
 export function serializeReservationChatThread(
@@ -100,6 +105,10 @@ export function serializeReservationChatThread(
     requestSubmitted: thread.requestSubmitted,
     isReservationActive: thread.isReservationActive,
     applicantNickname: thread.applicantNickname.trim().slice(0, 40),
+    ownerDecision:
+      thread.ownerDecision === "approved" || thread.ownerDecision === "rejected"
+        ? thread.ownerDecision
+        : null,
   };
 }
 
@@ -185,15 +194,19 @@ export function reviveReservationChatThread(
     requestSubmitted: Boolean(value.requestSubmitted),
     isReservationActive: Boolean(value.isReservationActive),
     applicantNickname,
+    ownerDecision:
+      value.ownerDecision === "approved" || value.ownerDecision === "rejected"
+        ? value.ownerDecision
+        : null,
   };
 }
 
 /**
  * Keep while now < max(lastActivity + 60d, sessionEndedAt).
  *
- * Session-end is deferred: while `sessionEndedAt` is null, apply the 60-day
- * floor only. When session-end lands, set `sessionEndedAt` so retention
- * becomes the longer of the two windows.
+ * While `sessionEndedAt` is null, apply the 60-day floor only. Once the
+ * reservation session ends (reserved slot start), retention becomes the
+ * longer of the two windows.
  */
 export function isReservationChatThreadExpired(
   thread: Pick<ReservationChatThreadState, "lastActivityAt" | "sessionEndedAt">,
@@ -214,6 +227,7 @@ function serializeChatMessage(message: ChatMessage): PersistedChatMessage {
     showDatePicker: message.showDatePicker,
     showContactForm: message.showContactForm,
     showReservationSummary: message.showReservationSummary,
+    showReservationConfirmedSummary: message.showReservationConfirmedSummary,
   };
 }
 
@@ -249,6 +263,9 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
     showDatePicker: value.showDatePicker ? true : undefined,
     showContactForm,
     showReservationSummary: value.showReservationSummary ? true : undefined,
+    showReservationConfirmedSummary: value.showReservationConfirmedSummary
+      ? true
+      : undefined,
   };
 }
 

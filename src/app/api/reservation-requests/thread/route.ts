@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeEmail } from "@/domain/auth";
+import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   getReservationRequest,
   isReservationRequestStoreConfigured,
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
     const spaceId = (searchParams.get("spaceId") ?? "").trim();
     const guestEmail = normalizeEmail(searchParams.get("guestEmail") ?? "");
     const asOwner = searchParams.get("asOwner") === "1";
+    const markRead = searchParams.get("markRead") !== "0";
     if (!spaceId || !guestEmail) {
       return NextResponse.json(
         { ok: false, error: "예약 요청을 찾을 수 없습니다." },
@@ -32,6 +34,26 @@ export async function GET(request: Request) {
       const auth = await requireOwnerSession();
       if (!auth.ok) {
         return auth.response;
+      }
+      if (!markRead) {
+        const space = await getCatalogSpaceById(spaceId);
+        if (
+          !space ||
+          normalizeEmail(space.adminEmail) !== normalizeEmail(auth.email)
+        ) {
+          return NextResponse.json(
+            { ok: false, error: "예약 요청을 찾을 수 없습니다." },
+            { status: 404 },
+          );
+        }
+        const record = await getReservationRequest(spaceId, guestEmail);
+        if (!record) {
+          return NextResponse.json(
+            { ok: false, error: "예약 요청을 찾을 수 없습니다." },
+            { status: 404 },
+          );
+        }
+        return NextResponse.json({ ok: true, request: record });
       }
       const record = await markReservationRequestSeen({
         adminEmail: auth.email,
@@ -56,6 +78,17 @@ export async function GET(request: Request) {
         { ok: false, error: "권한이 필요합니다." },
         { status: 403 },
       );
+    }
+
+    if (!markRead) {
+      const record = await getReservationRequest(spaceId, guestEmail);
+      if (!record) {
+        return NextResponse.json(
+          { ok: false, error: "예약 요청을 찾을 수 없습니다." },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json({ ok: true, request: record });
     }
 
     const marked = await markReservationRequestReadByGuest({

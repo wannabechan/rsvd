@@ -11,16 +11,21 @@ import {
   listGuestReservationChatDashboardItems,
   syncSubmittedGuestReservationRequests,
 } from "@/data/reservation-chat-client";
-import { fetchOwnerReservationRequestThreads } from "@/data/reservation-request-client";
+import {
+  fetchOwnerReservationRequestThreads,
+  fetchReservationRequestThread,
+} from "@/data/reservation-request-client";
 import { normalizeEmail } from "@/domain/auth";
 import { listUnreadPeerMessagesFromThread } from "@/domain/header-chat-notices";
 import {
+  hasUnreadReservationMessaging,
   reservationChatDashboardPreviewPrefix,
   reservationChatDashboardRoomTitle,
-  reservationChatPreviewFromText,
+  reservationChatPreviewFromMessage,
   sortReservationChatDashboardItems,
   type ReservationChatDashboardItem,
 } from "@/domain/reservation-chat";
+import { reviveReservationChatThread } from "@/domain/reservation-chat-persistence";
 import { isReservationRequestAwaitingOwnerDecision } from "@/domain/reservation-request";
 import { routes } from "@/lib/routes";
 
@@ -101,8 +106,79 @@ export function ReservationChatDashboard() {
       const guestItems = listGuestReservationChatDashboardItems(user.email).filter(
         (item) => !ownedSpaceId || item.spaceId !== ownedSpaceId,
       );
+      const enrichedGuestItems = await Promise.all(
+        guestItems.map(async (item) => {
+          const result = await fetchReservationRequestThread({
+            spaceId: item.spaceId,
+            guestEmail: user.email,
+            markRead: false,
+          });
+          if (!result.ok) {
+            return item;
+          }
+          const stored = reviveReservationChatThread(result.request.thread);
+          if (!stored) {
+            return item;
+          }
+          const messages = stored.messages;
+          const lastMessage = messages[messages.length - 1];
+          const lastMessageAt =
+            lastMessage?.createdAt.toISOString() ||
+            stored.lastActivityAt.toISOString();
+          const decision =
+            result.request.ownerDecision ?? stored.ownerDecision ?? null;
+          const hasUnreadMessaging = hasUnreadReservationMessaging({
+            messages: messages.map((message) => ({
+              role: message.role,
+              createdAt: message.createdAt.toISOString(),
+              text: message.text,
+              showReservationConfirmedSummary:
+                message.showReservationConfirmedSummary,
+            })),
+            peerRole: "restaurant",
+            lastReadAt: result.request.guestLastReadAt,
+            ownerDecision: decision,
+          });
+          const unreadPeerCount = listUnreadPeerMessagesFromThread({
+            messages: messages.map((message) => ({
+              role: message.role,
+              createdAt: message.createdAt.toISOString(),
+              text: message.text,
+            })),
+            peerRole: "restaurant",
+            lastReadAt: result.request.guestLastReadAt,
+            spaceId: stored.spaceId,
+            spaceName: stored.spaceName,
+            asOwner: false,
+            guestEmail: result.request.guestEmail,
+            senderNickname: stored.spaceName,
+          }).length;
+          return {
+            ...item,
+            lastMessageAt,
+            lastMessagePreview: reservationChatPreviewFromMessage({
+              text: lastMessage?.text ?? "",
+              showReservationSummary: lastMessage?.showReservationSummary,
+              showReservationConfirmedSummary:
+                lastMessage?.showReservationConfirmedSummary,
+            }),
+            guestNickname:
+              stored.applicantNickname.trim() ||
+              result.request.guestNickname ||
+              item.guestNickname,
+            hasUnreadMessaging,
+            hasUnread: !hasUnreadMessaging && unreadPeerCount > 0,
+            isPendingDecision:
+              isReservationRequestAwaitingOwnerDecision(result.request),
+          } satisfies ReservationChatDashboardItem;
+        }),
+      );
+      if (cancelled) {
+        return;
+      }
+
       const merged = new Map<string, ReservationChatDashboardItem>();
-      for (const item of guestItems) {
+      for (const item of enrichedGuestItems) {
         merged.set(item.id, item);
       }
 
@@ -119,16 +195,27 @@ export function ReservationChatDashboard() {
               lastMessage.createdAt) ||
             request.thread.lastActivityAt ||
             request.requestedAt;
-          const preview = reservationChatPreviewFromText(
-            typeof lastMessage?.text === "string" ? lastMessage.text : "",
-          );
+          const preview = reservationChatPreviewFromMessage({
+            text:
+              typeof lastMessage?.text === "string" ? lastMessage.text : "",
+            showReservationSummary: Boolean(
+              lastMessage?.showReservationSummary,
+            ),
+            showReservationConfirmedSummary: Boolean(
+              lastMessage?.showReservationConfirmedSummary,
+            ),
+          });
+          const mappedMessages = messages.map((message) => ({
+            role: typeof message.role === "string" ? message.role : "",
+            createdAt:
+              typeof message.createdAt === "string" ? message.createdAt : "",
+            text: typeof message.text === "string" ? message.text : "",
+            showReservationConfirmedSummary: Boolean(
+              message.showReservationConfirmedSummary,
+            ),
+          }));
           const unreadPeerCount = listUnreadPeerMessagesFromThread({
-            messages: messages.map((message) => ({
-              role: typeof message.role === "string" ? message.role : "",
-              createdAt:
-                typeof message.createdAt === "string" ? message.createdAt : "",
-              text: typeof message.text === "string" ? message.text : "",
-            })),
+            messages: mappedMessages,
             peerRole: "guest",
             lastReadAt: request.ownerLastReadAt ?? request.ownerSeenAt,
             spaceId: request.spaceId,
@@ -137,8 +224,20 @@ export function ReservationChatDashboard() {
             guestEmail: request.guestEmail,
             senderNickname: request.guestNickname,
           }).length;
+          const hasUnreadMessaging = hasUnreadReservationMessaging({
+            messages: mappedMessages,
+            peerRole: "guest",
+            lastReadAt: request.ownerLastReadAt ?? request.ownerSeenAt,
+            ownerDecision: request.ownerDecision,
+          });
+          const awaiting = isReservationRequestAwaitingOwnerDecision(request);
+          // Pre-approve unread only → “새 예약”. Post-approve (incl. after
+          // session end) stays on hasUnreadMessaging → “새 메세지”.
           const hasUnread =
-            !request.ownerSeenAt || unreadPeerCount > 0;
+            !hasUnreadMessaging &&
+            request.ownerDecision !== "approved" &&
+            ((!request.ownerSeenAt && awaiting) ||
+              (awaiting && unreadPeerCount > 0));
           const item: ReservationChatDashboardItem = {
             id: `owner:${request.id}`,
             spaceId: request.spaceId,
@@ -149,8 +248,8 @@ export function ReservationChatDashboard() {
             guestEmail: request.guestEmail,
             guestNickname: request.guestNickname,
             hasUnread,
-            isPendingDecision:
-              isReservationRequestAwaitingOwnerDecision(request),
+            hasUnreadMessaging,
+            isPendingDecision: awaiting,
           };
           const existing = merged.get(item.id);
           if (
@@ -242,15 +341,13 @@ export function ReservationChatDashboard() {
                       {formatDashboardTime(item.lastMessageAt)}
                     </time>
                   </div>
-                  <p className="flex min-w-0 items-baseline overflow-hidden text-xs text-rsvd-text-muted">
+                  <p className="min-w-0 truncate text-xs text-rsvd-text-muted">
                     {previewPrefix ? (
-                      <span className="rsvd-status-blink shrink-0 text-rsvd-danger">
+                      <span className="rsvd-status-blink text-rsvd-danger">
                         {previewPrefix}
                       </span>
                     ) : null}
-                    <span className="min-w-0 truncate">
-                      {item.lastMessagePreview}
-                    </span>
+                    <span>{item.lastMessagePreview}</span>
                   </p>
                 </button>
               </li>
