@@ -18,6 +18,7 @@ import {
   appendApprovedReservationMessage,
   fetchReservationRequestThread,
   fetchSpaceReservationOccupancy,
+  saveGuestReservationChatDraft,
   submitGuestReservationCancelFlowStep,
   submitOwnerReservationRejectFlowStep,
   submitReservationOwnerDecision,
@@ -420,6 +421,38 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       applicantNickname: displayNickname,
       ownerDecision,
     });
+
+    // System start/stop (and other pre-submit history) counts as a created chat:
+    // persist to Redis guest inbox so the list shows it while owner stays quiet.
+    if (requestSubmitted || messages.length === 0 || submitInFlightRef.current) {
+      return;
+    }
+    const thread = serializeReservationChatThread({
+      spaceId: space.id,
+      spaceName: space.name,
+      lastActivityAt: new Date(),
+      sessionEndedAt,
+      messages,
+      selectedDate,
+      selectedTime,
+      selectedPartySize,
+      timeConfirmed,
+      partyConfirmed,
+      contactPhone,
+      contactConfirmed,
+      requestSubmitted: false,
+      isReservationActive,
+      applicantNickname: displayNickname,
+      ownerDecision: null,
+    });
+    const timer = window.setTimeout(() => {
+      void saveGuestReservationChatDraft({
+        spaceId: space.id,
+        guestNickname: displayNickname,
+        thread,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
   }, [
     threadReady,
     user?.email,

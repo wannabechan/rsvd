@@ -37,6 +37,27 @@ export async function submitReservationRequest(input: {
   }
 }
 
+/** Sync unsubmitted guest chat history (system start/stop) for the guest list. */
+export async function saveGuestReservationChatDraft(input: {
+  spaceId: string;
+  guestNickname: string;
+  thread: PersistedReservationChatThread;
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/draft", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "예약챗 임시 저장에 실패했습니다." };
+  }
+}
+
 export async function fetchOwnerUnreadReservationRequests(): Promise<
   ApiResult<{ requests: OwnerReservationRequestNotice[] }>
 > {

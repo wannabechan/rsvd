@@ -108,7 +108,7 @@ export function ReservationChatDashboard() {
 
       const merged = new Map<string, ReservationChatDashboardItem>();
 
-      // Redis guest inbox only — never merge local-only remnants into the list.
+      // Redis guest inbox only (incl. draft threads with system history).
       if (guestResult.ok) {
         for (const request of guestResult.requests) {
           if (ownedSpaceId && request.spaceId === ownedSpaceId) {

@@ -399,6 +399,101 @@ export async function upsertReservationRequest(input: {
   return record;
 }
 
+/**
+ * Persist unsubmitted guest reservation-chat history (system start/stop, picker
+ * progress) so the guest list treats it as an existing chat. Does not add the
+ * thread to the owner inbox or raise owner unread notices.
+ */
+export async function upsertGuestReservationChatDraft(input: {
+  spaceId: string;
+  guestEmail: string;
+  guestNickname: string;
+  thread: PersistedReservationChatThread;
+}): Promise<ReservationRequestRecord | null> {
+  const guestEmail = normalizeEmail(input.guestEmail);
+  if (!guestEmail || !input.spaceId.trim()) {
+    return null;
+  }
+
+  const space = await getCatalogSpaceById(input.spaceId.trim());
+  if (!space) {
+    return null;
+  }
+
+  const adminEmail = normalizeEmail(space.adminEmail);
+  if (!adminEmail || adminEmail === guestEmail) {
+    return null;
+  }
+
+  const incomingMessages = input.thread.messages ?? [];
+  if (incomingMessages.length === 0) {
+    return null;
+  }
+
+  const existing = await readThreadRecord(space.id, guestEmail);
+  if (!space.active && !existing) {
+    return null;
+  }
+
+  // Never demote a live submitted or approved open-messaging thread.
+  if (existing && isReservationRequestAwaitingOwnerDecision(existing)) {
+    return existing;
+  }
+  if (existing?.ownerDecision === "approved") {
+    const messagingOpen = isReservationMessagingOpen({
+      ownerDecision: "approved",
+      selectedDate: existing.thread.selectedDate,
+      selectedTime: existing.thread.selectedTime,
+      sessionEndedAt: existing.thread.sessionEndedAt,
+    });
+    if (messagingOpen) {
+      return existing;
+    }
+  }
+
+  const id = reservationRequestId(space.id, guestEmail);
+  const nickname =
+    input.guestNickname.trim() || existing?.guestNickname || guestEmail;
+  const spaceName =
+    space.name.trim() || input.thread.spaceName || existing?.spaceName || "";
+  const lastActivityAt =
+    input.thread.lastActivityAt || new Date().toISOString();
+  const messages = trimReservationChatMessagesToCap(incomingMessages);
+
+  const record: ReservationRequestRecord = {
+    id,
+    spaceId: space.id,
+    spaceName,
+    guestEmail,
+    guestNickname: nickname,
+    requestedAt: existing?.requestedAt ?? lastActivityAt,
+    // Drafts stay owner-seen so a stray inbox link cannot raise a new-request notice.
+    ownerSeenAt: existing?.ownerSeenAt ?? lastActivityAt,
+    ownerLastReadAt: existing?.ownerLastReadAt ?? null,
+    guestLastReadAt: lastActivityAt,
+    ownerDecision: null,
+    thread: {
+      ...input.thread,
+      spaceId: space.id,
+      spaceName,
+      requestSubmitted: false,
+      ownerDecision: null,
+      lastActivityAt,
+      messages,
+      applicantNickname:
+        input.thread.applicantNickname?.trim().slice(0, 40) ||
+        existing?.thread.applicantNickname ||
+        nickname,
+    },
+  };
+
+  const redis = getRedis();
+  await redis.set(threadKey(space.id, guestEmail), record);
+  // Guest list only — owner learns of this chat on real submit.
+  await addInboxIdToKey(guestInboxKey(guestEmail), id);
+  return record;
+}
+
 export async function getReservationRequest(
   spaceId: string,
   guestEmail: string,
