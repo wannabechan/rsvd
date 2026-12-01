@@ -1,24 +1,20 @@
 /**
  * Browser adapter for reservation-chat thread persistence (localStorage).
- * Swappable later for a server/Redis-backed API without changing domain rules.
+ * Submitted chats are owned by Redis — local cache must never re-upload.
  */
 
 import { normalizeEmail } from "@/domain/auth";
 import {
-  hasUnreadReservationMessaging,
-  reservationChatPreviewFromMessage,
-  type ReservationChatDashboardItem,
-} from "@/domain/reservation-chat";
-import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
   serializeReservationChatThread,
-  type PersistedReservationChatThread,
   type ReservationChatThreadState,
 } from "@/domain/reservation-chat-persistence";
-import { submitReservationRequest } from "@/data/reservation-request-client";
 
 const STORAGE_PREFIX = "rsvd:reservation-chat:";
+/** Keep in lockstep with `RESERVATION_CHAT_WIPE_KEY` version suffix in the store. */
+const CLIENT_WIPE_VERSION = "v2026-12-01b";
+const CLIENT_WIPE_FLAG_PREFIX = "rsvd:reservation-chat-client-wipe:";
 
 function storageKey(email: string, spaceId: string): string {
   return `${STORAGE_PREFIX}${normalizeEmail(email)}:${spaceId}`;
@@ -65,17 +61,42 @@ function isIdleEmptyThread(thread: ReservationChatThreadState): boolean {
   );
 }
 
+/**
+ * One-shot: drop every cached reservation-chat thread after a server wipe
+ * version bump so desktop remnants cannot reappear or re-seed Redis.
+ */
+export function ensureReservationChatClientWipeOnce() {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const flagKey = `${CLIENT_WIPE_FLAG_PREFIX}${CLIENT_WIPE_VERSION}`;
+  if (window.localStorage.getItem(flagKey)) {
+    return;
+  }
+  clearAllReservationChatThreads();
+  for (const key of listStorageKeys(CLIENT_WIPE_FLAG_PREFIX)) {
+    window.localStorage.removeItem(key);
+  }
+  window.localStorage.setItem(flagKey, new Date().toISOString());
+}
+
 export function readReservationChatThread(
   email: string,
   spaceId: string,
   now: Date = new Date(),
 ): ReservationChatThreadState | null {
+  ensureReservationChatClientWipeOnce();
   const key = storageKey(email, spaceId);
   const thread = reviveReservationChatThread(readJson<unknown>(key, null));
   if (!thread) {
     return null;
   }
   if (isReservationChatThreadExpired(thread, now) || isIdleEmptyThread(thread)) {
+    window.localStorage.removeItem(key);
+    return null;
+  }
+  // Submitted / decided threads belong on Redis — never revive orphans locally.
+  if (thread.requestSubmitted || thread.ownerDecision) {
     window.localStorage.removeItem(key);
     return null;
   }
@@ -86,12 +107,18 @@ export function writeReservationChatThread(
   email: string,
   thread: ReservationChatThreadState,
 ) {
+  ensureReservationChatClientWipeOnce();
   const key = storageKey(email, thread.spaceId);
   if (typeof window === "undefined") {
     return;
   }
-  // Avoid leaving empty PII-bearing shells around after opening chat once.
-  if (isIdleEmptyThread(thread)) {
+  // Redis owns submitted / decided chats — never leave them in localStorage
+  // where a future sync could re-seed the server after a wipe.
+  if (
+    isIdleEmptyThread(thread) ||
+    thread.requestSubmitted ||
+    thread.ownerDecision
+  ) {
     window.localStorage.removeItem(key);
     return;
   }
@@ -125,115 +152,4 @@ export function clearReservationChatThread(email: string, spaceId: string) {
     return;
   }
   window.localStorage.removeItem(storageKey(email, spaceId));
-}
-
-/** Submitted guest threads still held in localStorage (for Redis sync). */
-export function listSubmittedGuestReservationThreads(
-  email: string,
-  now: Date = new Date(),
-): PersistedReservationChatThread[] {
-  const prefix = `${STORAGE_PREFIX}${normalizeEmail(email)}:`;
-  const threads: PersistedReservationChatThread[] = [];
-  for (const key of listStorageKeys(prefix)) {
-    const thread = reviveReservationChatThread(readJson<unknown>(key, null));
-    if (!thread) {
-      continue;
-    }
-    if (
-      isReservationChatThreadExpired(thread, now) ||
-      isIdleEmptyThread(thread)
-    ) {
-      window.localStorage.removeItem(key);
-      continue;
-    }
-    if (!thread.requestSubmitted || thread.messages.length === 0) {
-      continue;
-    }
-    threads.push(serializeReservationChatThread(thread));
-  }
-  return threads;
-}
-
-/** Push local submitted threads to the owner inbox (idempotent). */
-export async function syncSubmittedGuestReservationRequests(input: {
-  email: string;
-  nickname: string;
-}): Promise<void> {
-  const threads = listSubmittedGuestReservationThreads(input.email);
-  for (const thread of threads) {
-    await submitReservationRequest({
-      spaceId: thread.spaceId,
-      guestNickname: input.nickname,
-      thread,
-      markOwnerUnread: false,
-    });
-  }
-}
-
-/** Guest-side chat rows for the profile reservation-chat dashboard. */
-export function listGuestReservationChatDashboardItems(
-  email: string,
-  now: Date = new Date(),
-): ReservationChatDashboardItem[] {
-  const prefix = `${STORAGE_PREFIX}${normalizeEmail(email)}:`;
-  const items: ReservationChatDashboardItem[] = [];
-  for (const key of listStorageKeys(prefix)) {
-    const thread = reviveReservationChatThread(readJson<unknown>(key, null));
-    if (!thread) {
-      continue;
-    }
-    if (
-      isReservationChatThreadExpired(thread, now) ||
-      isIdleEmptyThread(thread)
-    ) {
-      window.localStorage.removeItem(key);
-      continue;
-    }
-    if (thread.messages.length === 0) {
-      continue;
-    }
-    const lastMessage = thread.messages[thread.messages.length - 1];
-    const lastMessageAt =
-      lastMessage?.createdAt.toISOString() ??
-      thread.lastActivityAt.toISOString();
-    const lastRole = lastMessage?.role;
-    // Local cache has no last-read watermark — approximate until server enrich.
-    const hasUnreadMessaging = hasUnreadReservationMessaging({
-      messages: thread.messages.map((message) => ({
-        id: message.id,
-        role: message.role,
-        createdAt: message.createdAt.toISOString(),
-        text: message.text,
-        showReservationConfirmedSummary:
-          message.showReservationConfirmedSummary,
-      })),
-      peerRole: "restaurant",
-      // Treat as unread until the guest opens the thread (server watermark).
-      lastReadAt: null,
-      ownerDecision: thread.ownerDecision,
-    });
-    items.push({
-      id: `guest:${thread.spaceId}`,
-      spaceId: thread.spaceId,
-      spaceName: thread.spaceName,
-      lastMessageAt,
-      lastMessagePreview: reservationChatPreviewFromMessage({
-        text: lastMessage?.text ?? "",
-        showReservationSummary: lastMessage?.showReservationSummary,
-        showReservationConfirmedSummary:
-          lastMessage?.showReservationConfirmedSummary,
-      }),
-      asOwner: false,
-      guestNickname: thread.applicantNickname.trim() || undefined,
-      hasUnread:
-        !hasUnreadMessaging &&
-        thread.ownerDecision !== "approved" &&
-        Boolean(thread.requestSubmitted) &&
-        lastRole === "restaurant",
-      hasUnreadMessaging,
-      isPendingDecision:
-        Boolean(thread.requestSubmitted) && !thread.ownerDecision,
-    });
-  }
-  return items;
 }

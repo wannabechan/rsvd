@@ -9,6 +9,7 @@ import { ReservationContactForm } from "@/components/reservation-chat/reservatio
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
 import { ReservationSummaryCard } from "@/components/reservation-chat/reservation-summary-card";
 import {
+  ensureReservationChatClientWipeOnce,
   readReservationChatThread,
   writeReservationChatThread,
 } from "@/data/reservation-chat-client";
@@ -218,6 +219,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       if (!user?.email) {
         return;
       }
+
+      ensureReservationChatClientWipeOnce();
 
       if (viewingAsOwner && ownerGuestEmail) {
         const result = await fetchReservationRequestThread({

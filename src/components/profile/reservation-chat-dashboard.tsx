@@ -8,9 +8,7 @@ import { useReservationChat } from "@/components/reservation-chat/reservation-ch
 import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
 import {
   clearReservationChatThread,
-  listGuestReservationChatDashboardItems,
-  syncSubmittedGuestReservationRequests,
-  writeReservationChatThread,
+  ensureReservationChatClientWipeOnce,
 } from "@/data/reservation-chat-client";
 import {
   fetchGuestReservationRequestThreads,
@@ -26,7 +24,6 @@ import {
   sortReservationChatDashboardItems,
   type ReservationChatDashboardItem,
 } from "@/domain/reservation-chat";
-import { reviveReservationChatThread } from "@/domain/reservation-chat-persistence";
 import {
   isReservationRequestAwaitingOwnerDecision,
   type ReservationRequestRecord,
@@ -64,8 +61,10 @@ export function ReservationChatDashboard() {
       }
 
       const viewerEmail = normalizeEmail(user.email);
+      // Drop wipe-version local remnants before any list merge / cache write.
+      ensureReservationChatClientWipeOnce();
 
-      // Own-space clear, guest sync, and owner inbox are independent — overlap them.
+      // Own-space clear and inboxes are independent — overlap them.
       const ownedSpaceTask = (async () => {
         if (!(user.ownerVerified || user.canOwnerVerify)) {
           return "";
@@ -93,21 +92,13 @@ export function ReservationChatDashboard() {
         return "";
       })();
 
-      const syncTask = soft
-        ? Promise.resolve()
-        : syncSubmittedGuestReservationRequests({
-            email: user.email,
-            nickname: user.nickname ?? "",
-          });
-
       const guestThreadsTask = fetchGuestReservationRequestThreads();
       const ownerThreadsTask = user.ownerVerified
         ? fetchOwnerReservationRequestThreads()
         : Promise.resolve(null);
 
-      const [ownedSpaceId, , guestResult, ownerResult] = await Promise.all([
+      const [ownedSpaceId, guestResult, ownerResult] = await Promise.all([
         ownedSpaceTask,
-        syncTask,
         guestThreadsTask,
         ownerThreadsTask,
       ]);
@@ -117,8 +108,7 @@ export function ReservationChatDashboard() {
 
       const merged = new Map<string, ReservationChatDashboardItem>();
 
-      // Server guest inbox is source of truth (localStorage alone can be empty
-      // after device switch / cache clear while Redis still has the thread).
+      // Redis guest inbox only — never merge local-only remnants into the list.
       if (guestResult.ok) {
         for (const request of guestResult.requests) {
           if (ownedSpaceId && request.spaceId === ownedSpaceId) {
@@ -128,24 +118,6 @@ export function ReservationChatDashboard() {
           if (!item) {
             continue;
           }
-          const stored = reviveReservationChatThread(request.thread);
-          if (stored) {
-            writeReservationChatThread(user.email, {
-              ...stored,
-              ownerDecision:
-                request.ownerDecision ?? stored.ownerDecision ?? null,
-            });
-          }
-          merged.set(item.id, item);
-        }
-      }
-
-      // Keep in-progress local-only threads that are not yet on the server.
-      const localGuestItems = listGuestReservationChatDashboardItems(
-        user.email,
-      ).filter((item) => !ownedSpaceId || item.spaceId !== ownedSpaceId);
-      for (const item of localGuestItems) {
-        if (!merged.has(item.id)) {
           merged.set(item.id, item);
         }
       }

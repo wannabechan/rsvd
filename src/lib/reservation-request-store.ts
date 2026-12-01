@@ -72,7 +72,7 @@ const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-chat-copy:v3";
 /** Drop reservation chats where guestEmail is the space admin (self-chat). */
 const OWNER_SELF_CHAT_REPAIR_KEY = "rsvd:rr:repair:owner-self-chats:v1";
 /** One-shot wipe of all reservation-chat Redis data for a clean test reset. */
-const RESERVATION_CHAT_WIPE_KEY = "rsvd:rr:wipe-chats:v2026-12-01a";
+const RESERVATION_CHAT_WIPE_KEY = "rsvd:rr:wipe-chats:v2026-12-01b";
 
 function threadKey(spaceId: string, guestEmail: string): string {
   return `${THREAD_PREFIX}${reservationRequestId(spaceId, guestEmail)}`;
@@ -200,7 +200,7 @@ export async function upsertReservationRequest(input: {
   thread: PersistedReservationChatThread;
   /**
    * When true (default), owner notice becomes unread again.
-   * Guest localStorage re-sync should pass false to avoid re-alerting.
+   * Pass false only for non-alerting metadata repairs (never for local re-seed).
    */
   markOwnerUnread?: boolean;
 }): Promise<ReservationRequestRecord | null> {
