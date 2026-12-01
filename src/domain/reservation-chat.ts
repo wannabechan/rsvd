@@ -1340,16 +1340,20 @@ export function buildCompletedReservationRequestMessages(input: {
 
 export function formatReservationSummaryLines(
   fields: ReservationSummaryFields,
+  options?: { omitContactPhone?: boolean },
 ): string[] {
   const name = fields.nickname.trim() || "회원";
-  return [
+  const lines = [
     `· 매장명: ${fields.spaceName}`,
     `· 날짜: ${formatReservationSummaryDate(fields.dateKey)}`,
     `· 시간: ${fields.time}`,
     `· 예약자: ${name}`,
     `· 인원: ${fields.partySize} 명`,
-    `· 연락처: ${fields.contactPhone}`,
   ];
+  if (!options?.omitContactPhone) {
+    lines.push(`· 연락처: ${fields.contactPhone}`);
+  }
+  return lines;
 }
 
 /** Calendar time-table heading for a selected YYYY-MM-DD. */

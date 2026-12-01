@@ -33,7 +33,9 @@ export function ReservationSummaryCard({
   variant = "request",
   cancelled = false,
 }: ReservationSummaryCardProps) {
-  const lines = formatReservationSummaryLines(fields);
+  const lines = formatReservationSummaryLines(fields, {
+    omitContactPhone: cancelled,
+  });
   const isConfirmed = variant === "confirmed";
   // Invert only while parent marks the card active (pending request / live confirm).
   // After cancel-done, both variants return to default surface colors.
