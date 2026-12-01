@@ -228,13 +228,31 @@ export function ReservationDateCalendar({
               }`}
             >
               <span className="relative inline-flex items-center justify-center">
-                {day.getDate()}
+                {isToday ? (
+                  <span className="text-[0.55rem] font-bold leading-none tracking-tight">
+                    TODAY
+                  </span>
+                ) : (
+                  day.getDate()
+                )}
                 {availability === "soldOut" ? (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center text-[1.05rem] font-medium leading-none text-rsvd-danger"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center text-current"
                   >
-                    ×
+                    {/* 140% of prior ~1.05rem mark; 1px stroke; inherits date color */}
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-[1.47rem] w-[1.47rem]"
+                      fill="none"
+                    >
+                      <path
+                        d="M5 5l14 14M19 5L5 19"
+                        stroke="currentColor"
+                        strokeWidth="1"
+                        strokeLinecap="round"
+                      />
+                    </svg>
                   </span>
                 ) : null}
               </span>
