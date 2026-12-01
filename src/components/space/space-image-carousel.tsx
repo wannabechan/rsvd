@@ -13,10 +13,10 @@ type SpaceImageCarouselProps = {
   /** Detail page shows ←; owner home omits it. */
   showBackLink?: boolean;
   /**
-   * When a visit reservation exists for this space, show the main logo
-   * instead of ← (same color/opacity; still goes home).
+   * When a visit reservation exists for this space, show “reserved”
+   * instead of ← (same color/opacity; store-name font; still goes home).
    */
-  backLinkVariant?: "arrow" | "logo";
+  backLinkVariant?: "arrow" | "reserved";
   /** Owner home hides the top-right phone control. */
   showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
@@ -114,21 +114,13 @@ export function SpaceImageCarousel({
           }`}
         >
           {showBackLink ? (
-            backLinkVariant === "logo" ? (
+            backLinkVariant === "reserved" ? (
               <Link
                 href={routes.spaceList}
                 aria-label="홈으로 돌아가기"
-                className="pointer-events-auto inline-flex h-[2.25rem] items-center justify-center opacity-75 drop-shadow"
+                className="pointer-events-auto inline-flex h-[2.25rem] items-center justify-center text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={brandLogos.main}
-                  alt=""
-                  width={800}
-                  height={320}
-                  className="h-[1.35rem] w-auto max-w-[5.5rem] brightness-0 invert"
-                  draggable={false}
-                />
+                reserved
               </Link>
             ) : (
               <Link

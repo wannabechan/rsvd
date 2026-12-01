@@ -42,6 +42,8 @@ export type HeaderChatNotice =
       kind: "upcoming_favorite_reservations";
       /** Distinct spaces with an upcoming approved visit. */
       count: number;
+      /** Present when count === 1 (for “{매장} 예약 완료”). */
+      spaceName: string | null;
       /** Always null — open the profile calendar (reservation list). */
       target: null;
     };
@@ -90,8 +92,15 @@ export function pendingOwnerReservationsNoticeLabel(count: number): string {
   return `대기 예약 ${safeCount}건이 있습니다.`;
 }
 
-export function upcomingFavoriteReservationsNoticeLabel(count: number): string {
+export function upcomingFavoriteReservationsNoticeLabel(
+  count: number,
+  spaceName?: string | null,
+): string {
   const safeCount = Math.max(1, Math.floor(count));
+  if (safeCount === 1) {
+    const name = spaceName?.trim() || "매장";
+    return `${name} 예약 완료`;
+  }
   return `${safeCount}개 단골집 예약중`;
 }
 
@@ -103,7 +112,10 @@ export function labelForHeaderChatNotice(notice: HeaderChatNotice): string {
     return pendingOwnerReservationsNoticeLabel(notice.count);
   }
   if (notice.kind === "upcoming_favorite_reservations") {
-    return upcomingFavoriteReservationsNoticeLabel(notice.count);
+    return upcomingFavoriteReservationsNoticeLabel(
+      notice.count,
+      notice.spaceName,
+    );
   }
   return peerMessagesNoticeLabel(notice.count, notice.senderNickname);
 }
@@ -117,6 +129,8 @@ export function selectHeaderChatNotice(input: {
   unreadPeerMessages: UnreadPeerMessageItem[];
   pendingOwnerReservationCount?: number;
   upcomingFavoriteReservationCount?: number;
+  /** Space name when upcomingFavoriteReservationCount === 1. */
+  upcomingFavoriteSpaceName?: string | null;
 }): HeaderChatNotice | null {
   const requests = [...input.unreadReservationRequests].sort(
     (a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt),
@@ -185,6 +199,10 @@ export function selectHeaderChatNotice(input: {
     return {
       kind: "upcoming_favorite_reservations",
       count: upcoming,
+      spaceName:
+        upcoming === 1
+          ? (input.upcomingFavoriteSpaceName?.trim() || "매장")
+          : null,
       target: null,
     };
   }

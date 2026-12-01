@@ -3,15 +3,13 @@
  * Keep free of React/Next/DOM.
  */
 
+import { loyaltyIndexDisplayForRecord } from "@/domain/loyalty-index";
 import {
   hasGuestCancelDoneAfterMessage,
   reservationSlotStartsAt,
 } from "@/domain/reservation-chat";
 import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
-
-/** Placeholder until loyalty scoring ships. */
-export const DEFAULT_RSVD_LOYALTY_INDEX = 10;
 
 export type SpaceGuestReservationHoursSummary = {
   upcomingLine: string;
@@ -73,10 +71,12 @@ function formatReservationCountLine(count: number): string {
 }
 
 function formatLoyaltyIndexLine(
-  index: number = DEFAULT_RSVD_LOYALTY_INDEX,
+  spaceName: string,
+  indexDisplay: string,
 ): string {
-  const value = Number.isFinite(index) ? index : DEFAULT_RSVD_LOYALTY_INDEX;
-  return `rsvd.단골지수 ${value.toFixed(1)}`;
+  const name = spaceName.trim() || "매장";
+  const display = indexDisplay.trim() || "10.0";
+  return `${name}과 나 사이의 단골지수 ${display}`;
 }
 
 function listStandingConfirmedVisits(
@@ -151,11 +151,12 @@ export function buildSpaceGuestReservationHoursSummary(
 
   // Prefer confirmed-card count; fall back to the live upcoming booking.
   const reservationCount = Math.max(1, visits.length);
+  const loyaltyDisplay = loyaltyIndexDisplayForRecord(record, now);
 
   return {
     upcomingLine,
     lastVisitLine: formatLastVisitLine(lastVisitDateKey),
     reservationCountLine: formatReservationCountLine(reservationCount),
-    loyaltyIndexLine: formatLoyaltyIndexLine(),
+    loyaltyIndexLine: formatLoyaltyIndexLine(upcoming.spaceName, loyaltyDisplay),
   };
 }

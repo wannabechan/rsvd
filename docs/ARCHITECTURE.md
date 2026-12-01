@@ -43,3 +43,4 @@ Use `src/lib/routes.ts` for all in-app paths (`/space`, `/space/:id`, …). The 
 
 - Colors: `docs/RSVD_COLOR_SYSTEM.md` and `.cursor/rules/rsvd-color-system.mdc`
 - Likes vs reservers: `.cursor/rules/rsvd-domain-semantics.mdc`
+- Guest↔space 단골지수: `docs/LOYALTY_INDEX.md` (`src/domain/loyalty-index.ts`)

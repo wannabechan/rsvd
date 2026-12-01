@@ -1942,17 +1942,24 @@ export async function getHeaderChatNoticeForUser(input: {
     );
   }
 
-  const upcomingFavoriteReservationCount = new Set(
-    listUpcomingApprovedGuestReservations(guestRecords).map(
-      (row) => row.spaceId,
-    ),
-  ).size;
+  const upcomingFavorites = listUpcomingApprovedGuestReservations(guestRecords);
+  const upcomingFavoriteSpaceIds = [
+    ...new Set(upcomingFavorites.map((row) => row.spaceId)),
+  ];
+  const upcomingFavoriteReservationCount = upcomingFavoriteSpaceIds.length;
+  const upcomingFavoriteSpaceName =
+    upcomingFavoriteReservationCount === 1
+      ? (upcomingFavorites.find(
+          (row) => row.spaceId === upcomingFavoriteSpaceIds[0],
+        )?.spaceName ?? null)
+      : null;
 
   return selectHeaderChatNotice({
     unreadReservationRequests,
     unreadPeerMessages,
     pendingOwnerReservationCount,
     upcomingFavoriteReservationCount,
+    upcomingFavoriteSpaceName,
   });
 }
 

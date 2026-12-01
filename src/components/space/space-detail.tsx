@@ -213,7 +213,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         phoneHref={phoneHref}
         onPhoneClick={!isLoggedIn ? openPhone : undefined}
         showBackLink={isLoggedIn}
-        backLinkVariant={hasUpcomingReservation ? "logo" : "arrow"}
+        backLinkVariant={hasUpcomingReservation ? "reserved" : "arrow"}
         showPhone
       />
 
