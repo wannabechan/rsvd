@@ -1186,6 +1186,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                 <button
                   type="button"
                   disabled={
+                    sharedSlotChipDisabled ||
+                    (!viewingAsOwner && cancelFlowPending)
+                  }
+                  aria-disabled={
                     viewingAsOwner ||
                     sharedSlotChipDisabled ||
                     cancelFlowPending
@@ -1193,6 +1197,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                   aria-label={`공유 예약 ${sharedSlotChipLabel}`}
                   onClick={handleSharedSlotChipClick}
                   className={`inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
+                    viewingAsOwner ? "pointer-events-none" : ""
+                  } ${
                     cancelFlowActive
                       ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger"
                       : "border-rsvd-border bg-rsvd-surface text-rsvd-brand"
@@ -1213,7 +1219,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                     }}
                   />
                   <span className="truncate">{sharedSlotChipLabel}</span>
-                  <IconClose className="h-3 w-3 shrink-0 opacity-80" />
+                  {viewingAsOwner ? null : (
+                    <IconClose className="h-3 w-3 shrink-0 opacity-80" />
+                  )}
                 </button>
               </div>
             ) : null}

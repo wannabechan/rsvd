@@ -49,15 +49,19 @@ export function ReservationChatDashboard() {
 
   useEffect(() => {
     let cancelled = false;
+    let initialLoadDone = false;
 
-    async function load() {
+    async function load(options?: { soft?: boolean }) {
       if (!user?.email) {
         setItems([]);
         setLoading(false);
         return;
       }
 
-      setLoading(true);
+      const soft = Boolean(options?.soft) && initialLoadDone;
+      if (!soft) {
+        setLoading(true);
+      }
 
       const viewerEmail = normalizeEmail(user.email);
 
@@ -89,10 +93,12 @@ export function ReservationChatDashboard() {
         return "";
       })();
 
-      const syncTask = syncSubmittedGuestReservationRequests({
-        email: user.email,
-        nickname: user.nickname ?? "",
-      });
+      const syncTask = soft
+        ? Promise.resolve()
+        : syncSubmittedGuestReservationRequests({
+            email: user.email,
+            nickname: user.nickname ?? "",
+          });
 
       const guestThreadsTask = fetchGuestReservationRequestThreads();
       const ownerThreadsTask = user.ownerVerified
@@ -221,13 +227,35 @@ export function ReservationChatDashboard() {
       }
       setItems(sortReservationChatDashboardItems([...merged.values()]));
       setLoading(false);
+      initialLoadDone = true;
     }
 
     void load();
+
+    // Keep “새 메세지” current while sitting on the list (header notices are off on profile).
+    const pollTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      void load({ soft: true });
+    }, 5_000);
+
+    function onVisible() {
+      if (document.hidden) {
+        return;
+      }
+      void load({ soft: true });
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+
     return () => {
       cancelled = true;
+      window.clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
     };
-  }, [user?.email, user?.ownerVerified]);
+  }, [user?.email, user?.ownerVerified, user?.canOwnerVerify, user?.nickname]);
 
   if (!isReady || !isLoggedIn || !showProfileBody) {
     return (

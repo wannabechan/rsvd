@@ -3,6 +3,8 @@
  * Keep free of React/Next/DOM.
  */
 
+import { reservationUnreadFloorMs } from "@/domain/reservation-chat";
+
 export type HeaderChatNoticeTarget = {
   spaceId: string;
   spaceName: string;
@@ -173,8 +175,7 @@ export function listUnreadPeerMessagesFromThread(input: {
   guestEmail: string;
   senderNickname: string;
 }): UnreadPeerMessageItem[] {
-  const lastReadMs = input.lastReadAt ? Date.parse(input.lastReadAt) : 0;
-  const floor = Number.isFinite(lastReadMs) ? lastReadMs : 0;
+  const floor = reservationUnreadFloorMs(input.lastReadAt, input.messages);
   const items: UnreadPeerMessageItem[] = [];
   for (const message of input.messages) {
     if (message.role !== input.peerRole) {

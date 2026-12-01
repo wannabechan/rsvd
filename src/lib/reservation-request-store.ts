@@ -601,31 +601,48 @@ export async function markReservationRequestSeen(input: {
     return null;
   }
 
+  // Re-read immediately before write so concurrent appends are not clobbered.
   const record = await readThreadRecord(space.id, guestEmail);
   if (!record) {
     return null;
   }
 
-  const nowMs = Date.now();
   const latestMs = latestThreadMessageMs(record.thread.messages);
+  const watermarkMs = latestMs > 0 ? latestMs : Date.now();
   const prevReadMs = record.ownerLastReadAt
     ? Date.parse(record.ownerLastReadAt)
     : 0;
-  // Skip only when already caught up past every row (open-chat poll churn).
-  // Never skip just because we wrote recently — a peer can land inside that window.
+  // Skip only when already pinned to the tip. If watermark drifted ahead of
+  // the tip (legacy wall-clock mark-read), clamp it back down.
   if (
     record.ownerSeenAt &&
     Number.isFinite(prevReadMs) &&
-    prevReadMs >= latestMs
+    prevReadMs === watermarkMs
   ) {
     return record;
   }
-  // Cover slightly future-skewed createdAt from client clocks / clamp.
-  const watermarkIso = new Date(Math.max(nowMs, latestMs)).toISOString();
+  const watermarkIso = new Date(watermarkMs).toISOString();
+  const fresh = await readThreadRecord(space.id, guestEmail);
+  if (!fresh) {
+    return null;
+  }
+  const freshLatestMs = latestThreadMessageMs(fresh.thread.messages);
+  const freshWatermarkMs = freshLatestMs > 0 ? freshLatestMs : watermarkMs;
+  const freshWatermarkIso = new Date(freshWatermarkMs).toISOString();
+  const freshPrevReadMs = fresh.ownerLastReadAt
+    ? Date.parse(fresh.ownerLastReadAt)
+    : 0;
+  if (
+    fresh.ownerSeenAt &&
+    Number.isFinite(freshPrevReadMs) &&
+    freshPrevReadMs === freshWatermarkMs
+  ) {
+    return fresh;
+  }
   const updated: ReservationRequestRecord = {
-    ...record,
-    ownerSeenAt: record.ownerSeenAt ?? watermarkIso,
-    ownerLastReadAt: watermarkIso,
+    ...fresh,
+    ownerSeenAt: fresh.ownerSeenAt ?? freshWatermarkIso,
+    ownerLastReadAt: freshWatermarkIso,
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
   return updated;
@@ -636,25 +653,42 @@ export async function markReservationRequestReadByGuest(input: {
   spaceId: string;
 }): Promise<ReservationRequestRecord | null> {
   const guestEmail = normalizeEmail(input.guestEmail);
-  const record = await readThreadRecord(input.spaceId.trim(), guestEmail);
+  const spaceId = input.spaceId.trim();
+  const record = await readThreadRecord(spaceId, guestEmail);
   if (!record || record.guestEmail !== guestEmail) {
     return null;
   }
-  const nowMs = Date.now();
   const latestMs = latestThreadMessageMs(record.thread.messages);
+  const watermarkMs = latestMs > 0 ? latestMs : Date.now();
   const prevReadMs = record.guestLastReadAt
     ? Date.parse(record.guestLastReadAt)
     : 0;
-  if (Number.isFinite(prevReadMs) && prevReadMs >= latestMs) {
+  if (Number.isFinite(prevReadMs) && prevReadMs === watermarkMs) {
     return record;
   }
-  const watermarkIso = new Date(Math.max(nowMs, latestMs)).toISOString();
+  // Re-read tip before write — avoid wiping a concurrent peer append.
+  const fresh = await readThreadRecord(spaceId, guestEmail);
+  if (!fresh || fresh.guestEmail !== guestEmail) {
+    return null;
+  }
+  const freshLatestMs = latestThreadMessageMs(fresh.thread.messages);
+  const freshWatermarkMs = freshLatestMs > 0 ? freshLatestMs : watermarkMs;
+  const freshWatermarkIso = new Date(freshWatermarkMs).toISOString();
+  const freshPrevReadMs = fresh.guestLastReadAt
+    ? Date.parse(fresh.guestLastReadAt)
+    : 0;
+  if (
+    Number.isFinite(freshPrevReadMs) &&
+    freshPrevReadMs === freshWatermarkMs
+  ) {
+    return fresh;
+  }
   const updated: ReservationRequestRecord = {
-    ...record,
-    guestLastReadAt: watermarkIso,
+    ...fresh,
+    guestLastReadAt: freshWatermarkIso,
   };
-  await getRedis().set(threadKey(record.spaceId, guestEmail), updated);
-  await addInboxIdToKey(guestInboxKey(guestEmail), record.id);
+  await getRedis().set(threadKey(fresh.spaceId, guestEmail), updated);
+  await addInboxIdToKey(guestInboxKey(guestEmail), fresh.id);
   return updated;
 }
 
@@ -752,17 +786,16 @@ export async function appendApprovedReservationChatMessage(input: {
   }
 
   const nowMs = Date.now();
-  // Clamp client clocks so forged timestamps cannot reshuffle history wildly.
-  const safeCreatedMs = Math.min(
-    Math.max(createdMs, nowMs - 60_000),
-    nowMs + 5_000,
-  );
-  const nowIso = new Date(nowMs).toISOString();
+  const latestMs = latestThreadMessageMs(existing);
+  // Server clock only — client createdAt must not land behind a peer's
+  // read watermark (which previously used wall-clock now).
+  const safeCreatedMs = Math.max(nowMs, latestMs + 1);
+  const createdIso = new Date(safeCreatedMs).toISOString();
   const thread: PersistedReservationChatThread = {
     ...authz.record.thread,
     spaceId: authz.spaceId,
     spaceName: authz.spaceName,
-    lastActivityAt: nowIso,
+    lastActivityAt: createdIso,
     requestSubmitted: true,
     isReservationActive: false,
     ownerDecision: "approved",
@@ -772,7 +805,7 @@ export async function appendApprovedReservationChatMessage(input: {
         id: input.message.id.trim().slice(0, 80),
         role: expectedRole,
         text,
-        createdAt: new Date(safeCreatedMs).toISOString(),
+        createdAt: createdIso,
       },
     ]),
   };
@@ -781,9 +814,13 @@ export async function appendApprovedReservationChatMessage(input: {
     ...authz.record,
     spaceName: authz.spaceName,
     ownerDecision: "approved",
-    ownerSeenAt: authz.record.ownerSeenAt ?? nowIso,
-    ownerLastReadAt: input.asOwner ? nowIso : authz.record.ownerLastReadAt,
-    guestLastReadAt: input.asOwner ? authz.record.guestLastReadAt : nowIso,
+    ownerSeenAt: authz.record.ownerSeenAt ?? createdIso,
+    ownerLastReadAt: input.asOwner
+      ? createdIso
+      : authz.record.ownerLastReadAt,
+    guestLastReadAt: input.asOwner
+      ? authz.record.guestLastReadAt
+      : createdIso,
     thread,
   };
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
@@ -847,27 +884,31 @@ export async function applyGuestReservationCancelFlowStep(input: {
     dateKey,
     time,
   });
+  const existing = authz.record.thread.messages ?? [];
+  const createdMs = Math.max(
+    Date.now(),
+    latestThreadMessageMs(existing) + 1,
+  );
+  const createdIso = new Date(createdMs).toISOString();
   const persisted: PersistedChatMessage = {
     id: systemMessage.id,
     role: "system",
     text: systemMessage.text,
-    createdAt: systemMessage.createdAt.toISOString(),
+    createdAt: createdIso,
   };
-  const existing = authz.record.thread.messages ?? [];
   const messages = trimReservationChatMessagesToCap([...existing, persisted]);
-  const nowIso = new Date().toISOString();
 
   if (kind === "done") {
     const updated: ReservationRequestRecord = {
       ...authz.record,
       spaceName: authz.spaceName,
       ownerDecision: null,
-      guestLastReadAt: nowIso,
+      guestLastReadAt: createdIso,
       thread: {
         ...authz.record.thread,
         spaceId: authz.spaceId,
         spaceName: authz.spaceName,
-        lastActivityAt: nowIso,
+        lastActivityAt: createdIso,
         sessionEndedAt: null,
         messages,
         selectedDate: null,
@@ -893,12 +934,12 @@ export async function applyGuestReservationCancelFlowStep(input: {
     ...authz.record,
     spaceName: authz.spaceName,
     ownerDecision: "approved",
-    guestLastReadAt: nowIso,
+    guestLastReadAt: createdIso,
     thread: {
       ...authz.record.thread,
       spaceId: authz.spaceId,
       spaceName: authz.spaceName,
-      lastActivityAt: nowIso,
+      lastActivityAt: createdIso,
       requestSubmitted: true,
       isReservationActive: false,
       ownerDecision: "approved",
@@ -957,13 +998,15 @@ export async function syncApprovedReservationChatThread(input: {
     ),
   };
 
+  const tipMs = latestThreadMessageMs(thread.messages);
+  const tipIso = new Date(tipMs > 0 ? tipMs : Date.now()).toISOString();
   const updated: ReservationRequestRecord = {
     ...authz.record,
     spaceName: authz.spaceName,
     ownerDecision: "approved",
-    ownerSeenAt: authz.record.ownerSeenAt ?? nowIso,
-    ownerLastReadAt: input.asOwner ? nowIso : authz.record.ownerLastReadAt,
-    guestLastReadAt: input.asOwner ? authz.record.guestLastReadAt : nowIso,
+    ownerSeenAt: authz.record.ownerSeenAt ?? tipIso,
+    ownerLastReadAt: input.asOwner ? tipIso : authz.record.ownerLastReadAt,
+    guestLastReadAt: input.asOwner ? authz.record.guestLastReadAt : tipIso,
     thread,
   };
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);

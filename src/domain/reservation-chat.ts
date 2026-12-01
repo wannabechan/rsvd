@@ -688,14 +688,43 @@ export type ReservationMessagingUnreadEvent = {
  * - Guest cancel-flow system rows count even after cancel resets approval.
  * - After approve: confirmed card, day-morning, and peer free-text also count.
  */
+function latestReservationMessageCreatedMs(
+  messages: ReadonlyArray<{ createdAt: string }>,
+): number {
+  let latest = 0;
+  for (const message of messages) {
+    const createdMs = Date.parse(message.createdAt);
+    if (Number.isFinite(createdMs) && createdMs > latest) {
+      latest = createdMs;
+    }
+  }
+  return latest;
+}
+
+/**
+ * Read watermark for unread checks. Wall-clock mark-read can sit ahead of the
+ * tip; clamp to the latest row so the next peer/system message still alarms.
+ */
+export function reservationUnreadFloorMs(
+  lastReadAt: string | null | undefined,
+  messages: ReadonlyArray<{ createdAt: string }>,
+): number {
+  const parsed = lastReadAt ? Date.parse(lastReadAt) : 0;
+  const readFloor = Number.isFinite(parsed) ? parsed : 0;
+  const latestMs = latestReservationMessageCreatedMs(messages);
+  if (latestMs <= 0) {
+    return readFloor;
+  }
+  return Math.min(readFloor, latestMs);
+}
+
 export function listUnreadReservationMessagingEvents(input: {
   messages: ReservationMessagingUnreadMessage[];
   peerRole: "guest" | "restaurant";
   lastReadAt: string | null;
   ownerDecision?: "approved" | "rejected" | null;
 }): ReservationMessagingUnreadEvent[] {
-  const lastReadMs = input.lastReadAt ? Date.parse(input.lastReadAt) : 0;
-  const floor = Number.isFinite(lastReadMs) ? lastReadMs : 0;
+  const floor = reservationUnreadFloorMs(input.lastReadAt, input.messages);
   const events: ReservationMessagingUnreadEvent[] = [];
 
   for (const message of input.messages) {
