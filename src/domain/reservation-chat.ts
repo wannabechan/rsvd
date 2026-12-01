@@ -304,6 +304,18 @@ export function modernizeReservationChatMessageText(
     return reservationRequestSentText(store || spaceHint || "매장", nickname);
   }
 
+  // Legacy cancel ask: "{이름} 님의 {매장} {슬롯} 예약을 취소하시겠습니까?"
+  const legacyCancelAsk =
+    /^(.+?) 님의 (.+?) (\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
+  const cancelAskMatch = trimmed.match(legacyCancelAsk);
+  if (cancelAskMatch) {
+    const legacyName = (cancelAskMatch[1] ?? "").trim() || nickname;
+    const legacyStore =
+      (cancelAskMatch[2] ?? "").trim() || spaceHint || "매장";
+    const legacySlot = (cancelAskMatch[3] ?? "").trim();
+    return `${legacyName} 님께서 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
+  }
+
   return text;
 }
 
@@ -366,6 +378,54 @@ export function isGuestReservationCancelFlowMessageId(
   return typeof id === "string" && id.startsWith("guest-cancel-");
 }
 
+/** Active in-chat prompt for guest cancel buttons under that system row. */
+export function guestCancelPromptStepFromMessageId(
+  id: string | null | undefined,
+): "confirm" | "final" | null {
+  if (typeof id !== "string") {
+    return null;
+  }
+  if (id.startsWith("guest-cancel-ask-")) {
+    return "confirm";
+  }
+  if (id.startsWith("guest-cancel-final_ask-")) {
+    return "final";
+  }
+  return null;
+}
+
+/**
+ * Open cancel-wizard step from thread history (survives leave/re-enter).
+ * Terminal rows (`continue` / `done` / `day_blocked`) clear the step.
+ */
+export function activeGuestCancelUiStepFromMessages(
+  messages: ReadonlyArray<{ id: string }>,
+): "confirm" | "final" | null {
+  let step: "confirm" | "final" | null = null;
+  for (const message of messages) {
+    const id = message.id;
+    if (!isGuestReservationCancelFlowMessageId(id)) {
+      continue;
+    }
+    if (id.startsWith("guest-cancel-ask-")) {
+      step = "confirm";
+      continue;
+    }
+    if (id.startsWith("guest-cancel-final_ask-")) {
+      step = "final";
+      continue;
+    }
+    if (
+      id.startsWith("guest-cancel-continue-") ||
+      id.startsWith("guest-cancel-done-") ||
+      id.startsWith("guest-cancel-day_blocked-")
+    ) {
+      step = null;
+    }
+  }
+  return step;
+}
+
 export const RESERVATION_CANCEL_KEEP_BUTTON_LABEL = "예약 유지";
 export const RESERVATION_CANCEL_PROCEED_BUTTON_LABEL = "예약 취소";
 export const RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL = "취소 확정";
@@ -382,7 +442,7 @@ export function reservationCancelAskText(
   const slot =
     formatSharedReservationSlotChipLabel(dateKey, time) ??
     `${dateKey} ${time}`.trim();
-  return `${name} 님의 ${store} ${slot} 예약을 취소하시겠습니까?`;
+  return `${name} 님께서 ${store} 예약 취소를 희망하시는 게 맞을까요? ${slot} 예약을 취소하시겠습니까?`;
 }
 
 export function reservationCancelContinueText(

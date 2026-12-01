@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { IconClose } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChatSpeakerAvatar } from "@/components/reservation-chat/chat-speaker-avatar";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
@@ -50,6 +51,8 @@ import {
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
   resolveReservationSessionEndedAt,
+  activeGuestCancelUiStepFromMessages,
+  guestCancelPromptStepFromMessageId,
   isReservationChatSelfMessage,
   speakerLabelFor,
   type ChatMessage,
@@ -102,10 +105,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [threadReady, setThreadReady] = useState(false);
   const [applicantNickname, setApplicantNickname] = useState("");
   const [decisionPending, setDecisionPending] = useState(false);
-  /** Guest cancel wizard: null = idle, confirm = 1st ask, final = 2nd ask. */
-  const [cancelUiStep, setCancelUiStep] = useState<"confirm" | "final" | null>(
-    null,
-  );
   const [cancelFlowPending, setCancelFlowPending] = useState(false);
   const sendingRef = useRef(false);
   const imeComposingRef = useRef(false);
@@ -925,16 +924,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const effectiveKind: GuestReservationCancelFlowKind = cutoffBlocked
       ? "day_blocked"
       : kind;
-    const previousStep = cancelUiStep;
     setCancelFlowPending(true);
-    if (effectiveKind === "ask") {
-      setCancelUiStep("confirm");
-    } else if (effectiveKind === "final_ask") {
-      setCancelUiStep("final");
-    } else {
-      // continue | done | day_blocked → leave cancel UI
-      setCancelUiStep(null);
-    }
     const optimistic = createGuestReservationCancelFlowMessage(effectiveKind, {
       nickname: displayNickname,
       spaceName: space.name,
@@ -953,7 +943,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setMessages((current) =>
         current.filter((message) => message.id !== optimistic.id),
       );
-      setCancelUiStep(previousStep);
       setCancelFlowPending(false);
       return;
     }
@@ -1055,8 +1044,19 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     selectedDate,
     now: new Date(nowMs),
   });
+  /** Derived from thread so leave/re-enter (guest or owner) keeps cancel lock. */
+  const cancelUiStep = activeGuestCancelUiStepFromMessages(messages);
   const cancelFlowActive = Boolean(cancelUiStep);
   const composerInputLocked = cancelFlowActive;
+  const activeCancelPromptMessageId =
+    !viewingAsOwner && cancelUiStep
+      ? [...messages]
+          .reverse()
+          .find((message) => {
+            const step = guestCancelPromptStepFromMessageId(message.id);
+            return step === cancelUiStep;
+          })?.id ?? null
+      : null;
 
   // Mid-cancel past day-of cutoff → notice + abort back to maintained booking.
   useEffect(() => {
@@ -1119,6 +1119,21 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               requestSubmitted={requestSubmitted}
               emphasizePendingSummary={emphasizePendingSummary}
               viewingAsOwner={viewingAsOwner}
+              cancelPromptStep={
+                activeCancelPromptMessageId === message.id
+                  ? cancelUiStep
+                  : null
+              }
+              cancelFlowPending={cancelFlowPending}
+              onCancelKeep={() => {
+                void runGuestCancelFlowStep("continue");
+              }}
+              onCancelProceed={() => {
+                void runGuestCancelFlowStep("final_ask");
+              }}
+              onCancelConfirm={() => {
+                void runGuestCancelFlowStep("done");
+              }}
             />
           ))
         )}
@@ -1183,57 +1198,23 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                       : "border-rsvd-border bg-rsvd-surface text-rsvd-brand"
                   }`}
                 >
-                  <img
-                    src={brandLogos.symbolCalendar}
-                    alt=""
-                    width={16}
-                    height={16}
-                    className={`h-4 w-4 shrink-0 object-contain ${
-                      viewingAsOwner || sharedSlotChipDisabled
-                        ? "opacity-50"
-                        : ""
-                    }`}
-                    draggable={false}
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-4 w-4 shrink-0 bg-current"
+                    style={{
+                      maskImage: `url(${brandLogos.symbolCalendar})`,
+                      WebkitMaskImage: `url(${brandLogos.symbolCalendar})`,
+                      maskSize: "contain",
+                      WebkitMaskSize: "contain",
+                      maskRepeat: "no-repeat",
+                      WebkitMaskRepeat: "no-repeat",
+                      maskPosition: "center",
+                      WebkitMaskPosition: "center",
+                    }}
                   />
                   <span className="truncate">{sharedSlotChipLabel}</span>
+                  <IconClose className="h-3 w-3 shrink-0 opacity-80" />
                 </button>
-              </div>
-            ) : null}
-            {!viewingAsOwner && cancelUiStep ? (
-              <div className="mb-2 flex min-h-11 flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={cancelFlowPending}
-                  onClick={() => {
-                    void runGuestCancelFlowStep("continue");
-                  }}
-                  className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-                >
-                  {RESERVATION_CANCEL_KEEP_BUTTON_LABEL}
-                </button>
-                {cancelUiStep === "confirm" ? (
-                  <button
-                    type="button"
-                    disabled={cancelFlowPending}
-                    onClick={() => {
-                      void runGuestCancelFlowStep("final_ask");
-                    }}
-                    className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-                  >
-                    {RESERVATION_CANCEL_PROCEED_BUTTON_LABEL}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={cancelFlowPending}
-                    onClick={() => {
-                      void runGuestCancelFlowStep("done");
-                    }}
-                    className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-danger px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:opacity-90 disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-                  >
-                    {RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL}
-                  </button>
-                )}
               </div>
             ) : null}
             <label className="sr-only" htmlFor="reservation-chat-input">
@@ -1362,6 +1343,11 @@ function ChatBubble({
   requestSubmitted,
   emphasizePendingSummary,
   viewingAsOwner,
+  cancelPromptStep = null,
+  cancelFlowPending = false,
+  onCancelKeep,
+  onCancelProceed,
+  onCancelConfirm,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -1389,6 +1375,11 @@ function ChatBubble({
   requestSubmitted: boolean;
   emphasizePendingSummary: boolean;
   viewingAsOwner: boolean;
+  cancelPromptStep?: "confirm" | "final" | null;
+  cancelFlowPending?: boolean;
+  onCancelKeep?: () => void;
+  onCancelProceed?: () => void;
+  onCancelConfirm?: () => void;
 }) {
   const isSelf = isReservationChatSelfMessage(message.role, viewingAsOwner);
   const speakerLabel = speakerLabelFor(message.role, spaceName, nickname);
@@ -1445,6 +1436,37 @@ function ChatBubble({
           }`}
         >
           {message.text}
+        </div>
+      ) : null}
+      {cancelPromptStep ? (
+        <div className="mt-2 flex max-w-[82%] flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={cancelFlowPending}
+            onClick={onCancelKeep}
+            className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+          >
+            {RESERVATION_CANCEL_KEEP_BUTTON_LABEL}
+          </button>
+          {cancelPromptStep === "confirm" ? (
+            <button
+              type="button"
+              disabled={cancelFlowPending}
+              onClick={onCancelProceed}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              {RESERVATION_CANCEL_PROCEED_BUTTON_LABEL}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={cancelFlowPending}
+              onClick={onCancelConfirm}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-danger px-3.5 text-sm font-medium text-rsvd-on-brand transition hover:opacity-90 disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              {RESERVATION_CANCEL_CONFIRM_BUTTON_LABEL}
+            </button>
+          )}
         </div>
       ) : null}
       {hasText ? (

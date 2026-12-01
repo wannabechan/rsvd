@@ -99,53 +99,51 @@ export function SpaceList({ spaces }: SpaceListProps) {
               aria-label="rsvd.에서 사랑받는 매장들"
               className="mt-[30px]"
             >
-              <div className="mt-[3px] flex min-h-8 items-center justify-between gap-2">
-                {lovedSearchOpen ? (
-                  <>
-                    <label className="sr-only" htmlFor="loved-spaces-search">
-                      매장 이름 또는 주소 검색
-                    </label>
-                    <input
-                      ref={lovedSearchInputRef}
-                      id="loved-spaces-search"
-                      type="search"
-                      value={lovedSearchQuery}
-                      onChange={(event) =>
-                        setLovedSearchQuery(event.target.value)
-                      }
-                      placeholder="매장명·주소 검색"
-                      autoComplete="off"
-                      enterKeyHint="search"
-                      className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-medium text-rsvd-text outline-none placeholder:font-normal placeholder:text-rsvd-text-muted"
-                    />
-                    <button
-                      type="button"
-                      aria-label="검색 닫기"
-                      onClick={closeLovedSearch}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
-                    >
-                      <IconClose className="h-4 w-4" />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <h2
-                      id="loved-spaces-heading"
-                      className="min-w-0 text-sm font-medium text-rsvd-text"
-                    >
-                      rsvd.에서 사랑받는 매장들
-                    </h2>
-                    <button
-                      type="button"
-                      aria-label="매장 검색"
-                      onClick={() => setLovedSearchOpen(true)}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
-                    >
-                      <IconSearch className="h-4 w-4" />
-                    </button>
-                  </>
-                )}
-              </div>
+              {lovedSearchOpen ? (
+                <div className="mt-[3px] flex items-end gap-2">
+                  <label className="sr-only" htmlFor="loved-spaces-search">
+                    매장 이름 또는 주소 검색
+                  </label>
+                  <input
+                    ref={lovedSearchInputRef}
+                    id="loved-spaces-search"
+                    type="text"
+                    value={lovedSearchQuery}
+                    onChange={(event) =>
+                      setLovedSearchQuery(event.target.value)
+                    }
+                    placeholder="매장명·주소 검색"
+                    autoComplete="off"
+                    enterKeyHint="search"
+                    className="min-h-11 min-w-0 flex-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-snug text-rsvd-text outline-none placeholder:text-rsvd-text-muted"
+                  />
+                  <button
+                    type="button"
+                    aria-label="검색 닫기"
+                    onClick={closeLovedSearch}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-rsvd-text transition hover:bg-rsvd-tint"
+                  >
+                    <IconClose className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-[3px] flex min-h-8 items-center justify-between gap-2">
+                  <h2
+                    id="loved-spaces-heading"
+                    className="min-w-0 text-sm font-medium text-rsvd-text"
+                  >
+                    rsvd.에서 사랑받는 매장들
+                  </h2>
+                  <button
+                    type="button"
+                    aria-label="매장 검색"
+                    onClick={() => setLovedSearchOpen(true)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
+                  >
+                    <IconSearch className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
               <div className="mt-[17px]">
                 {filteredOtherSpaces.length === 0 ? (
                   <p className="text-sm text-rsvd-text-muted">
@@ -175,7 +173,9 @@ export function SpaceList({ spaces }: SpaceListProps) {
           </div>
         ) : null}
       </div>
-      <FloatingAddButton attention={needsFavoriteAttention} />
+      {lovedSearchOpen ? null : (
+        <FloatingAddButton attention={needsFavoriteAttention} />
+      )}
     </>
   );
 }
