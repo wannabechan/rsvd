@@ -116,8 +116,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const ignoreDraftUntilRef = useRef(0);
   /** Keep focus through send-button pointerdown → click on iOS. */
   const retainFocusUntilRef = useRef(0);
+  const ownerDecisionRef = useRef<ReservationOwnerDecision | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    ownerDecisionRef.current = ownerDecision;
+  }, [ownerDecision]);
 
   function keepInputFocused() {
     const node = inputRef.current;
@@ -417,17 +422,20 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     let cancelled = false;
     let lastMarkReadAt = 0;
     let knownRemoteCount = 0;
-    // While a request is still awaiting owner decision, guest mark-read full-record
-    // writes can race and wipe a concurrent approve. Poll without mark-read then.
-    const markReadOnPoll =
-      viewingAsOwner ||
-      ownerDecision === "approved" ||
-      ownerDecision === "rejected";
 
     async function pullServerThread() {
       if (typeof document !== "undefined" && document.hidden) {
         return;
       }
+      // Read latest decision from state each tick — avoid restarting this effect
+      // (and cancelling in-flight pulls) whenever ownerDecision flips.
+      const decisionNow = ownerDecisionRef.current;
+      // While a request is still awaiting owner decision, guest mark-read full-record
+      // writes can race and wipe a concurrent approve. Poll without mark-read then.
+      const markReadOnPoll =
+        viewingAsOwner ||
+        decisionNow === "approved" ||
+        decisionNow === "rejected";
       // Mark-read only when new rows appear or every few seconds — keeps
       // “open chat = read” without rewriting Redis on every 1s poll.
       const shouldMarkRead =
@@ -451,10 +459,27 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       }
       const decision =
         result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
-      setOwnerDecision(decision);
-      // Keep in lockstep with Redis — cancel-done clears requestSubmitted; if we
-      // only null ownerDecision, owner approve/reject presets wrongly reappear.
-      setRequestSubmitted(serverThread.requestSubmitted);
+      setOwnerDecision((prev) => {
+        if (decision) {
+          return decision;
+        }
+        // Guest: don't drop a known decision on a stale pre-upsert snapshot.
+        if (!viewingAsOwner && prev) {
+          return prev;
+        }
+        return decision;
+      });
+      // Guest submit sets requestSubmitted locally before Redis upsert lands.
+      // A poll in that window used to see false, clear the flag, and stop
+      // polling — so owner approve never arrived until re-open. Never regress
+      // guest true→false here; cancel-done clears via applyServerThreadAfterCancel.
+      if (viewingAsOwner) {
+        setRequestSubmitted(serverThread.requestSubmitted);
+      } else {
+        setRequestSubmitted(
+          (prev) => prev || Boolean(serverThread.requestSubmitted),
+        );
+      }
       setIsReservationActive(serverThread.isReservationActive);
       // Never blank booking/contact fields with empty server snapshots — summary
       // cards render from these, and a racey poll after submit was wiping them.
@@ -560,7 +585,6 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     threadReady,
     requestSubmitted,
     viewingAsOwner,
-    ownerDecision,
     ownerGuestEmail,
     user?.email,
     space.id,
@@ -867,6 +891,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         setMessages((local) =>
           mergeChatMessagesById(local, serverThread.messages),
         );
+        setRequestSubmitted(true);
         setSelectedDate((prev) => serverThread.selectedDate ?? prev);
         setSelectedTime((prev) => serverThread.selectedTime ?? prev);
         setSelectedPartySize((prev) =>
