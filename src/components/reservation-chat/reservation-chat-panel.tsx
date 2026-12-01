@@ -58,6 +58,7 @@ import {
   RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER,
   RESERVATION_OWNER_APPROVE_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_BUTTON_LABEL,
+  RESERVATION_OWNER_REJECT_PROCEED_BUTTON_LABEL,
   RESERVATION_OWNER_REJECT_INPUT_PLACEHOLDER,
   RESERVATION_OWNER_WAITING_INPUT_PLACEHOLDER,
   RESERVATION_REQUEST_SUBMIT_ERROR,
@@ -2078,7 +2079,7 @@ function ChatBubble({
                   onClick={onRejectProceed}
                   className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3.5 text-sm font-medium text-rsvd-danger transition hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
                 >
-                  {RESERVATION_CANCEL_PROCEED_BUTTON_LABEL}
+                  {RESERVATION_OWNER_REJECT_PROCEED_BUTTON_LABEL}
                 </button>
               ) : (
                 <button

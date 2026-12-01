@@ -378,14 +378,14 @@ export function modernizeReservationChatMessageText(
 
   // Legacy owner reject ask → single confirm sentence with slot.
   const legacyOwnerRejectAsk =
-    /^(.+?) 운영 상황의 이유로 (.+?) 님(?:께서|의) (?:예약 요청을 거절하시는 게 맞을까요\?(?: 예약 취소를 희망하시는 게 맞을까요\?)? )?(\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
+    /^(.+?) 운영 상황의 이유로 (.+?) 님(?:께서|의) (?:예약 요청을 거절하시는 게 맞을까요\?(?: 예약 취소를 희망하시는 게 맞을까요\?)? )?(\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 (?:취소|거절)하시겠습니까\?$/;
   const ownerRejectAskMatch = trimmed.match(legacyOwnerRejectAsk);
   if (ownerRejectAskMatch) {
     const legacyStore =
       (ownerRejectAskMatch[1] ?? "").trim() || spaceHint || "매장";
     const legacyName = (ownerRejectAskMatch[2] ?? "").trim() || nickname;
     const legacySlot = (ownerRejectAskMatch[3] ?? "").trim();
-    return `${legacyStore} 운영 상황의 이유로 ${legacyName} 님께서 요청하신 ${legacySlot} 예약을 거절하시겠습니까?`;
+    return `${legacyStore} 운영 상황의 이유로 ${legacyName} 님께서 요청하신 ${legacySlot} 예약 거절을 원하실 경우 아래의 <예약 거절> 버튼을 누르고 거절 사유를 선택해주세요.`;
   }
 
   return text;
@@ -809,7 +809,7 @@ export const OWNER_RESERVATION_REJECT_REASONS: ReadonlyArray<{
     label: "재료사정",
     messageLabel: "재료 소진 등의 사정",
   },
-  { id: "other", label: "기타", messageLabel: "기타 사정" },
+  { id: "other", label: "기타", messageLabel: "매장의 부득이한 상황" },
 ];
 
 /** Button label for a reject reason chip. */
@@ -830,11 +830,11 @@ export function ownerRejectReasonMessageLabel(
   reason: OwnerReservationRejectReason | null | undefined,
 ): string {
   if (!reason) {
-    return "기타 사정";
+    return "매장의 부득이한 상황";
   }
   return (
     OWNER_RESERVATION_REJECT_REASONS.find((row) => row.id === reason)
-      ?.messageLabel ?? "기타 사정"
+      ?.messageLabel ?? "매장의 부득이한 상황"
   );
 }
 
@@ -871,7 +871,7 @@ export function reservationOwnerRejectAskText(
   const slot =
     formatSharedReservationSlotChipLabel(dateKey, time) ??
     `${dateKey} ${time}`.trim();
-  return `${store} 운영 상황의 이유로 ${name} 님께서 요청하신 ${slot} 예약을 거절하시겠습니까?`;
+  return `${store} 운영 상황의 이유로 ${name} 님께서 요청하신 ${slot} 예약 거절을 원하실 경우 아래의 <예약 거절> 버튼을 누르고 거절 사유를 선택해주세요.`;
 }
 
 export function reservationOwnerRejectReasonAskText(spaceName: string): string {
@@ -1027,6 +1027,8 @@ export const RESERVATION_REQUEST_SUBMIT_ERROR =
 
 /** Owner preset while a submitted reservation request is still pending. */
 export const RESERVATION_OWNER_REJECT_BUTTON_LABEL = "예약 거절하기";
+/** In-chat proceed under reject-ask (reason picker next). */
+export const RESERVATION_OWNER_REJECT_PROCEED_BUTTON_LABEL = "예약 거절";
 
 /** Owner preset while a submitted reservation request is still pending. */
 export const RESERVATION_OWNER_APPROVE_BUTTON_LABEL = "예약 승인하기";
