@@ -240,10 +240,10 @@ export function ReservationDateCalendar({
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 flex items-center justify-center text-current"
                   >
-                    {/* 190% of prior 1.47rem mark; 1px stroke; inherits date color */}
+                    {/* 200% of prior 2.793rem mark; 1px stroke; inherits date color */}
                     <svg
                       viewBox="0 0 24 24"
-                      className="h-[2.793rem] w-[2.793rem]"
+                      className="h-[5.586rem] w-[5.586rem]"
                       fill="none"
                     >
                       <path
