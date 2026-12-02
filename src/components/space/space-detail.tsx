@@ -15,6 +15,7 @@ import { HeartIcon } from "@/components/ui/heart-icon";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import {
   buildSpaceGuestReservationHoursSummary,
+  buildSpaceLoyaltyIndexLine,
   type SpaceGuestReservationHoursSummary,
 } from "@/domain/space-reservation-summary";
 import {
@@ -48,6 +49,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   const [favoriteBlinking, setFavoriteBlinking] = useState(false);
   const [reservationHoursSummary, setReservationHoursSummary] =
     useState<SpaceGuestReservationHoursSummary | null>(null);
+  const [loyaltyIndexLine, setLoyaltyIndexLine] = useState<string | null>(null);
   const phoneHref = toTelHref(patchedSpace.contact);
   const recentReservers = patchedSpace.recentReservers.slice(
     0,
@@ -87,6 +89,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   useEffect(() => {
     if (!isReady || !isLoggedIn) {
       setReservationHoursSummary(null);
+      setLoyaltyIndexLine(null);
       return;
     }
     let cancelled = false;
@@ -98,6 +101,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
       }
       if (!result.ok) {
         setReservationHoursSummary(null);
+        setLoyaltyIndexLine(null);
         return;
       }
       setReservationHoursSummary(
@@ -106,13 +110,25 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
           patchedSpace.id,
         ),
       );
+      // Owner viewing their own space has no guest loyalty index.
+      if (patchedSpace.viewerOwnsSpace) {
+        setLoyaltyIndexLine(null);
+        return;
+      }
+      setLoyaltyIndexLine(
+        buildSpaceLoyaltyIndexLine(
+          result.requests,
+          patchedSpace.id,
+          patchedSpace.name,
+        ),
+      );
     }
 
     void loadUpcomingForSpace();
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, patchedSpace.id]);
+  }, [isReady, isLoggedIn, patchedSpace.id, patchedSpace.name, patchedSpace.viewerOwnsSpace]);
 
   if (!isReady) {
     return (
@@ -285,7 +301,10 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
       {reservationHoursSummary ? (
         <SpaceReservationHoursBox summary={reservationHoursSummary} />
       ) : (
-        <SpaceHoursBox lines={patchedSpace.weeklyHoursLines} />
+        <SpaceHoursBox
+          lines={patchedSpace.weeklyHoursLines}
+          loyaltyIndexLine={loyaltyIndexLine}
+        />
       )}
 
       <SpaceAddressCopy

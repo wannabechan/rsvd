@@ -85,6 +85,26 @@ function formatLoyaltyIndexLine(
   return `나의 ${name} 단골지수 = ${display}`;
 }
 
+/**
+ * Loyalty line for the hours area regardless of upcoming bookings.
+ * No record yet → base index (10.0).
+ */
+export function buildSpaceLoyaltyIndexLine(
+  records: readonly ReservationRequestRecord[],
+  spaceId: string,
+  spaceName: string,
+  now: Date = new Date(),
+): string {
+  const record = records.find((row) => row.spaceId === spaceId) ?? null;
+  const displayName = spaceName.trim()
+    ? spaceName
+    : (record?.spaceName ?? "매장");
+  return formatLoyaltyIndexLine(
+    displayName,
+    loyaltyIndexDisplayForRecord(record, now),
+  );
+}
+
 /** Calendar-day countdown for thumbnail: `reserved (D-n)` / `reserved (D-Day)`. */
 export function formatReservedCountdownLabel(
   dateKey: string,

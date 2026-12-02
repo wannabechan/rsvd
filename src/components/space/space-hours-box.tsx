@@ -1,10 +1,15 @@
 type SpaceHoursBoxProps = {
   lines: string[];
+  /** Shown below a divider under the hours (non-reserved case). */
+  loyaltyIndexLine?: string | null;
 };
 
 /** Soft gray box: open weekdays + one closed-days summary line. */
-export function SpaceHoursBox({ lines }: SpaceHoursBoxProps) {
-  if (lines.length === 0) {
+export function SpaceHoursBox({ lines, loyaltyIndexLine = null }: SpaceHoursBoxProps) {
+  const loyaltyLine =
+    typeof loyaltyIndexLine === "string" ? loyaltyIndexLine.trim() : "";
+  const hasLoyalty = loyaltyLine.length > 0;
+  if (lines.length === 0 && !hasLoyalty) {
     return null;
   }
 
@@ -19,6 +24,16 @@ export function SpaceHoursBox({ lines }: SpaceHoursBoxProps) {
             {line}
           </li>
         ))}
+        {hasLoyalty && lines.length > 0 ? (
+          <li aria-hidden="true" className="py-[2px]">
+            <hr className="border-0 border-t border-rsvd-border" />
+          </li>
+        ) : null}
+        {hasLoyalty ? (
+          <li className="text-sm leading-relaxed text-rsvd-text">
+            {loyaltyLine}
+          </li>
+        ) : null}
       </ul>
     </section>
   );
