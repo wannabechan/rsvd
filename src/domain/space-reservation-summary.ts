@@ -221,3 +221,25 @@ export function buildSpaceGuestReservationHoursSummary(
     reservedLabel,
   };
 }
+
+/** Inline label after the store name on the 단골집 관리 cards. */
+export function formatLoyaltyIndexInlineLabel(indexDisplay: string): string {
+  const display = indexDisplay.trim() || "10.0";
+  return `단골지수 ${display}`;
+}
+
+/**
+ * Guest↔space loyalty index display (one decimal) for a space.
+ * No record yet → base index (10.0).
+ */
+export function buildSpaceLoyaltyIndexDisplay(
+  records: readonly ReservationRequestRecord[],
+  spaceId: string,
+  now: Date = new Date(),
+): string {
+  const record = records.find((row) => row.spaceId === spaceId) ?? null;
+  return loyaltyIndexDisplayForRecord(record, now);
+}
+
+/** Empty-state copy for the 단골집 관리 page. */
+export const BOOKMARK_EMPTY_MESSAGE = "아직 단골집이 없습니다.";
