@@ -96,6 +96,23 @@ export function IconShuffle({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
+/** Bent arrow into the copy button (previous day -> this day). */
+export function IconCopyArrow({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden
+    >
+      <path d="M6 3v5a4 4 0 0 0 4 4h10" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M15 7l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function IconLock({ className = "h-4 w-4" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>

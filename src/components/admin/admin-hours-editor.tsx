@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { IconCopy, IconPlus } from "@/components/admin/admin-icons";
+import { IconCopy, IconCopyArrow, IconPlus } from "@/components/admin/admin-icons";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   addOneHourToTimeString,
@@ -244,19 +244,22 @@ function DayCard({
   return (
     <section className="rounded-2xl border border-rsvd-border bg-rsvd-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <h2 className="text-sm font-medium text-rsvd-text">
             {WEEKDAY_LABELS[day]}
           </h2>
           {onCopy ? (
-            <button
-              type="button"
-              aria-label="이전 요일 복사"
-              onClick={onCopy}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-rsvd-text-muted hover:bg-rsvd-bg hover:text-rsvd-text"
-            >
-              <IconCopy />
-            </button>
+            <>
+              <IconCopyArrow className="h-3.5 w-3.5 shrink-0 text-rsvd-text-muted" />
+              <button
+                type="button"
+                aria-label="이전 요일 복사"
+                onClick={onCopy}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-rsvd-text-muted hover:bg-rsvd-bg hover:text-rsvd-text"
+              >
+                <IconCopy />
+              </button>
+            </>
           ) : null}
         </div>
         <button
