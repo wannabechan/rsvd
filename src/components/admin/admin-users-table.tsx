@@ -56,7 +56,14 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
       </label>
 
       <div className="overflow-x-auto rounded-2xl border border-rsvd-border bg-rsvd-surface">
-        <table className="min-w-full text-left text-xs md:text-sm">
+        <table className="w-full table-fixed text-left text-xs md:min-w-full md:table-auto md:text-sm">
+          <colgroup className="md:hidden">
+            <col className="w-1/5" />
+            <col className="w-1/5" />
+            <col className="w-1/5" />
+            <col className="w-1/5" />
+            <col className="w-1/5" />
+          </colgroup>
           <thead className="border-b border-rsvd-border text-xs text-rsvd-text-muted">
             <tr>
               {COLUMNS.map((column) => {
@@ -101,16 +108,32 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
               visibleUsers.map((user) => (
                 <tr
                   key={user.id}
-                  className="border-b border-rsvd-border last:border-b-0"
+                  className="h-[3.25rem] border-b border-rsvd-border last:border-b-0 md:h-auto"
                 >
-                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text [overflow-wrap:anywhere]">{user.email}</td>
-                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 whitespace-nowrap text-rsvd-text-muted">
-                    {formatJoinedAt(user.joinedAt)}
+                  <td className="h-[3.25rem] px-2 py-2.5 align-middle md:h-auto md:px-4 md:py-3.5 text-rsvd-text">
+                    <span className="line-clamp-2 [overflow-wrap:anywhere] md:line-clamp-none">
+                      {user.email}
+                    </span>
                   </td>
-                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text">{user.nickname}</td>
-                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">{user.phone}</td>
-                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 font-medium text-rsvd-brand">
-                    {user.grade}
+                  <td className="h-[3.25rem] px-2 py-2.5 align-middle md:h-auto md:px-4 md:py-3.5 text-rsvd-text-muted">
+                    <span className="line-clamp-2 [overflow-wrap:anywhere] md:line-clamp-none">
+                      {formatJoinedAt(user.joinedAt)}
+                    </span>
+                  </td>
+                  <td className="h-[3.25rem] px-2 py-2.5 align-middle md:h-auto md:px-4 md:py-3.5 text-rsvd-text">
+                    <span className="line-clamp-2 md:line-clamp-none">
+                      {user.nickname}
+                    </span>
+                  </td>
+                  <td className="h-[3.25rem] px-2 py-2.5 align-middle md:h-auto md:px-4 md:py-3.5 text-rsvd-text-muted">
+                    <span className="line-clamp-2 [overflow-wrap:anywhere] md:line-clamp-none">
+                      {user.phone}
+                    </span>
+                  </td>
+                  <td className="h-[3.25rem] px-2 py-2.5 align-middle md:h-auto md:px-4 md:py-3.5 font-medium text-rsvd-brand">
+                    <span className="line-clamp-2 md:line-clamp-none">
+                      {user.grade}
+                    </span>
                   </td>
                 </tr>
               ))

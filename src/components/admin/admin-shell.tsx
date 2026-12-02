@@ -37,7 +37,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </Link>
             </div>
           </div>
-          <nav className="flex gap-1 overflow-x-auto p-3 md:flex-col md:overflow-visible">
+          <nav className="hidden gap-1 p-3 md:flex md:flex-col">
             {NAV_ITEMS.map((item) => {
               const active =
                 item.match === "exact"
