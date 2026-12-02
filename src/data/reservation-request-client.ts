@@ -141,6 +141,25 @@ export async function fetchGuestReservationRequestThreads(): Promise<
   }
 }
 
+/** Viewer 단골지수 ranks by spaceId on the 단골집 관리 page. */
+export type BookmarkLoyaltyRanks = Record<string, number>;
+
+export async function fetchBookmarkLoyaltyRanks(): Promise<
+  ApiResult<{ ranks: BookmarkLoyaltyRanks }>
+> {
+  try {
+    const response = await fetch("/api/profile/bookmark-ranks", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{
+      ranks: BookmarkLoyaltyRanks;
+    }>;
+  } catch {
+    return { ok: false, error: "단골지수 순위를 불러오지 못했습니다." };
+  }
+}
+
 export async function fetchReservationRequestThread(input: {
   spaceId: string;
   guestEmail: string;

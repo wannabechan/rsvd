@@ -8,17 +8,26 @@ import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loadin
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { HeartIcon } from "@/components/ui/heart-icon";
-import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
+import {
+  fetchBookmarkLoyaltyRanks,
+  fetchGuestReservationRequestThreads,
+} from "@/data/reservation-request-client";
 import { normalizeInterestRegions } from "@/domain/interest-region";
+import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import {
   hasCompletedReservation,
+  hasInProgressReservation,
+  UNLIKE_IN_PROGRESS_HINT,
   UNLIKE_LOCKED_HINT,
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
 import {
   BOOKMARK_EMPTY_MESSAGE,
   buildSpaceLoyaltyIndexDisplay,
+  formatBookmarkReservationLine,
   formatLoyaltyIndexInlineLabel,
+  formatLoyaltyRankBadgeLabel,
+  sortBookmarkSpacesByLoyalty,
 } from "@/domain/space-reservation-summary";
 import {
   canViewerRegisterSpaceLike,
@@ -57,7 +66,10 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   const [records, setRecords] = useState<ReservationRequestRecord[] | null>(
     null,
   );
-  useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && records !== null));
+  const [ranks, setRanks] = useState<Record<string, number> | null>(null);
+  useEndChromeBodyNavWhen(
+    Boolean(isReady && isLoggedIn && records !== null && ranks !== null),
+  );
 
   useEffect(() => {
     if (isReady && !isLoggedIn) {
@@ -71,9 +83,13 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
     }
     let cancelled = false;
     async function load() {
-      const result = await fetchGuestReservationRequestThreads();
+      const [result, ranksResult] = await Promise.all([
+        fetchGuestReservationRequestThreads(),
+        fetchBookmarkLoyaltyRanks(),
+      ]);
       if (!cancelled) {
         setRecords(result.ok ? result.requests : []);
+        setRanks(ranksResult.ok ? (ranksResult.ranks ?? {}) : {});
       }
     }
     void load();
@@ -82,13 +98,24 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
     };
   }, [isReady, isLoggedIn]);
 
-  if (!isReady || !isLoggedIn || records === null) {
+  if (!isReady || !isLoggedIn || records === null || ranks === null) {
     return <ChromeBodyLoadingMessage />;
   }
+
+  const now = new Date();
+  const upcomingBySpaceId = new Map(
+    listUpcomingApprovedGuestReservations(records, now).map(
+      (row) => [row.spaceId, row] as const,
+    ),
+  );
 
   const favorites = sessionFavoriteIds
     .map((id) => patchedSpaces.find((space) => space.id === id))
     .filter((space): space is SpaceItem => Boolean(space));
+
+  // 단골지수 → 최근 예약 → 최근 like → 가나다 (membership stays session-based,
+  // so un-liked cards keep their slot until the next visit).
+  const sortedFavorites = sortBookmarkSpacesByLoyalty(favorites, records, now);
 
   if (favorites.length === 0) {
     return (
@@ -103,20 +130,32 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
       className="flex flex-col gap-10 bg-rsvd-surface px-4 pb-10 pt-4"
       aria-label="내 단골집"
     >
-      {favorites.map((space) => (
-        <li key={space.id}>
-          <BookmarkSpaceCard
-            space={space}
-            loyaltyLabel={formatLoyaltyIndexInlineLabel(
-              buildSpaceLoyaltyIndexDisplay(records, space.id),
-            )}
-            canUnlike={records.some(
-              (record) =>
-                record.spaceId === space.id && hasCompletedReservation(record),
-            )}
-          />
-        </li>
-      ))}
+      {sortedFavorites.map((space) => {
+        const recordForSpace =
+          records.find((record) => record.spaceId === space.id) ?? null;
+        const completed = hasCompletedReservation(recordForSpace);
+        const inProgress = hasInProgressReservation(recordForSpace, now);
+        const lockHint = !completed
+          ? UNLIKE_LOCKED_HINT
+          : inProgress
+            ? UNLIKE_IN_PROGRESS_HINT
+            : null;
+        return (
+          <li key={space.id}>
+            <BookmarkSpaceCard
+              space={space}
+              loyaltyLabel={formatLoyaltyIndexInlineLabel(
+                buildSpaceLoyaltyIndexDisplay(records, space.id),
+              )}
+              rankLabel={formatLoyaltyRankBadgeLabel(ranks[space.id])}
+              lockHint={lockHint}
+              reservationLine={formatBookmarkReservationLine(
+                upcomingBySpaceId.get(space.id) ?? null,
+              )}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -124,19 +163,26 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
 function BookmarkSpaceCard({
   space,
   loyaltyLabel,
-  canUnlike,
+  rankLabel,
+  lockHint,
+  reservationLine,
 }: {
   space: SpaceItem;
   loyaltyLabel: string;
-  /** False until the first completed reservation — heart stays locked. */
-  canUnlike: boolean;
+  /** Small badge text like `2위`; null hides the badge. */
+  rankLabel: string | null;
+  /**
+   * Non-null locks unlike: first-reservation rule, or reservation in progress.
+   */
+  lockHint: string | null;
+  reservationLine: string;
 }) {
   const router = useRouter();
   const { user } = useAuth();
   const { startChat } = useReservationChat();
   const detailHref = routes.spaceDetail(space.id);
   const isFavorite = Boolean(space.likedByCurrentUser);
-  const unlikeLocked = isFavorite && !canUnlike;
+  const unlikeLocked = isFavorite && lockHint !== null;
   const [busy, setBusy] = useState(false);
   const [blinking, setBlinking] = useState(false);
   const blinkTimerRef = useRef<number | null>(null);
@@ -218,18 +264,29 @@ function BookmarkSpaceCard({
   return (
     <article>
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-baseline gap-2">
-          <Link
-            href={detailHref}
-            className="min-w-0 truncate text-[1.18125rem] font-medium text-rsvd-text"
-            title={space.name}
-            aria-label={`${space.name} 상세 보기`}
-          >
-            {space.name}
-          </Link>
-          <span className="shrink-0 text-sm leading-[1.4625] text-rsvd-text-muted">
-            {loyaltyLabel}
-          </span>
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <Link
+              href={detailHref}
+              className="min-w-0 truncate text-[1.18125rem] font-medium text-rsvd-text"
+              title={space.name}
+              aria-label={`${space.name} 상세 보기`}
+            >
+              {space.name}
+            </Link>
+            <span className="shrink-0 text-sm leading-[1.4625] text-rsvd-text-muted">
+              {loyaltyLabel}
+            </span>
+            {rankLabel ? (
+              // 단골 배지: Peach accent + charcoal (brand badge pair, non-green).
+              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-rsvd-accent px-1.5 py-0.5 text-[0.6875rem] font-medium leading-[1.2] text-rsvd-text">
+                {rankLabel}
+              </span>
+            ) : null}
+          </div>
+          <p className="truncate text-xs leading-[1.2] text-rsvd-text-muted">
+            {reservationLine}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
@@ -239,10 +296,10 @@ function BookmarkSpaceCard({
               onClick={() => {
                 void toggleFavorite();
               }}
-              title={unlikeLocked ? UNLIKE_LOCKED_HINT : undefined}
+              title={unlikeLocked ? (lockHint ?? undefined) : undefined}
               aria-label={
                 unlikeLocked
-                  ? `${space.name} 단골집 해제 불가. ${UNLIKE_LOCKED_HINT}`
+                  ? `${space.name} 단골집 해제 불가. ${lockHint ?? ""}`
                   : isFavorite
                     ? `${space.name} 단골집 해제`
                     : `${space.name} 단골집 저장`

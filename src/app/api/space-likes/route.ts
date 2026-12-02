@@ -4,8 +4,14 @@ import {
   addCatalogSpaceLike,
   removeCatalogSpaceLike,
 } from "@/lib/admin-catalog";
-import { UNLIKE_LOCKED_HINT } from "@/domain/reservation-request";
-import { hasGuestCompletedReservation } from "@/lib/reservation-request-store";
+import {
+  UNLIKE_IN_PROGRESS_HINT,
+  UNLIKE_LOCKED_HINT,
+} from "@/domain/reservation-request";
+import {
+  hasGuestCompletedReservation,
+  hasGuestInProgressReservation,
+} from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
@@ -80,6 +86,14 @@ export async function DELETE(request: Request) {
     if (!(await hasGuestCompletedReservation(spaceId, auth.email))) {
       return NextResponse.json(
         { ok: false, error: UNLIKE_LOCKED_HINT },
+        { status: 403 },
+      );
+    }
+
+    // 현재 예약이 진행 중이면 unlike 불가.
+    if (await hasGuestInProgressReservation(spaceId, auth.email)) {
+      return NextResponse.json(
+        { ok: false, error: UNLIKE_IN_PROGRESS_HINT },
         { status: 403 },
       );
     }

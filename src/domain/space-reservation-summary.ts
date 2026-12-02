@@ -3,7 +3,10 @@
  * Keep free of React/Next/DOM.
  */
 
-import { loyaltyIndexDisplayForRecord } from "@/domain/loyalty-index";
+import {
+  loyaltyIndexDisplayForRecord,
+  loyaltyIndexRawForRecord,
+} from "@/domain/loyalty-index";
 import {
   hasGuestCancelDoneAfterMessage,
   reservationSlotStartsAt,
@@ -12,8 +15,13 @@ import {
   parseDateKey,
   toDateKey,
 } from "@/domain/reservation-availability";
-import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
+import {
+  formatUpcomingReservationSlotLabel,
+  listUpcomingApprovedGuestReservations,
+  type UpcomingGuestReservation,
+} from "@/domain/profile-calendar";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import type { SpaceItem } from "@/domain/space";
 import { visitReviewSlotKey } from "@/domain/visit-review";
 
 export type SpaceGuestReservationHoursSummary = {
@@ -222,10 +230,24 @@ export function buildSpaceGuestReservationHoursSummary(
   };
 }
 
-/** Inline label after the store name on the 단골집 관리 cards. */
+/** Inline score label after the store name on the 단골집 관리 cards. */
 export function formatLoyaltyIndexInlineLabel(indexDisplay: string): string {
   const display = indexDisplay.trim() || "10.0";
   return `단골지수 ${display}`;
+}
+
+/** Small badge text for the loyalty rank (e.g. `2위`). Null when no rank. */
+export function formatLoyaltyRankBadgeLabel(
+  rank: number | null | undefined,
+): string | null {
+  if (
+    typeof rank !== "number" ||
+    !Number.isFinite(rank) ||
+    rank < 1
+  ) {
+    return null;
+  }
+  return `${Math.floor(rank)}위`;
 }
 
 /**
@@ -241,5 +263,62 @@ export function buildSpaceLoyaltyIndexDisplay(
   return loyaltyIndexDisplayForRecord(record, now);
 }
 
+/**
+ * 단골집 관리 ordering: loyalty score (desc) → recent reservation (desc) →
+ * recent like (desc) → store name (가나다, asc).
+ * Scores are raw loyalty values at `now`; no record yet → base index.
+ */
+export function sortBookmarkSpacesByLoyalty(
+  spaces: readonly SpaceItem[],
+  records: readonly ReservationRequestRecord[],
+  now: Date = new Date(),
+): SpaceItem[] {
+  const rawBySpaceId = new Map<string, number>();
+  for (const space of spaces) {
+    const record =
+      records.find((row) => row.spaceId === space.id) ?? null;
+    rawBySpaceId.set(space.id, loyaltyIndexRawForRecord(record, now));
+  }
+  return [...spaces].sort((a, b) => {
+    const aScore = rawBySpaceId.get(a.id) ?? 0;
+    const bScore = rawBySpaceId.get(b.id) ?? 0;
+    if (bScore !== aScore) {
+      return bScore - aScore;
+    }
+    const aReserved = Date.parse(a.lastReservedAt) || 0;
+    const bReserved = Date.parse(b.lastReservedAt) || 0;
+    if (bReserved !== aReserved) {
+      return bReserved - aReserved;
+    }
+    const aLiked = Date.parse(a.lastLikedAt) || 0;
+    const bLiked = Date.parse(b.lastLikedAt) || 0;
+    if (bLiked !== aLiked) {
+      return bLiked - aLiked;
+    }
+    const nameCompared = a.name.localeCompare(b.name, "ko");
+    if (nameCompared !== 0) {
+      return nameCompared;
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
+
 /** Empty-state copy for the 단골집 관리 page. */
 export const BOOKMARK_EMPTY_MESSAGE = "아직 단골집이 없습니다.";
+
+/** Under-store-name copy when the guest has no upcoming reservation. */
+export const BOOKMARK_NO_UPCOMING_RESERVATION_MESSAGE =
+  "예정된 예약이 없습니다.";
+
+/**
+ * Under-store-name reservation status on the 단골집 관리 cards.
+ * Upcoming → `예약중 : 12월 5일 18:00 (2명)` (party suffix omitted when unknown).
+ */
+export function formatBookmarkReservationLine(
+  upcoming: UpcomingGuestReservation | null | undefined,
+): string {
+  if (!upcoming) {
+    return BOOKMARK_NO_UPCOMING_RESERVATION_MESSAGE;
+  }
+  return `예약중 : ${formatUpcomingReservationSlotLabel(upcoming.dateKey, upcoming.time, upcoming.partySize)}`;
+}

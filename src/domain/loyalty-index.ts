@@ -371,3 +371,34 @@ export function loyaltyIndexDisplayForRecord(
     now,
   );
 }
+
+/** Raw (unrounded) loyalty score for one guest↔space record. No record → base. */
+export function loyaltyIndexRawForRecord(
+  record: Pick<ReservationRequestRecord, "thread" | "ownerDecision"> | null | undefined,
+  now: Date = new Date(),
+): number {
+  if (!record) {
+    return LOYALTY_INDEX_BASE;
+  }
+  return computeLoyaltyIndexRaw(listLoyaltyIndexEventsFromRecord(record, now), now);
+}
+
+/**
+ * Rank (1-based) among 단골들 by raw loyalty score:
+ * 1 + count of strictly higher scores. Equal scores share the same rank.
+ */
+export function computeLoyaltyRankFromRawScores(
+  rawScores: readonly number[],
+  viewerRawScore: number,
+): number {
+  const viewer = Number.isFinite(viewerRawScore)
+    ? viewerRawScore
+    : LOYALTY_INDEX_BASE;
+  let rank = 1;
+  for (const score of rawScores) {
+    if (Number.isFinite(score) && score > viewer) {
+      rank += 1;
+    }
+  }
+  return rank;
+}

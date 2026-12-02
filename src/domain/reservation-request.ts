@@ -4,6 +4,7 @@
  */
 
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
+import { reservationSlotStartsAt } from "@/domain/reservation-chat";
 
 /** Owner decision on a submitted reservation request. */
 export type ReservationOwnerDecision = "approved" | "rejected";
@@ -49,9 +50,45 @@ export function hasCompletedReservation(
   );
 }
 
+/**
+ * 현재 예약 진행 중: the owner has approved a future visit that has not yet
+ * started (slot start > now). Gates 단골 해제 (unlike) alongside the
+ * first-completed-reservation rule.
+ */
+export function hasInProgressReservation(
+  record:
+    | Pick<ReservationRequestRecord, "ownerDecision" | "thread">
+    | null
+    | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!record) {
+    return false;
+  }
+  const decision =
+    record.ownerDecision ?? record.thread?.ownerDecision ?? null;
+  if (decision !== "approved") {
+    return false;
+  }
+  const dateKey =
+    typeof record.thread?.selectedDate === "string"
+      ? record.thread.selectedDate.trim()
+      : "";
+  const time =
+    typeof record.thread?.selectedTime === "string"
+      ? record.thread.selectedTime.trim()
+      : "";
+  const startsAt = reservationSlotStartsAt(dateKey, time);
+  return Boolean(startsAt) && startsAt!.getTime() > now.getTime();
+}
+
 /** Product copy: why unlike is unavailable. */
 export const UNLIKE_LOCKED_HINT =
   "첫 예약이 완료된 후에 단골집을 해제할 수 있습니다.";
+
+/** Product copy: why unlike is unavailable while a reservation is in progress. */
+export const UNLIKE_IN_PROGRESS_HINT =
+  "예약이 진행 중일 때는 단골집을 해제할 수 없습니다.";
 
 export type OwnerReservationRequestNotice = {
   id: string;

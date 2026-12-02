@@ -2,7 +2,12 @@
  * Redis store for reservation requests (guest thread → owner inbox).
  */
 
-import { formatPhoneDisplay, normalizeEmail } from "@/domain/auth";
+import {
+  emailFromUserId,
+  formatPhoneDisplay,
+  normalizeEmail,
+  userIdFromEmail,
+} from "@/domain/auth";
 import {
   listUnreadPeerMessagesFromThread,
   selectHeaderChatNotice,
@@ -67,6 +72,7 @@ import {
 } from "@/domain/reservation-chat-persistence";
 import {
   hasCompletedReservation,
+  hasInProgressReservation,
   isReservationRequestAwaitingOwnerDecision,
   listUnreadOwnerNotices,
   reservationRequestId,
@@ -74,6 +80,14 @@ import {
   type ReservationOwnerDecision,
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
+import {
+  computeLoyaltyIndexRaw,
+  computeLoyaltyRankFromRawScores,
+  listLoyaltyIndexEventsFromRecord,
+  LOYALTY_INDEX_BASE,
+} from "@/domain/loyalty-index";
+import type { AdminSpace } from "@/domain/admin-space";
+import type { SpaceRegularMember } from "@/domain/space";
 import {
   getCatalogSpaceById,
   listCatalogSpaces,
@@ -523,6 +537,102 @@ export async function hasGuestCompletedReservation(
   }
   const record = await readThreadRecord(spaceId, guestEmail);
   return hasCompletedReservation(record);
+}
+
+/** True when the guest has a future owner-approved visit at the space. */
+export async function hasGuestInProgressReservation(
+  spaceId: string,
+  guestEmail: string,
+): Promise<boolean> {
+  if (!isReservationRequestStoreConfigured()) {
+    return false;
+  }
+  const record = await readThreadRecord(spaceId, guestEmail);
+  return hasInProgressReservation(record);
+}
+
+function regularMembersForRanking(
+  space: AdminSpace,
+): SpaceRegularMember[] {
+  if (space.regularMembers?.length) {
+    return space.regularMembers;
+  }
+  const likedAt = space.lastLikedAt || new Date(0).toISOString();
+  return (space.regularUserIds ?? []).map((userId, index) => ({
+    userId,
+    likedAt,
+    lastReservedAt: index === 0 ? space.lastReservedAt || "" : "",
+    imageUrl: "",
+  }));
+}
+
+/**
+ * Viewer's 단골지수 rank (1-based) among the space's 단골들.
+ * Population = current regularMembers (liked users; sample ids score base).
+ * Equal scores share the same rank.
+ */
+export async function getGuestBookmarkLoyaltyRanks(
+  guestEmail: string,
+  now: Date = new Date(),
+): Promise<Record<string, number>> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized || !isReservationRequestStoreConfigured()) {
+    return {};
+  }
+  const viewerId = userIdFromEmail(normalized);
+  const spaces = await listCatalogSpaces();
+  const ranks: Record<string, number> = {};
+  const viewerSpaces = spaces.filter((space) => {
+    if (!space.active) {
+      return false;
+    }
+    return regularMembersForRanking(space).some(
+      (member) => member.userId === viewerId,
+    );
+  });
+  await Promise.all(
+    viewerSpaces.map(async (space) => {
+      const members = regularMembersForRanking(space);
+      const candidates = members.some(
+        (member) => member.userId === viewerId,
+      )
+        ? [...members]
+        : [
+            ...members,
+            {
+              userId: viewerId,
+              likedAt: now.toISOString(),
+              lastReservedAt: "",
+              imageUrl: "",
+            },
+          ];
+      const rawScores = await Promise.all(
+        candidates.map(async (member) => {
+          const email = emailFromUserId(member.userId);
+          if (!email) {
+            return LOYALTY_INDEX_BASE;
+          }
+          const record = await readThreadRecord(space.id, email);
+          if (!record) {
+            return LOYALTY_INDEX_BASE;
+          }
+          return computeLoyaltyIndexRaw(
+            listLoyaltyIndexEventsFromRecord(record, now),
+            now,
+          );
+        }),
+      );
+      const viewerIndex = candidates.findIndex(
+        (member) => member.userId === viewerId,
+      );
+      if (viewerIndex === -1) {
+        return;
+      }
+      const viewerRaw = rawScores[viewerIndex] ?? LOYALTY_INDEX_BASE;
+      ranks[space.id] = computeLoyaltyRankFromRawScores(rawScores, viewerRaw);
+    }),
+  );
+  return ranks;
 }
 
 export async function getReservationRequest(
