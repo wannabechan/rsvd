@@ -127,7 +127,7 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   }
 
   return (
-    <div className="bg-rsvd-surface px-4 pb-10 pt-4">
+    <div className="flex min-h-full flex-col bg-rsvd-surface px-4 pb-10 pt-4">
       <ul
         className="flex flex-col gap-10"
         aria-label="내 단골집"
@@ -159,7 +159,7 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
         );
         })}
       </ul>
-      <p className="mt-10 px-0 text-left text-xs font-normal text-rsvd-text-muted">
+      <p className="mt-auto px-0 pt-[50px] text-left text-xs font-normal text-rsvd-text-muted">
         {BOOKMARK_UNLIKE_NOTE}
       </p>
     </div>
@@ -284,7 +284,7 @@ function BookmarkSpaceCard({
             </span>
             {rankLabel ? (
               // 단골 배지: Peach accent + charcoal (brand badge pair, non-green).
-              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-rsvd-accent px-[0.3375rem] py-[0.1125rem] text-[0.61875rem] font-medium leading-[1.2] text-rsvd-text">
+              <span className="inline-flex shrink-0 -translate-y-[3px] items-center justify-center rounded-full bg-rsvd-accent px-[0.3375rem] py-[0.1125rem] text-[0.61875rem] font-medium leading-[1.2] text-rsvd-text">
                 {rankLabel}
               </span>
             ) : null}
