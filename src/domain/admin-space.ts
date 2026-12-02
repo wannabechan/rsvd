@@ -122,10 +122,11 @@ export type AdminSpace = {
    */
   foundingApplicantEmail: string;
   /**
-   * True after the founding requester removed their 단골 (unlike) — stops the
-   * founder auto-liker repair from silently re-adding them. Cleared on re-like.
+   * 단골 members who unliked. Kept (with lastReservedAt) so a later re-like
+   * restores their recent-reservation time, and so the founder auto-liker
+   * repair does not silently re-add someone who unliked.
    */
-  foundingApplicantUnliked?: boolean;
+  formerRegularMembers?: SpaceRegularMember[];
   /** ISO timestamp when the catalog space was created. */
   createdAt: string;
 };

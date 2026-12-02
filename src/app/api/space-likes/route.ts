@@ -4,6 +4,8 @@ import {
   addCatalogSpaceLike,
   removeCatalogSpaceLike,
 } from "@/lib/admin-catalog";
+import { UNLIKE_LOCKED_HINT } from "@/domain/reservation-request";
+import { hasGuestCompletedReservation } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
@@ -71,6 +73,14 @@ export async function DELETE(request: Request) {
       return NextResponse.json(
         { ok: false, error: "매장을 찾을 수 없습니다." },
         { status: 400 },
+      );
+    }
+
+    // 최초 예약 완료 1회 전에는 unlike 불가.
+    if (!(await hasGuestCompletedReservation(spaceId, auth.email))) {
+      return NextResponse.json(
+        { ok: false, error: UNLIKE_LOCKED_HINT },
+        { status: 403 },
       );
     }
 

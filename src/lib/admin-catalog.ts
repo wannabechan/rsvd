@@ -669,7 +669,7 @@ async function lookupRequesterEmailForSpace(
 async function ensureApplicantLikerPersisted(
   space: AdminSpace,
 ): Promise<AdminSpace> {
-  if (!space.createdFromCandidate || space.foundingApplicantUnliked) {
+  if (!space.createdFromCandidate) {
     return syncAdminSpaceStats(space);
   }
 
@@ -686,6 +686,14 @@ async function ensureApplicantLikerPersisted(
   }
 
   const foundingUserId = userIdFromEmail(foundingEmail);
+  // Founder unliked on purpose — do not auto-add them back.
+  if (
+    (space.formerRegularMembers ?? []).some(
+      (member) => member.userId === foundingUserId,
+    )
+  ) {
+    return syncAdminSpaceStats(space);
+  }
   const imageUrl = await resolveApplicantLikerImageUrl(
     foundingEmail,
     foundingUserId,
@@ -760,14 +768,14 @@ async function persistSpaceIfChanged(
     ids: before.regularUserIds ?? [],
     lastLikedAt: before.lastLikedAt ?? "",
     foundingApplicantEmail: before.foundingApplicantEmail ?? "",
-    unliked: Boolean(before.foundingApplicantUnliked),
+    former: before.formerRegularMembers ?? [],
   });
   const afterKey = JSON.stringify({
     members: next.regularMembers ?? [],
     ids: next.regularUserIds ?? [],
     lastLikedAt: next.lastLikedAt ?? "",
     foundingApplicantEmail: next.foundingApplicantEmail ?? "",
-    unliked: Boolean(next.foundingApplicantUnliked),
+    former: next.formerRegularMembers ?? [],
   });
   if (beforeKey === afterKey) {
     return next;
@@ -1575,21 +1583,21 @@ export async function addCatalogSpaceLike(
   }
 
   const likedAt = new Date().toISOString();
-  const foundingEmail = normalizeEmail(space.foundingApplicantEmail || "");
+  const former = space.formerRegularMembers ?? [];
+  const previous = former.find((member) => member.userId === userId);
   const next = syncAdminSpaceStats({
     ...space,
-    ...(foundingEmail && userIdFromEmail(foundingEmail) === userId
-      ? { foundingApplicantUnliked: false }
-      : {}),
     regularMembers: [
       {
         userId,
         likedAt,
-        lastReservedAt: "",
+        // Restore the recent-reservation time kept from before the unlike.
+        lastReservedAt: previous?.lastReservedAt ?? "",
         imageUrl,
       },
       ...members,
     ],
+    formerRegularMembers: former.filter((member) => member.userId !== userId),
     lastLikedAt: likedAt,
   });
   const saved = await persistSpaceIfChanged(space, next);
@@ -1616,15 +1624,17 @@ export async function removeCatalogSpaceLike(
   }
 
   const remaining = members.filter((member) => member.userId !== userId);
-  const foundingEmail = normalizeEmail(space.foundingApplicantEmail || "");
-  const founderUnliked =
-    Boolean(foundingEmail) && userIdFromEmail(foundingEmail) === userId;
+  const leaving = members.find((member) => member.userId === userId);
+  const former = (space.formerRegularMembers ?? []).filter(
+    (member) => member.userId !== userId,
+  );
   const next = syncAdminSpaceStats({
     ...space,
-    ...(founderUnliked ? { foundingApplicantUnliked: true } : {}),
     regularMembers: remaining,
     // Explicit: legacy id-only rows must not resurrect the removed liker.
     regularUserIds: remaining.map((member) => member.userId),
+    // Keep the member (esp. lastReservedAt) for a later re-like.
+    formerRegularMembers: leaving ? [leaving, ...former] : former,
     lastLikedAt: maxIsoTimestamp(remaining.map((member) => member.likedAt)),
   });
   const saved = await persistSpaceIfChanged(space, next);

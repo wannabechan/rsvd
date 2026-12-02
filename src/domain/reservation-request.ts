@@ -36,6 +36,23 @@ export function isReservationRequestAwaitingOwnerDecision(
   return Boolean(record.thread.requestSubmitted);
 }
 
+/**
+ * 최초 예약 완료 1회 이상: the owner has approved a booking for this guest↔space
+ * at least once (confirmed card exists, even if cancelled later).
+ * Gates 단골 해제 (unlike).
+ */
+export function hasCompletedReservation(
+  record: Pick<ReservationRequestRecord, "thread"> | null | undefined,
+): boolean {
+  return (record?.thread.messages ?? []).some((message) =>
+    Boolean(message.showReservationConfirmedSummary),
+  );
+}
+
+/** Product copy: why unlike is unavailable. */
+export const UNLIKE_LOCKED_HINT =
+  "첫 예약이 완료된 후에 단골집을 해제할 수 있습니다.";
+
 export type OwnerReservationRequestNotice = {
   id: string;
   spaceId: string;

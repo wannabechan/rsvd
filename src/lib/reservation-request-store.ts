@@ -66,6 +66,7 @@ import {
   type PersistedReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import {
+  hasCompletedReservation,
   isReservationRequestAwaitingOwnerDecision,
   listUnreadOwnerNotices,
   reservationRequestId,
@@ -510,6 +511,18 @@ export async function upsertGuestReservationChatDraft(input: {
   // Guest list only — owner learns of this chat on real submit.
   await addInboxIdToKey(guestInboxKey(guestEmail), id);
   return record;
+}
+
+/** True when the guest has had at least one owner-approved booking at the space. */
+export async function hasGuestCompletedReservation(
+  spaceId: string,
+  guestEmail: string,
+): Promise<boolean> {
+  if (!isReservationRequestStoreConfigured()) {
+    return false;
+  }
+  const record = await readThreadRecord(spaceId, guestEmail);
+  return hasCompletedReservation(record);
 }
 
 export async function getReservationRequest(

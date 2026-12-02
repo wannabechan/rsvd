@@ -10,7 +10,11 @@ import { useReservationChat } from "@/components/reservation-chat/reservation-ch
 import { HeartIcon } from "@/components/ui/heart-icon";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import { normalizeInterestRegions } from "@/domain/interest-region";
-import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import {
+  hasCompletedReservation,
+  UNLIKE_LOCKED_HINT,
+  type ReservationRequestRecord,
+} from "@/domain/reservation-request";
 import {
   BOOKMARK_EMPTY_MESSAGE,
   buildSpaceLoyaltyIndexDisplay,
@@ -106,6 +110,10 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
             loyaltyLabel={formatLoyaltyIndexInlineLabel(
               buildSpaceLoyaltyIndexDisplay(records, space.id),
             )}
+            canUnlike={records.some(
+              (record) =>
+                record.spaceId === space.id && hasCompletedReservation(record),
+            )}
           />
         </li>
       ))}
@@ -116,15 +124,19 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
 function BookmarkSpaceCard({
   space,
   loyaltyLabel,
+  canUnlike,
 }: {
   space: SpaceItem;
   loyaltyLabel: string;
+  /** False until the first completed reservation — heart stays locked. */
+  canUnlike: boolean;
 }) {
   const router = useRouter();
   const { user } = useAuth();
   const { startChat } = useReservationChat();
   const detailHref = routes.spaceDetail(space.id);
   const isFavorite = Boolean(space.likedByCurrentUser);
+  const unlikeLocked = isFavorite && !canUnlike;
   const [busy, setBusy] = useState(false);
   const [blinking, setBlinking] = useState(false);
   const blinkTimerRef = useRef<number | null>(null);
@@ -148,7 +160,7 @@ function BookmarkSpaceCard({
   }
 
   async function toggleFavorite() {
-    if (!user || busy) {
+    if (!user || busy || unlikeLocked) {
       return;
     }
     const previous = space;
@@ -223,14 +235,17 @@ function BookmarkSpaceCard({
           <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || unlikeLocked}
               onClick={() => {
                 void toggleFavorite();
               }}
+              title={unlikeLocked ? UNLIKE_LOCKED_HINT : undefined}
               aria-label={
-                isFavorite
-                  ? `${space.name} 단골집 해제`
-                  : `${space.name} 단골집 저장`
+                unlikeLocked
+                  ? `${space.name} 단골집 해제 불가. ${UNLIKE_LOCKED_HINT}`
+                  : isFavorite
+                    ? `${space.name} 단골집 해제`
+                    : `${space.name} 단골집 저장`
               }
               aria-pressed={isFavorite}
               className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${LIKE_ICON_CLASS} ${
@@ -241,7 +256,9 @@ function BookmarkSpaceCard({
                 filled={isFavorite}
                 strokeWidth={isFavorite ? 1.5 : 2}
                 nonScalingStroke={!isFavorite}
-                className={`text-rsvd-danger ${LIKE_ICON_CLASS}`}
+                className={`text-rsvd-danger ${LIKE_ICON_CLASS} ${
+                  unlikeLocked ? "opacity-55" : ""
+                }`}
               />
             </button>
             <span className="translate-y-[4px] text-[1.05rem] font-medium">
