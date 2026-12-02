@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
@@ -23,7 +23,6 @@ import {
   formatProfileCalendarMonthLabel,
   latestProfileCalendarAnchorDateKey,
   listOwnerStoreReservationsForDate,
-  parseProfileCalendarDayParam,
   listProfileCalendarMonthKeys,
   type OwnerStoreDayReservation,
   listUpcomingApprovedGuestReservations,
@@ -44,13 +43,12 @@ type ProfileCalendarPageProps = {
 
 export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { isReady, isLoggedIn, user } = useAuth();
   const { startChat } = useReservationChat();
   const [ownerRecords, setOwnerRecords] = useState<ReservationRequestRecord[]>(
     [],
   );
-  const dayModalDateKey = parseProfileCalendarDayParam(searchParams.get("day"));
+  const [dayModalDateKey, setDayModalDateKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [upcomingCards, setUpcomingCards] = useState<
     UpcomingReservationSpaceCard[]
@@ -146,25 +144,18 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     ? listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey)
     : [];
 
-  function openDayModal(dateKey: string) {
-    router.push(routes.profileCalendarDay(dateKey), { scroll: false });
-  }
-
-  function closeDayModal() {
-    router.replace(routes.profileCalendar, { scroll: false });
-  }
-
   function openOwnerMessenger(reservation: OwnerStoreDayReservation) {
+    // Close the day modal before leaving so returning via back lands on
+    // the calendar with the modal closed (even if the router restores
+    // this page's state on back/forward navigation).
+    setDayModalDateKey(null);
     startChat({
       spaceId: reservation.spaceId,
       spaceName: reservation.spaceName,
       asOwner: true,
       guestEmail: reservation.guestEmail,
       applicantNickname: reservation.guestNickname,
-      // Header back lands on the ?day= entry, so the same date modal reopens.
-      returnPath: dayModalDateKey
-        ? routes.profileCalendarDay(dayModalDateKey)
-        : routes.profileCalendar,
+      returnPath: routes.profileCalendar,
     });
     router.push(routes.spaceDetail(reservation.spaceId));
   }
@@ -221,7 +212,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
                   ownerTeamCountsByDate={ownerTeamCountsByDate}
-                  onSelectTeamDate={openDayModal}
+                  onSelectTeamDate={setDayModalDateKey}
                 />
               ) : null}
             </section>
@@ -242,7 +233,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
                   ownerTeamCountsByDate={ownerTeamCountsByDate}
-                  onSelectTeamDate={openDayModal}
+                  onSelectTeamDate={setDayModalDateKey}
                 />
               );
             })}
@@ -255,7 +246,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           dateKey={dayModalDateKey}
           reservations={dayModalReservations}
           onOpenMessenger={openOwnerMessenger}
-          onClose={closeDayModal}
+          onClose={() => setDayModalDateKey(null)}
         />
       ) : null}
     </div>
