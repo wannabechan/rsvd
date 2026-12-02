@@ -14,6 +14,7 @@ import {
 } from "@/domain/reservation-availability";
 import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import { visitReviewSlotKey } from "@/domain/visit-review";
 
 export type SpaceGuestReservationHoursSummary = {
   upcomingLine: string;
@@ -25,6 +26,8 @@ export type SpaceGuestReservationHoursSummary = {
 };
 
 type StandingConfirmedVisit = {
+  /** Owner 방문 평가 "노쇼" — not a real visit. */
+  noShow: boolean;
   dateKey: string;
   time: string;
   partySize: number;
@@ -149,6 +152,10 @@ function listStandingConfirmedVisits(
       continue;
     }
     visits.push({
+      noShow:
+        record.thread.visitOutcomes?.[
+          visitReviewSlotKey(summary.dateKey, summary.time)
+        ] === "no_show",
       dateKey: summary.dateKey,
       time: summary.time,
       partySize: summary.partySize,
@@ -194,7 +201,7 @@ export function buildSpaceGuestReservationHoursSummary(
   const visits = record ? listStandingConfirmedVisits(record) : [];
   const nowMs = now.getTime();
   const pastVisits = visits
-    .filter((visit) => visit.startsAtMs <= nowMs)
+    .filter((visit) => visit.startsAtMs <= nowMs && !visit.noShow)
     .sort((a, b) => b.startsAtMs - a.startsAtMs);
   const lastVisitDateKey = pastVisits[0]?.dateKey ?? null;
 

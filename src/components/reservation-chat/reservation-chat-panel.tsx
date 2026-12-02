@@ -21,6 +21,7 @@ import {
   saveGuestReservationChatDraft,
   submitGuestReservationCancelFlowStep,
   submitOwnerReservationRejectFlowStep,
+  submitOwnerVisitReviewChoice,
   submitReservationOwnerDecision,
   submitReservationRequest,
   syncApprovedReservationMessages,
@@ -91,6 +92,12 @@ import {
 } from "@/domain/reservation-chat-persistence";
 import type { ReservationOwnerDecision } from "@/domain/reservation-request";
 import type { SpaceItem } from "@/domain/space";
+import {
+  VISIT_REVIEW_CHOICES,
+  findVisitReviewChoice,
+  slotKeyFromVisitReviewPromptId,
+  type VisitReviewChoice,
+} from "@/domain/visit-review";
 import { brandLogos } from "@/lib/brand-assets";
 
 type ReservationChatPanelProps = {
@@ -133,6 +140,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [decisionPending, setDecisionPending] = useState(false);
   const [cancelFlowPending, setCancelFlowPending] = useState(false);
   const [rejectFlowPending, setRejectFlowPending] = useState(false);
+  const [visitReviewPending, setVisitReviewPending] = useState(false);
   const [requestSubmitError, setRequestSubmitError] = useState<string | null>(
     null,
   );
@@ -1512,6 +1520,24 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     setRejectFlowPending(false);
   }
 
+  async function runVisitReviewChoice(choice: VisitReviewChoice) {
+    if (!viewingAsOwner || visitReviewPending || !ownerGuestEmail) {
+      return;
+    }
+    setVisitReviewPending(true);
+    pollGenerationRef.current += 1;
+    const result = await submitOwnerVisitReviewChoice({
+      spaceId: space.id,
+      guestEmail: ownerGuestEmail,
+      choice,
+    });
+    if (result.ok) {
+      pinChatListToBottom();
+      applyServerThreadAfterCancel(result.request);
+    }
+    setVisitReviewPending(false);
+  }
+
   function handleSharedSlotChipClick() {
     if (
       viewingAsOwner ||
@@ -1771,6 +1797,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               onRejectConfirm={() => {
                 void runOwnerRejectFlowStep("done", activeRejectReason);
               }}
+              visitReviewPending={visitReviewPending}
+              onVisitReviewChoice={(choice) => {
+                void runVisitReviewChoice(choice);
+              }}
             />
           ))
         )}
@@ -1940,7 +1970,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                     }}
                   />
                   <span className="truncate">{sharedSlotChipLabel}</span>
-                  {viewingAsOwner ? null : (
+                  {viewingAsOwner || sharedSlotChipDisabled ? null : (
                     <IconClose className="h-3 w-3 shrink-0 opacity-80" />
                   )}
                 </button>
@@ -2087,6 +2117,8 @@ function ChatBubble({
   onRejectProceed,
   onRejectReason,
   onRejectConfirm,
+  visitReviewPending = false,
+  onVisitReviewChoice,
 }: {
   message: ChatMessage;
   spaceName: string;
@@ -2128,7 +2160,15 @@ function ChatBubble({
   onRejectProceed?: () => void;
   onRejectReason?: (reason: OwnerReservationRejectReason) => void;
   onRejectConfirm?: () => void;
+  visitReviewPending?: boolean;
+  onVisitReviewChoice?: (choice: VisitReviewChoice) => void;
 }) {
+  const visitReviewSlotKey = viewingAsOwner
+    ? slotKeyFromVisitReviewPromptId(message.id)
+    : null;
+  const visitReviewSelected = visitReviewSlotKey
+    ? findVisitReviewChoice(threadMessages, visitReviewSlotKey)
+    : null;
   const isSelf = isReservationChatSelfMessage(message.role, viewingAsOwner);
   const speakerLabel = speakerLabelFor(message.role, spaceName, nickname);
   const speakerAvatar = speakerAvatarPropsFor(message.role, {
@@ -2259,6 +2299,39 @@ function ChatBubble({
               )}
             </>
           )}
+        </div>
+      ) : null}
+      {visitReviewSlotKey ? (
+        <div
+          className="mt-2 flex max-w-[82%] flex-wrap items-center gap-2"
+          role="group"
+          aria-label="방문 평가"
+        >
+          {VISIT_REVIEW_CHOICES.map((choice) => {
+            const selected = visitReviewSelected === choice.id;
+            const locked = visitReviewSelected != null;
+            return (
+              <button
+                key={choice.id}
+                type="button"
+                aria-pressed={selected}
+                disabled={locked || visitReviewPending}
+                onClick={() => onVisitReviewChoice?.(choice.id)}
+                className={`inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
+                  selected
+                    ? "border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand"
+                    : locked
+                      ? "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
+                      : choice.id === "no_show"
+                        ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                        : "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                }`}
+              >
+                {selected ? "✓ " : ""}
+                {choice.label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
       {hasText ? (

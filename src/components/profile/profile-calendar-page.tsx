@@ -266,7 +266,7 @@ function ProfileMonthCalendar({
               aria-label={ariaParts.join(", ")}
             >
               {showTeams ? (
-                <span className="text-center text-[0.55rem] font-bold leading-none tracking-tight text-rsvd-danger">
+                <span className="text-center text-[0.605rem] font-bold leading-none tracking-tight text-rsvd-danger">
                   단골 {teamCount}팀
                 </span>
               ) : isVisitReserved ? (
@@ -280,7 +280,7 @@ function ProfileMonthCalendar({
                   />
                 </span>
               ) : isToday ? (
-                <span className="text-[0.55rem] font-bold leading-none tracking-tight">
+                <span className="text-[0.605rem] font-bold leading-none tracking-tight">
                   TODAY
                 </span>
               ) : (

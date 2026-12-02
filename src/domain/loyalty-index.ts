@@ -16,6 +16,11 @@ import {
   reservationSlotStartsAt,
 } from "@/domain/reservation-chat";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import {
+  findVisitReviewChoice,
+  visitReviewOutcomeForChoice,
+  visitReviewSlotKey,
+} from "@/domain/visit-review";
 
 /** Starting score before any visit / cancel / no-show events. */
 export const LOYALTY_INDEX_BASE = 10;
@@ -278,7 +283,8 @@ function findOutcomeAfterConfirmed(
  * store-rejected, and scheduled slot start ≤ now. Richer visit-confirm
  * logic is deferred. Slot start is used as the actual-visit instant for `a`.
  *
- * No-show: not inferred here — explicit store confirmation lands later.
+ * No-show: only from the owner's explicit 방문 평가 choice ("노쇼 -_-");
+ * 역시 단골 최고! / 그럭저럭... count as completed (same as the default).
  */
 export function listLoyaltyIndexEventsFromRecord(
   record: Pick<ReservationRequestRecord, "thread" | "ownerDecision">,
@@ -320,6 +326,18 @@ export function listLoyaltyIndexEventsFromRecord(
     }
     // Still upcoming — confirmation alone does not score or recover P.
     if (visitMs > nowMs) {
+      continue;
+    }
+    // Owner 방문 평가: explicit no-show overrides the slot-passed default.
+    // best / so_so → completed (same as the default below).
+    // Saved outcome lives on the thread (guest never receives review rows).
+    const slotKey = visitReviewSlotKey(summary.dateKey, summary.time);
+    const reviewChoice = findVisitReviewChoice(messages, slotKey);
+    const reviewOutcome =
+      record.thread.visitOutcomes?.[slotKey] ??
+      (reviewChoice ? visitReviewOutcomeForChoice(reviewChoice) : null);
+    if (reviewOutcome === "no_show") {
+      events.push({ kind: "no_show", atMs: visitMs });
       continue;
     }
     if (createdMs == null) {

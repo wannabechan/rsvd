@@ -304,3 +304,28 @@ export async function submitOwnerReservationRejectFlowStep(input: {
     return { ok: false, error: "예약 거절을 처리할 수 없습니다." };
   }
 }
+
+export async function submitOwnerVisitReviewChoice(input: {
+  spaceId: string;
+  guestEmail: string;
+  choice: "best" | "so_so" | "no_show";
+}): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
+  try {
+    const response = await fetch("/api/reservation-requests/messages", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spaceId: input.spaceId,
+        guestEmail: input.guestEmail,
+        asOwner: true,
+        visitReviewChoice: input.choice,
+      }),
+    });
+    return (await response.json()) as ApiResult<{
+      request: ReservationRequestRecord;
+    }>;
+  } catch {
+    return { ok: false, error: "방문 평가를 저장할 수 없습니다." };
+  }
+}

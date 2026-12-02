@@ -11,8 +11,10 @@ import type {
 } from "@/domain/reservation-chat";
 import { parseOwnerRejectReason } from "@/domain/reservation-chat";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import { parseVisitReviewChoice } from "@/domain/visit-review";
 import {
   appendApprovedReservationChatMessage,
+  applyOwnerVisitReviewChoice,
   applyGuestReservationCancelFlowStep,
   applyOwnerReservationRejectFlowStep,
   isReservationRequestStoreConfigured,
@@ -74,6 +76,7 @@ export async function POST(request: Request) {
       guestCancelFlowKind?: unknown;
       ownerRejectFlowKind?: unknown;
       ownerRejectReason?: unknown;
+      visitReviewChoice?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
     const guestEmail = normalizeEmail(
@@ -106,6 +109,32 @@ export async function POST(request: Request) {
         );
       }
       actorEmail = auth.email;
+    }
+
+    const reviewChoice = parseVisitReviewChoice(body.visitReviewChoice);
+    if (reviewChoice) {
+      if (!asOwner) {
+        return NextResponse.json(
+          { ok: false, error: "권한이 필요합니다." },
+          { status: 403 },
+        );
+      }
+      const record = await applyOwnerVisitReviewChoice({
+        actorEmail,
+        spaceId,
+        guestEmail,
+        choice: reviewChoice,
+      });
+      if (!record) {
+        return NextResponse.json(
+          { ok: false, error: "방문 평가를 저장할 수 없습니다." },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        request: presentForActor(record, asOwner),
+      });
     }
 
     const cancelKind = parseGuestCancelFlowKind(body.guestCancelFlowKind);

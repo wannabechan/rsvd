@@ -3,6 +3,11 @@
  * UI shells (web/native) should call these helpers instead of inlining product copy.
  */
 
+import {
+  isVisitReviewMessageId,
+  isVisitReviewPromptMessageId,
+} from "@/domain/visit-review";
+
 export type ChatRole = "system" | "restaurant" | "guest";
 
 export type ReservationSummaryFields = {
@@ -555,6 +560,10 @@ export function filterReservationChatMessagesForViewer<
       if (isPrivateGuestBookingProcessMessage(message)) {
         return false;
       }
+    }
+    // 방문 평가 prompt/reply are owner-only.
+    if (viewer === "guest" && isVisitReviewMessageId(message.id)) {
+      return false;
     }
     if (viewer === "guest" && isPrivateOwnerRejectFlowMessageId(message.id)) {
       return false;
@@ -1268,7 +1277,7 @@ type ReservationMessagingUnreadMessage = {
 
 export type ReservationMessagingUnreadEvent = {
   /** Confirmed card, peer free-text, day-morning, or guest cancel-flow system. */
-  kind: "confirmed" | "peer" | "day_morning" | "cancel_flow";
+  kind: "confirmed" | "peer" | "day_morning" | "cancel_flow" | "visit_review";
   createdAt: string;
 };
 
@@ -1355,6 +1364,17 @@ export function listUnreadReservationMessagingEvents(input: {
     }
     if (isReservationDayMorningMessageId(message.id)) {
       events.push({ kind: "day_morning", createdAt: message.createdAt });
+      continue;
+    }
+    // 방문 평가: owner-only. Prompt alarms the owner (peerRole "guest");
+    // the owner's own reply row never does.
+    if (isVisitReviewMessageId(message.id)) {
+      if (
+        input.peerRole === "guest" &&
+        isVisitReviewPromptMessageId(message.id)
+      ) {
+        events.push({ kind: "visit_review", createdAt: message.createdAt });
+      }
       continue;
     }
     if (message.role !== input.peerRole) {

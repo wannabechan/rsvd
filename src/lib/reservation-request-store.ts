@@ -39,6 +39,19 @@ import {
   type OwnerReservationRejectReason,
 } from "@/domain/reservation-chat";
 import {
+  findVisitReviewChoice,
+  isVisitReviewDue,
+  isVisitReviewMessageId,
+  visitReviewDueAtMs,
+  visitReviewMessageId,
+  visitReviewOutcomeForChoice,
+  visitReviewPromptText,
+  visitReviewReplyMessageId,
+  visitReviewReplyText,
+  visitReviewSlotKey,
+  type VisitReviewChoice,
+} from "@/domain/visit-review";
+import {
   buildReservationOccupancyMap,
   isBookableStartTimeSoldOut,
   type ReservationOccupancyMap,
@@ -347,6 +360,7 @@ export async function upsertReservationRequest(input: {
       !guestIds.has(row.id) &&
       (row.role === "restaurant" ||
         Boolean(row.showReservationConfirmedSummary) ||
+        isVisitReviewMessageId(row.id) ||
         isReservationCancelOrRejectDoneMessageId(row.id)),
   );
   const mergedHistory = trimReservationChatMessagesToCap(
@@ -390,6 +404,8 @@ export async function upsertReservationRequest(input: {
       lastActivityAt: threadActivityAt,
       messages: stampedSubmitMessages,
       sessionEndedAt: null,
+      // Server-owned: never trust client payload; keep past 방문 평가 results.
+      visitOutcomes: existing?.thread.visitOutcomes,
     },
   };
 
@@ -485,6 +501,7 @@ export async function upsertGuestReservationChatDraft(input: {
         input.thread.applicantNickname?.trim().slice(0, 40) ||
         existing?.thread.applicantNickname ||
         nickname,
+      visitOutcomes: existing?.thread.visitOutcomes,
     },
   };
 
@@ -1855,7 +1872,9 @@ export async function getHeaderChatNoticeForUser(input: {
         ownerDecision: record.ownerDecision,
       }).filter(
         (event) =>
-          event.kind === "day_morning" || event.kind === "cancel_flow",
+          event.kind === "day_morning" ||
+          event.kind === "cancel_flow" ||
+          event.kind === "visit_review",
       );
       for (const event of systemUnreadEvents) {
         unreadPeerMessages.push({
@@ -2016,6 +2035,131 @@ async function ensureReservationDayMorningMessage(
   return updated;
 }
 
+/**
+ * Send the owner-only 방문 평가 prompt 1h after the reserved slot start.
+ * Runs on every thread read; the owner's header notice polls every ~5s, so it
+ * is delivered right at the due time as a new owner-side message (idempotent
+ * by message id).
+ */
+async function ensureVisitReviewPromptMessage(
+  record: ReservationRequestRecord,
+): Promise<ReservationRequestRecord> {
+  if (record.ownerDecision !== "approved") {
+    return record;
+  }
+  const dateKey = record.thread.selectedDate;
+  const time = record.thread.selectedTime;
+  if (!dateKey || !time || !isVisitReviewDue(dateKey, time)) {
+    return record;
+  }
+  const dueMs = visitReviewDueAtMs(dateKey, time);
+  if (dueMs == null) {
+    return record;
+  }
+  const existing = record.thread.messages ?? [];
+  const messageId = visitReviewMessageId(visitReviewSlotKey(dateKey, time));
+  if (existing.some((row) => row.id === messageId)) {
+    return record;
+  }
+
+  const nickname = record.thread.applicantNickname || record.guestNickname;
+  // Delivery instant = when the server first sees it due (≥ due time), so it
+  // lands after the owner's read watermark and counts as a NEW message
+  // (header/list alarm). A back-dated stamp would look already-read.
+  const sentMs = Math.max(
+    dueMs,
+    Date.now(),
+    latestThreadMessageMs(existing) + 1,
+  );
+  const prompt: PersistedChatMessage = {
+    id: messageId,
+    role: "system",
+    text: visitReviewPromptText(nickname),
+    createdAt: new Date(sentMs).toISOString(),
+  };
+  const merged = trimReservationChatMessagesToCap(
+    [...existing, prompt].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+    ),
+  );
+  const activityMs = Math.max(
+    Date.parse(record.thread.lastActivityAt) || 0,
+    sentMs,
+  );
+  const updated: ReservationRequestRecord = {
+    ...record,
+    thread: {
+      ...record.thread,
+      messages: merged,
+      lastActivityAt: new Date(activityMs).toISOString(),
+    },
+  };
+  await getRedis().set(threadKey(record.spaceId, record.guestEmail), updated);
+  return updated;
+}
+
+/**
+ * Owner picks a 방문 평가 button: append the reply system row (its id carries
+ * the saved choice) once per slot. Loyalty index reads the choice back.
+ */
+export async function applyOwnerVisitReviewChoice(input: {
+  actorEmail: string;
+  spaceId: string;
+  guestEmail: string;
+  choice: VisitReviewChoice;
+}): Promise<ReservationRequestRecord | null> {
+  const authz = await assertApprovedThreadActor({
+    actorEmail: input.actorEmail,
+    asOwner: true,
+    spaceId: input.spaceId,
+    guestEmail: input.guestEmail,
+  });
+  if (!authz) {
+    return null;
+  }
+  const dateKey = authz.record.thread.selectedDate;
+  const time = authz.record.thread.selectedTime;
+  if (!dateKey || !time) {
+    return null;
+  }
+  const slotKey = visitReviewSlotKey(dateKey, time);
+  const existing = authz.record.thread.messages ?? [];
+  if (!existing.some((row) => row.id === visitReviewMessageId(slotKey))) {
+    return null;
+  }
+  // One answer per review — later taps keep the first choice.
+  if (findVisitReviewChoice(existing, slotKey)) {
+    return authz.record;
+  }
+
+  const nickname =
+    authz.record.thread.applicantNickname || authz.record.guestNickname;
+  const latestMs = latestThreadMessageMs(existing);
+  const createdIso = new Date(Math.max(Date.now(), latestMs + 1)).toISOString();
+  const reply: PersistedChatMessage = {
+    id: visitReviewReplyMessageId(slotKey, input.choice),
+    role: "system",
+    text: visitReviewReplyText(input.choice, nickname),
+    createdAt: createdIso,
+  };
+  const updated: ReservationRequestRecord = {
+    ...authz.record,
+    ownerSeenAt: authz.record.ownerSeenAt ?? createdIso,
+    ownerLastReadAt: createdIso,
+    thread: {
+      ...authz.record.thread,
+      lastActivityAt: createdIso,
+      messages: trimReservationChatMessagesToCap([...existing, reply]),
+      visitOutcomes: {
+        ...(authz.record.thread.visitOutcomes ?? {}),
+        [slotKey]: visitReviewOutcomeForChoice(input.choice),
+      },
+    },
+  };
+  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  return updated;
+}
+
 async function readThreadRecord(
   spaceId: string,
   guestEmail: string,
@@ -2058,7 +2202,8 @@ async function readThreadRecord(
     return null;
   }
 
-  return ensureReservationDayMorningMessage(record);
+  const withMorning = await ensureReservationDayMorningMessage(record);
+  return ensureVisitReviewPromptMessage(withMorning);
 }
 
 async function listInboxRecords(

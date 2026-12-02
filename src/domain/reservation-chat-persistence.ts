@@ -15,6 +15,7 @@ import {
   type ChatRole,
   type ReservationSummaryFields,
 } from "@/domain/reservation-chat";
+import type { VisitReviewOutcome } from "@/domain/visit-review";
 
 /** Minimum retention window after last activity. */
 export const RESERVATION_CHAT_RETENTION_DAYS = 60;
@@ -74,6 +75,12 @@ export type PersistedReservationChatThread = {
   applicantNickname: string;
   /** Mirrored from the request record for guest local cache / dashboard. */
   ownerDecision?: "approved" | "rejected" | null;
+  /**
+   * Owner 방문 평가 results keyed by slot (`YYYY-MM-DDTHH:mm`). Server-owned:
+   * survives rebook and stays visible to the guest's loyalty index even though
+   * the review chat rows are owner-only.
+   */
+  visitOutcomes?: Record<string, VisitReviewOutcome>;
 };
 
 export type ReservationChatThreadState = {
@@ -95,6 +102,12 @@ export type ReservationChatThreadState = {
   applicantNickname: string;
   /** Mirrored from the request record for guest local cache / dashboard. */
   ownerDecision?: "approved" | "rejected" | null;
+  /**
+   * Owner 방문 평가 results keyed by slot (`YYYY-MM-DDTHH:mm`). Server-owned:
+   * survives rebook and stays visible to the guest's loyalty index even though
+   * the review chat rows are owner-only.
+   */
+  visitOutcomes?: Record<string, VisitReviewOutcome>;
 };
 
 export function serializeReservationChatThread(
@@ -124,7 +137,36 @@ export function serializeReservationChatThread(
       thread.ownerDecision === "approved" || thread.ownerDecision === "rejected"
         ? thread.ownerDecision
         : null,
+    ...(hasVisitOutcomes(thread.visitOutcomes)
+      ? { visitOutcomes: thread.visitOutcomes }
+      : {}),
   };
+}
+
+function hasVisitOutcomes(
+  value: Record<string, VisitReviewOutcome> | undefined,
+): value is Record<string, VisitReviewOutcome> {
+  return Boolean(value) && Object.keys(value as object).length > 0;
+}
+
+const SLOT_KEY_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+function sanitizeVisitOutcomes(
+  raw: unknown,
+): Record<string, VisitReviewOutcome> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return undefined;
+  }
+  const result: Record<string, VisitReviewOutcome> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (
+      SLOT_KEY_RE.test(key) &&
+      (value === "completed" || value === "no_show")
+    ) {
+      result[key] = value;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 export function reviveReservationChatThread(
@@ -185,6 +227,7 @@ export function reviveReservationChatThread(
     typeof value.applicantNickname === "string"
       ? value.applicantNickname.trim().slice(0, 40)
       : "";
+  const visitOutcomes = sanitizeVisitOutcomes(value.visitOutcomes);
   const modernMessages = messages.map((message) => ({
     ...message,
     text: modernizeReservationChatMessageText(message.text, {
@@ -213,6 +256,7 @@ export function reviveReservationChatThread(
       value.ownerDecision === "approved" || value.ownerDecision === "rejected"
         ? value.ownerDecision
         : null,
+    ...(visitOutcomes ? { visitOutcomes } : {}),
   };
 }
 
