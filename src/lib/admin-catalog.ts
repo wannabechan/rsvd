@@ -669,7 +669,7 @@ async function lookupRequesterEmailForSpace(
 async function ensureApplicantLikerPersisted(
   space: AdminSpace,
 ): Promise<AdminSpace> {
-  if (!space.createdFromCandidate) {
+  if (!space.createdFromCandidate || space.foundingApplicantUnliked) {
     return syncAdminSpaceStats(space);
   }
 
@@ -760,12 +760,14 @@ async function persistSpaceIfChanged(
     ids: before.regularUserIds ?? [],
     lastLikedAt: before.lastLikedAt ?? "",
     foundingApplicantEmail: before.foundingApplicantEmail ?? "",
+    unliked: Boolean(before.foundingApplicantUnliked),
   });
   const afterKey = JSON.stringify({
     members: next.regularMembers ?? [],
     ids: next.regularUserIds ?? [],
     lastLikedAt: next.lastLikedAt ?? "",
     foundingApplicantEmail: next.foundingApplicantEmail ?? "",
+    unliked: Boolean(next.foundingApplicantUnliked),
   });
   if (beforeKey === afterKey) {
     return next;
@@ -1573,8 +1575,12 @@ export async function addCatalogSpaceLike(
   }
 
   const likedAt = new Date().toISOString();
+  const foundingEmail = normalizeEmail(space.foundingApplicantEmail || "");
   const next = syncAdminSpaceStats({
     ...space,
+    ...(foundingEmail && userIdFromEmail(foundingEmail) === userId
+      ? { foundingApplicantUnliked: false }
+      : {}),
     regularMembers: [
       {
         userId,
@@ -1585,6 +1591,41 @@ export async function addCatalogSpaceLike(
       ...members,
     ],
     lastLikedAt: likedAt,
+  });
+  const saved = await persistSpaceIfChanged(space, next);
+  return publicItemForViewer(saved, normalizedEmail);
+}
+
+/** Unlike: remove the viewer from a space's 단골 (idempotent). */
+export async function removeCatalogSpaceLike(
+  spaceId: string,
+  userEmail: string,
+): Promise<SpaceItem | null> {
+  const normalizedEmail = normalizeEmail(userEmail);
+  if (!spaceId.trim() || !normalizedEmail) {
+    return null;
+  }
+  const space = await getCatalogSpaceById(spaceId);
+  if (!space || space.active !== true) {
+    return null;
+  }
+  const userId = userIdFromEmail(normalizedEmail);
+  const members = normalizeRegularMembers(space);
+  if (!members.some((member) => member.userId === userId)) {
+    return publicItemForViewer(space, normalizedEmail);
+  }
+
+  const remaining = members.filter((member) => member.userId !== userId);
+  const foundingEmail = normalizeEmail(space.foundingApplicantEmail || "");
+  const founderUnliked =
+    Boolean(foundingEmail) && userIdFromEmail(foundingEmail) === userId;
+  const next = syncAdminSpaceStats({
+    ...space,
+    ...(founderUnliked ? { foundingApplicantUnliked: true } : {}),
+    regularMembers: remaining,
+    // Explicit: legacy id-only rows must not resurrect the removed liker.
+    regularUserIds: remaining.map((member) => member.userId),
+    lastLikedAt: maxIsoTimestamp(remaining.map((member) => member.likedAt)),
   });
   const saved = await persistSpaceIfChanged(space, next);
   return publicItemForViewer(saved, normalizedEmail);

@@ -121,6 +121,11 @@ export type AdminSpace = {
    * Distinct from adminEmail (store owner / 매장 계정).
    */
   foundingApplicantEmail: string;
+  /**
+   * True after the founding requester removed their 단골 (unlike) — stops the
+   * founder auto-liker repair from silently re-adding them. Cleared on re-like.
+   */
+  foundingApplicantUnliked?: boolean;
   /** ISO timestamp when the catalog space was created. */
   createdAt: string;
 };

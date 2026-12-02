@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
@@ -22,6 +22,7 @@ import {
   sortMyLikedSpacesForHome,
   type SpaceItem,
 } from "@/domain/space";
+import { patchSpaceLike, replaceSpaceLike } from "@/lib/space-like-state";
 import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 import { usePatchedSpaces } from "@/lib/space-like-state";
@@ -37,6 +38,18 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   const router = useRouter();
   const { user, isReady, isLoggedIn } = useAuth();
   const patchedSpaces = usePatchedSpaces(spaces);
+  // Favorites as of page entry: un-liked cards stay (so they can be re-liked)
+  // and keep their slot; they are gone on the next visit.
+  const [sessionFavoriteIds] = useState<string[]>(() =>
+    sortMyLikedSpacesForHome(
+      patchedSpaces.filter(
+        (space) =>
+          space.likedByCurrentUser && canViewerRegisterSpaceLike(space),
+      ),
+      {},
+      normalizeInterestRegions(user?.interestRegions),
+    ).map((space) => space.id),
+  );
   const [records, setRecords] = useState<ReservationRequestRecord[] | null>(
     null,
   );
@@ -69,14 +82,9 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
     return <ChromeBodyLoadingMessage />;
   }
 
-  const favorites = sortMyLikedSpacesForHome(
-    patchedSpaces.filter(
-      (space) =>
-        space.likedByCurrentUser && canViewerRegisterSpaceLike(space),
-    ),
-    {},
-    normalizeInterestRegions(user?.interestRegions),
-  );
+  const favorites = sessionFavoriteIds
+    .map((id) => patchedSpaces.find((space) => space.id === id))
+    .filter((space): space is SpaceItem => Boolean(space));
 
   if (favorites.length === 0) {
     return (
@@ -116,7 +124,18 @@ function BookmarkSpaceCard({
   const { user } = useAuth();
   const { startChat } = useReservationChat();
   const detailHref = routes.spaceDetail(space.id);
-  const thumbnail = space.images[0] ?? "";
+  const isFavorite = Boolean(space.likedByCurrentUser);
+  const [busy, setBusy] = useState(false);
+  const [blinking, setBlinking] = useState(false);
+  const blinkTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (blinkTimerRef.current != null) {
+        window.clearTimeout(blinkTimerRef.current);
+      }
+    };
+  }, []);
 
   function openMessenger() {
     startChat({
@@ -128,72 +147,130 @@ function BookmarkSpaceCard({
     router.push(detailHref);
   }
 
+  async function toggleFavorite() {
+    if (!user || busy) {
+      return;
+    }
+    const previous = space;
+    const nextLiked = !isFavorite;
+    patchSpaceLike(
+      space.id,
+      nextLiked
+        ? {
+            likedByCurrentUser: true,
+            totalLikeCount: space.totalLikeCount + 1,
+            lastLikedAt: new Date().toISOString(),
+            recentReservers: [
+              { id: user.id, imageUrl: user.avatarUrl || "" },
+              ...space.recentReservers.filter((member) => member.id !== user.id),
+            ],
+          }
+        : {
+            likedByCurrentUser: false,
+            totalLikeCount: Math.max(0, space.totalLikeCount - 1),
+            recentReservers: space.recentReservers.filter(
+              (member) => member.id !== user.id,
+            ),
+          },
+    );
+    setBusy(true);
+    setBlinking(true);
+    if (blinkTimerRef.current != null) {
+      window.clearTimeout(blinkTimerRef.current);
+    }
+    blinkTimerRef.current = window.setTimeout(() => setBlinking(false), 850);
+
+    try {
+      const response = await fetch("/api/space-likes", {
+        method: nextLiked ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ spaceId: space.id }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        space?: SpaceItem;
+      };
+      if (response.ok && data.ok && data.space) {
+        replaceSpaceLike(data.space);
+      } else {
+        replaceSpaceLike(previous);
+      }
+    } catch {
+      replaceSpaceLike(previous);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <article>
-      <Link
-        href={detailHref}
-        className="block overflow-hidden rounded-2xl"
-        aria-label={`${space.name} 상세 보기`}
-      >
-        {thumbnail ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={thumbnail}
-            alt={space.name}
-            loading="lazy"
-            decoding="async"
-            className="aspect-[3/4] w-full object-cover"
-          />
-        ) : (
-          <div aria-hidden="true" className="aspect-[3/4] w-full bg-rsvd-tint" />
-        )}
-      </Link>
-
-      <div className="mt-4 flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-baseline gap-2">
-          <h2
+          <Link
+            href={detailHref}
             className="min-w-0 truncate text-[1.18125rem] font-medium text-rsvd-text"
             title={space.name}
+            aria-label={`${space.name} 상세 보기`}
           >
             {space.name}
-          </h2>
+          </Link>
           <span className="shrink-0 text-sm leading-[1.4625] text-rsvd-text-muted">
             {loyaltyLabel}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <div
-            className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted"
-            aria-label={`${space.name} 단골 ${displayLikeCount(space.totalLikeCount)}명`}
-          >
-            <span
-              className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${LIKE_ICON_CLASS}`}
+          <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                void toggleFavorite();
+              }}
+              aria-label={
+                isFavorite
+                  ? `${space.name} 단골집 해제`
+                  : `${space.name} 단골집 저장`
+              }
+              aria-pressed={isFavorite}
+              className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${LIKE_ICON_CLASS} ${
+                blinking ? "rsvd-heart-blink-twice" : ""
+              }`}
             >
               <HeartIcon
-                filled
-                strokeWidth={1.5}
+                filled={isFavorite}
+                strokeWidth={isFavorite ? 1.5 : 2}
+                nonScalingStroke={!isFavorite}
                 className={`text-rsvd-danger ${LIKE_ICON_CLASS}`}
               />
-            </span>
+            </button>
             <span className="translate-y-[4px] text-[1.05rem] font-medium">
               {displayLikeCount(space.totalLikeCount)}
             </span>
           </div>
-          <button
-            type="button"
-            aria-label={`${space.name} 메신저 예약`}
-            className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
-            onClick={openMessenger}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={brandLogos.symbol}
-              alt=""
-              width={800}
-              height={800}
-              className="h-[2.0625rem] w-[2.0625rem]"
+          {isFavorite ? (
+            <button
+              type="button"
+              aria-label={`${space.name} 메신저 예약`}
+              className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+              onClick={openMessenger}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={brandLogos.symbol}
+                alt=""
+                width={800}
+                height={800}
+                className="h-[2.0625rem] w-[2.0625rem]"
+              />
+            </button>
+          ) : (
+            // Keeps the row height (and the heart's right-edge shift) stable.
+            <span
+              aria-hidden="true"
+              className="inline-flex h-[2.8875rem] w-0 shrink-0"
             />
-          </button>
+          )}
         </div>
       </div>
     </article>
