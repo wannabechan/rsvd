@@ -27,7 +27,7 @@ export function OwnerPageShell({ children }: OwnerPageShellProps) {
       return;
     }
     if (!user?.ownerVerified) {
-      router.replace(routes.profile);
+      router.replace(routes.profileSymbol);
     }
   }, [isReady, isLoggedIn, user?.ownerVerified, router]);
 

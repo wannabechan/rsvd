@@ -1,4 +1,7 @@
-import type { OwnerPageMode } from "@/domain/profile-header-modes";
+import type {
+  OwnerPageMode,
+  SettingPageMode,
+} from "@/domain/profile-header-modes";
 
 /**
  * Canonical in-app paths. Use these for navigation and future deep links
@@ -10,11 +13,15 @@ export const routes = {
   spaceDetail: (spaceId: string) => `/space/${spaceId}`,
   calendar: "/calendar",
   login: "/login",
+  /** 설정 → 1번째 하위(info): 프로필 설정 페이지. */
   profile: "/profile",
+  profileInfo: "/profile",
+  /** 설정 → 2번째 하위(bookmark). */
+  profileBookmark: "/profile/bookmark",
   profileSymbol: "/profile/symbol",
   profileCalendar: "/profile/calendar",
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */
-  profileOwnerVerify: "/profile?ownerVerify=1",
+  profileOwnerVerify: "/profile/symbol?ownerVerify=1",
   /** Owner (사장님) mobile pages — default lands on 사장님홈. */
   owner: "/owner",
   ownerEdit: "/owner/edit",
@@ -62,6 +69,20 @@ export function ownerPathForMode(mode: OwnerPageMode): string {
     return routes.ownerExceptions;
   }
   return routes.owner;
+}
+
+export function settingPathForMode(mode: SettingPageMode): string {
+  return mode === "bookmark" ? routes.profileBookmark : routes.profileInfo;
+}
+
+export function settingModeForPath(pathname: string): SettingPageMode | null {
+  if (pathname === routes.profileBookmark) {
+    return "bookmark";
+  }
+  if (pathname === routes.profileInfo) {
+    return "info";
+  }
+  return null;
 }
 
 export function ownerModeForPath(pathname: string): OwnerPageMode | null {

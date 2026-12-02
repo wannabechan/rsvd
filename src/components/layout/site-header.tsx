@@ -17,7 +17,9 @@ import {
   PROFILE_OWNER_PRIMARY_MS,
   ProfileHeaderModes,
   profileOwnerSubChoreographyMs,
+  profileSubItems,
   type ProfileOwnerAnim,
+  type ProfileSubGroup,
 } from "@/components/layout/profile-header-modes";
 import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
@@ -34,10 +36,11 @@ import {
 import {
   DEFAULT_OWNER_PAGE_MODE,
   DEFAULT_PROFILE_HEADER_MODE,
-  OWNER_PAGE_MODES,
+  DEFAULT_SETTING_PAGE_MODE,
   profileHeaderModesForUser,
   type OwnerPageMode,
   type ProfileHeaderMode,
+  type SettingPageMode,
 } from "@/domain/profile-header-modes";
 import {
   isProfilePath,
@@ -45,6 +48,8 @@ import {
   ownerModeForPath,
   ownerPathForMode,
   routes,
+  settingModeForPath,
+  settingPathForMode,
 } from "@/lib/routes";
 
 const OWNER_LANDING_FETCH_MS = 1500;
@@ -60,7 +65,7 @@ function profileModeForPath(pathname: string): ProfileHeaderMode {
   if (pathname === routes.profileCalendar) {
     return "calendar";
   }
-  if (pathname === routes.profile) {
+  if (pathname === routes.profileInfo || pathname === routes.profileBookmark) {
     return "setting";
   }
   return DEFAULT_PROFILE_HEADER_MODE;
@@ -79,6 +84,8 @@ export function SiteHeader() {
   const onProfile = isProfilePath(pathname);
   const onOwner = isOwnerPath(pathname);
   const ownerMode = ownerModeForPath(pathname);
+  const settingMode = settingModeForPath(pathname);
+  const onSetting = settingMode !== null;
   const onProfileChrome = onProfile || onOwner;
   const needsOwnerVerify = Boolean(
     isLoggedIn && user?.canOwnerVerify && !user?.ownerVerified,
@@ -90,10 +97,10 @@ export function SiteHeader() {
   );
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
   const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
+  // Which sub-button group (owner / setting) the current animation belongs to.
+  const [animGroup, setAnimGroup] = useState<ProfileSubGroup>("owner");
   // Hold destination mode during expand so route settle doesn't reselect mid-anim.
-  const [ownerModeHold, setOwnerModeHold] = useState<OwnerPageMode | null>(
-    null,
-  );
+  const [ownerModeHold, setOwnerModeHold] = useState<string | null>(null);
   const animTimersRef = useRef<number[]>([]);
   const ownerAnimRef = useRef<ProfileOwnerAnim>("idle");
   const ownerExpandSettledRef = useRef(false);
@@ -127,11 +134,19 @@ export function SiteHeader() {
     ownerAnimRef.current = ownerAnim;
   }, [ownerAnim]);
 
+  const onSettingRef = useRef(false);
   useEffect(() => {
-    if (ownerModeHold && ownerMode === ownerModeHold) {
+    onSettingRef.current = onSetting;
+  }, [onSetting]);
+
+  useEffect(() => {
+    if (
+      ownerModeHold &&
+      (ownerMode === ownerModeHold || settingMode === ownerModeHold)
+    ) {
       setOwnerModeHold(null);
     }
-  }, [ownerMode, ownerModeHold]);
+  }, [ownerMode, settingMode, ownerModeHold]);
 
   useEffect(() => {
     return () => {
@@ -209,16 +224,17 @@ export function SiteHeader() {
     router.replace(routes.spaceList);
   }
 
-  function enterOwnerChrome() {
+  function enterSubChrome(group: ProfileSubGroup) {
     if (ownerAnim !== "idle") {
       return;
     }
     clearAnimTimers();
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
+    setAnimGroup(group);
     setOwnerAnim("to-owner-1");
     // Clear profile body immediately; dest may update after landing fetch.
-    beginChromeBodyNav(routes.owner);
+    beginChromeBodyNav(group === "owner" ? routes.owner : routes.profileInfo);
 
     // Resolve landing: draft → 매장정보, complete → 사장님홈 (timeout → home).
     const controller = new AbortController();
@@ -228,6 +244,10 @@ export function SiteHeader() {
     animTimersRef.current.push(timeoutId);
 
     const landingPromise = (async (): Promise<string> => {
+      if (group === "setting") {
+        window.clearTimeout(timeoutId);
+        return routes.profileInfo;
+      }
       if (!user?.email) {
         return routes.owner;
       }
@@ -259,7 +279,9 @@ export function SiteHeader() {
     const t1 = window.setTimeout(() => {
       void landingPromise.then((dest) => {
         const landingMode =
-          ownerModeForPath(dest) ?? DEFAULT_OWNER_PAGE_MODE;
+          group === "setting"
+            ? DEFAULT_SETTING_PAGE_MODE
+            : (ownerModeForPath(dest) ?? DEFAULT_OWNER_PAGE_MODE);
         // Pin selection before expand + replace so path settle doesn't redraw.
         setOwnerModeHold(landingMode);
         setOwnerAnim("to-owner-2");
@@ -269,7 +291,7 @@ export function SiteHeader() {
         // Fallback if animationend is skipped (tab background / reduced motion).
         const t2 = window.setTimeout(() => {
           finishOwnerExpand();
-        }, profileOwnerSubChoreographyMs(OWNER_PAGE_MODES.length));
+        }, profileOwnerSubChoreographyMs(profileSubItems(group).length));
         animTimersRef.current.push(t2);
       });
     }, PROFILE_OWNER_PRIMARY_MS);
@@ -288,10 +310,16 @@ export function SiteHeader() {
     clearAnimTimers();
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
+    const leavingGroup: ProfileSubGroup = onSettingRef.current
+      ? "setting"
+      : "owner";
+    setAnimGroup(leavingGroup);
     setOwnerAnim("to-profile-1");
     beginChromeBodyNav(routes.profileSymbol);
-    // Wait for rightmost→manager fold (last delay = modes.length * stagger).
-    const collapseMs = profileOwnerSubChoreographyMs(OWNER_PAGE_MODES.length);
+    // Wait for rightmost→anchor fold (last delay = modes.length * stagger).
+    const collapseMs = profileOwnerSubChoreographyMs(
+      profileSubItems(leavingGroup).length,
+    );
     const t1 = window.setTimeout(() => {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
       router.replace(routes.profileSymbol);
@@ -325,10 +353,8 @@ export function SiteHeader() {
       return;
     }
     if (mode === "setting") {
-      if (pathname !== routes.profile) {
-        beginChromeBodyNav(routes.profile);
-        router.push(routes.profile);
-      }
+      // 설정 symbol folds out its sub buttons (info / bookmark).
+      enterSubChrome("setting");
       return;
     }
     if (mode === "lock") {
@@ -341,24 +367,40 @@ export function SiteHeader() {
       return;
     }
     if (mode === "manager") {
-      enterOwnerChrome();
+      enterSubChrome("owner");
       return;
     }
   }
 
-  function handleOwnerModeSelect(mode: OwnerPageMode) {
+  function handleSubModeSelect(id: string) {
     if (ownerAnim !== "idle") {
       return;
     }
-    const dest = ownerPathForMode(mode);
+    const dest = onSetting
+      ? settingPathForMode(id as SettingPageMode)
+      : ownerPathForMode(id as OwnerPageMode);
+    if (onSetting && pathname === dest) {
+      return;
+    }
     beginChromeBodyNav(dest);
     router.replace(dest);
   }
 
+  const pathGroup: ProfileSubGroup | null = onOwner
+    ? "owner"
+    : onSetting
+      ? "setting"
+      : null;
+  const activeSubGroup: ProfileSubGroup =
+    ownerAnim !== "idle" ? animGroup : (pathGroup ?? "owner");
   const ownerChromeVisible =
-    onOwner || ownerAnim === "to-owner-2" || ownerAnim === "to-profile-1";
+    onOwner ||
+    onSetting ||
+    ownerAnim === "to-owner-2" ||
+    ownerAnim === "to-profile-1";
   const showBackAction =
     onOwner ||
+    onSetting ||
     ownerAnim === "to-owner-1" ||
     ownerAnim === "to-owner-2" ||
     ownerAnim === "to-profile-1";
@@ -394,16 +436,25 @@ export function SiteHeader() {
           {onProfileChrome && isLoggedIn && user ? (
             <ProfileHeaderModes
               modes={profileModes}
-              selected={ownerChromeVisible ? "manager" : profileMode}
-              onSelect={handleProfileModeSelect}
-              ownerChrome={ownerChromeVisible}
-              ownerModes={OWNER_PAGE_MODES}
-              ownerSelected={
-                ownerModeHold ?? ownerMode ?? DEFAULT_OWNER_PAGE_MODE
+              selected={
+                ownerChromeVisible
+                  ? activeSubGroup === "setting"
+                    ? "setting"
+                    : "manager"
+                  : profileMode
               }
-              onOwnerSelect={handleOwnerModeSelect}
+              onSelect={handleProfileModeSelect}
+              subChrome={ownerChromeVisible}
+              subGroup={activeSubGroup}
+              subSelected={
+                ownerModeHold ??
+                (activeSubGroup === "setting"
+                  ? (settingMode ?? DEFAULT_SETTING_PAGE_MODE)
+                  : (ownerMode ?? DEFAULT_OWNER_PAGE_MODE))
+              }
+              onSubSelect={handleSubModeSelect}
               anim={ownerAnim}
-              onOwnerExpandSettled={finishOwnerExpand}
+              onSubExpandSettled={finishOwnerExpand}
             />
           ) : needsOwnerVerify ? (
             <button

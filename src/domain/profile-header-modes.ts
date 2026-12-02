@@ -43,6 +43,21 @@ export const OWNER_PAGE_MODE_LABEL: Record<OwnerPageMode, string> = {
   exception: "예외영업시간설정",
 };
 
+/**
+ * 설정 하위 modes (first = info = 기존 프로필 설정 페이지).
+ * Shown after tapping the setting symbol on the profile chrome.
+ */
+export const SETTING_PAGE_MODES = ["info", "bookmark"] as const;
+
+export type SettingPageMode = (typeof SETTING_PAGE_MODES)[number];
+
+export const DEFAULT_SETTING_PAGE_MODE: SettingPageMode = "info";
+
+export const SETTING_PAGE_MODE_LABEL: Record<SettingPageMode, string> = {
+  info: "프로필 설정",
+  bookmark: "북마크",
+};
+
 /** Modes with a destination today. */
 export const OWNER_PAGE_MODES_IMPLEMENTED: ReadonlySet<OwnerPageMode> = new Set([
   "home",

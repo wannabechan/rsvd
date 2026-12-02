@@ -10,8 +10,10 @@ import {
   DEFAULT_PROFILE_HEADER_MODE,
   OWNER_PAGE_MODE_LABEL,
   PROFILE_HEADER_MODE_LABEL,
+  SETTING_PAGE_MODE_LABEL,
   type OwnerPageMode,
   type ProfileHeaderMode,
+  type SettingPageMode,
 } from "@/domain/profile-header-modes";
 
 /** Profile mode icons are 90% of the space-detail header symbol size. */
@@ -58,30 +60,69 @@ const OWNER_MODE_ICON: Record<OwnerPageMode, string> = {
   exception: brandLogos.symbolException,
 };
 
+const SETTING_MODE_ICON: Record<SettingPageMode, string> = {
+  info: brandLogos.symbolInfo,
+  bookmark: brandLogos.symbolBookmark,
+};
+
+/** Sub-button groups that fold out of a primary-row anchor symbol. */
+export type ProfileSubGroup = "owner" | "setting";
+
+type SubItem = { id: string; label: string; src: string };
+
+const SUB_ANCHOR: Record<ProfileSubGroup, ProfileHeaderMode> = {
+  owner: "manager",
+  setting: "setting",
+};
+
+const SUB_ARIA_LABEL: Record<ProfileSubGroup, string> = {
+  owner: "사장님페이지 모드",
+  setting: "설정 모드",
+};
+
+/** Sub items per group (first-tap destination order). */
+export function profileSubItems(group: ProfileSubGroup): SubItem[] {
+  if (group === "owner") {
+    return (Object.keys(OWNER_MODE_ICON) as OwnerPageMode[]).map((id) => ({
+      id,
+      label: OWNER_PAGE_MODE_LABEL[id],
+      src: OWNER_MODE_ICON[id],
+    }));
+  }
+  return (Object.keys(SETTING_MODE_ICON) as SettingPageMode[]).map((id) => ({
+    id,
+    label: SETTING_PAGE_MODE_LABEL[id],
+    src: SETTING_MODE_ICON[id],
+  }));
+}
+
 type ProfileHeaderModesProps = {
   modes: readonly ProfileHeaderMode[];
   selected: ProfileHeaderMode;
   onSelect: (mode: ProfileHeaderMode) => void;
-  ownerChrome?: boolean;
-  ownerModes?: readonly OwnerPageMode[];
-  ownerSelected?: OwnerPageMode;
-  onOwnerSelect?: (mode: OwnerPageMode) => void;
+  /** True while the sub row (owner / setting) replaces the primary row. */
+  subChrome?: boolean;
+  subGroup?: ProfileSubGroup;
+  subSelected?: string;
+  onSubSelect?: (id: string) => void;
   anim?: ProfileOwnerAnim;
   /** Fires once when the last sub-icon expand animation finishes. */
-  onOwnerExpandSettled?: () => void;
+  onSubExpandSettled?: () => void;
 };
 
 export function ProfileHeaderModes({
   modes,
   selected,
   onSelect,
-  ownerChrome = false,
-  ownerModes = [],
-  ownerSelected,
-  onOwnerSelect,
+  subChrome: ownerChrome = false,
+  subGroup = "owner",
+  subSelected,
+  onSubSelect,
   anim = "idle",
-  onOwnerExpandSettled,
+  onSubExpandSettled: onOwnerExpandSettled,
 }: ProfileHeaderModesProps) {
+  const ownerModes = profileSubItems(subGroup);
+  const anchorMode = SUB_ANCHOR[subGroup];
   const active = modes.includes(selected)
     ? selected
     : DEFAULT_PROFILE_HEADER_MODE;
@@ -137,11 +178,11 @@ export function ProfileHeaderModes({
           }`}
           style={{ gap: PROFILE_MODE_ICON_GAP }}
           role="tablist"
-          aria-label="사장님페이지 모드"
+          aria-label={SUB_ARIA_LABEL[subGroup]}
         >
           <ModeButton
-            label={PROFILE_HEADER_MODE_LABEL.manager}
-            src={brandLogos.symbolManager}
+            label={PROFILE_HEADER_MODE_LABEL[anchorMode]}
+            src={MODE_ICON[anchorMode]}
             selected={false}
             faded
             disabled
@@ -161,7 +202,7 @@ export function ProfileHeaderModes({
             onClick={() => {}}
           />
           {ownerModes.map((mode, index) => {
-            const isSelected = mode === ownerSelected;
+            const isSelected = mode.id === subSelected;
             // Enter: cascade right from manager. Exit: reverse — rightmost first.
             const stagger = ownerCollapsing
               ? (ownerModes.length - 1 - index) * PROFILE_OWNER_SUB_STAGGER_MS
@@ -169,9 +210,9 @@ export function ProfileHeaderModes({
             const isLastExpandIcon = ownerExpanding && index === lastOwnerIndex;
             return (
               <ModeButton
-                key={mode}
-                label={OWNER_PAGE_MODE_LABEL[mode]}
-                src={OWNER_MODE_ICON[mode]}
+                key={mode.id}
+                label={mode.label}
+                src={mode.src}
                 selected={isSelected}
                 faded={false}
                 disabled={ownerCollapsing}
@@ -194,7 +235,7 @@ export function ProfileHeaderModes({
                     : undefined
                 }
                 onClick={() => {
-                  onOwnerSelect?.(mode);
+                  onSubSelect?.(mode.id);
                 }}
               />
             );

@@ -22,7 +22,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
       return;
     }
     if (user.role !== "admin") {
-      router.replace(routes.profile);
+      router.replace(routes.profileSymbol);
     }
   }, [isReady, isLoggedIn, user, router]);
 

@@ -12,6 +12,10 @@ export const brandLogos = {
   symbolProfile: "/img/rsvd_logo_symbol_profile.png",
   symbolCalendar: "/img/rsvd_logo_symbol_calendar.png",
   symbolSetting: "/img/rsvd_logo_symbol_setting.png",
+  /** 설정 하위 1번째: 프로필 설정(정보). */
+  symbolInfo: "/img/rsvd_logo_symbol_info.png",
+  /** 설정 하위 2번째: 북마크. */
+  symbolBookmark: "/img/rsvd_logo_symbol_bookmark.png",
   symbolAdmin: "/img/rsvd_logo_symbol_admin.png",
   symbolManager: "/img/rsvd_logo_symbol_manager.png",
   symbolStore: "/img/rsvd_logo_symbol_store.png",
