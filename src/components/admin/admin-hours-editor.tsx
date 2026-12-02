@@ -250,7 +250,7 @@ function DayCard({
           </h2>
           {onCopy ? (
             <>
-              <IconCopyArrow className="h-3.5 w-3.5 shrink-0 text-rsvd-text-muted" />
+              <IconCopyArrow className="h-3.5 w-3.5 shrink-0 translate-x-[7px] text-rsvd-text-muted" />
               <button
                 type="button"
                 aria-label="이전 요일 복사"
