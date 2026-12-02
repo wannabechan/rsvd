@@ -23,6 +23,7 @@ import {
 } from "@/domain/reservation-request";
 import {
   BOOKMARK_EMPTY_MESSAGE,
+  BOOKMARK_UNLIKE_NOTE,
   buildSpaceLoyaltyIndexDisplay,
   formatBookmarkReservationLine,
   formatLoyaltyIndexInlineLabel,
@@ -126,11 +127,12 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   }
 
   return (
-    <ul
-      className="flex flex-col gap-10 bg-rsvd-surface px-4 pb-10 pt-4"
-      aria-label="내 단골집"
-    >
-      {sortedFavorites.map((space) => {
+    <div className="bg-rsvd-surface px-4 pb-10 pt-4">
+      <ul
+        className="flex flex-col gap-10"
+        aria-label="내 단골집"
+      >
+        {sortedFavorites.map((space) => {
         const recordForSpace =
           records.find((record) => record.spaceId === space.id) ?? null;
         const completed = hasCompletedReservation(recordForSpace);
@@ -155,8 +157,12 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
             />
           </li>
         );
-      })}
-    </ul>
+        })}
+      </ul>
+      <p className="mt-10 px-0 text-left text-xs font-normal text-rsvd-text-muted">
+        {BOOKMARK_UNLIKE_NOTE}
+      </p>
+    </div>
   );
 }
 
@@ -268,23 +274,22 @@ function BookmarkSpaceCard({
           <div className="flex min-w-0 items-baseline gap-2">
             <Link
               href={detailHref}
-              className="min-w-0 truncate text-[1.18125rem] font-medium text-rsvd-text"
-              title={space.name}
+              className="min-w-0 break-words text-[1.0040625rem] font-medium text-rsvd-text"
               aria-label={`${space.name} 상세 보기`}
             >
               {space.name}
             </Link>
-            <span className="shrink-0 text-sm leading-[1.4625] text-rsvd-text-muted">
+            <span className="shrink-0 text-[0.74375rem] leading-[1.4625] text-rsvd-text-muted">
               {loyaltyLabel}
             </span>
             {rankLabel ? (
               // 단골 배지: Peach accent + charcoal (brand badge pair, non-green).
-              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-rsvd-accent px-1.5 py-0.5 text-[0.6875rem] font-medium leading-[1.2] text-rsvd-text">
+              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-rsvd-accent px-[0.3375rem] py-[0.1125rem] text-[0.61875rem] font-medium leading-[1.2] text-rsvd-text">
                 {rankLabel}
               </span>
             ) : null}
           </div>
-          <p className="truncate text-xs leading-[1.2] text-rsvd-text-muted">
+          <p className="mt-[3px] truncate text-xs leading-[1.2] text-rsvd-text-muted">
             {reservationLine}
           </p>
         </div>
