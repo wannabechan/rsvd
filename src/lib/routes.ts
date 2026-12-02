@@ -20,6 +20,9 @@ export const routes = {
   profileBookmark: "/profile/bookmark",
   profileSymbol: "/profile/symbol",
   profileCalendar: "/profile/calendar",
+  /** Owner day reservations modal: `/profile/calendar?day=YYYY-MM-DD`. */
+  profileCalendarDay: (dateKey: string) =>
+    `/profile/calendar?day=${encodeURIComponent(dateKey)}`,
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */
   profileOwnerVerify: "/profile/symbol?ownerVerify=1",
   /** Owner (사장님) mobile pages — default lands on 사장님홈. */

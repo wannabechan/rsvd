@@ -300,6 +300,25 @@ export function listOwnerStoreReservationsForDate(
     );
 }
 
+/**
+ * Validates the `?day=` value that opens the owner day reservations modal.
+ * Returns the normalized `YYYY-MM-DD` key, or null when missing/malformed.
+ */
+export function parseProfileCalendarDayParam(
+  value: string | null | undefined,
+): string | null {
+  const key = typeof value === "string" ? value.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return null;
+  }
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  return key;
+}
+
 /** Day modal title: `M월 D일`. */
 export function formatOwnerDayReservationsTitle(dateKey: string): string {
   const key = dateKey.trim();
