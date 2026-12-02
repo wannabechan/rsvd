@@ -202,16 +202,29 @@ export function upcomingReservationDateKeySet(
   return new Set(upcoming.map((row) => row.dateKey));
 }
 
+/** One owner-store hold (pending or approved) on a calendar day. */
+export type OwnerStoreDayReservation = {
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+  /** Applicant nickname shown in the day modal. */
+  guestNickname: string;
+  dateKey: string;
+  /** `HH:mm`. */
+  time: string;
+  partySize: number | null;
+};
+
 /**
- * Owner-store holds (pending + approved) counted per calendar day as teams.
- * Only dates on/after today so past slots do not linger on the profile calendar.
+ * Owner-store holds (pending + approved) that still occupy a slot on/after
+ * today. Shared by the per-day team count and the day reservation modal.
  */
-export function ownerStoreReservationTeamCountsByDate(
+export function listOwnerStoreReservationHolds(
   records: readonly ReservationRequestRecord[],
   now: Date = new Date(),
-): Record<string, number> {
+): OwnerStoreDayReservation[] {
   const todayKey = toDateKey(now);
-  const counts: Record<string, number> = {};
+  const rows: OwnerStoreDayReservation[] = [];
   for (const record of records) {
     const decision =
       record.ownerDecision ?? record.thread.ownerDecision ?? null;
@@ -232,9 +245,74 @@ export function ownerStoreReservationTeamCountsByDate(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < todayKey) {
       continue;
     }
-    counts[dateKey] = (counts[dateKey] ?? 0) + 1;
+    const time =
+      typeof record.thread.selectedTime === "string"
+        ? record.thread.selectedTime.trim()
+        : "";
+    const partyRaw = record.thread.selectedPartySize;
+    rows.push({
+      spaceId: record.spaceId,
+      spaceName:
+        record.spaceName.trim() || record.thread.spaceName.trim() || "매장",
+      guestEmail: record.guestEmail,
+      guestNickname:
+        record.thread.applicantNickname?.trim() ||
+        record.guestNickname.trim() ||
+        record.guestEmail,
+      dateKey,
+      time,
+      partySize:
+        typeof partyRaw === "number" && Number.isFinite(partyRaw) && partyRaw > 0
+          ? Math.floor(partyRaw)
+          : null,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Owner-store holds (pending + approved) counted per calendar day as teams.
+ * Only dates on/after today so past slots do not linger on the profile calendar.
+ */
+export function ownerStoreReservationTeamCountsByDate(
+  records: readonly ReservationRequestRecord[],
+  now: Date = new Date(),
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const row of listOwnerStoreReservationHolds(records, now)) {
+    counts[row.dateKey] = (counts[row.dateKey] ?? 0) + 1;
   }
   return counts;
+}
+
+/** Day modal rows: that date's holds, earliest time first. */
+export function listOwnerStoreReservationsForDate(
+  records: readonly ReservationRequestRecord[],
+  dateKey: string,
+  now: Date = new Date(),
+): OwnerStoreDayReservation[] {
+  return listOwnerStoreReservationHolds(records, now)
+    .filter((row) => row.dateKey === dateKey)
+    .sort(
+      (a, b) =>
+        a.time.localeCompare(b.time) ||
+        a.guestNickname.localeCompare(b.guestNickname, "ko"),
+    );
+}
+
+/** Day modal title: `M월 D일`. */
+export function formatOwnerDayReservationsTitle(dateKey: string): string {
+  const key = dateKey.trim();
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(key) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(day)
+  ) {
+    return key;
+  }
+  return `${month}월 ${day}일`;
 }
 
 /** Latest YYYY-MM-DD among guest visits and owner-store team days. */

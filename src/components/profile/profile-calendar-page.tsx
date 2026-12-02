@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
+import { OwnerDayReservationsModal } from "@/components/profile/owner-day-reservations-modal";
+import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
   fetchGuestReservationRequestThreads,
   fetchOwnerReservationRequestThreads,
 } from "@/data/reservation-request-client";
+import type { ReservationRequestRecord } from "@/domain/reservation-request";
 import { toDateKey } from "@/domain/reservation-availability";
 import {
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
@@ -19,7 +22,9 @@ import {
   cardsForUpcomingReservations,
   formatProfileCalendarMonthLabel,
   latestProfileCalendarAnchorDateKey,
+  listOwnerStoreReservationsForDate,
   listProfileCalendarMonthKeys,
+  type OwnerStoreDayReservation,
   listUpcomingApprovedGuestReservations,
   monthStartFromKey,
   ownerStoreReservationTeamCountsByDate,
@@ -39,6 +44,11 @@ type ProfileCalendarPageProps = {
 export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const router = useRouter();
   const { isReady, isLoggedIn, user } = useAuth();
+  const { startChat } = useReservationChat();
+  const [ownerRecords, setOwnerRecords] = useState<ReservationRequestRecord[]>(
+    [],
+  );
+  const [dayModalDateKey, setDayModalDateKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [upcomingCards, setUpcomingCards] = useState<
     UpcomingReservationSpaceCard[]
@@ -98,6 +108,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       setUpcomingCards(cardsForUpcomingReservations(upcoming, spacesById));
       setReservedDateKeys(visitKeys);
       setOwnerTeamCountsByDate(ownerCounts);
+      setOwnerRecords(ownerResult?.ok ? ownerResult.requests : []);
       setLastReservationDateKey(
         latestProfileCalendarAnchorDateKey(visitKeys, ownerCounts),
       );
@@ -127,6 +138,22 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         <ChromeBodyLoadingMessage />
       </div>
     );
+  }
+
+  const dayModalReservations = dayModalDateKey
+    ? listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey)
+    : [];
+
+  function openOwnerMessenger(reservation: OwnerStoreDayReservation) {
+    startChat({
+      spaceId: reservation.spaceId,
+      spaceName: reservation.spaceName,
+      asOwner: true,
+      guestEmail: reservation.guestEmail,
+      applicantNickname: reservation.guestNickname,
+      returnPath: routes.profileCalendar,
+    });
+    router.push(routes.spaceDetail(reservation.spaceId));
   }
 
   return (
@@ -181,6 +208,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
                   ownerTeamCountsByDate={ownerTeamCountsByDate}
+                  onSelectTeamDate={setDayModalDateKey}
                 />
               ) : null}
             </section>
@@ -201,12 +229,22 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
                   ownerTeamCountsByDate={ownerTeamCountsByDate}
+                  onSelectTeamDate={setDayModalDateKey}
                 />
               );
             })}
           </div>
         ) : null}
       </div>
+
+      {dayModalDateKey && dayModalReservations.length > 0 ? (
+        <OwnerDayReservationsModal
+          dateKey={dayModalDateKey}
+          reservations={dayModalReservations}
+          onOpenMessenger={openOwnerMessenger}
+          onClose={() => setDayModalDateKey(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -216,11 +254,13 @@ function ProfileMonthCalendar({
   todayKey,
   reservedDateKeys,
   ownerTeamCountsByDate,
+  onSelectTeamDate,
 }: {
   monthStart: Date;
   todayKey: string;
   reservedDateKeys: ReadonlySet<string>;
   ownerTeamCountsByDate: Readonly<Record<string, number>>;
+  onSelectTeamDate: (dateKey: string) => void;
 }) {
   const days = buildMonthCalendarDays(monthStart);
   const label = formatProfileCalendarMonthLabel(monthStart);
@@ -266,9 +306,14 @@ function ProfileMonthCalendar({
               aria-label={ariaParts.join(", ")}
             >
               {showTeams ? (
-                <span className="text-center text-[0.605rem] font-bold leading-none tracking-tight text-rsvd-danger">
+                <button
+                  type="button"
+                  onClick={() => onSelectTeamDate(dateKey)}
+                  aria-label={`${label} ${day.getDate()}일 단골 ${teamCount}팀 예약 현황`}
+                  className="h-full w-full text-center text-[0.605rem] font-bold leading-none tracking-tight text-rsvd-danger"
+                >
                   단골 {teamCount}팀
-                </span>
+                </button>
               ) : isVisitReserved ? (
                 <span
                   className={`inline-flex items-center justify-center ${RESERVED_HEART_SIZE_CLASS}`}
