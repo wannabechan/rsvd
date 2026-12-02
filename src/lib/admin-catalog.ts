@@ -162,35 +162,56 @@ function normalizeRegularMembers(space: AdminSpace): SpaceRegularMember[] {
   }));
 }
 
+/** Process-local: one-shot catalog seed/migrations need not re-hit Redis every request. */
+let adminCatalogSeededSettled = false;
+let adminCatalogSeedInFlight: Promise<void> | null = null;
+
 export async function ensureAdminCatalogSeeded(): Promise<void> {
-  if (!isRedisConfigured()) {
+  if (!isRedisConfigured() || adminCatalogSeededSettled) {
     return;
   }
-  const redis = getRedis();
-  const seeded = await redis.get<string>(SEEDED_KEY);
-  if (seeded) {
-    await Promise.all([
-      ensureWeeklyHoursCleared(),
-      ensureSpaceImagesStored(),
-      ensureSpaceInviteFields(),
-      ensureSpacePublicIds(),
-      ensureOwnerSelfLikesCleared(),
-    ]);
-    // Sequential: rewrites SPACES_KEY, so it must not race the repairs above.
-    await ensureRemovedSampleSpaceDeleted();
-    return;
+  if (adminCatalogSeedInFlight) {
+    return adminCatalogSeedInFlight;
   }
 
-  const users = buildSeedSampleUsers(15);
-  const spaces = attachRandomRegulars(buildSeedAdminSpaces(), users);
+  const run = (async () => {
+    const redis = getRedis();
+    const seeded = await redis.get<string>(SEEDED_KEY);
+    if (seeded) {
+      await Promise.all([
+        ensureWeeklyHoursCleared(),
+        ensureSpaceImagesStored(),
+        ensureSpaceInviteFields(),
+        ensureSpacePublicIds(),
+        ensureOwnerSelfLikesCleared(),
+      ]);
+      // Sequential: rewrites SPACES_KEY, so it must not race the repairs above.
+      await ensureRemovedSampleSpaceDeleted();
+      adminCatalogSeededSettled = true;
+      return;
+    }
 
-  await redis.set(USERS_KEY, users);
-  await redis.set(SPACES_KEY, spaces);
-  await redis.set(SEEDED_KEY, new Date().toISOString());
-  await redis.set(HOURS_CLEARED_KEY, new Date().toISOString());
-  await redis.set(INVITE_FIELDS_KEY, new Date().toISOString());
-  await redis.set(PUBLIC_IDS_KEY, new Date().toISOString());
-  await ensureSpaceImagesStored();
+    const users = buildSeedSampleUsers(15);
+    const spaces = attachRandomRegulars(buildSeedAdminSpaces(), users);
+
+    await redis.set(USERS_KEY, users);
+    await redis.set(SPACES_KEY, spaces);
+    await redis.set(SEEDED_KEY, new Date().toISOString());
+    await redis.set(HOURS_CLEARED_KEY, new Date().toISOString());
+    await redis.set(INVITE_FIELDS_KEY, new Date().toISOString());
+    await redis.set(PUBLIC_IDS_KEY, new Date().toISOString());
+    await ensureSpaceImagesStored();
+    adminCatalogSeededSettled = true;
+  })();
+
+  adminCatalogSeedInFlight = run;
+  try {
+    await run;
+  } finally {
+    if (adminCatalogSeedInFlight === run) {
+      adminCatalogSeedInFlight = null;
+    }
+  }
 }
 
 async function ensureSpaceInviteFields(): Promise<void> {
@@ -1278,22 +1299,37 @@ function sortCatalogUsers(users: AdminUser[]): AdminUser[] {
   });
 }
 
+/** Fast read-only snapshot of catalog users (no keyspace scan backfill). */
+export async function listCatalogUsersSnapshot(): Promise<AdminUser[]> {
+  if (!isRedisConfigured()) {
+    return buildSeedSampleUsers(15);
+  }
+  await ensureUsersCatalogReady();
+  const users = await getRedis().get<AdminUser[]>(USERS_KEY);
+  return users ?? [];
+}
+
+let usersCatalogReadySettled = false;
+
 /** Ensure users list exists without running space image migrations. */
 async function ensureUsersCatalogReady(): Promise<void> {
-  if (!isRedisConfigured()) {
+  if (!isRedisConfigured() || usersCatalogReadySettled) {
     return;
   }
   const redis = getRedis();
   const existing = await redis.get<AdminUser[]>(USERS_KEY);
   if (existing) {
+    usersCatalogReadySettled = true;
     return;
   }
   const seeded = await redis.get<string>(SEEDED_KEY);
   if (!seeded) {
     await ensureAdminCatalogSeeded();
+    usersCatalogReadySettled = true;
     return;
   }
   await redis.set(USERS_KEY, buildSeedSampleUsers(15));
+  usersCatalogReadySettled = true;
 }
 
 type StoredAuthProfile = {
@@ -1303,19 +1339,20 @@ type StoredAuthProfile = {
 };
 
 /**
- * Merge Redis auth profiles/passwords into the admin user list.
- * Fixes accounts onboarded before catalog sync (or when sync was blocked).
- * Also restores manager grade when ownerVerified is true but catalog still says user3.
+ * Merge Redis auth profiles/passwords into the admin user list in a single
+ * batched read + single conditional write.
  */
 async function backfillCatalogUsersFromAuthStore(): Promise<void> {
   if (!isRedisConfigured()) {
     return;
   }
   const redis = getRedis();
-  const profileKeys =
-    ((await redis.keys(`${PROFILE_KEY_PREFIX}*`)) as string[] | null) ?? [];
-  const passwordKeys =
-    ((await redis.keys(`${PASSWORD_KEY_PREFIX}*`)) as string[] | null) ?? [];
+  const [profileKeysRaw, passwordKeysRaw] = await Promise.all([
+    redis.keys(`${PROFILE_KEY_PREFIX}*`),
+    redis.keys(`${PASSWORD_KEY_PREFIX}*`),
+  ]);
+  const profileKeys = (profileKeysRaw as string[] | null) ?? [];
+  const passwordKeys = (passwordKeysRaw as string[] | null) ?? [];
 
   const emails = new Set<string>();
   for (const key of profileKeys) {
@@ -1334,22 +1371,75 @@ async function backfillCatalogUsersFromAuthStore(): Promise<void> {
     return;
   }
 
-  for (const email of emails) {
-    const stored = await redis.get<StoredAuthProfile>(
-      `${PROFILE_KEY_PREFIX}${email}`,
-    );
-    await syncOnboardedCatalogUser({
-      email,
-      nickname:
-        typeof stored?.nickname === "string" && stored.nickname.trim()
-          ? stored.nickname
-          : defaultNickname(email),
-      phone:
-        typeof stored?.phone === "string" && stored.phone
-          ? stored.phone
-          : null,
-      ownerVerified: Boolean(stored?.ownerVerified),
-    });
+  const emailList = [...emails];
+  const [usersRaw, profileRows] = await Promise.all([
+    redis.get<AdminUser[]>(USERS_KEY),
+    redis.mget(...emailList.map((email) => `${PROFILE_KEY_PREFIX}${email}`)),
+  ]);
+  const users = [...(usersRaw ?? [])];
+  const indexByEmail = new Map<string, number>();
+  users.forEach((user, idx) => {
+    indexByEmail.set(normalizeEmail(user.email), idx);
+  });
+
+  let changed = false;
+  for (let i = 0; i < emailList.length; i += 1) {
+    const email = emailList[i]!;
+    const stored = (profileRows as Array<StoredAuthProfile | null>)[i];
+    const nickname =
+      (typeof stored?.nickname === "string" && stored.nickname.trim()
+        ? stored.nickname.trim()
+        : defaultNickname(email)) || email;
+    const phone =
+      typeof stored?.phone === "string" && stored.phone.trim()
+        ? stored.phone.trim()
+        : "";
+    const ownerVerified = Boolean(stored?.ownerVerified);
+
+    const desiredGrade = onboardGradeForEmail(email);
+    const existingIndex = indexByEmail.get(email);
+    let grade: PlatformUserGrade = desiredGrade;
+    if (existingIndex !== undefined) {
+      grade = users[existingIndex]!.grade;
+      if (desiredGrade === "admin") {
+        grade = "admin";
+      } else if (grade === "sample") {
+        grade = desiredGrade;
+      }
+    }
+    if (desiredGrade === "admin") {
+      grade = "admin";
+    } else if (ownerVerified) {
+      grade = preferHigherPrivilegeGrade(grade, "manager");
+    }
+
+    if (existingIndex !== undefined) {
+      const current = users[existingIndex]!;
+      if (
+        current.email !== email ||
+        current.nickname !== nickname ||
+        current.phone !== phone ||
+        current.grade !== grade
+      ) {
+        users[existingIndex] = { ...current, email, nickname, phone, grade };
+        changed = true;
+      }
+    } else {
+      indexByEmail.set(email, users.length);
+      users.push({
+        id: userIdFromEmail(email),
+        email,
+        joinedAt: new Date().toISOString(),
+        nickname,
+        phone,
+        grade,
+      });
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await redis.set(USERS_KEY, users);
   }
 }
 
@@ -1395,6 +1485,14 @@ export async function syncOnboardedCatalogUser(input: {
 
   if (index >= 0) {
     const current = users[index];
+    if (
+      current.email === email &&
+      current.nickname === nickname &&
+      current.phone === phone &&
+      current.grade === grade
+    ) {
+      return;
+    }
     users[index] = {
       ...current,
       email,

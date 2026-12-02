@@ -4,56 +4,19 @@ import {
   updateCatalogSpace,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
+import {
+  asNonNegInt,
+  asNoticeText,
+  asTrimmedStringArray,
+  incompleteSpaceErrorMessage,
+} from "@/lib/admin-space-request";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
-function incompleteErrorMessage(error: unknown): string | null {
-  if (!(error instanceof Error)) {
-    return null;
-  }
-  if (!error.message.startsWith("incomplete:")) {
-    return null;
-  }
-  return error.message.slice("incomplete:".length) || "필수 항목을 입력해 주세요.";
-}
-
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
-
-function asStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
-/** Preserve newlines and blank lines as one text blob. */
-function asNoticeText(value: unknown): string {
-  if (typeof value === "string") {
-    return value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  }
-  if (Array.isArray(value)) {
-    return value
-      .filter((item): item is string => typeof item === "string")
-      .join("\n")
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n");
-  }
-  return "";
-}
-
-function asNonNegInt(value: unknown, fallback: number): number {
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n) || n < 0) {
-    return fallback;
-  }
-  return Math.floor(n);
-}
 
 export async function PUT(request: Request, context: RouteContext) {
   try {
@@ -94,8 +57,8 @@ export async function PUT(request: Request, context: RouteContext) {
         typeof body.adminEmail === "string" ? body.adminEmail.trim() : "",
       notices: asNoticeText(body.notices),
       heroImage,
-      menuImages: asStringArray(body.menuImages),
-      otherImages: asStringArray(body.otherImages),
+      menuImages: asTrimmedStringArray(body.menuImages),
+      otherImages: asTrimmedStringArray(body.otherImages),
       bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),
       maxBookingDays: asNonNegInt(body.maxBookingDays, 30),
       minPartySize: Math.max(1, asNonNegInt(body.minPartySize, 1)),
@@ -125,7 +88,7 @@ export async function PUT(request: Request, context: RouteContext) {
 
       return NextResponse.json({ ok: true, space });
     } catch (error) {
-      const incomplete = incompleteErrorMessage(error);
+      const incomplete = incompleteSpaceErrorMessage(error);
       if (incomplete) {
         return NextResponse.json(
           { ok: false, error: incomplete },

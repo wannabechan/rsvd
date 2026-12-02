@@ -5,6 +5,15 @@ import {
   isGmailOauthSetupAllowed,
 } from "@/lib/gmail-oauth";
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export async function GET(request: Request) {
   if (!isGmailOauthSetupAllowed()) {
     return new NextResponse("Gmail OAuth setup is disabled.", { status: 403 });
@@ -29,6 +38,7 @@ export async function GET(request: Request) {
     const { tokens } = await client.getToken(code);
 
     const refreshToken = tokens.refresh_token;
+    const safeRefreshToken = refreshToken ? escapeHtml(refreshToken) : "";
     const html = `<!DOCTYPE html>
 <html lang="ko">
   <head>
@@ -45,7 +55,7 @@ export async function GET(request: Request) {
     <p>아래 값을 Vercel 환경변수에 저장한 뒤, <strong>ALLOW_GMAIL_OAUTH_SETUP</strong> 을 끄세요.</p>
     ${
       refreshToken
-        ? `<p><strong>GMAIL_REFRESH_TOKEN</strong></p><code>${refreshToken}</code>`
+        ? `<p><strong>GMAIL_REFRESH_TOKEN</strong></p><code>${safeRefreshToken}</code>`
         : `<p class="warn">refresh token이 없습니다. Cloud Console에서 앱 접속을 취소한 뒤 prompt=consent로 다시 시도하세요.</p>`
     }
     <p><strong>GMAIL_SENDER</strong> = 방금 동의한 Google 계정 이메일</p>
@@ -54,7 +64,10 @@ export async function GET(request: Request) {
 
     return new NextResponse(html, {
       status: refreshToken ? 200 : 500,
-      headers: { "Content-Type": "text/html; charset=utf-8" },
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Token exchange failed";

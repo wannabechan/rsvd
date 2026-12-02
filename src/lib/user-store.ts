@@ -145,10 +145,24 @@ export async function getProfileAvatarPublicUrls(
   return out;
 }
 
+const SYNCED_CATALOG_KEYS_MAX = 500;
+const syncedCatalogProfileKeys = new Set<string>();
+
+function catalogSyncSignature(email: string, profile: UserProfile): string {
+  return `${normalizeEmail(email)}|${profile.nickname}|${profile.phone ?? ""}|${
+    profile.ownerVerified ? "1" : "0"
+  }`;
+}
+
 async function syncCatalogListing(
   email: string,
   profile: UserProfile,
+  options?: { force?: boolean },
 ): Promise<void> {
+  const sig = catalogSyncSignature(email, profile);
+  if (!options?.force && syncedCatalogProfileKeys.has(sig)) {
+    return;
+  }
   try {
     await syncOnboardedCatalogUser({
       email,
@@ -156,6 +170,10 @@ async function syncCatalogListing(
       phone: profile.phone,
       ownerVerified: Boolean(profile.ownerVerified),
     });
+    if (syncedCatalogProfileKeys.size >= SYNCED_CATALOG_KEYS_MAX) {
+      syncedCatalogProfileKeys.clear();
+    }
+    syncedCatalogProfileKeys.add(sig);
   } catch (error) {
     console.error("catalog user sync failed", email, error);
   }
@@ -180,13 +198,15 @@ export async function ensureUserProfile(email: string): Promise<UserProfile> {
   };
   await getRedis().set(profileKey(normalized), profile);
   const next = toUserProfile(normalized, profile);
-  await syncCatalogListing(normalized, next);
+  await syncCatalogListing(normalized, next, { force: true });
   return next;
 }
 
 export async function buildAuthUser(email: string): Promise<AuthUser> {
-  const profile = await ensureUserProfile(email);
-  const canOwnerVerify = await isEmailMatchedSpaceCandidate(email);
+  const [profile, canOwnerVerify] = await Promise.all([
+    ensureUserProfile(email),
+    isEmailMatchedSpaceCandidate(email),
+  ]);
   return authUserFromProfile(email, profile, resolveUserRole(email), {
     canOwnerVerify,
   });

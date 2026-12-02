@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     }
 
     const jar = await cookies();
-    const verified = verifyOtpCookieValue(jar.get(OTP_COOKIE)?.value, email, code);
+    const verified = await verifyOtpCookieValue(jar.get(OTP_COOKIE)?.value, email, code);
     if (!verified.ok) {
       const response = NextResponse.json(
         { ok: false, error: verified.error },

@@ -5,28 +5,10 @@ import {
   isSpaceImageStoreConfigured,
   saveSpaceImageWebp,
 } from "@/lib/space-image-store";
+import { isWebpBytes } from "@/lib/webp";
 
 const MAX_UPLOAD_BYTES = 8_000_000;
 const MAX_STORED_BYTES = 800_000;
-const WEBP_RIFF = [0x52, 0x49, 0x46, 0x46];
-const WEBP_MARKER = [0x57, 0x45, 0x42, 0x50];
-
-function isWebp(bytes: Uint8Array): boolean {
-  if (bytes.length < 12) {
-    return false;
-  }
-  for (let i = 0; i < 4; i += 1) {
-    if (bytes[i] !== WEBP_RIFF[i]) {
-      return false;
-    }
-  }
-  for (let i = 0; i < 4; i += 1) {
-    if (bytes[8 + i] !== WEBP_MARKER[i]) {
-      return false;
-    }
-  }
-  return true;
-}
 
 export async function POST(request: Request) {
   try {
@@ -59,7 +41,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const webp = isWebp(buffer)
+    const webp = isWebpBytes(buffer)
       ? buffer
       : await processSpaceImageToWebp(buffer);
 
@@ -69,7 +51,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    if (!isWebp(webp)) {
+    if (!isWebpBytes(webp)) {
       return NextResponse.json(
         { ok: false, error: "WebP 이미지만 저장할 수 있습니다." },
         { status: 400 },

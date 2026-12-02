@@ -15,6 +15,12 @@ export async function GET() {
         { status: 503 },
       );
     }
+
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const result = await ensureReservationChatWipeOnce();
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {

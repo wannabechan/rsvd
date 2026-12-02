@@ -92,6 +92,7 @@ import {
   getCatalogSpaceById,
   listCatalogSpaces,
   listCatalogUsers,
+  listCatalogUsersSnapshot,
 } from "@/lib/admin-catalog";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
@@ -1957,8 +1958,12 @@ export async function getHeaderChatNoticeForUser(input: {
   const unreadPeerMessages: UnreadPeerMessageItem[] = [];
   let pendingOwnerReservationCount = 0;
 
+  const [ownerRecords, guestRecords] = await Promise.all([
+    input.ownerVerified ? listInboxRecordsForOwner(email) : Promise.resolve([]),
+    listGuestInboxRecords(email),
+  ]);
+
   if (input.ownerVerified) {
-    const ownerRecords = await listInboxRecordsForOwner(email);
     for (const record of ownerRecords) {
       if (isReservationRequestAwaitingOwnerDecision(record)) {
         pendingOwnerReservationCount += 1;
@@ -2012,11 +2017,10 @@ export async function getHeaderChatNoticeForUser(input: {
     }
   }
 
-  const guestRecords = await listGuestInboxRecords(email);
-  const [spaces, users] = await Promise.all([
-    listCatalogSpaces(),
-    listCatalogUsers(),
-  ]);
+  const [spaces, users] =
+    guestRecords.length > 0
+      ? await Promise.all([listCatalogSpaces(), listCatalogUsersSnapshot()])
+      : [[], []];
   const spaceById = new Map(spaces.map((row) => [row.id, row]));
   const userByEmail = new Map(
     users.map((row) => [normalizeEmail(row.email), row]),

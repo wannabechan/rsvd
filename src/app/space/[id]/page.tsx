@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { SpaceDetail } from "@/components/space/space-detail";
-import { getPublicSpaceById } from "@/lib/admin-catalog";
+import { getCatalogSpaceById, getPublicSpaceById } from "@/lib/admin-catalog";
 import { brandLogos } from "@/lib/brand-assets";
 import { readSessionEmail } from "@/lib/session";
 
@@ -18,7 +18,8 @@ export async function generateMetadata({
 }: SpacePageProps): Promise<Metadata> {
   const { id } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : {};
-  const space = await getPublicSpaceById(id);
+  const rawSpace = await getCatalogSpaceById(id);
+  const space = rawSpace?.active === true ? rawSpace : null;
   const fromRaw = resolvedSearchParams.from;
   const sharerName =
     (Array.isArray(fromRaw) ? fromRaw[0] : fromRaw)?.trim().slice(0, 20) || "";

@@ -2,13 +2,24 @@
  * Signed cookie OTP for phone verification (mirrors email login OTP).
  */
 
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { normalizeEmail, normalizePhone } from "@/domain/auth";
-import { getAuthSecret } from "@/lib/auth-secret";
+import {
+  MAX_OTP_ATTEMPTS,
+  OTP_TTL_MS,
+  buildOtpCookieOptions,
+  clearServerOtpAttempts,
+  encodeSignedOtpPayload,
+  generateSixDigitCode,
+  hmacHex,
+  incrementServerOtpAttempts,
+  parseSignedOtpCookie,
+  readServerOtpAttempts,
+  timingSafeStringEqual,
+  type OtpVerifyResult,
+} from "@/lib/otp-core";
 
-const OTP_TTL_MS = 10 * 60 * 1000;
-const MAX_OTP_ATTEMPTS = 5;
 export const PHONE_OTP_COOKIE = "rsvd_phone_otp";
+export type PhoneOtpVerifyResult = OtpVerifyResult;
 
 type PhoneOtpPayload = {
   email: string;
@@ -18,26 +29,8 @@ type PhoneOtpPayload = {
   attempts: number;
 };
 
-export type PhoneOtpVerifyResult =
-  | { ok: true }
-  | {
-      ok: false;
-      error: string;
-      nextCookie?: string;
-      clearCookie?: boolean;
-    };
-
-function signBody(body: string): string {
-  return createHmac("sha256", getAuthSecret()).update(body).digest("base64url");
-}
-
-function encodePayload(payload: PhoneOtpPayload): string {
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${body}.${signBody(body)}`;
-}
-
 export function generatePhoneCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, "0");
+  return generateSixDigitCode();
 }
 
 export function hashPhoneCode(
@@ -45,11 +38,9 @@ export function hashPhoneCode(
   phone: string,
   code: string,
 ): string {
-  return createHmac("sha256", getAuthSecret())
-    .update(
-      `${normalizeEmail(email)}:${normalizePhone(phone)}:${code.trim()}`,
-    )
-    .digest("hex");
+  return hmacHex(
+    `${normalizeEmail(email)}:${normalizePhone(phone)}:${code.trim()}`,
+  );
 }
 
 export function createPhoneOtpCookieValue(
@@ -57,7 +48,7 @@ export function createPhoneOtpCookieValue(
   phone: string,
   code: string,
 ): string {
-  return encodePayload({
+  return encodeSignedOtpPayload<PhoneOtpPayload>({
     email: normalizeEmail(email),
     phone: normalizePhone(phone),
     hash: hashPhoneCode(email, phone, code),
@@ -66,49 +57,12 @@ export function createPhoneOtpCookieValue(
   });
 }
 
-function parsePhoneOtpCookie(
-  cookieValue: string,
-): { ok: true; payload: PhoneOtpPayload } | { ok: false; error: string } {
-  const [body, sig] = cookieValue.split(".");
-  if (!body || !sig) {
-    return { ok: false, error: "인증 코드가 올바르지 않습니다." };
-  }
-
-  const expectedSig = signBody(body);
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
-  if (
-    sigBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(sigBuf, expectedBuf)
-  ) {
-    return { ok: false, error: "인증 코드가 올바르지 않습니다." };
-  }
-
-  let payload: PhoneOtpPayload;
-  try {
-    payload = JSON.parse(
-      Buffer.from(body, "base64url").toString("utf8"),
-    ) as PhoneOtpPayload;
-  } catch {
-    return { ok: false, error: "인증 코드가 올바르지 않습니다." };
-  }
-
-  if (payload.exp < Date.now()) {
-    return {
-      ok: false,
-      error: "인증 코드가 만료되었습니다. 다시 요청해 주세요.",
-    };
-  }
-
-  return { ok: true, payload };
-}
-
-export function verifyPhoneOtpCookieValue(
+export async function verifyPhoneOtpCookieValue(
   cookieValue: string | undefined,
   email: string,
   phone: string,
   code: string,
-): PhoneOtpVerifyResult {
+): Promise<PhoneOtpVerifyResult> {
   if (!cookieValue) {
     return {
       ok: false,
@@ -116,13 +70,20 @@ export function verifyPhoneOtpCookieValue(
     };
   }
 
-  const parsed = parsePhoneOtpCookie(cookieValue);
+  const parsed = parseSignedOtpCookie<PhoneOtpPayload>(cookieValue, {
+    invalid: "인증 코드가 올바르지 않습니다.",
+    expired: "인증 코드가 만료되었습니다. 다시 요청해 주세요.",
+  });
   if (!parsed.ok) {
     return parsed;
   }
 
   const { payload } = parsed;
-  const attempts = Number.isFinite(payload.attempts) ? payload.attempts : 0;
+  const cookieAttempts = Number.isFinite(payload.attempts)
+    ? payload.attempts
+    : 0;
+  const serverAttempts = await readServerOtpAttempts(payload.hash);
+  const attempts = Math.max(cookieAttempts, serverAttempts);
   if (attempts >= MAX_OTP_ATTEMPTS) {
     return {
       ok: false,
@@ -140,10 +101,9 @@ export function verifyPhoneOtpCookieValue(
   }
 
   const submittedHash = hashPhoneCode(email, phone, code);
-  const a = Buffer.from(payload.hash);
-  const b = Buffer.from(submittedHash);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    const nextAttempts = attempts + 1;
+  if (!timingSafeStringEqual(payload.hash, submittedHash)) {
+    const serverNext = await incrementServerOtpAttempts(payload.hash);
+    const nextAttempts = Math.max(attempts + 1, serverNext);
     if (nextAttempts >= MAX_OTP_ATTEMPTS) {
       return {
         ok: false,
@@ -154,21 +114,19 @@ export function verifyPhoneOtpCookieValue(
     return {
       ok: false,
       error: "인증 코드가 올바르지 않습니다.",
-      nextCookie: encodePayload({ ...payload, attempts: nextAttempts }),
+      nextCookie: encodeSignedOtpPayload({
+        ...payload,
+        attempts: nextAttempts,
+      }),
     };
   }
 
+  await clearServerOtpAttempts(payload.hash);
   return { ok: true };
 }
 
 export function phoneOtpCookieOptions(
   maxAgeSeconds = Math.floor(OTP_TTL_MS / 1000),
 ) {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: maxAgeSeconds,
-  };
+  return buildOtpCookieOptions(maxAgeSeconds);
 }

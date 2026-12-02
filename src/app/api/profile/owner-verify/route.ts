@@ -1,8 +1,9 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { isValidLoginCode } from "@/domain/auth";
+import { isValidLoginCode, normalizeEmail } from "@/domain/auth";
 import { setCatalogUserGrade } from "@/lib/admin-catalog";
 import { completeOwnerVerifyOnCandidates } from "@/lib/admin-space-candidates";
+import { getRedis } from "@/lib/redis";
 import { routes } from "@/lib/routes";
 import { requireSessionUser } from "@/lib/session";
 import {
@@ -10,6 +11,13 @@ import {
   isUserStoreConfigured,
   markOwnerVerified,
 } from "@/lib/user-store";
+
+const OWNER_VERIFY_MAX_FAILS = 10;
+const OWNER_VERIFY_WINDOW_SECONDS = 15 * 60;
+
+function ownerVerifyAttemptKey(email: string): string {
+  return `rsvd:owner-verify-fails:${normalizeEmail(email)}`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -35,13 +43,29 @@ export async function POST(request: Request) {
       );
     }
 
+    const attemptKey = ownerVerifyAttemptKey(auth.email);
+    const redis = getRedis();
+    const priorFails = Number((await redis.get<number | string>(attemptKey)) ?? 0);
+    if (Number.isFinite(priorFails) && priorFails >= OWNER_VERIFY_MAX_FAILS) {
+      return NextResponse.json(
+        { ok: false, error: "시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
+      );
+    }
+
     const completed = await completeOwnerVerifyOnCandidates(auth.email, code);
     if (!completed) {
+      const fails = await redis.incr(attemptKey);
+      if (fails === 1) {
+        await redis.expire(attemptKey, OWNER_VERIFY_WINDOW_SECONDS);
+      }
       return NextResponse.json(
         { ok: false, error: "유효한 인증코드가 아닙니다." },
         { status: 400 },
       );
     }
+
+    await redis.del(attemptKey);
 
     await markOwnerVerified(auth.email);
     await setCatalogUserGrade(auth.email, "manager");

@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     }
 
     const jar = await cookies();
-    const verified = verifyPhoneOtpCookieValue(
+    const verified = await verifyPhoneOtpCookieValue(
       jar.get(PHONE_OTP_COOKIE)?.value,
       auth.email,
       phone,

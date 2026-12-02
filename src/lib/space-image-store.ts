@@ -2,6 +2,7 @@
  * Space gallery images in Redis (WebP bytes as base64).
  */
 
+import { randomBytes } from "node:crypto";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const IMAGE_KEY_PREFIX = "rsvd:space-image:";
@@ -35,7 +36,7 @@ function imageKey(imageId: string): string {
 }
 
 function createImageId(): string {
-  return `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  return `img_${Date.now().toString(36)}_${randomBytes(6).toString("hex")}`;
 }
 
 export async function saveSpaceImageWebp(

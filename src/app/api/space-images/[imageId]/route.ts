@@ -8,6 +8,8 @@ type RouteContext = {
   params: Promise<{ imageId: string }>;
 };
 
+const IMAGE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
 export async function GET(_request: Request, context: RouteContext) {
   try {
     if (!isSpaceImageStoreConfigured()) {
@@ -16,7 +18,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
     const { imageId: rawId } = await context.params;
     const imageId = decodeURIComponent(rawId ?? "").trim();
-    if (!imageId) {
+    if (!IMAGE_ID_RE.test(imageId)) {
       return new NextResponse(null, { status: 400 });
     }
 

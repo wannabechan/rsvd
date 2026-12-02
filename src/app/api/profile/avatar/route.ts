@@ -8,27 +8,9 @@ import {
   isUserStoreConfigured,
   saveAvatarWebp,
 } from "@/lib/user-store";
+import { isWebpBytes } from "@/lib/webp";
 
 const MAX_AVATAR_BYTES = 600_000;
-const WEBP_RIFF = [0x52, 0x49, 0x46, 0x46];
-const WEBP_MARKER = [0x57, 0x45, 0x42, 0x50];
-
-function isWebp(bytes: Uint8Array): boolean {
-  if (bytes.length < 12) {
-    return false;
-  }
-  for (let i = 0; i < 4; i += 1) {
-    if (bytes[i] !== WEBP_RIFF[i]) {
-      return false;
-    }
-  }
-  for (let i = 0; i < 4; i += 1) {
-    if (bytes[8 + i] !== WEBP_MARKER[i]) {
-      return false;
-    }
-  }
-  return true;
-}
 
 /** Public avatar bytes for list/detail stacks (no PII beyond image). */
 export async function GET(request: Request) {
@@ -96,7 +78,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    if (!isWebp(buffer)) {
+    if (!isWebpBytes(buffer)) {
       return NextResponse.json(
         { ok: false, error: "WebP 이미지만 저장할 수 있습니다." },
         { status: 400 },

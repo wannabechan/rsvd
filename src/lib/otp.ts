@@ -1,10 +1,21 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "@/domain/auth";
-import { getAuthSecret } from "@/lib/auth-secret";
+import {
+  MAX_OTP_ATTEMPTS,
+  OTP_TTL_MS,
+  buildOtpCookieOptions,
+  clearServerOtpAttempts,
+  encodeSignedOtpPayload,
+  generateSixDigitCode,
+  hmacHex,
+  incrementServerOtpAttempts,
+  parseSignedOtpCookie,
+  readServerOtpAttempts,
+  timingSafeStringEqual,
+  type OtpVerifyResult,
+} from "@/lib/otp-core";
 
-const OTP_TTL_MS = 10 * 60 * 1000;
-const MAX_OTP_ATTEMPTS = 5;
 export const OTP_COOKIE = "rsvd_otp";
+export type { OtpVerifyResult };
 
 type OtpPayload = {
   email: string;
@@ -13,37 +24,16 @@ type OtpPayload = {
   attempts: number;
 };
 
-export type OtpVerifyResult =
-  | { ok: true }
-  | {
-      ok: false;
-      error: string;
-      /** Re-signed cookie with incremented attempts (omit when clearing). */
-      nextCookie?: string;
-      clearCookie?: boolean;
-    };
-
-function signBody(body: string): string {
-  return createHmac("sha256", getAuthSecret()).update(body).digest("base64url");
-}
-
-function encodePayload(payload: OtpPayload): string {
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${body}.${signBody(body)}`;
-}
-
 export function generateLoginCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, "0");
+  return generateSixDigitCode();
 }
 
 export function hashLoginCode(email: string, code: string): string {
-  return createHmac("sha256", getAuthSecret())
-    .update(`${normalizeEmail(email)}:${code.trim()}`)
-    .digest("hex");
+  return hmacHex(`${normalizeEmail(email)}:${code.trim()}`);
 }
 
 export function createOtpCookieValue(email: string, code: string): string {
-  return encodePayload({
+  return encodeSignedOtpPayload<OtpPayload>({
     email: normalizeEmail(email),
     hash: hashLoginCode(email, code),
     exp: Date.now() + OTP_TTL_MS,
@@ -51,48 +41,11 @@ export function createOtpCookieValue(email: string, code: string): string {
   });
 }
 
-function parseOtpCookie(
-  cookieValue: string,
-): { ok: true; payload: OtpPayload } | { ok: false; error: string } {
-  const [body, sig] = cookieValue.split(".");
-  if (!body || !sig) {
-    return { ok: false, error: "로그인 코드가 올바르지 않습니다." };
-  }
-
-  const expectedSig = signBody(body);
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
-  if (
-    sigBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(sigBuf, expectedBuf)
-  ) {
-    return { ok: false, error: "로그인 코드가 올바르지 않습니다." };
-  }
-
-  let payload: OtpPayload;
-  try {
-    payload = JSON.parse(
-      Buffer.from(body, "base64url").toString("utf8"),
-    ) as OtpPayload;
-  } catch {
-    return { ok: false, error: "로그인 코드가 올바르지 않습니다." };
-  }
-
-  if (payload.exp < Date.now()) {
-    return {
-      ok: false,
-      error: "로그인 코드가 만료되었습니다. 다시 요청해 주세요.",
-    };
-  }
-
-  return { ok: true, payload };
-}
-
-export function verifyOtpCookieValue(
+export async function verifyOtpCookieValue(
   cookieValue: string | undefined,
   email: string,
   code: string,
-): OtpVerifyResult {
+): Promise<OtpVerifyResult> {
   if (!cookieValue) {
     return {
       ok: false,
@@ -100,13 +53,20 @@ export function verifyOtpCookieValue(
     };
   }
 
-  const parsed = parseOtpCookie(cookieValue);
+  const parsed = parseSignedOtpCookie<OtpPayload>(cookieValue, {
+    invalid: "로그인 코드가 올바르지 않습니다.",
+    expired: "로그인 코드가 만료되었습니다. 다시 요청해 주세요.",
+  });
   if (!parsed.ok) {
     return parsed;
   }
 
   const { payload } = parsed;
-  const attempts = Number.isFinite(payload.attempts) ? payload.attempts : 0;
+  const cookieAttempts = Number.isFinite(payload.attempts)
+    ? payload.attempts
+    : 0;
+  const serverAttempts = await readServerOtpAttempts(payload.hash);
+  const attempts = Math.max(cookieAttempts, serverAttempts);
   if (attempts >= MAX_OTP_ATTEMPTS) {
     return {
       ok: false,
@@ -120,10 +80,9 @@ export function verifyOtpCookieValue(
   }
 
   const submittedHash = hashLoginCode(email, code);
-  const a = Buffer.from(payload.hash);
-  const b = Buffer.from(submittedHash);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    const nextAttempts = attempts + 1;
+  if (!timingSafeStringEqual(payload.hash, submittedHash)) {
+    const serverNext = await incrementServerOtpAttempts(payload.hash);
+    const nextAttempts = Math.max(attempts + 1, serverNext);
     if (nextAttempts >= MAX_OTP_ATTEMPTS) {
       return {
         ok: false,
@@ -134,19 +93,19 @@ export function verifyOtpCookieValue(
     return {
       ok: false,
       error: "로그인 코드가 올바르지 않습니다.",
-      nextCookie: encodePayload({ ...payload, attempts: nextAttempts }),
+      nextCookie: encodeSignedOtpPayload({
+        ...payload,
+        attempts: nextAttempts,
+      }),
     };
   }
 
+  await clearServerOtpAttempts(payload.hash);
   return { ok: true };
 }
 
-export function otpCookieOptions(maxAgeSeconds = Math.floor(OTP_TTL_MS / 1000)) {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: maxAgeSeconds,
-  };
+export function otpCookieOptions(
+  maxAgeSeconds = Math.floor(OTP_TTL_MS / 1000),
+) {
+  return buildOtpCookieOptions(maxAgeSeconds);
 }

@@ -16,6 +16,7 @@ import {
   type SpaceCandidateChannel,
 } from "@/domain/admin-space-candidate";
 import { ensureCatalogSpaceForCandidate } from "@/lib/admin-catalog";
+import { timingSafeStringEqual } from "@/lib/otp-core";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const CANDIDATES_KEY = "rsvd:catalog:space-candidates:v1";
@@ -87,13 +88,16 @@ async function reconcileOwnerVerifiedRows(
     ),
   ];
   const verified = new Set<string>();
-  await Promise.all(
-    emails.map(async (email) => {
-      if (await isOwnerVerifiedEmail(email)) {
-        verified.add(email);
+  if (emails.length > 0) {
+    const rowsByEmail = (await getRedis().mget(
+      ...emails.map((email) => `${PROFILE_KEY_PREFIX}${email}`),
+    )) as Array<{ ownerVerified?: boolean } | null>;
+    for (let i = 0; i < emails.length; i += 1) {
+      if (rowsByEmail[i]?.ownerVerified) {
+        verified.add(emails[i]!);
       }
-    }),
-  );
+    }
+  }
   if (verified.size === 0) {
     return { rows: rows.map(normalizeCandidate), changed: false };
   }
@@ -412,7 +416,7 @@ function sortCandidates(
   });
 }
 
-/** True when this email is saved on any space-candidate row. */
+/** True when this email is saved on any space-candidate row (single GET). */
 export async function isEmailMatchedSpaceCandidate(
   email: string,
 ): Promise<boolean> {
@@ -423,8 +427,11 @@ export async function isEmailMatchedSpaceCandidate(
   if (!normalized) {
     return false;
   }
-  const rows = await listSpaceCandidates();
-  return rows.some((row) => normalizeEmail(row.email) === normalized);
+  const rows = (await getRedis().get<AdminSpaceCandidate[]>(CANDIDATES_KEY)) ?? [];
+  return rows.some(
+    (row) =>
+      typeof row?.email === "string" && normalizeEmail(row.email) === normalized,
+  );
 }
 
 /**
@@ -447,7 +454,7 @@ export async function matchesActiveOwnerVerifyCode(
     (row) =>
       normalizeEmail(row.email) === normalized &&
       isVerifyCodeActive(row) &&
-      row.verifyCode.trim() === trimmed,
+      timingSafeStringEqual(row.verifyCode.trim(), trimmed),
   );
 }
 
@@ -476,7 +483,7 @@ export async function completeOwnerVerifyOnCandidates(
     if (
       normalizeEmail(normalizedRow.email) === normalized &&
       isVerifyCodeActive(normalizedRow) &&
-      normalizedRow.verifyCode.trim() === trimmed
+      timingSafeStringEqual(normalizedRow.verifyCode.trim(), trimmed)
     ) {
       matched = true;
       return asCompletedCandidate(normalizedRow);
