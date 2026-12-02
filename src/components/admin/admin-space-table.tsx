@@ -144,13 +144,13 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
       ) : null}
 
       <div className="overflow-x-auto rounded-2xl border border-rsvd-border bg-rsvd-surface">
-        <table className="min-w-full text-left text-sm">
+        <table className="min-w-full text-left text-xs md:text-sm">
           <thead className="border-b border-rsvd-border text-xs text-rsvd-text-muted">
             <tr>
               {COLUMNS.map((column) => {
                 const active = sortKey === column.key;
                 return (
-                  <th key={column.key} className="px-4 py-3 font-medium">
+                  <th key={column.key} className="px-2 py-2.5 md:px-4 md:py-3 font-medium">
                     <button
                       type="button"
                       onClick={() => toggleSort(column.key)}
@@ -176,7 +176,7 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                   </th>
                 );
               })}
-              <th className="px-4 py-3 font-medium">설정</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">설정</th>
             </tr>
           </thead>
           <tbody>
@@ -187,20 +187,20 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                   key={space.id}
                   className="border-b border-rsvd-border last:border-b-0"
                 >
-                  <td className="px-4 py-3.5 font-medium text-rsvd-text">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 font-medium text-rsvd-text">
                     {space.name || "—"}
                   </td>
-                  <td className="px-4 py-3.5 whitespace-nowrap text-rsvd-text-muted">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 whitespace-nowrap text-rsvd-text-muted">
                     {formatSpaceCreatedAt(space.createdAt)}
                   </td>
-                  <td className="max-w-[9rem] px-4 py-3.5 text-rsvd-text-muted">
+                  <td className="max-w-[6rem] md:max-w-[9rem] px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">
                     <span className="line-clamp-2">
                       {formatSpaceAddress(space.address, space.addressDetail) ||
                         "—"}
                     </span>
                   </td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex gap-1.5 font-medium tracking-wide">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5">
+                    <div className="flex gap-1 md:gap-1.5 font-medium tracking-wide">
                       {WEEKDAY_KEYS.map((day) => (
                         <span
                           key={day}
@@ -215,13 +215,13 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                       ))}
                     </div>
                   </td>
-                  <td className="px-4 py-3.5 text-rsvd-text">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text">
                     {adminSpaceReservationCount(space)}
                   </td>
-                  <td className="px-4 py-3.5 text-rsvd-text">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text">
                     {adminSpaceRegularCount(space)}
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5">
                     <button
                       type="button"
                       role="switch"
@@ -240,7 +240,7 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                       />
                     </button>
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5">
                     <div className="flex items-center gap-1.5 text-rsvd-text-muted">
                       <Link
                         href={routes.adminSpaceEdit(space.id)}

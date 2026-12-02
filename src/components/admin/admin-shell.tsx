@@ -22,8 +22,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <AdminGate>
-      <div className="mx-auto grid min-h-dvh w-full max-w-[1400px] grid-cols-5">
-        <aside className="col-span-1 min-w-[11rem] border-r border-rsvd-border bg-rsvd-surface">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[1400px] flex-col md:grid md:grid-cols-5">
+        <aside className="w-full shrink-0 border-b border-rsvd-border bg-rsvd-surface md:col-span-1 md:min-w-[11rem] md:border-b-0 md:border-r">
           <div className="border-b border-rsvd-border px-4 py-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium leading-none text-rsvd-brand">
@@ -37,7 +37,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </Link>
             </div>
           </div>
-          <nav className="flex flex-col gap-1 p-3">
+          <nav className="flex gap-1 overflow-x-auto p-3 md:flex-col md:overflow-visible">
             {NAV_ITEMS.map((item) => {
               const active =
                 item.match === "exact"
@@ -48,7 +48,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-xl px-3 py-2.5 text-sm transition ${
+                  className={`shrink-0 rounded-xl px-3 py-2.5 text-sm whitespace-nowrap transition ${
                     active
                       ? "bg-rsvd-tint font-medium text-rsvd-brand"
                       : "text-rsvd-text hover:bg-rsvd-bg"
@@ -60,7 +60,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             })}
           </nav>
         </aside>
-        <section className="col-span-4 min-w-0 overflow-y-auto bg-rsvd-bg p-6 md:p-8">
+        <section className="w-full min-w-0 flex-1 overflow-y-auto bg-rsvd-bg p-4 md:col-span-4 md:p-8">
           {children}
         </section>
       </div>

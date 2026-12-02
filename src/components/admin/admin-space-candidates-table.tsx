@@ -364,16 +364,16 @@ export function AdminSpaceCandidatesTable({
       ) : null}
 
       <div className="overflow-x-auto rounded-2xl border border-rsvd-border bg-rsvd-surface">
-        <table className="min-w-full text-left text-sm">
+        <table className="min-w-full text-left text-xs md:text-sm">
           <thead className="border-b border-rsvd-border text-xs text-rsvd-text-muted">
             <tr>
-              <th className="px-4 py-3 font-medium">채널</th>
-              <th className="px-4 py-3 font-medium">아이디</th>
-              <th className="px-4 py-3 font-medium">신청일</th>
-              <th className="px-4 py-3 font-medium">이메일</th>
-              <th className="px-4 py-3 font-medium">인증코드</th>
-              <th className="px-4 py-3 font-medium">요청횟수</th>
-              <th className="px-4 py-3 font-medium">등록완료</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">채널</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">아이디</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">신청일</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">이메일</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">인증코드</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">요청횟수</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">등록완료</th>
             </tr>
           </thead>
           <tbody>
@@ -408,14 +408,14 @@ export function AdminSpaceCandidatesTable({
                     key={item.id}
                     className="border-b border-rsvd-border last:border-b-0"
                   >
-                    <td className="px-4 py-3.5 text-rsvd-text">{item.channel}</td>
-                    <td className="px-4 py-3.5 font-medium text-rsvd-text">
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text">{item.channel}</td>
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5 font-medium text-rsvd-text">
                       {item.handle}
                     </td>
-                    <td className="px-4 py-3.5 text-rsvd-text-muted">
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">
                       {formatCandidateAppliedAt(item.appliedAt)}
                     </td>
-                    <td className="px-4 py-3.5 text-rsvd-text-muted">
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">
                       {item.email.trim() ? (
                         item.email
                       ) : (
@@ -429,7 +429,7 @@ export function AdminSpaceCandidatesTable({
                         </button>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-rsvd-text-muted">
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">
                       {codeActive ? (
                         <span className="inline-flex items-baseline gap-2">
                           <span className="font-medium tabular-nums text-rsvd-text">
@@ -453,7 +453,7 @@ export function AdminSpaceCandidatesTable({
                         </button>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-rsvd-text">
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text">
                       <button
                         type="button"
                         aria-label={`${item.handle} 요청자 목록`}
@@ -463,7 +463,7 @@ export function AdminSpaceCandidatesTable({
                         {candidateRequestCount(item)}
                       </button>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-2 py-2.5 md:px-4 md:py-3.5">
                       <button
                         type="button"
                         role="switch"

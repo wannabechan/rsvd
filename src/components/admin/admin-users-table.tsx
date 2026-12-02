@@ -56,13 +56,13 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
       </label>
 
       <div className="overflow-x-auto rounded-2xl border border-rsvd-border bg-rsvd-surface">
-        <table className="min-w-full text-left text-sm">
+        <table className="min-w-full text-left text-xs md:text-sm">
           <thead className="border-b border-rsvd-border text-xs text-rsvd-text-muted">
             <tr>
               {COLUMNS.map((column) => {
                 const active = sortKey === column.key;
                 return (
-                  <th key={column.key} className="px-4 py-3 font-medium">
+                  <th key={column.key} className="px-2 py-2.5 md:px-4 md:py-3 font-medium">
                     <button
                       type="button"
                       onClick={() => toggleSort(column.key)}
@@ -103,13 +103,13 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
                   key={user.id}
                   className="border-b border-rsvd-border last:border-b-0"
                 >
-                  <td className="px-4 py-3.5 text-rsvd-text">{user.email}</td>
-                  <td className="px-4 py-3.5 text-rsvd-text-muted">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text [overflow-wrap:anywhere]">{user.email}</td>
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 whitespace-nowrap text-rsvd-text-muted">
                     {formatJoinedAt(user.joinedAt)}
                   </td>
-                  <td className="px-4 py-3.5 text-rsvd-text">{user.nickname}</td>
-                  <td className="px-4 py-3.5 text-rsvd-text-muted">{user.phone}</td>
-                  <td className="px-4 py-3.5 font-medium text-rsvd-brand">
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text">{user.nickname}</td>
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">{user.phone}</td>
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5 font-medium text-rsvd-brand">
                     {user.grade}
                   </td>
                 </tr>
