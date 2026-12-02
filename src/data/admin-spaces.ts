@@ -6,7 +6,7 @@ import {
 } from "@/domain/admin-space";
 import { SAMPLE_SPACES } from "@/data/spaces";
 
-/** Build the 7 seed stores (단골 links attached during Redis seed). */
+/** Build the 6 seed stores (단골 links attached during Redis seed). */
 export function buildSeedAdminSpaces(): AdminSpace[] {
   return SAMPLE_SPACES.slice(0, 7).map((space, index) => {
     const images = space.images;

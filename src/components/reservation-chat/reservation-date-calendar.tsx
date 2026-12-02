@@ -229,7 +229,7 @@ export function ReservationDateCalendar({
             >
               <span className="relative inline-flex items-center justify-center overflow-visible">
                 {isToday ? (
-                  <span className="text-[0.55rem] font-bold leading-none tracking-tight">
+                  <span className="text-[0.605rem] font-bold leading-none tracking-tight">
                     TODAY
                   </span>
                 ) : (

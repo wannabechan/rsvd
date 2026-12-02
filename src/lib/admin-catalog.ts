@@ -72,6 +72,10 @@ const INVITE_FIELDS_KEY = "rsvd:catalog:space-invite-fields:v1";
 const PUBLIC_IDS_KEY = "rsvd:catalog:space-public-ids:v1";
 /** Clear store-owner self-likes on any space they admin. */
 const OWNER_SELF_LIKE_REPAIR_KEY = "rsvd:catalog:owner-self-like-repair:v2";
+/** One-time removal of the deleted sample store + its reservation chats. */
+const SAMPLE_SPACE_REMOVED_KEY =
+  "rsvd:catalog:repair:remove-sample-atelier-nori:v1";
+const REMOVED_SAMPLE_SPACE_ID = "n8f4h6j2c5vd";
 const PROFILE_KEY_PREFIX = "rsvd:user:profile:";
 const PASSWORD_KEY_PREFIX = "rsvd:user:password:";
 /** Same key as admin-space-candidates — read-only founding-liker repair. */
@@ -172,6 +176,8 @@ export async function ensureAdminCatalogSeeded(): Promise<void> {
       ensureSpacePublicIds(),
       ensureOwnerSelfLikesCleared(),
     ]);
+    // Sequential: rewrites SPACES_KEY, so it must not race the repairs above.
+    await ensureRemovedSampleSpaceDeleted();
     return;
   }
 
@@ -408,6 +414,67 @@ export async function listCatalogSpaces(): Promise<AdminSpace[]> {
   // One-shot repairs already run inside ensureAdminCatalogSeeded (seeded path).
   const spaces = await getRedis().get<AdminSpace[]>(SPACES_KEY);
   return (spaces ?? []).map(syncAdminSpaceStats);
+}
+
+/**
+ * One-shot: delete the removed sample store (Atelier Nori) from the catalog
+ * plus every reservation thread / inbox reference / candidate row for it.
+ */
+async function ensureRemovedSampleSpaceDeleted(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(SAMPLE_SPACE_REMOVED_KEY);
+  if (done) {
+    return;
+  }
+  const spaceId = REMOVED_SAMPLE_SPACE_ID;
+  const prefix = `${spaceId}:`;
+
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const next = spaces.filter((space) => space.id !== spaceId);
+  if (next.length !== spaces.length) {
+    await redis.set(SPACES_KEY, next);
+  }
+
+  // Reservation threads: rsvd:rr:thread:{spaceId}:{guestEmail}
+  const threadKeys = await redis.keys(`rsvd:rr:thread:${prefix}*`);
+  for (let offset = 0; offset < threadKeys.length; offset += 100) {
+    await redis.del(...threadKeys.slice(offset, offset + 100));
+  }
+
+  // Owner/guest inbox id lists hold "{spaceId}:{guestEmail}" entries.
+  for (const inboxPrefix of ["rsvd:rr:inbox:", "rsvd:rr:guest-inbox:"]) {
+    const inboxKeys = await redis.keys(`${inboxPrefix}*`);
+    for (const key of inboxKeys) {
+      const ids = (await redis.get<string[]>(key)) ?? [];
+      if (!ids.some((id) => typeof id === "string" && id.startsWith(prefix))) {
+        continue;
+      }
+      const kept = ids.filter(
+        (id) => !(typeof id === "string" && id.startsWith(prefix)),
+      );
+      if (kept.length === 0) {
+        await redis.del(key);
+      } else {
+        await redis.set(key, kept);
+      }
+    }
+  }
+
+  // Founding candidates that pointed at the removed store.
+  const candidates = await redis.get<
+    Array<{ spaceId?: string; requesterEmail?: string }> | null
+  >(CANDIDATES_KEY);
+  if (Array.isArray(candidates)) {
+    const kept = candidates.filter((row) => row?.spaceId !== spaceId);
+    if (kept.length !== candidates.length) {
+      await redis.set(CANDIDATES_KEY, kept);
+    }
+  }
+
+  await redis.set(SAMPLE_SPACE_REMOVED_KEY, new Date().toISOString());
 }
 
 /**
