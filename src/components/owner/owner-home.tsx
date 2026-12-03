@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
@@ -22,7 +23,12 @@ import {
   type SpaceRegularMember,
   type SpaceReserver,
 } from "@/domain/space";
-import { routes } from "@/lib/routes";
+import {
+  OWNER_PAGE_MODE_LABEL,
+  type OwnerPageMode,
+} from "@/domain/profile-header-modes";
+import { brandLogos } from "@/lib/brand-assets";
+import { ownerPathForMode, routes } from "@/lib/routes";
 
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;
@@ -38,6 +44,70 @@ type OwnerHomeView = {
   weeklyHoursLines: string[];
   recentReservers: SpaceReserver[];
 };
+
+/** Thumbnail top-left actions (수정 always; 영업시간·예외일 once info is complete). */
+const OWNER_HOME_ACTIONS: ReadonlyArray<{
+  mode: Exclude<OwnerPageMode, "home">;
+  icon: string;
+  requiresComplete: boolean;
+}> = [
+  { mode: "edit", icon: brandLogos.symbolEdit, requiresComplete: false },
+  { mode: "open", icon: brandLogos.symbolCalendar, requiresComplete: true },
+  { mode: "exception", icon: brandLogos.symbolException, requiresComplete: true },
+];
+
+const OWNER_HOME_ACTION_CLASS =
+  "relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-rsvd-surface/80 shadow-sm";
+
+function OwnerHomeActions({ complete }: { complete: boolean }) {
+  const { beginChromeBodyNav } = useChromeBodyNav();
+  return (
+    <>
+      {OWNER_HOME_ACTIONS.map(({ mode, icon, requiresComplete }) => {
+        const label = OWNER_PAGE_MODE_LABEL[mode];
+        const img = (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={icon}
+            alt=""
+            width={800}
+            height={800}
+            className="h-[1.6rem] w-auto"
+            draggable={false}
+            aria-hidden="true"
+          />
+        );
+        if (requiresComplete && !complete) {
+          return (
+            <button
+              key={mode}
+              type="button"
+              disabled
+              aria-label={`${label} (매장 정보를 먼저 작성하세요)`}
+              className={`${OWNER_HOME_ACTION_CLASS} opacity-40`}
+            >
+              {img}
+            </button>
+          );
+        }
+        const href = ownerPathForMode(mode);
+        return (
+          <Link
+            key={mode}
+            href={href}
+            aria-label={label}
+            onClick={() => {
+              beginChromeBodyNav(href);
+            }}
+            className={OWNER_HOME_ACTION_CLASS}
+          >
+            {img}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
 
 function regularMembersForDisplay(space: AdminSpace): SpaceRegularMember[] {
   if (Array.isArray(space.regularMembers) && space.regularMembers.length > 0) {
@@ -157,6 +227,7 @@ export function OwnerHome() {
         showPhone={false}
         emptyClassName="bg-rsvd-disabled-bg"
         emptyLogo
+        topLeftActions={<OwnerHomeActions complete={view.complete} />}
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">

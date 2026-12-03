@@ -19,7 +19,6 @@ import {
   profileOwnerSubChoreographyMs,
   profileSubItems,
   type ProfileOwnerAnim,
-  type ProfileSubGroup,
 } from "@/components/layout/profile-header-modes";
 import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
@@ -34,19 +33,15 @@ import {
   type HeaderChatNotice,
 } from "@/domain/header-chat-notices";
 import {
-  DEFAULT_OWNER_PAGE_MODE,
   DEFAULT_PROFILE_HEADER_MODE,
   DEFAULT_SETTING_PAGE_MODE,
   profileHeaderModesForUser,
-  type OwnerPageMode,
   type ProfileHeaderMode,
   type SettingPageMode,
 } from "@/domain/profile-header-modes";
 import {
   isProfilePath,
   isOwnerPath,
-  ownerModeForPath,
-  ownerPathForMode,
   routes,
   settingModeForPath,
   settingPathForMode,
@@ -83,7 +78,6 @@ export function SiteHeader() {
   const { setLeaveHandler } = useOwnerExit();
   const onProfile = isProfilePath(pathname);
   const onOwner = isOwnerPath(pathname);
-  const ownerMode = ownerModeForPath(pathname);
   const settingMode = settingModeForPath(pathname);
   const onSetting = settingMode !== null;
   const onProfileChrome = onProfile || onOwner;
@@ -97,10 +91,9 @@ export function SiteHeader() {
   );
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
   const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
-  // Which sub-button group (owner / setting) the current animation belongs to.
-  const [animGroup, setAnimGroup] = useState<ProfileSubGroup>("owner");
   // Hold destination mode during expand so route settle doesn't reselect mid-anim.
   const [ownerModeHold, setOwnerModeHold] = useState<string | null>(null);
+  const ownerLandingBusyRef = useRef(false);
   const animTimersRef = useRef<number[]>([]);
   const ownerAnimRef = useRef<ProfileOwnerAnim>("idle");
   const ownerExpandSettledRef = useRef(false);
@@ -134,19 +127,11 @@ export function SiteHeader() {
     ownerAnimRef.current = ownerAnim;
   }, [ownerAnim]);
 
-  const onSettingRef = useRef(false);
   useEffect(() => {
-    onSettingRef.current = onSetting;
-  }, [onSetting]);
-
-  useEffect(() => {
-    if (
-      ownerModeHold &&
-      (ownerMode === ownerModeHold || settingMode === ownerModeHold)
-    ) {
+    if (ownerModeHold && settingMode === ownerModeHold) {
       setOwnerModeHold(null);
     }
-  }, [ownerMode, settingMode, ownerModeHold]);
+  }, [settingMode, ownerModeHold]);
 
   useEffect(() => {
     return () => {
@@ -224,76 +209,77 @@ export function SiteHeader() {
     router.replace(routes.spaceList);
   }
 
-  function enterSubChrome(group: ProfileSubGroup) {
+  /** 사장님페이지: profile header stays; landing is 매장 홈 (draft → 매장정보 수정). */
+  function enterOwnerPage() {
+    if (ownerAnim !== "idle" || ownerLandingBusyRef.current) {
+      return;
+    }
+    ownerLandingBusyRef.current = true;
+    // Clear profile body immediately; dest may switch to 수정 after landing fetch.
+    beginChromeBodyNav(routes.owner);
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => {
+      controller.abort();
+    }, OWNER_LANDING_FETCH_MS);
+
+    void (async () => {
+      let dest: string = routes.owner;
+      if (user?.email) {
+        try {
+          const response = await fetch("/api/owner/space", {
+            credentials: "same-origin",
+            signal: controller.signal,
+          });
+          const data = (await response.json()) as {
+            ok: boolean;
+            space?: AdminSpace;
+          };
+          if (
+            response.ok &&
+            data.ok &&
+            data.space &&
+            !isOwnerSpaceInfoComplete(data.space)
+          ) {
+            dest = routes.ownerEdit;
+          }
+        } catch {
+          // Abort / network → home.
+        }
+      }
+      window.clearTimeout(timeoutId);
+      ownerLandingBusyRef.current = false;
+      beginChromeBodyNav(dest);
+      // replace so owner routes don't sit under profile in history (X = pre-profile).
+      router.replace(dest);
+    })();
+  }
+
+  /** 설정 symbol folds out its sub buttons (info / bookmark). */
+  function enterSettingChrome() {
     if (ownerAnim !== "idle") {
       return;
     }
     clearAnimTimers();
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
-    setAnimGroup(group);
     setOwnerAnim("to-owner-1");
-    // Clear profile body immediately; dest may update after landing fetch.
-    beginChromeBodyNav(group === "owner" ? routes.owner : routes.profileInfo);
-
-    // Resolve landing: draft → 매장정보, complete → 사장님홈 (timeout → home).
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      controller.abort();
-    }, OWNER_LANDING_FETCH_MS);
-    animTimersRef.current.push(timeoutId);
-
-    const landingPromise = (async (): Promise<string> => {
-      if (group === "setting") {
-        window.clearTimeout(timeoutId);
-        return routes.profileInfo;
-      }
-      if (!user?.email) {
-        return routes.owner;
-      }
-      try {
-        const response = await fetch("/api/owner/space", {
-          credentials: "same-origin",
-          signal: controller.signal,
-        });
-        const data = (await response.json()) as {
-          ok: boolean;
-          space?: AdminSpace;
-        };
-        if (
-          response.ok &&
-          data.ok &&
-          data.space &&
-          !isOwnerSpaceInfoComplete(data.space)
-        ) {
-          return routes.ownerEdit;
-        }
-      } catch {
-        // Abort / network → home.
-      } finally {
-        window.clearTimeout(timeoutId);
-      }
-      return routes.owner;
-    })();
+    const dest = routes.profileInfo;
+    // Clear profile body immediately.
+    beginChromeBodyNav(dest);
 
     const t1 = window.setTimeout(() => {
-      void landingPromise.then((dest) => {
-        const landingMode =
-          group === "setting"
-            ? DEFAULT_SETTING_PAGE_MODE
-            : (ownerModeForPath(dest) ?? DEFAULT_OWNER_PAGE_MODE);
-        // Pin selection before expand + replace so path settle doesn't redraw.
-        setOwnerModeHold(landingMode);
-        setOwnerAnim("to-owner-2");
-        beginChromeBodyNav(dest);
-        // replace so owner routes don't sit under profile in history (X = pre-profile).
-        router.replace(dest);
-        // Fallback if animationend is skipped (tab background / reduced motion).
-        const t2 = window.setTimeout(() => {
-          finishOwnerExpand();
-        }, profileOwnerSubChoreographyMs(profileSubItems(group).length));
-        animTimersRef.current.push(t2);
-      });
+      // Pin selection before expand + replace so path settle doesn't redraw.
+      setOwnerModeHold(DEFAULT_SETTING_PAGE_MODE);
+      setOwnerAnim("to-owner-2");
+      beginChromeBodyNav(dest);
+      // replace so setting routes don't sit under profile in history (X = pre-profile).
+      router.replace(dest);
+      // Fallback if animationend is skipped (tab background / reduced motion).
+      const t2 = window.setTimeout(() => {
+        finishOwnerExpand();
+      }, profileOwnerSubChoreographyMs(profileSubItems().length));
+      animTimersRef.current.push(t2);
     }, PROFILE_OWNER_PRIMARY_MS);
     animTimersRef.current.push(t1);
   }
@@ -310,15 +296,11 @@ export function SiteHeader() {
     clearAnimTimers();
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
-    const leavingGroup: ProfileSubGroup = onSettingRef.current
-      ? "setting"
-      : "owner";
-    setAnimGroup(leavingGroup);
     setOwnerAnim("to-profile-1");
     beginChromeBodyNav(routes.profileSymbol);
     // Wait for rightmost→anchor fold (last delay = modes.length * stagger).
     const collapseMs = profileOwnerSubChoreographyMs(
-      profileSubItems(leavingGroup).length,
+      profileSubItems().length,
     );
     const t1 = window.setTimeout(() => {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
@@ -353,8 +335,7 @@ export function SiteHeader() {
       return;
     }
     if (mode === "setting") {
-      // 설정 symbol folds out its sub buttons (info / bookmark).
-      enterSubChrome("setting");
+      enterSettingChrome();
       return;
     }
     if (mode === "lock") {
@@ -367,7 +348,7 @@ export function SiteHeader() {
       return;
     }
     if (mode === "manager") {
-      enterSubChrome("owner");
+      enterOwnerPage();
       return;
     }
   }
@@ -376,30 +357,18 @@ export function SiteHeader() {
     if (ownerAnim !== "idle") {
       return;
     }
-    const dest = onSetting
-      ? settingPathForMode(id as SettingPageMode)
-      : ownerPathForMode(id as OwnerPageMode);
-    if (onSetting && pathname === dest) {
+    const dest = settingPathForMode(id as SettingPageMode);
+    if (pathname === dest) {
       return;
     }
     beginChromeBodyNav(dest);
     router.replace(dest);
   }
 
-  const pathGroup: ProfileSubGroup | null = onOwner
-    ? "owner"
-    : onSetting
-      ? "setting"
-      : null;
-  const activeSubGroup: ProfileSubGroup =
-    ownerAnim !== "idle" ? animGroup : (pathGroup ?? "owner");
+  // Only the 설정 group folds into a sub row; 사장님페이지 keeps the profile row.
   const ownerChromeVisible =
-    onOwner ||
-    onSetting ||
-    ownerAnim === "to-owner-2" ||
-    ownerAnim === "to-profile-1";
+    onSetting || ownerAnim === "to-owner-2" || ownerAnim === "to-profile-1";
   const showBackAction =
-    onOwner ||
     onSetting ||
     ownerAnim === "to-owner-1" ||
     ownerAnim === "to-owner-2" ||
@@ -438,19 +407,15 @@ export function SiteHeader() {
               modes={profileModes}
               selected={
                 ownerChromeVisible
-                  ? activeSubGroup === "setting"
-                    ? "setting"
-                    : "manager"
-                  : profileMode
+                  ? "setting"
+                  : onOwner
+                    ? "manager"
+                    : profileMode
               }
               onSelect={handleProfileModeSelect}
               subChrome={ownerChromeVisible}
-              subGroup={activeSubGroup}
               subSelected={
-                ownerModeHold ??
-                (activeSubGroup === "setting"
-                  ? (settingMode ?? DEFAULT_SETTING_PAGE_MODE)
-                  : (ownerMode ?? DEFAULT_OWNER_PAGE_MODE))
+                ownerModeHold ?? settingMode ?? DEFAULT_SETTING_PAGE_MODE
               }
               onSubSelect={handleSubModeSelect}
               anim={ownerAnim}
@@ -554,7 +519,7 @@ export function SiteHeader() {
             >
               <HeaderActionIcon asBack />
             </button>
-          ) : onProfile ? (
+          ) : onProfileChrome ? (
             <button
               type="button"
               aria-label="프로필 닫기"

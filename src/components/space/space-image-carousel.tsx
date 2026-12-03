@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 
@@ -29,6 +35,8 @@ type SpaceImageCarouselProps = {
    * Colored to match the phone control (`rsvd-on-brand`).
    */
   emptyLogo?: boolean;
+  /** Controls pinned to the top-left of the thumbnail (owner home actions). */
+  topLeftActions?: ReactNode;
 };
 
 export function SpaceImageCarousel({
@@ -41,6 +49,7 @@ export function SpaceImageCarousel({
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
   emptyLogo = false,
+  topLeftActions = null,
 }: SpaceImageCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -159,6 +168,12 @@ export function SpaceImageCarousel({
               )
             ) : null}
           </div>
+        </div>
+      ) : null}
+
+      {topLeftActions ? (
+        <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
+          {topLeftActions}
         </div>
       ) : null}
 

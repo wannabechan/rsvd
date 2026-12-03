@@ -85,25 +85,6 @@ export function settingModeForPath(pathname: string): SettingPageMode | null {
   return null;
 }
 
-export function ownerModeForPath(pathname: string): OwnerPageMode | null {
-  if (pathname === routes.ownerEdit) {
-    return "edit";
-  }
-  if (pathname === routes.ownerHours) {
-    return "open";
-  }
-  if (
-    pathname === routes.ownerExceptions ||
-    pathname.startsWith(`${routes.ownerExceptions}/`)
-  ) {
-    return "exception";
-  }
-  if (pathname === routes.owner) {
-    return "home";
-  }
-  return null;
-}
-
 export function isSpaceDetailPath(pathname: string, spaceId: string): boolean {
   return pathname === routes.spaceDetail(spaceId);
 }

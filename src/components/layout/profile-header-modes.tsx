@@ -8,10 +8,8 @@ import {
 } from "@/lib/header-logo-layout";
 import {
   DEFAULT_PROFILE_HEADER_MODE,
-  OWNER_PAGE_MODE_LABEL,
   PROFILE_HEADER_MODE_LABEL,
   SETTING_PAGE_MODE_LABEL,
-  type OwnerPageMode,
   type ProfileHeaderMode,
   type SettingPageMode,
 } from "@/domain/profile-header-modes";
@@ -48,16 +46,9 @@ const MODE_ICON: Record<ProfileHeaderMode, string> = {
   calendar: brandLogos.symbolOpen,
   setting: brandLogos.symbolSetting,
   lock: brandLogos.symbolLock,
-  manager: brandLogos.symbolManager,
+  // 사장님페이지 uses the store mark (same as the owner-home thumbnail identity).
+  manager: brandLogos.symbolStore,
   admin: brandLogos.symbolAdmin,
-};
-
-const OWNER_MODE_ICON: Record<OwnerPageMode, string> = {
-  home: brandLogos.symbolStore,
-  edit: brandLogos.symbolEdit,
-  // 영업시간설정 uses the calendar mark.
-  open: brandLogos.symbolCalendar,
-  exception: brandLogos.symbolException,
 };
 
 const SETTING_MODE_ICON: Record<SettingPageMode, string> = {
@@ -65,30 +56,14 @@ const SETTING_MODE_ICON: Record<SettingPageMode, string> = {
   bookmark: brandLogos.symbolBookmark,
 };
 
-/** Sub-button groups that fold out of a primary-row anchor symbol. */
-export type ProfileSubGroup = "owner" | "setting";
-
 type SubItem = { id: string; label: string; src: string };
 
-const SUB_ANCHOR: Record<ProfileSubGroup, ProfileHeaderMode> = {
-  owner: "manager",
-  setting: "setting",
-};
+/** 설정 symbol folds out into these sub buttons (info / bookmark). */
+const SUB_ANCHOR: ProfileHeaderMode = "setting";
+const SUB_ARIA_LABEL = "설정 모드";
 
-const SUB_ARIA_LABEL: Record<ProfileSubGroup, string> = {
-  owner: "사장님페이지 모드",
-  setting: "설정 모드",
-};
-
-/** Sub items per group (first-tap destination order). */
-export function profileSubItems(group: ProfileSubGroup): SubItem[] {
-  if (group === "owner") {
-    return (Object.keys(OWNER_MODE_ICON) as OwnerPageMode[]).map((id) => ({
-      id,
-      label: OWNER_PAGE_MODE_LABEL[id],
-      src: OWNER_MODE_ICON[id],
-    }));
-  }
+/** Sub items (first-tap destination order). */
+export function profileSubItems(): SubItem[] {
   return (Object.keys(SETTING_MODE_ICON) as SettingPageMode[]).map((id) => ({
     id,
     label: SETTING_PAGE_MODE_LABEL[id],
@@ -100,9 +75,8 @@ type ProfileHeaderModesProps = {
   modes: readonly ProfileHeaderMode[];
   selected: ProfileHeaderMode;
   onSelect: (mode: ProfileHeaderMode) => void;
-  /** True while the sub row (owner / setting) replaces the primary row. */
+  /** True while the sub row (setting) replaces the primary row. */
   subChrome?: boolean;
-  subGroup?: ProfileSubGroup;
   subSelected?: string;
   onSubSelect?: (id: string) => void;
   anim?: ProfileOwnerAnim;
@@ -115,14 +89,13 @@ export function ProfileHeaderModes({
   selected,
   onSelect,
   subChrome: ownerChrome = false,
-  subGroup = "owner",
   subSelected,
   onSubSelect,
   anim = "idle",
   onSubExpandSettled: onOwnerExpandSettled,
 }: ProfileHeaderModesProps) {
-  const ownerModes = profileSubItems(subGroup);
-  const anchorMode = SUB_ANCHOR[subGroup];
+  const ownerModes = profileSubItems();
+  const anchorMode = SUB_ANCHOR;
   const active = modes.includes(selected)
     ? selected
     : DEFAULT_PROFILE_HEADER_MODE;
@@ -178,7 +151,7 @@ export function ProfileHeaderModes({
           }`}
           style={{ gap: PROFILE_MODE_ICON_GAP }}
           role="tablist"
-          aria-label={SUB_ARIA_LABEL[subGroup]}
+          aria-label={SUB_ARIA_LABEL}
         >
           <ModeButton
             label={PROFILE_HEADER_MODE_LABEL[anchorMode]}
