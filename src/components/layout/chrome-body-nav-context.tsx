@@ -42,10 +42,14 @@ export function useChromeBodyNav() {
 }
 
 function normalizePath(path: string): string {
-  if (path.length > 1 && path.endsWith("/")) {
-    return path.slice(0, -1);
+  // usePathname() omits query/hash, so strip them from target hrefs
+  // (e.g. /owner/edit?spaceId=...) before comparing.
+  const withoutHash = path.split("#", 1)[0] ?? "";
+  const withoutQuery = withoutHash.split("?", 1)[0] ?? "";
+  if (withoutQuery.length > 1 && withoutQuery.endsWith("/")) {
+    return withoutQuery.slice(0, -1);
   }
-  return path || "/";
+  return withoutQuery || "/";
 }
 
 /** True when `pathname` is the navigated destination (or admin subtree). */

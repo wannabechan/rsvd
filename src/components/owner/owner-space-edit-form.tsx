@@ -584,11 +584,6 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
             </button>
           </div>
         </div>
-        <p className="mt-2 text-xs text-rsvd-text-muted">
-          {profileImage
-            ? "예약챗 등 매장으로 표시될 때 이 이미지를 사용합니다."
-            : "이미지를 등록하지 않으면 사장님 계정의 프로필 이미지를 사용합니다."}
-        </p>
         {profileImageError ? (
           <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
             {profileImageError}
