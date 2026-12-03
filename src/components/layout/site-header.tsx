@@ -96,6 +96,10 @@ export function SiteHeader() {
   const [ownerModeHold, setOwnerModeHold] = useState<string | null>(null);
   const ownerLandingBusyRef = useRef(false);
   const animTimersRef = useRef<number[]>([]);
+  // Mirrors for timer callbacks: they must know whether the route has
+  // settled before ending the expand animation.
+  const ownerModeHoldRef = useRef<string | null>(null);
+  const settingModeRef = useRef<string | null>(null);
   const ownerAnimRef = useRef<ProfileOwnerAnim>("idle");
   const ownerExpandSettledRef = useRef(false);
 
@@ -129,9 +133,21 @@ export function SiteHeader() {
   }, [ownerAnim]);
 
   useEffect(() => {
+    ownerModeHoldRef.current = ownerModeHold;
+  }, [ownerModeHold]);
+
+  useEffect(() => {
+    settingModeRef.current = settingMode;
+  }, [settingMode]);
+
+  useEffect(() => {
     if (ownerModeHold && settingMode === ownerModeHold) {
       setOwnerModeHold(null);
+      // The route has settled — safe to end the expand now (double-rAF
+      // inside guarantees the final keyframe painted first).
+      finishOwnerExpand();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingMode, ownerModeHold]);
 
   useEffect(() => {
@@ -277,10 +293,26 @@ export function SiteHeader() {
       // replace so setting routes don't sit under profile in history (X = pre-profile).
       router.replace(dest);
       // Fallback if animationend is skipped (tab background / reduced motion).
+      // Only finish once the route has settled — ending it earlier can
+      // flash the old mode while the redraw is still pending. When the
+      // route arrives, the settle hook above finishes the expand.
+      const choreographyMs =
+        profileOwnerSubChoreographyMs(profileSubItems().length);
       const t2 = window.setTimeout(() => {
+        if (
+          ownerModeHoldRef.current &&
+          settingModeRef.current !== ownerModeHoldRef.current
+        ) {
+          return;
+        }
         finishOwnerExpand();
-      }, profileOwnerSubChoreographyMs(profileSubItems().length));
+      }, choreographyMs);
       animTimersRef.current.push(t2);
+      // Safety net: a route that never settles must not wedge the header.
+      const t3 = window.setTimeout(() => {
+        finishOwnerExpand();
+      }, choreographyMs + 5000);
+      animTimersRef.current.push(t3);
     }, PROFILE_OWNER_PRIMARY_MS);
     animTimersRef.current.push(t1);
   }
@@ -307,10 +339,20 @@ export function SiteHeader() {
       setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
       router.replace(routes.profileSymbol);
       setOwnerAnim("to-profile-2");
+      // Only go idle once the route has settled (left the setting group);
+      // going idle early can reselect the old mode for a frame.
       const t2 = window.setTimeout(() => {
+        if (settingModeRef.current !== null) {
+          return;
+        }
         setOwnerAnim("idle");
       }, PROFILE_OWNER_PRIMARY_MS);
       animTimersRef.current.push(t2);
+      // Safety net if the route never settles.
+      const t3 = window.setTimeout(() => {
+        setOwnerAnim("idle");
+      }, PROFILE_OWNER_PRIMARY_MS + 5000);
+      animTimersRef.current.push(t3);
     }, collapseMs);
     animTimersRef.current.push(t1);
   }, [beginChromeBodyNav, router]);

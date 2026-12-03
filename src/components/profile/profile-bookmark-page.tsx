@@ -143,7 +143,7 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-rsvd-surface px-4 pb-10 pt-4">
+    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface px-4 pb-6 pt-4">
       <ul
         className="flex flex-col gap-10"
         aria-label="내 단골집"
