@@ -5,6 +5,7 @@ import { IconClose, IconSearch } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
+import { PhoneVerifyHomePrompt } from "@/components/profile/phone-verify-prompt-modal";
 import { SpaceCard } from "@/components/space/space-card";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import { normalizeInterestRegions } from "@/domain/interest-region";
@@ -243,6 +244,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
       {lovedSearchOpen ? null : (
         <FloatingAddButton attention={needsFavoriteAttention} />
       )}
+      <PhoneVerifyHomePrompt />
     </>
   );
 }

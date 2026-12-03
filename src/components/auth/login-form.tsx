@@ -12,6 +12,7 @@ import {
   type LoginStep,
 } from "@/domain/auth";
 import { consumeAuthIntent } from "@/lib/auth-intent";
+import { markFreshPhoneVerifyPrompt } from "@/lib/phone-verify-prompt-storage";
 import { routes } from "@/lib/routes";
 
 const CODE_PLACEHOLDER = "이메일 발송된 6자리 숫자";
@@ -70,6 +71,8 @@ export function LoginForm() {
   function finishLogin() {
     // Drop any pre-login intent; always land on the default home.
     consumeAuthIntent();
+    // Home shows the phone prompt even inside the 3-hour quiet period.
+    markFreshPhoneVerifyPrompt();
     router.replace(routes.spaceList);
   }
 
