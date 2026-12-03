@@ -847,6 +847,49 @@ export async function getCatalogSpaceByAdminEmail(
   );
 }
 
+/** All spaces matched to an owner account, most-recently-created first. */
+export async function listCatalogSpacesByAdminEmail(
+  email: string,
+): Promise<AdminSpace[]> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return [];
+  }
+  const matches = (await listCatalogSpaces()).filter(
+    (space) => normalizeEmail(space.adminEmail) === normalized,
+  );
+  matches.sort((a, b) => {
+    const aMs = Date.parse(normalizeSpaceCreatedAt(a)) || 0;
+    const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
+    return bMs - aMs;
+  });
+  const enriched: AdminSpace[] = [];
+  for (const space of matches) {
+    const persisted = await ensureApplicantLikerPersisted(space);
+    enriched.push(await enrichAdminSpaceLikerImages(persisted));
+  }
+  return enriched;
+}
+
+/** One owned space by id, or null when it is missing / not the owner's. */
+export async function getOwnedCatalogSpaceById(
+  email: string,
+  spaceId: string,
+): Promise<AdminSpace | null> {
+  const normalized = normalizeEmail(email);
+  const id = spaceId.trim();
+  if (!normalized || !id) {
+    return null;
+  }
+  const space = await getCatalogSpaceById(id);
+  if (!space || normalizeEmail(space.adminEmail) !== normalized) {
+    return null;
+  }
+  return enrichAdminSpaceLikerImages(
+    await ensureApplicantLikerPersisted(space),
+  );
+}
+
 export async function saveCatalogSpaces(spaces: AdminSpace[]): Promise<void> {
   await getRedis().set(SPACES_KEY, spaces);
 }

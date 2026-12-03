@@ -7,6 +7,7 @@ import {
 } from "@/domain/admin-space";
 import {
   getCatalogSpaceByAdminEmail,
+  getOwnedCatalogSpaceById,
   updateCatalogSpaceDayHours,
 } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
@@ -31,18 +32,24 @@ export async function PUT(request: Request) {
       return auth.response;
     }
 
-    const owned = await getCatalogSpaceByAdminEmail(auth.email);
+    const body = (await request.json()) as {
+      day?: unknown;
+      slots?: unknown;
+      spaceId?: unknown;
+    };
+    const requestedId =
+      typeof body.spaceId === "string"
+        ? body.spaceId.trim()
+        : (new URL(request.url).searchParams.get("spaceId")?.trim() ?? "");
+    const owned = requestedId
+      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
+      : await getCatalogSpaceByAdminEmail(auth.email);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
         { status: 404 },
       );
     }
-
-    const body = (await request.json()) as {
-      day?: unknown;
-      slots?: unknown;
-    };
     if (!isWeekdayKey(body.day)) {
       return NextResponse.json(
         { ok: false, error: "요일이 올바르지 않습니다." },

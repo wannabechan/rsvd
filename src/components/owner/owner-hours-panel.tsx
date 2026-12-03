@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AdminHoursEditor } from "@/components/admin/admin-hours-editor";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useAuth } from "@/components/auth/auth-context";
@@ -8,6 +9,8 @@ import type { AdminSpace } from "@/domain/admin-space";
 
 /** Matched-store weekly hours editor for the owner mobile shell. */
 export function OwnerHoursPanel() {
+  const searchParams = useSearchParams();
+  const spaceIdParam = searchParams.get("spaceId") ?? "";
   const { user, isReady, isLoggedIn } = useAuth();
   const [space, setSpace] = useState<AdminSpace | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -23,7 +26,11 @@ export function OwnerHoursPanel() {
       setLoading(true);
       setLoadError(null);
       try {
-        const response = await fetch("/api/owner/space", {
+        const response = await fetch(
+          spaceIdParam
+            ? `/api/owner/space?spaceId=${encodeURIComponent(spaceIdParam)}`
+            : "/api/owner/space",
+          {
           method: "GET",
           credentials: "same-origin",
         });
@@ -55,7 +62,7 @@ export function OwnerHoursPanel() {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified, spaceIdParam]);
 
   if (loading) {
     return <ChromeBodyLoadingMessage className="px-0 py-0" />;
@@ -73,7 +80,11 @@ export function OwnerHoursPanel() {
     <AdminHoursEditor
       key={space.id}
       space={space}
-      savePath="/api/owner/space/hours"
+      savePath={
+        spaceIdParam
+          ? `/api/owner/space/hours?spaceId=${encodeURIComponent(spaceIdParam)}`
+          : "/api/owner/space/hours"
+      }
       showHeader={false}
     />
   );

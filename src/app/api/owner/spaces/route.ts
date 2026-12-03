@@ -1,0 +1,147 @@
+import { revalidatePath } from "next/cache";
+import { NextResponse } from "next/server";
+import {
+  adminSpaceRequiredFieldsError,
+  adminSpaceRequiredFieldValuesFromEditable,
+  inviteHandleFromSpaceName,
+  SPACE_INVITE_CHANNEL_DEFAULT,
+} from "@/domain/admin-space";
+import {
+  createCatalogSpace,
+  listCatalogSpacesByAdminEmail,
+  type AdminSpaceEditableFields,
+} from "@/lib/admin-catalog";
+import {
+  asNonNegInt,
+  asNoticeText,
+  asTrimmedStringArray,
+  incompleteSpaceErrorMessage,
+} from "@/lib/admin-space-request";
+import { routes } from "@/lib/routes";
+import { requireOwnerSession } from "@/lib/session";
+import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
+import { isUserStoreConfigured } from "@/lib/user-store";
+
+/** All stores matched to the signed-in owner, most-recent-first. */
+export async function GET() {
+  try {
+    if (!isUserStoreConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "저장소가 연결되지 않았습니다." },
+        { status: 503 },
+      );
+    }
+
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const spaces = await listCatalogSpacesByAdminEmail(auth.email);
+    return NextResponse.json({ ok: true, spaces });
+  } catch (error) {
+    console.error("owner spaces GET failed", error);
+    return NextResponse.json(
+      { ok: false, error: "매장 정보를 불러오지 못했습니다." },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * Add a new store to the owner account (사장님 홈 + 버튼).
+ * The invitation is already complete, so this is a normal full-info
+ * create: every required field must pass; the invite handle is
+ * auto-derived from the store name like other creates.
+ */
+export async function POST(request: Request) {
+  try {
+    if (!isUserStoreConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "저장소가 연결되지 않았습니다." },
+        { status: 503 },
+      );
+    }
+
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const body = (await request.json()) as Partial<AdminSpaceEditableFields>;
+
+    const fields: AdminSpaceEditableFields = {
+      name: typeof body.name === "string" ? body.name.trim() : "",
+      address: typeof body.address === "string" ? body.address.trim() : "",
+      addressDetail:
+        typeof body.addressDetail === "string"
+          ? body.addressDetail.trim()
+          : "",
+      contact: typeof body.contact === "string" ? body.contact.trim() : "",
+      // Always the signed-in owner account.
+      adminEmail: auth.email,
+      notices: asNoticeText(body.notices),
+      heroImage:
+        typeof body.heroImage === "string" ? body.heroImage.trim() : "",
+      // Only our own stored images; "" = follow the owner account's image.
+      profileImage:
+        typeof body.profileImage === "string" &&
+        isStoredSpaceImageUrl(body.profileImage)
+          ? body.profileImage.trim()
+          : "",
+      menuImages: asTrimmedStringArray(body.menuImages),
+      otherImages: asTrimmedStringArray(body.otherImages),
+      bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),
+      maxBookingDays: asNonNegInt(body.maxBookingDays, 30),
+      minPartySize: Math.max(1, asNonNegInt(body.minPartySize, 1)),
+      maxPartySize: Math.max(1, asNonNegInt(body.maxPartySize, 6)),
+      active: body.active !== false,
+    };
+
+    if (fields.minPartySize > fields.maxPartySize) {
+      return NextResponse.json(
+        { ok: false, error: "최소 인원은 최대 인원보다 클 수 없습니다." },
+        { status: 400 },
+      );
+    }
+
+    // Full-info create: every required field must be present.
+    const requiredError = adminSpaceRequiredFieldsError(
+      adminSpaceRequiredFieldValuesFromEditable({
+        ...fields,
+        inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
+        inviteHandle: inviteHandleFromSpaceName(fields.name),
+      }),
+    );
+    if (requiredError) {
+      return NextResponse.json(
+        { ok: false, error: requiredError },
+        { status: 400 },
+      );
+    }
+
+    try {
+      const space = await createCatalogSpace(fields);
+      revalidatePath(routes.owner);
+      revalidatePath(routes.adminSpaces);
+      revalidatePath(routes.spaceList);
+      revalidatePath(routes.spaceDetail(space.id));
+      return NextResponse.json({ ok: true, space });
+    } catch (error) {
+      const incomplete = incompleteSpaceErrorMessage(error);
+      if (incomplete) {
+        return NextResponse.json(
+          { ok: false, error: incomplete },
+          { status: 400 },
+        );
+      }
+      throw error;
+    }
+  } catch (error) {
+    console.error("owner space POST failed", error);
+    return NextResponse.json(
+      { ok: false, error: "매장 저장에 실패했습니다." },
+      { status: 500 },
+    );
+  }
+}

@@ -1,22 +1,31 @@
 "use client";
 
-import {
-  formatOwnerDayReservationsTitle,
-  type OwnerStoreDayReservation,
-} from "@/domain/profile-calendar";
+import { formatOwnerDayReservationsTitle } from "@/domain/profile-calendar";
 import { brandLogos } from "@/lib/brand-assets";
+
+/** One row of a day-reservations modal (owner or guest calendar). */
+export type DayReservationRow = {
+  key: string;
+  time: string;
+  /** Single-line label (owner: "매장명 - 닉네임", guest: 매장명). */
+  label: string;
+  partySize: number | null;
+};
 
 type OwnerDayReservationsModalProps = {
   dateKey: string;
-  reservations: OwnerStoreDayReservation[];
-  onOpenMessenger: (reservation: OwnerStoreDayReservation) => void;
+  rows: DayReservationRow[];
+  onOpenMessenger: (row: DayReservationRow) => void;
   onClose: () => void;
 };
 
-/** 사장님 캘린더: 선택한 날짜의 예약 현황 (시간 · 닉네임 · 인원 · 메신저). */
+/**
+ * 캘린더 날짜 모달: 제목 M월 D일, 행 = 시간 · 라벨 · 인원 · 메신저, 하단 확인.
+ * 사장님(전 매장 합산)과 예약자(내 예약) 모두 이 디자인을 씁니다.
+ */
 export function OwnerDayReservationsModal({
   dateKey,
-  reservations,
+  rows,
   onOpenMessenger,
   onClose,
 }: OwnerDayReservationsModalProps) {
@@ -36,26 +45,24 @@ export function OwnerDayReservationsModal({
         </h2>
 
         <ul className="mt-3 min-h-0 flex-1 divide-y divide-rsvd-border overflow-y-auto">
-          {reservations.map((reservation) => (
+          {rows.map((row) => (
             <li
-              key={`${reservation.spaceId}:${reservation.guestEmail}:${reservation.time}`}
+              key={row.key}
               className="flex items-center gap-3 py-2"
             >
               <span className="w-12 shrink-0 text-sm font-medium tabular-nums text-rsvd-text">
-                {reservation.time}
+                {row.time}
               </span>
               <span className="min-w-0 flex-1 truncate text-sm text-rsvd-text">
-                {reservation.guestNickname}
+                {row.label}
               </span>
               <span className="shrink-0 text-sm tabular-nums text-rsvd-text-muted">
-                {reservation.partySize != null
-                  ? `${reservation.partySize}명`
-                  : "-"}
+                {row.partySize != null ? `${row.partySize}명` : "-"}
               </span>
               <button
                 type="button"
-                aria-label={`${reservation.guestNickname} 메신저`}
-                onClick={() => onOpenMessenger(reservation)}
+                aria-label={`${row.label} 메신저`}
+                onClick={() => onOpenMessenger(row)}
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}

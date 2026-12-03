@@ -117,8 +117,8 @@ export function AdminExceptionForm({
     try {
       const url = isOwner
         ? isEdit
-          ? `/api/owner/space/exceptions/${exception!.id}`
-          : "/api/owner/space/exceptions"
+          ? `/api/owner/space/exceptions/${exception!.id}?spaceId=${encodeURIComponent(space.id)}`
+          : `/api/owner/space/exceptions?spaceId=${encodeURIComponent(space.id)}`
         : isEdit
           ? `/api/admin/spaces/${space.id}/exceptions/${exception!.id}`
           : `/api/admin/spaces/${space.id}/exceptions`;

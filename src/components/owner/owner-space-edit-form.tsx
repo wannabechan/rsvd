@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
@@ -116,9 +116,15 @@ function applySnapshot(
   setters.setActive(snap.active);
 }
 
-/** Mobile 매장정보관리 — one attribute per row; cancel → 사장님홈, save persists. */
-export function OwnerSpaceEditForm() {
+/**
+ * Mobile 매장정보관리 — one attribute per row; cancel/save → 사장님홈.
+ * mode="new" is the complete-info entry for "+" (POST /api/owner/spaces).
+ */
+export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" }) {
+  const isNew = mode === "new";
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const spaceIdParam = isNew ? "" : (searchParams.get("spaceId") ?? "");
   const { user, isReady, isLoggedIn } = useAuth();
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -153,6 +159,8 @@ export function OwnerSpaceEditForm() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // 새 매장 입력에서 "이전 매장 정보 복사" 대상 (가장 최근 등록 매장).
+  const [previousSpace, setPreviousSpace] = useState<AdminSpace | null>(null);
 
   const setters = {
     setName,
@@ -178,15 +186,50 @@ export function OwnerSpaceEditForm() {
     if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
       return;
     }
+    if (isNew) {
+      // Fresh form: 사장님 계정의 프로필 이미지가 기본으로 보입니다.
+      // Defer to avoid sync setState-in-effect lint noise.
+      const timer = window.setTimeout(() => {
+        setAdminEmail(user.email);
+        setInviteChannel(SPACE_INVITE_CHANNEL_DEFAULT);
+        setActive(true);
+        setLoading(false);
+      }, 0);
+      // Most-recently-created store is the copy source (server order).
+      let cancelled = false;
+      void (async () => {
+        try {
+          const response = await fetch("/api/owner/spaces", {
+            credentials: "same-origin",
+          });
+          const data = (await response.json()) as {
+            ok?: boolean;
+            spaces?: AdminSpace[];
+          };
+          if (!cancelled && response.ok && data.ok && data.spaces?.[0]) {
+            setPreviousSpace(data.spaces[0]);
+          }
+        } catch {
+          // Copy source is optional — the form still works without it.
+        }
+      })();
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
 
     let cancelled = false;
     async function load() {
       setLoading(true);
       setLoadError(null);
       try {
-        const response = await fetch("/api/owner/space", {
-          credentials: "same-origin",
-        });
+        const response = await fetch(
+          spaceIdParam
+            ? `/api/owner/space?spaceId=${encodeURIComponent(spaceIdParam)}`
+            : "/api/owner/space",
+          { credentials: "same-origin" },
+        );
         const data = (await response.json()) as {
           ok: boolean;
           space?: AdminSpace;
@@ -218,7 +261,14 @@ export function OwnerSpaceEditForm() {
     };
     // Load once per authenticated owner email.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+  }, [
+    isReady,
+    isLoggedIn,
+    user?.email,
+    user?.ownerVerified,
+    isNew,
+    spaceIdParam,
+  ]);
 
   /** Square-crop → upload now; persisted with the form's 저장. */
   async function handleProfileImageSelected(file: File | null) {
@@ -260,6 +310,24 @@ export function OwnerSpaceEditForm() {
         profileImageInputRef.current.value = "";
       }
     }
+  }
+
+  /** Fill every field from the most recently created store. */
+  function copyPreviousSpace() {
+    if (!previousSpace) {
+      return;
+    }
+    const snap = snapshotFromSpace(previousSpace);
+    applySnapshot(
+      {
+        ...snap,
+        // Invite id is derived from the (editable) name on save.
+        inviteHandle: "",
+      },
+      setters,
+    );
+    setFieldErrors({});
+    setError(null);
   }
 
   function clearFieldError(key: AdminSpaceRequiredFieldKey) {
@@ -341,7 +409,7 @@ export function OwnerSpaceEditForm() {
 
   /** Validate first; confirm modal before writing. */
   function requestSave() {
-    if (!user?.email || !spaceId) {
+    if (!user?.email || (!isNew && !spaceId)) {
       return;
     }
     setError(null);
@@ -357,18 +425,20 @@ export function OwnerSpaceEditForm() {
   }
 
   async function confirmSave() {
-    if (!user?.email || !spaceId) {
+    if (!user?.email || (!isNew && !spaceId)) {
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/owner/space", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          id: spaceId,
+      const response = await fetch(
+        isNew ? "/api/owner/spaces" : "/api/owner/space",
+        {
+          method: isNew ? "POST" : "PUT",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ...(isNew ? {} : { id: spaceId }),
           name,
           address,
           addressDetail,
@@ -422,6 +492,27 @@ export function OwnerSpaceEditForm() {
 
   return (
     <div className="space-y-5">
+      {isNew ? (
+        <>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2
+              id="owner-new-space-heading"
+              className="mt-[3px] text-sm font-medium text-rsvd-text"
+            >
+              새 매장 정보를 입력하세요.
+            </h2>
+            <button
+              type="button"
+              disabled={!previousSpace}
+              onClick={copyPreviousSpace}
+              className="shrink-0 px-0 text-right text-xs font-normal text-rsvd-text-muted disabled:text-rsvd-disabled-text"
+            >
+              *이전 매장 정보 복사
+            </button>
+          </div>
+          <hr className="-mt-[5px] mb-1 border-0 border-t border-rsvd-border" />
+        </>
+      ) : null}
       <Field
         id={fieldDomId("name")}
         label="매장명칭"

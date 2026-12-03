@@ -8,6 +8,7 @@ import {
 import {
   deleteCatalogSpaceException,
   getCatalogSpaceByAdminEmail,
+  getOwnedCatalogSpaceById,
   upsertCatalogSpaceException,
 } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
@@ -40,7 +41,11 @@ export async function PUT(request: Request, context: RouteContext) {
       );
     }
 
-    const owned = await getCatalogSpaceByAdminEmail(auth.email);
+    const requestedId =
+      new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
+    const owned = requestedId
+      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
+      : await getCatalogSpaceByAdminEmail(auth.email);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
@@ -102,7 +107,7 @@ export async function PUT(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   try {
     if (!isUserStoreConfigured()) {
       return NextResponse.json(
@@ -124,7 +129,11 @@ export async function DELETE(_request: Request, context: RouteContext) {
       );
     }
 
-    const owned = await getCatalogSpaceByAdminEmail(auth.email);
+    const requestedId =
+      new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
+    const owned = requestedId
+      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
+      : await getCatalogSpaceByAdminEmail(auth.email);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },

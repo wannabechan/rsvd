@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
-import { OwnerDayReservationsModal } from "@/components/profile/owner-day-reservations-modal";
+import {
+  OwnerDayReservationsModal,
+  type DayReservationRow,
+} from "@/components/profile/owner-day-reservations-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
@@ -21,10 +24,12 @@ import {
   buildMonthCalendarDays,
   cardsForUpcomingReservations,
   formatProfileCalendarMonthLabel,
+  guestReservationCountsByDate,
   latestProfileCalendarAnchorDateKey,
+  listGuestDayReservations,
   listOwnerStoreReservationsForDate,
   listProfileCalendarMonthKeys,
-  type OwnerStoreDayReservation,
+  type UpcomingGuestReservation,
   listUpcomingApprovedGuestReservations,
   monthStartFromKey,
   ownerStoreReservationTeamCountsByDate,
@@ -56,6 +61,12 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [reservedDateKeys, setReservedDateKeys] = useState<Set<string>>(
     () => new Set(),
   );
+  const [guestUpcoming, setGuestUpcoming] = useState<UpcomingGuestReservation[]>(
+    [],
+  );
+  const [guestDayModalDateKey, setGuestDayModalDateKey] = useState<
+    string | null
+  >(null);
   const [ownerTeamCountsByDate, setOwnerTeamCountsByDate] = useState<
     Record<string, number>
   >({});
@@ -106,6 +117,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           : {};
 
       setUpcomingCards(cardsForUpcomingReservations(upcoming, spacesById));
+      setGuestUpcoming(upcoming);
       setReservedDateKeys(visitKeys);
       setOwnerTeamCountsByDate(ownerCounts);
       setOwnerRecords(ownerResult?.ok ? ownerResult.requests : []);
@@ -131,6 +143,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     ? monthStartFromKey(firstMonthKey)
     : null;
   const todayKey = useMemo(() => toDateKey(new Date()), []);
+  const guestCountsByDate = useMemo(
+    () => guestReservationCountsByDate(guestUpcoming),
+    [guestUpcoming],
+  );
 
   if (!isReady || !isLoggedIn) {
     return (
@@ -143,8 +159,34 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const dayModalReservations = dayModalDateKey
     ? listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey)
     : [];
+  const dayModalRows: DayReservationRow[] = dayModalReservations.map(
+    (row) => ({
+      key: `${row.spaceId}:${row.guestEmail}:${row.time}`,
+      time: row.time,
+      // 사장님 모달: "매장명칭 - 예약자닉네임" (한 줄 말줄임).
+      label: `${row.spaceName} - ${row.guestNickname}`,
+      partySize: row.partySize,
+    }),
+  );
+  const guestDayRows: DayReservationRow[] = guestDayModalDateKey
+    ? listGuestDayReservations(guestUpcoming, guestDayModalDateKey).map(
+        (row) => ({
+          key: `${row.spaceId}:${row.time}`,
+          time: row.time,
+          label: row.spaceName,
+          partySize: row.partySize,
+        }),
+      )
+    : [];
 
-  function openOwnerMessenger(reservation: OwnerStoreDayReservation) {
+  function openOwnerMessenger(row: DayReservationRow) {
+    const reservation = dayModalReservations.find(
+      (item) =>
+        `${item.spaceId}:${item.guestEmail}:${item.time}` === row.key,
+    );
+    if (!reservation) {
+      return;
+    }
     // Close the day modal before leaving so returning via back lands on
     // the calendar with the modal closed (even if the router restores
     // this page's state on back/forward navigation).
@@ -155,6 +197,26 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       asOwner: true,
       guestEmail: reservation.guestEmail,
       applicantNickname: reservation.guestNickname,
+      returnPath: routes.profileCalendar,
+    });
+    router.push(routes.spaceDetail(reservation.spaceId));
+  }
+
+  function openGuestMessenger(row: DayReservationRow) {
+    const reservation = guestDayModalDateKey
+      ? listGuestDayReservations(guestUpcoming, guestDayModalDateKey).find(
+          (item) => `${item.spaceId}:${item.time}` === row.key,
+        )
+      : undefined;
+    if (!reservation) {
+      return;
+    }
+    setGuestDayModalDateKey(null);
+    startChat({
+      spaceId: reservation.spaceId,
+      spaceName: reservation.spaceName,
+      asOwner: false,
+      applicantNickname: user?.nickname || "",
       returnPath: routes.profileCalendar,
     });
     router.push(routes.spaceDetail(reservation.spaceId));
@@ -211,8 +273,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   monthStart={firstMonthStart}
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
+                  guestCountsByDate={guestCountsByDate}
                   ownerTeamCountsByDate={ownerTeamCountsByDate}
                   onSelectTeamDate={setDayModalDateKey}
+                  onSelectGuestDate={setGuestDayModalDateKey}
                 />
               ) : null}
             </section>
@@ -232,8 +296,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   monthStart={monthStart}
                   todayKey={todayKey}
                   reservedDateKeys={reservedDateKeys}
+                  guestCountsByDate={guestCountsByDate}
                   ownerTeamCountsByDate={ownerTeamCountsByDate}
                   onSelectTeamDate={setDayModalDateKey}
+                  onSelectGuestDate={setGuestDayModalDateKey}
                 />
               );
             })}
@@ -241,12 +307,20 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         ) : null}
       </div>
 
-      {dayModalDateKey && dayModalReservations.length > 0 ? (
+      {dayModalDateKey && dayModalRows.length > 0 ? (
         <OwnerDayReservationsModal
           dateKey={dayModalDateKey}
-          reservations={dayModalReservations}
+          rows={dayModalRows}
           onOpenMessenger={openOwnerMessenger}
           onClose={() => setDayModalDateKey(null)}
+        />
+      ) : null}
+      {guestDayModalDateKey && guestDayRows.length > 0 ? (
+        <OwnerDayReservationsModal
+          dateKey={guestDayModalDateKey}
+          rows={guestDayRows}
+          onOpenMessenger={openGuestMessenger}
+          onClose={() => setGuestDayModalDateKey(null)}
         />
       ) : null}
     </div>
@@ -257,14 +331,18 @@ function ProfileMonthCalendar({
   monthStart,
   todayKey,
   reservedDateKeys,
+  guestCountsByDate,
   ownerTeamCountsByDate,
   onSelectTeamDate,
+  onSelectGuestDate,
 }: {
   monthStart: Date;
   todayKey: string;
   reservedDateKeys: ReadonlySet<string>;
+  guestCountsByDate: Readonly<Record<string, number>>;
   ownerTeamCountsByDate: Readonly<Record<string, number>>;
   onSelectTeamDate: (dateKey: string) => void;
+  onSelectGuestDate: (dateKey: string) => void;
 }) {
   const days = buildMonthCalendarDays(monthStart);
   const label = formatProfileCalendarMonthLabel(monthStart);
@@ -290,12 +368,18 @@ function ProfileMonthCalendar({
           const isVisitReserved = reservedDateKeys.has(dateKey);
           const teamCount = ownerTeamCountsByDate[dateKey] ?? 0;
           const showTeams = teamCount > 0;
+          const visitCount = guestCountsByDate[dateKey] ?? 0;
+          const showVisitCount = visitCount >= 2;
           // Owner store teams replace the day glyph (and beat visit heart).
           const ariaParts = [`${label} ${day.getDate()}일`];
           if (showTeams) {
             ariaParts.push(`단골 ${teamCount}팀`);
           } else if (isVisitReserved) {
-            ariaParts.push("내 방문 예약");
+            ariaParts.push(
+              showVisitCount
+                ? `내 방문 예약 ${visitCount}건`
+                : "내 방문 예약",
+            );
           }
           return (
             <div
@@ -317,6 +401,29 @@ function ProfileMonthCalendar({
                   className="h-full w-full text-center text-[0.605rem] font-bold leading-none tracking-tight text-rsvd-danger"
                 >
                   단골 {teamCount}팀
+                </button>
+              ) : showVisitCount ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectGuestDate(dateKey)}
+                  aria-label={`${label} ${day.getDate()}일 방문 예약 ${visitCount}건 목록`}
+                  className={`inline-flex items-center justify-center ${RESERVED_HEART_SIZE_CLASS}`}
+                >
+                  <span
+                    className={`relative inline-flex items-center justify-center ${RESERVED_HEART_SIZE_CLASS}`}
+                  >
+                    <HeartIcon
+                      filled
+                      strokeWidth={1.5}
+                      className={`text-rsvd-danger ${RESERVED_HEART_SIZE_CLASS}`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 inline-flex items-center justify-center text-[0.5rem] font-bold leading-none text-rsvd-surface"
+                    >
+                      {visitCount}
+                    </span>
+                  </span>
                 </button>
               ) : isVisitReserved ? (
                 <span

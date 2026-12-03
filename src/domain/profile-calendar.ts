@@ -274,6 +274,27 @@ export function listOwnerStoreReservationHolds(
  * Owner-store holds (pending + approved) counted per calendar day as teams.
  * Only dates on/after today so past slots do not linger on the profile calendar.
  */
+/** Guest reservations per visit date (reserved-heart number source). */
+export function guestReservationCountsByDate(
+  upcoming: readonly UpcomingGuestReservation[],
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const row of upcoming) {
+    counts[row.dateKey] = (counts[row.dateKey] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** One guest's upcoming approved reservations on a date, soonest first. */
+export function listGuestDayReservations(
+  upcoming: readonly UpcomingGuestReservation[],
+  dateKey: string,
+): UpcomingGuestReservation[] {
+  return upcoming
+    .filter((row) => row.dateKey === dateKey)
+    .sort((a, b) => a.startsAtMs - b.startsAtMs);
+}
+
 export function ownerStoreReservationTeamCountsByDate(
   records: readonly ReservationRequestRecord[],
   now: Date = new Date(),

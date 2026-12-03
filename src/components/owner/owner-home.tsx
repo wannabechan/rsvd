@@ -29,12 +29,18 @@ import {
   type OwnerPageMode,
 } from "@/domain/profile-header-modes";
 import { brandLogos } from "@/lib/brand-assets";
-import { ownerPathForMode, routes } from "@/lib/routes";
+import {
+  ownerEditForSpace,
+  ownerExceptionsForSpace,
+  ownerHoursForSpace,
+  routes,
+} from "@/lib/routes";
 
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;
 
 type OwnerHomeView = {
+  id: string;
   complete: boolean;
   name: string;
   address: string;
@@ -148,7 +154,26 @@ function OwnerHomeSymbol({
   );
 }
 
-function OwnerHomeActions({ complete }: { complete: boolean }) {
+function ownerHrefForMode(
+  mode: Exclude<OwnerPageMode, "home">,
+  spaceId: string,
+): string {
+  if (mode === "edit") {
+    return ownerEditForSpace(spaceId);
+  }
+  if (mode === "open") {
+    return ownerHoursForSpace(spaceId);
+  }
+  return ownerExceptionsForSpace(spaceId);
+}
+
+function OwnerHomeActions({
+  complete,
+  spaceId,
+}: {
+  complete: boolean;
+  spaceId: string;
+}) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
     <>
@@ -168,7 +193,7 @@ function OwnerHomeActions({ complete }: { complete: boolean }) {
               </button>
             );
           }
-          const href = ownerPathForMode(mode);
+          const href = ownerHrefForMode(mode, spaceId);
           return (
             <Link
               key={mode}
@@ -184,9 +209,16 @@ function OwnerHomeActions({ complete }: { complete: boolean }) {
           );
         })}
       </div>
-      <button type="button" aria-label="추가" className={OWNER_HOME_PHONE_TONE}>
+      <Link
+        href={routes.ownerNewSpace}
+        aria-label="새 매장 추가"
+        onClick={() => {
+          beginChromeBodyNav(routes.ownerNewSpace);
+        }}
+        className={OWNER_HOME_PHONE_TONE}
+      >
         <OwnerHomePlusIcon />
-      </button>
+      </Link>
     </>
   );
 }
@@ -236,6 +268,7 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
     MAX_DETAIL_RESERVER_AVATARS,
   );
   return {
+    id: space.id,
     complete,
     name: space.name,
     address: formatSpaceAddress(space.address, space.addressDetail),
@@ -255,7 +288,10 @@ export function OwnerHome() {
   const { user, isReady, isLoggedIn } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<OwnerHomeView | null>(null);
+  const [views, setViews] = useState<OwnerHomeView[]>([]);
+  // Thumbnail carousel = one slide per store; this index is the subject
+  // store for the detail sections and the edit/hours/exceptions actions.
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
@@ -267,23 +303,27 @@ export function OwnerHome() {
       setLoading(true);
       setError(null);
       try {
-        const response = await fetch("/api/owner/space", {
+        const response = await fetch("/api/owner/spaces", {
           credentials: "same-origin",
         });
         const data = (await response.json()) as {
           ok: boolean;
-          space?: AdminSpace;
+          spaces?: AdminSpace[];
           error?: string;
         };
         if (cancelled) {
           return;
         }
-        if (!response.ok || !data.ok || !data.space) {
+        if (!response.ok || !data.ok || !data.spaces) {
           setError(data.error ?? "매장 정보를 불러오지 못했습니다.");
           setLoading(false);
           return;
         }
-        setView(viewFromSpace(data.space));
+        const nextViews = data.spaces.map(viewFromSpace);
+        setViews(nextViews);
+        setSelectedIndex((current) =>
+          Math.min(current, Math.max(nextViews.length - 1, 0)),
+        );
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -303,6 +343,23 @@ export function OwnerHome() {
     return <ChromeBodyLoadingMessage className="px-0 pt-6" />;
   }
 
+  const view = views[Math.min(selectedIndex, views.length - 1)] ?? null;
+  if (!error && !loading && views.length === 0) {
+    // No store yet: the only path is adding one from here.
+    return (
+      <div className="flex flex-col items-start gap-3 px-0 pt-6">
+        <p className="text-sm text-rsvd-text-muted">
+          아직 연결된 매장이 없습니다.
+        </p>
+        <Link
+          href={routes.ownerNewSpace}
+          className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+        >
+          새 매장 추가
+        </Link>
+      </div>
+    );
+  }
   if (error || !view) {
     return (
       <p className="text-sm text-rsvd-danger" role="alert">
@@ -314,14 +371,28 @@ export function OwnerHome() {
   return (
     <article>
       <SpaceImageCarousel
-        images={view.complete ? view.images : []}
+        images={views.map((row) =>
+          row.complete ? (row.images[0] ?? "") : "",
+        )}
         spaceName={view.complete ? view.name || "매장" : "매장"}
         phoneHref=""
         showHomeLink={false}
         showPhone={false}
         emptyClassName="bg-rsvd-disabled-bg"
         emptyLogo
-        topLeftActions={<OwnerHomeActions complete={view.complete} />}
+        topLeftActions={
+          <OwnerHomeActions complete={view.complete} spaceId={view.id} />
+        }
+        activeIndex={selectedIndex}
+        onActiveIndexChange={setSelectedIndex}
+        onPrevSlide={() =>
+          setSelectedIndex((current) => Math.max(current - 1, 0))
+        }
+        onNextSlide={() =>
+          setSelectedIndex((current) => Math.min(current + 1, views.length - 1))
+        }
+        showPrevSlide={views.length > 1 && selectedIndex > 0}
+        showNextSlide={views.length > 1 && selectedIndex < views.length - 1}
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">
@@ -331,7 +402,7 @@ export function OwnerHome() {
           </h1>
         ) : (
           <Link
-            href={routes.ownerEdit}
+            href={ownerEditForSpace(view.id)}
             className="owner-home-draft-cta min-w-0 text-[1.18125rem] font-medium break-words text-rsvd-text"
           >
             매장 정보를 작성하세요.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AdminExceptionForm } from "@/components/admin/admin-exception-form";
 import { AdminExceptionsList } from "@/components/admin/admin-exceptions-list";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -17,6 +18,8 @@ export function OwnerExceptionsPanel({
   mode = "list",
   exceptionId,
 }: OwnerExceptionsPanelProps) {
+  const searchParams = useSearchParams();
+  const spaceIdParam = searchParams.get("spaceId") ?? "";
   const { user, isReady, isLoggedIn } = useAuth();
   const [space, setSpace] = useState<AdminSpace | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -32,7 +35,11 @@ export function OwnerExceptionsPanel({
       setLoading(true);
       setLoadError(null);
       try {
-        const response = await fetch("/api/owner/space", {
+        const response = await fetch(
+          spaceIdParam
+            ? `/api/owner/space?spaceId=${encodeURIComponent(spaceIdParam)}`
+            : "/api/owner/space",
+          {
           method: "GET",
           credentials: "same-origin",
         });
@@ -64,7 +71,7 @@ export function OwnerExceptionsPanel({
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified, spaceIdParam]);
 
   if (loading) {
     return <ChromeBodyLoadingMessage className="px-0 py-0" />;

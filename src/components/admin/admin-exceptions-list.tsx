@@ -47,7 +47,7 @@ export function AdminExceptionsList({
     setError(null);
     try {
       const url = isOwner
-        ? `/api/owner/space/exceptions/${pendingDeleteId}`
+        ? `/api/owner/space/exceptions/${pendingDeleteId}?spaceId=${encodeURIComponent(space.id)}`
         : `/api/admin/spaces/${space.id}/exceptions/${pendingDeleteId}`;
       const response = await fetch(url, {
         method: "DELETE",
@@ -145,7 +145,7 @@ export function AdminExceptionsList({
                       <Link
                         href={
                           isOwner
-                            ? routes.ownerExceptionEdit(item.id)
+                            ? `${routes.ownerExceptionEdit(item.id)}?spaceId=${encodeURIComponent(space.id)}`
                             : routes.adminSpaceExceptionEdit(space.id, item.id)
                         }
                         aria-label="예외 날짜 수정"
@@ -180,7 +180,7 @@ export function AdminExceptionsList({
         <Link
           href={
             isOwner
-              ? routes.ownerExceptionNew
+              ? `${routes.ownerExceptionNew}?spaceId=${encodeURIComponent(space.id)}`
               : routes.adminSpaceExceptionNew(space.id)
           }
           className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text transition hover:bg-rsvd-bg"

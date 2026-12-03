@@ -37,6 +37,14 @@ type SpaceImageCarouselProps = {
   emptyLogo?: boolean;
   /** Controls pinned to the top-left of the thumbnail (owner home actions). */
   topLeftActions?: ReactNode;
+  /** Controlled slide index (owner-home store carousel). */
+  activeIndex?: number;
+  onActiveIndexChange?: (index: number) => void;
+  /** Bottom-left/right slide arrows (owner-home store carousel). */
+  onPrevSlide?: () => void;
+  onNextSlide?: () => void;
+  showPrevSlide?: boolean;
+  showNextSlide?: boolean;
 };
 
 export function SpaceImageCarousel({
@@ -50,10 +58,27 @@ export function SpaceImageCarousel({
   emptyClassName = "bg-rsvd-tint",
   emptyLogo = false,
   topLeftActions = null,
+  activeIndex: controlledIndex,
+  onActiveIndexChange,
+  onPrevSlide,
+  onNextSlide,
+  showPrevSlide = false,
+  showNextSlide = false,
 }: SpaceImageCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [internalIndex, setInternalIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
+  const activeIndex = controlledIndex ?? internalIndex;
+  const setActiveIndex = useCallback(
+    (nextIndex: number) => {
+      if (onActiveIndexChange) {
+        onActiveIndexChange(nextIndex);
+      } else {
+        setInternalIndex(nextIndex);
+      }
+    },
+    [onActiveIndexChange],
+  );
   const showOverlay = showHomeLink || showPhone;
   const reservedLabel =
     typeof reservedBadgeLabel === "string" ? reservedBadgeLabel.trim() : "";
@@ -65,8 +90,28 @@ export function SpaceImageCarousel({
     }
     const width = scroller.clientWidth || 1;
     const nextIndex = Math.round(scroller.scrollLeft / width);
-    setActiveIndex(Math.min(Math.max(nextIndex, 0), slides.length - 1));
-  }, [slides.length]);
+    const clamped = Math.min(Math.max(nextIndex, 0), slides.length - 1);
+    if (clamped !== activeIndex) {
+      setActiveIndex(clamped);
+    }
+  }, [activeIndex, setActiveIndex, slides.length]);
+
+  // Arrow-driven jump (controlled) — skip when the swipe already landed there.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || controlledIndex == null) {
+      return;
+    }
+    const width = scroller.clientWidth || 1;
+    const target = Math.min(
+      Math.max(controlledIndex, 0),
+      slides.length - 1,
+    );
+    if (Math.round(scroller.scrollLeft / width) === target) {
+      return;
+    }
+    scroller.scrollTo({ left: target * width, behavior: "smooth" });
+  }, [controlledIndex, slides.length]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -87,7 +132,7 @@ export function SpaceImageCarousel({
         className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {slides.map((imageUrl, index) => (
-          <div key={`${spaceName}-image-${index}`} className="w-full shrink-0 snap-center">
+          <div key={`${spaceName}-image-${images[index] ?? "empty"}-${index}`} className="w-full shrink-0 snap-center">
             {imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -185,6 +230,27 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
 
+      {(onPrevSlide || onNextSlide ? showPrevSlide : false) ? (
+        <button
+          type="button"
+          aria-label="이전 매장"
+          onClick={onPrevSlide}
+          className="absolute top-1/2 left-3 z-10 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+        >
+          <ChevronIcon direction="left" />
+        </button>
+      ) : null}
+      {(onPrevSlide || onNextSlide ? showNextSlide : false) ? (
+        <button
+          type="button"
+          aria-label="다음 매장"
+          onClick={onNextSlide}
+          className="absolute top-1/2 right-3 z-10 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+        >
+          <ChevronIcon direction="right" />
+        </button>
+      ) : null}
+
       {slides.length > 1 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
           {slides.map((_, index) => (
@@ -198,6 +264,29 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ChevronIcon({ direction }: { direction: "left" | "right" }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-6 w-6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path
+        d={
+          direction === "left"
+            ? "M15 5l-7 7 7 7"
+            : "M9 5l7 7-7 7"
+        }
+      />
+    </svg>
   );
 }
 

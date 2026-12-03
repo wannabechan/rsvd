@@ -75,21 +75,22 @@ export function ReservationChatDashboard() {
           return "";
         }
         try {
-          const ownerResponse = await fetch("/api/owner/space", {
+          const ownerResponse = await fetch("/api/owner/spaces", {
             credentials: "same-origin",
             cache: "no-store",
           });
           const ownerData = (await ownerResponse.json()) as {
             ok?: boolean;
-            space?: { id?: string };
+            spaces?: Array<{ id?: string }>;
           };
-          if (
-            ownerResponse.ok &&
-            ownerData.ok &&
-            typeof ownerData.space?.id === "string"
-          ) {
-            clearReservationChatThread(user.email, ownerData.space.id);
-            return ownerData.space.id;
+          if (ownerResponse.ok && ownerData.ok && Array.isArray(ownerData.spaces)) {
+            const ids = ownerData.spaces
+              .map((row) => row.id)
+              .filter((id): id is string => typeof id === "string");
+            for (const id of ids) {
+              clearReservationChatThread(user.email, id);
+            }
+            return ids.join(",");
           }
         } catch {
           // Ignore — Redis repair still clears server-side self chats.
@@ -102,7 +103,7 @@ export function ReservationChatDashboard() {
         ? fetchOwnerReservationRequestThreads()
         : Promise.resolve(null);
 
-      const [ownedSpaceId, guestResult, ownerResult] = await Promise.all([
+      const [ownedSpaceIds, guestResult, ownerResult] = await Promise.all([
         ownedSpaceTask,
         guestThreadsTask,
         ownerThreadsTask,
@@ -116,7 +117,7 @@ export function ReservationChatDashboard() {
       // Redis guest inbox only (incl. draft threads with system history).
       if (guestResult.ok) {
         for (const request of guestResult.requests) {
-          if (ownedSpaceId && request.spaceId === ownedSpaceId) {
+          if (ownedSpaceIds && ownedSpaceIds.split(",").includes(request.spaceId)) {
             continue;
           }
           const item = guestDashboardItemFromRequest(request);

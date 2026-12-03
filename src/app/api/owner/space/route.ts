@@ -4,6 +4,7 @@ import { normalizeEmail } from "@/domain/auth";
 import {
   getCatalogSpaceByAdminEmail,
   getCatalogSpaceById,
+  getOwnedCatalogSpaceById,
   updateCatalogSpace,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
@@ -19,7 +20,7 @@ import { requireOwnerSession } from "@/lib/session";
 import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     if (!isUserStoreConfigured()) {
       return NextResponse.json(
@@ -33,7 +34,11 @@ export async function GET() {
       return auth.response;
     }
 
-    const space = await getCatalogSpaceByAdminEmail(auth.email);
+    const requestedId =
+      new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
+    const space = requestedId
+      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
+      : await getCatalogSpaceByAdminEmail(auth.email);
     if (!space) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
@@ -69,19 +74,14 @@ export async function PUT(request: Request) {
       id?: string;
     };
 
-    const owned = await getCatalogSpaceByAdminEmail(auth.email);
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const owned = id
+      ? await getOwnedCatalogSpaceById(auth.email, id)
+      : await getCatalogSpaceByAdminEmail(auth.email);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
         { status: 404 },
-      );
-    }
-
-    const id = typeof body.id === "string" ? body.id.trim() : "";
-    if (id && id !== owned.id) {
-      return NextResponse.json(
-        { ok: false, error: "이 매장을 수정할 권한이 없습니다." },
-        { status: 403 },
       );
     }
 

@@ -25,6 +25,8 @@ export const routes = {
   /** Owner (사장님) mobile pages — default lands on 사장님홈. */
   owner: "/owner",
   ownerEdit: "/owner/edit",
+  /** New store creation form (complete-info entry). */
+  ownerNewSpace: "/owner/spaces/new",
   ownerHours: "/owner/hours",
   ownerExceptions: "/owner/exceptions",
   ownerExceptionNew: "/owner/exceptions/new",
@@ -98,6 +100,24 @@ export function settingModeForPath(pathname: string): SettingPageMode | null {
     return "info";
   }
   return null;
+}
+
+/** Owner subpage URL, pinned to one of the owner's stores. */
+export function ownerPathForSpace(pathname: string, spaceId: string): string {
+  const id = spaceId.trim();
+  return id ? `${pathname}?spaceId=${encodeURIComponent(id)}` : pathname;
+}
+
+export function ownerEditForSpace(spaceId: string): string {
+  return ownerPathForSpace(routes.ownerEdit, spaceId);
+}
+
+export function ownerHoursForSpace(spaceId: string): string {
+  return ownerPathForSpace(routes.ownerHours, spaceId);
+}
+
+export function ownerExceptionsForSpace(spaceId: string): string {
+  return ownerPathForSpace(routes.ownerExceptions, spaceId);
 }
 
 export function isSpaceDetailPath(pathname: string, spaceId: string): boolean {
