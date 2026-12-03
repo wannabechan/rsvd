@@ -871,6 +871,32 @@ export async function listCatalogSpacesByAdminEmail(
   return enriched;
 }
 
+/**
+ * Emails of users currently 단골 on any store of this owner account
+ * (the candidates for auto-registering the owner's next new store).
+ */
+export async function listOwnerRegularEmails(
+  adminEmail: string,
+): Promise<string[]> {
+  const owner = normalizeEmail(adminEmail);
+  if (!owner) {
+    return [];
+  }
+  const spaces = (await listCatalogSpaces()).filter(
+    (space) => normalizeEmail(space.adminEmail) === owner,
+  );
+  const emails = new Set<string>();
+  for (const space of spaces) {
+    for (const member of normalizeRegularMembers(space)) {
+      const email = emailFromUserId(member.userId);
+      if (email && normalizeEmail(email) !== owner) {
+        emails.add(normalizeEmail(email));
+      }
+    }
+  }
+  return [...emails];
+}
+
 /** One owned space by id, or null when it is missing / not the owner's. */
 export async function getOwnedCatalogSpaceById(
   email: string,
@@ -1073,6 +1099,11 @@ export async function createCatalogSpace(
     foundingApplicantEmail?: string;
     /** Initial weekly hours (e.g. copied from a previous store). */
     weeklyHours?: Record<WeekdayKey, WeekdaySchedule>;
+    /**
+     * Members registered as 단골 (likers) from the start — e.g. likers of the
+     * owner's earlier stores who opted into auto-register.
+     */
+    initialLikerEmails?: readonly string[];
   },
 ): Promise<AdminSpace> {
   await ensureAdminCatalogSeeded();
@@ -1116,6 +1147,31 @@ export async function createCatalogSpace(
       },
     ];
     regularUserIds = [applicantId];
+    lastLikedAt = createdAt;
+  }
+  // Auto-registered likers (never the store's own owner account).
+  const ownerEmail = normalizeEmail(normalized.adminEmail);
+  const initialLikerEmails = [
+    ...new Set(
+      (options?.initialLikerEmails ?? [])
+        .map((email) => normalizeEmail(email))
+        .filter((email) => email.includes("@") && email !== ownerEmail),
+    ),
+  ].filter(
+    (email) => !regularMembers.some((m) => m.userId === userIdFromEmail(email)),
+  );
+  if (initialLikerEmails.length > 0) {
+    const avatarByEmail = await loadProfileAvatarUrlMap(initialLikerEmails);
+    regularMembers = [
+      ...regularMembers,
+      ...initialLikerEmails.map((email) => ({
+        userId: userIdFromEmail(email),
+        likedAt: createdAt,
+        lastReservedAt: "",
+        imageUrl: avatarByEmail.get(email) || "",
+      })),
+    ];
+    regularUserIds = regularMembers.map((member) => member.userId);
     lastLikedAt = createdAt;
   }
   const created = syncAdminSpaceStats({
@@ -1637,6 +1693,7 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     totalReservationCount: Number(space.totalReservationCount) || 0,
     lastReservedAt: space.lastReservedAt || "",
     lastLikedAt: space.lastLikedAt || "",
+    createdAt: normalizeSpaceCreatedAt(space),
     recentReservers,
     notice: normalizeNoticesText(space.notices),
     weeklyHoursLines: formatWeeklyHoursLines(weeklyHours),

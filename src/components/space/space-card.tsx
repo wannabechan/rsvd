@@ -7,7 +7,11 @@ import { useReservationChat } from "@/components/reservation-chat/reservation-ch
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
-import { displayLikeCount, type SpaceItem } from "@/domain/space";
+import {
+  displayLikeCount,
+  isNewSpaceForHomeFeed,
+  type SpaceItem,
+} from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
 import { routes } from "@/lib/routes";
 
@@ -57,6 +61,9 @@ export function SpaceCard({
   // Public images are ordered hero → menu → other; list uses hero only.
   const thumbnail = space.images[0] ?? "";
   const recentReservers = space.recentReservers.slice(0, MAX_RESERVER_AVATARS);
+  // New stores show "new" unless a reserved mark already claims the corner.
+  const showNewMark =
+    !showReservedMark && isNewSpaceForHomeFeed(space.createdAt);
   const slotText = typeof slotLabel === "string" ? slotLabel.trim() : "";
 
   function openReservationChat() {
@@ -109,6 +116,10 @@ export function SpaceCard({
           {showReservedMark ? (
             <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
               reserved
+            </span>
+          ) : showNewMark ? (
+            <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+              new
             </span>
           ) : null}
         </div>

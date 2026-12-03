@@ -26,6 +26,8 @@ type SpaceImageCarouselProps = {
    * Same color/opacity as overlay icons; store-name font size/weight.
    */
   reservedBadgeLabel?: string | null;
+  /** "new" mark (bottom-right, reserved's font) when no reserved label. */
+  isNewBadge?: boolean;
   /** Owner home hides the top-right phone control. */
   showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
@@ -54,6 +56,7 @@ export function SpaceImageCarousel({
   onPhoneClick,
   showHomeLink = true,
   reservedBadgeLabel = null,
+  isNewBadge = false,
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
   emptyLogo = false,
@@ -82,6 +85,8 @@ export function SpaceImageCarousel({
   const showOverlay = showHomeLink || showPhone;
   const reservedLabel =
     typeof reservedBadgeLabel === "string" ? reservedBadgeLabel.trim() : "";
+  // New-store mark; reserved wins when both apply.
+  const badgeLabel = reservedLabel || (isNewBadge ? "new" : "");
 
   const syncActiveIndex = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -222,10 +227,10 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
 
-      {reservedLabel ? (
+      {badgeLabel ? (
         <div className="pointer-events-none absolute bottom-3 right-3">
           <span className="text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
-            {reservedLabel}
+            {badgeLabel}
           </span>
         </div>
       ) : null}

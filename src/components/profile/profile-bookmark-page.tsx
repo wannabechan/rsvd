@@ -9,6 +9,10 @@ import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-con
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
+  AUTO_LIKE_NEW_STORES_LABEL,
+  AUTO_LIKE_NEW_STORES_TITLE,
+} from "@/domain/auto-like-new-stores";
+import {
   fetchBookmarkLoyaltyRanks,
   fetchGuestReservationRequestThreads,
 } from "@/data/reservation-request-client";
@@ -50,8 +54,10 @@ type ProfileBookmarkPageProps = {
 /** 설정 → 북마크: 내 단골집 관리 (1열 카드 리스트). */
 export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   const router = useRouter();
-  const { user, isReady, isLoggedIn } = useAuth();
+  const { user, isReady, isLoggedIn, saveAutoLikeNewStores } = useAuth();
   const patchedSpaces = usePatchedSpaces(spaces);
+  const autoLikeNewStores = user?.autoLikeNewStores !== false;
+  const [autoLikeBusy, setAutoLikeBusy] = useState(false);
   // Favorites as of page entry: un-liked cards stay (so they can be re-liked)
   // and keep their slot; they are gone on the next visit.
   const [sessionFavoriteIds] = useState<string[]>(() =>
@@ -101,6 +107,19 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
 
   if (!isReady || !isLoggedIn || records === null || ranks === null) {
     return <ChromeBodyLoadingMessage />;
+  }
+
+  // Saved the moment it flips — no separate save button.
+  async function toggleAutoLikeNewStores() {
+    if (autoLikeBusy) {
+      return;
+    }
+    setAutoLikeBusy(true);
+    try {
+      await saveAutoLikeNewStores(!autoLikeNewStores);
+    } finally {
+      setAutoLikeBusy(false);
+    }
   }
 
   const now = new Date();
@@ -159,6 +178,52 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
         );
         })}
       </ul>
+      <hr className="mt-10 border-0 border-t border-rsvd-border" />
+      <div className="mt-5">
+        <p className="mb-1.5 text-sm font-medium text-rsvd-text">
+          {AUTO_LIKE_NEW_STORES_TITLE}
+        </p>
+        <div className="flex items-center gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
+          <p className="shrink-0 text-sm font-medium text-rsvd-text">
+            {AUTO_LIKE_NEW_STORES_LABEL}
+          </p>
+          <div className="ml-auto flex items-center justify-end gap-1.5">
+            <span
+              className={`text-[0.6875rem] leading-none ${
+                autoLikeNewStores ? "text-rsvd-text-muted" : "text-rsvd-text"
+              }`}
+            >
+              Off
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoLikeNewStores}
+              aria-label={AUTO_LIKE_NEW_STORES_LABEL}
+              disabled={autoLikeBusy}
+              onClick={() => {
+                void toggleAutoLikeNewStores();
+              }}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                autoLikeNewStores ? "bg-rsvd-brand" : "bg-rsvd-border"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                  autoLikeNewStores ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+            <span
+              className={`text-[0.6875rem] leading-none ${
+                autoLikeNewStores ? "text-rsvd-text" : "text-rsvd-text-muted"
+              }`}
+            >
+              On
+            </span>
+          </div>
+        </div>
+      </div>
       <p className="mt-auto px-0 pt-[50px] text-left text-xs font-normal text-rsvd-text-muted">
         {BOOKMARK_UNLIKE_NOTE}
       </p>

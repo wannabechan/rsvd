@@ -17,6 +17,11 @@ export type AuthUser = {
   interestRegions: string[];
   /** Completed 사장님 인증 with a space-candidate verify code. */
   ownerVerified: boolean;
+  /**
+   * Auto-like (단골 등록) new stores opened by an owner whose store I already
+   * like. Default on.
+   */
+  autoLikeNewStores: boolean;
   /** Email is matched on a space-candidate (eligible for 사장님인증). */
   canOwnerVerify: boolean;
   /** Public avatar image URL, or null for letter+tone fallback. */
@@ -32,6 +37,8 @@ export type UserProfile = {
   interestRegions: string[];
   /** Completed 사장님 인증 with a space-candidate verify code. */
   ownerVerified: boolean;
+  /** Auto-like new stores of owners I already like. Default on. */
+  autoLikeNewStores: boolean;
   /** When true, avatar bytes exist in the user store. */
   hasAvatar: boolean;
   /** Cache-busting version for avatar URL. */
@@ -168,6 +175,7 @@ export function authUserFromProfile(
       ? profile.interestRegions
       : [],
     ownerVerified,
+    autoLikeNewStores: profile.autoLikeNewStores !== false,
     canOwnerVerify: Boolean(options?.canOwnerVerify) || ownerVerified,
     avatarUrl: profile.hasAvatar
       ? avatarPublicPath(normalized, profile.avatarVersion)

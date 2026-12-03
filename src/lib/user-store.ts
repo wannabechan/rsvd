@@ -27,6 +27,8 @@ type StoredProfile = {
   phone: string | null;
   interestRegions?: string[];
   ownerVerified?: boolean;
+  /** Omitted = on (default). */
+  autoLikeNewStores?: boolean;
   hasAvatar: boolean;
   avatarVersion: number;
 };
@@ -71,6 +73,7 @@ function toUserProfile(email: string, stored: StoredProfile | null): UserProfile
       phone: null,
       interestRegions: [],
       ownerVerified: false,
+      autoLikeNewStores: true,
       hasAvatar: false,
       avatarVersion: 0,
     };
@@ -84,6 +87,7 @@ function toUserProfile(email: string, stored: StoredProfile | null): UserProfile
     phone: phone || null,
     interestRegions: normalizeInterestRegions(stored.interestRegions),
     ownerVerified: Boolean(stored.ownerVerified),
+    autoLikeNewStores: stored.autoLikeNewStores !== false,
     hasAvatar: Boolean(stored.hasAvatar),
     avatarVersion: Number(stored.avatarVersion) || 0,
   };
@@ -95,6 +99,7 @@ function toStoredProfile(profile: UserProfile): StoredProfile {
     phone: profile.phone,
     interestRegions: normalizeInterestRegions(profile.interestRegions),
     ownerVerified: Boolean(profile.ownerVerified),
+    autoLikeNewStores: profile.autoLikeNewStores !== false,
     hasAvatar: profile.hasAvatar,
     avatarVersion: profile.avatarVersion,
   };
@@ -193,6 +198,7 @@ export async function ensureUserProfile(email: string): Promise<UserProfile> {
     phone: null,
     interestRegions: [],
     ownerVerified: false,
+    autoLikeNewStores: true,
     hasAvatar: false,
     avatarVersion: 0,
   };
@@ -284,6 +290,42 @@ export async function updateInterestRegions(
   const profile = toUserProfile(normalized, next);
   await syncCatalogListing(normalized, profile);
   return profile;
+}
+
+export async function updateAutoLikeNewStores(
+  email: string,
+  enabled: boolean,
+): Promise<UserProfile> {
+  const normalized = normalizeEmail(email);
+  const current = await ensureUserProfile(normalized);
+  const next = toStoredProfile({
+    ...current,
+    autoLikeNewStores: enabled,
+  });
+  await getRedis().set(profileKey(normalized), next);
+  return toUserProfile(normalized, next);
+}
+
+/**
+ * Emails (normalized) whose auto-like-new-stores setting is on.
+ * Accounts without a stored profile count as on (default).
+ */
+export async function filterAutoLikeNewStoresEnabled(
+  emails: readonly string[],
+): Promise<string[]> {
+  const unique = [
+    ...new Set(
+      emails
+        .map((email) => normalizeEmail(email))
+        .filter((email) => email.includes("@")),
+    ),
+  ];
+  if (unique.length === 0) {
+    return [];
+  }
+  const keys = unique.map((email) => profileKey(email));
+  const rows = (await getRedis().mget(...keys)) as Array<StoredProfile | null>;
+  return unique.filter((_, index) => rows[index]?.autoLikeNewStores !== false);
 }
 
 export async function saveAvatarWebp(

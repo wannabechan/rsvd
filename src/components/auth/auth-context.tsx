@@ -21,6 +21,7 @@ import {
   removeAvatar as removeAvatarRequest,
   requestLoginCode,
   requestPhoneCode as requestPhoneCodeRequest,
+  saveAutoLikeNewStores as saveAutoLikeNewStoresRequest,
   saveInterestRegions as saveInterestRegionsRequest,
   saveNickname as saveNicknameRequest,
   setupPasswordLogin,
@@ -43,6 +44,9 @@ type AuthContextValue = {
   ) => Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }>;
   saveInterestRegions: (
     interestRegions: string[],
+  ) => Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }>;
+  saveAutoLikeNewStores: (
+    enabled: boolean,
   ) => Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }>;
   uploadAvatar: (
     webpBlob: Blob,
@@ -155,6 +159,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user.email,
         interestRegions,
       );
+      if (result.ok) {
+        setUser(result.user);
+      }
+      return result;
+    },
+    [user],
+  );
+
+  const saveAutoLikeNewStores = useCallback(
+    async (enabled: boolean) => {
+      if (!user) {
+        return { ok: false as const, error: "로그인이 필요합니다." };
+      }
+      const result = await saveAutoLikeNewStoresRequest(enabled);
       if (result.ok) {
         setUser(result.user);
       }
@@ -307,6 +325,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshProfile,
       saveNickname,
       saveInterestRegions,
+      saveAutoLikeNewStores,
       uploadAvatar,
       removeAvatar,
       requestPhoneCode,
@@ -326,6 +345,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshProfile,
       saveNickname,
       saveInterestRegions,
+      saveAutoLikeNewStores,
       uploadAvatar,
       removeAvatar,
       requestPhoneCode,

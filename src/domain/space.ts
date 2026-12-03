@@ -79,6 +79,8 @@ export type SpaceItem = {
   booking: SpaceBookingRules;
   /** Session viewer already liked this space. */
   likedByCurrentUser?: boolean;
+  /** ISO timestamp when the store was registered. */
+  createdAt: string;
   /**
    * Session viewer is this space's store admin (사장님 매칭).
    * Cannot 단골-register; heart stays outline like a non-liked state.
@@ -141,12 +143,11 @@ export const MY_LIKED_SPACES_EMPTY_MESSAGE =
   "아직 애정하는 단골집이 없네요.\n'+' 버튼으로 단골 맺기를 요청하세요.";
 
 /**
- * Heart count shown in UI.
- * Minimum 1 once a space has any 단골 — including the founding 등록 요청자 on
- * candidate-created drafts that are not yet publicly exposed.
+ * Heart count shown in UI — the actual number of approved likers (단골).
+ * No minimum floor: a space with no likers shows 0.
  */
 export function displayLikeCount(totalLikeCount: number): number {
-  return Math.max(totalLikeCount, 1);
+  return Math.max(0, Math.floor(totalLikeCount));
 }
 
 /** Build a tel: href from free-form contact text. Empty when no digits. */
@@ -213,6 +214,7 @@ function compareSpacesByHomeFeedTail(
 
 /**
  * Home feed (below 내 단골) order:
+ * 0) newly registered stores (within NEW_SPACE_PRIORITY_DAYS)
  * 1) interest-region match (skipped when regions empty)
  * 2) most recently reserved
  * 3) most recently liked
@@ -220,13 +222,37 @@ function compareSpacesByHomeFeedTail(
  * 5) cumulative likes
  * 6) name
  */
+/** Newly registered stores get home-feed priority for this many days. */
+export const NEW_SPACE_PRIORITY_DAYS = 7;
+
+const NEW_SPACE_PRIORITY_MS = NEW_SPACE_PRIORITY_DAYS * 24 * 60 * 60 * 1000;
+
+/** True when the store was registered within the priority window. */
+export function isNewSpaceForHomeFeed(
+  createdAt: string | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  const createdMs = Date.parse(createdAt ?? "");
+  if (!Number.isFinite(createdMs)) {
+    return false;
+  }
+  return nowMs - createdMs >= 0 && nowMs - createdMs < NEW_SPACE_PRIORITY_MS;
+}
+
 export function sortSpacesForHomeFeed(
   spaces: SpaceItem[],
   interestRegions: readonly string[] = [],
 ): SpaceItem[] {
-  return [...spaces].sort((a, b) =>
-    compareSpacesByHomeFeedTail(a, b, interestRegions),
-  );
+  const nowMs = Date.now();
+  return [...spaces].sort((a, b) => {
+    // Newest stores first; ties fall through to the 1–6 rules below.
+    const aNew = isNewSpaceForHomeFeed(a.createdAt, nowMs) ? 1 : 0;
+    const bNew = isNewSpaceForHomeFeed(b.createdAt, nowMs) ? 1 : 0;
+    if (aNew !== bNew) {
+      return bNew - aNew;
+    }
+    return compareSpacesByHomeFeedTail(a, b, interestRegions);
+  });
 }
 
 /**

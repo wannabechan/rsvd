@@ -21,6 +21,7 @@ import {
 import {
   canViewerRegisterSpaceLike,
   displayLikeCount,
+  isNewSpaceForHomeFeed,
   toTelHref,
   type SpaceItem,
 } from "@/domain/space";
@@ -240,6 +241,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         onPhoneClick={!isLoggedIn ? openPhone : undefined}
         showHomeLink={isLoggedIn}
         reservedBadgeLabel={reservationHoursSummary?.reservedLabel ?? null}
+        isNewBadge={isNewSpaceForHomeFeed(patchedSpace.createdAt)}
         showPhone
       />
 

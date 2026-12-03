@@ -16,6 +16,7 @@ import {
   asNoticeText,
   asTrimmedStringArray,
 } from "@/lib/admin-space-request";
+import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
@@ -86,9 +87,14 @@ export async function POST(request: Request) {
       );
     }
 
+    // 단골 of this owner account's earlier stores who kept 자동 등록 on.
+    const initialLikerEmails = await resolveAutoLikerEmailsForNewStore(
+      fields.adminEmail,
+    );
     const space = await createCatalogSpace(fields, {
       inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
       inviteHandle,
+      initialLikerEmails,
     });
     revalidatePath(routes.adminSpaces);
     revalidatePath(routes.spaceList);

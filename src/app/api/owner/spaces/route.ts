@@ -20,6 +20,7 @@ import {
   asTrimmedStringArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
+import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
 import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
@@ -152,10 +153,15 @@ export async function POST(request: Request) {
           );
         }
       }
+      // 단골 who kept 자동 등록 on follow this owner's new store.
+      const initialLikerEmails = await resolveAutoLikerEmailsForNewStore(
+        auth.email,
+      );
       const space = await createCatalogSpace(fields, {
         inviteChannel,
         inviteHandle,
         weeklyHours,
+        initialLikerEmails,
       });
       revalidatePath(routes.owner);
       revalidatePath(routes.adminSpaces);

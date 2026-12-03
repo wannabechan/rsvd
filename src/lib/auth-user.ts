@@ -23,6 +23,7 @@ export async function resolveAuthUser(email: string): Promise<AuthUser> {
       phone: null,
       interestRegions: [],
       ownerVerified: false,
+      autoLikeNewStores: true,
       canOwnerVerify: false,
       avatarUrl: null,
       role,
