@@ -169,7 +169,7 @@ export function SpaceCandidateRequestModal({
                 setError(null);
                 setStep("form");
               }}
-              className="mt-3 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+              className="mt-[15px] px-0 text-left text-xs font-normal text-rsvd-text-muted"
             >
               {CANDIDATE_INVITE_ADMIN_REQUEST_LABEL}
             </button>
