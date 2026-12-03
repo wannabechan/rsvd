@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useAuth } from "@/components/auth/auth-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
@@ -348,7 +349,7 @@ export function OwnerSpaceEditForm() {
   }
 
   if (!isReady || loading) {
-    return <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>;
+    return <ChromeBodyLoadingMessage className="px-0 py-0" />;
   }
 
   if (loadError) {

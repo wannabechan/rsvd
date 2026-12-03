@@ -58,6 +58,21 @@ export function isProfilePath(pathname: string): boolean {
   return pathname === routes.profile || pathname.startsWith(`${routes.profile}/`);
 }
 
+/**
+ * Header back target inside 사장님 pages.
+ * Exception form → exception list; other owner subpages → 매장 홈.
+ * 매장 홈 itself has no in-owner back (header X leaves the profile).
+ */
+export function ownerSubBackPath(pathname: string): string | null {
+  if (!isOwnerPath(pathname) || pathname === routes.owner) {
+    return null;
+  }
+  if (pathname.startsWith(`${routes.ownerExceptions}/`)) {
+    return routes.ownerExceptions;
+  }
+  return routes.owner;
+}
+
 export function ownerPathForMode(mode: OwnerPageMode): string {
   if (mode === "edit") {
     return routes.ownerEdit;

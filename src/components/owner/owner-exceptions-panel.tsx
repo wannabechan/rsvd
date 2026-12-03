@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AdminExceptionForm } from "@/components/admin/admin-exception-form";
 import { AdminExceptionsList } from "@/components/admin/admin-exceptions-list";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useAuth } from "@/components/auth/auth-context";
 import type { AdminSpace, ExceptionDateRange } from "@/domain/admin-space";
 
@@ -66,7 +67,7 @@ export function OwnerExceptionsPanel({
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
 
   if (loading) {
-    return <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>;
+    return <ChromeBodyLoadingMessage className="px-0 py-0" />;
   }
 
   if (loadError || !space) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminHoursEditor } from "@/components/admin/admin-hours-editor";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useAuth } from "@/components/auth/auth-context";
 import type { AdminSpace } from "@/domain/admin-space";
 
@@ -57,7 +58,7 @@ export function OwnerHoursPanel() {
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
 
   if (loading) {
-    return <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>;
+    return <ChromeBodyLoadingMessage className="px-0 py-0" />;
   }
 
   if (loadError || !space) {

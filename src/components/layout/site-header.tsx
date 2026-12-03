@@ -42,6 +42,7 @@ import {
 import {
   isProfilePath,
   isOwnerPath,
+  ownerSubBackPath,
   routes,
   settingModeForPath,
   settingPathForMode,
@@ -373,6 +374,8 @@ export function SiteHeader() {
     ownerAnim === "to-owner-1" ||
     ownerAnim === "to-owner-2" ||
     ownerAnim === "to-profile-1";
+  // 사장님 하부 화면: 예외 날짜 지정 → 예외일 목록, 그 외 → 매장 홈.
+  const ownerBackHref = ownerSubBackPath(pathname);
 
   return (
     <header
@@ -509,6 +512,18 @@ export function SiteHeader() {
                   activeChat.returnPath?.trim() || activeChat.fromDashboard,
                 )}
               />
+            </button>
+          ) : ownerBackHref ? (
+            <button
+              type="button"
+              aria-label="이전 화면으로 돌아가기"
+              onClick={() => {
+                beginChromeBodyNav(ownerBackHref);
+                router.replace(ownerBackHref);
+              }}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
+            >
+              <HeaderActionIcon asBack />
             </button>
           ) : showBackAction ? (
             <button

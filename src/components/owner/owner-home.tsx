@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
@@ -56,56 +57,153 @@ const OWNER_HOME_ACTIONS: ReadonlyArray<{
   { mode: "exception", icon: brandLogos.symbolException, requiresComplete: true },
 ];
 
-const OWNER_HOME_ACTION_CLASS =
-  "relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-rsvd-surface/80 shadow-sm";
+/** Same box as the detail-page phone control. */
+const OWNER_HOME_CONTROL =
+  "pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center";
+
+/** Glyph tone matches the phone control: on-brand white at 75% with the same shadow. */
+const OWNER_HOME_PHONE_TONE = `${OWNER_HOME_CONTROL} text-rsvd-on-brand opacity-75 drop-shadow`;
+
+/** Faint disc so the white glyph stays readable on the photo. */
+const OWNER_HOME_ACTION_CLASS = `${OWNER_HOME_CONTROL} rounded-full bg-rsvd-surface/25 backdrop-blur-sm`;
+
+/** White glyph; near-white fills (clock hands) become transparent. */
+function usePhoneToneSymbol(src: string): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = "";
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) {
+        return;
+      }
+      context.drawImage(image, 0, 0);
+      const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+      const pixels = frame.data;
+      for (let index = 0; index < pixels.length; index += 4) {
+        const alpha = pixels[index + 3];
+        if (alpha < 16) {
+          pixels[index + 3] = 0;
+          continue;
+        }
+        const luma =
+          (pixels[index] + pixels[index + 1] + pixels[index + 2]) / 3;
+        if (luma > 96) {
+          pixels[index + 3] = 0;
+          continue;
+        }
+        pixels[index] = 255;
+        pixels[index + 1] = 255;
+        pixels[index + 2] = 255;
+      }
+      context.putImageData(frame, 0, 0);
+      canvas.toBlob((blob) => {
+        if (!blob || cancelled) {
+          return;
+        }
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      });
+    };
+    image.src = src;
+    return () => {
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [src]);
+
+  return url;
+}
+
+function OwnerHomeSymbol({
+  src,
+  muted = false,
+}: {
+  src: string;
+  muted?: boolean;
+}) {
+  const tinted = usePhoneToneSymbol(src);
+  if (!tinted) {
+    return null;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={tinted}
+      alt=""
+      width={800}
+      height={800}
+      className={`h-[1.45rem] w-auto drop-shadow ${muted ? "" : "opacity-75"}`}
+      draggable={false}
+      aria-hidden="true"
+    />
+  );
+}
 
 function OwnerHomeActions({ complete }: { complete: boolean }) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
     <>
-      {OWNER_HOME_ACTIONS.map(({ mode, icon, requiresComplete }) => {
-        const label = OWNER_PAGE_MODE_LABEL[mode];
-        const img = (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={icon}
-            alt=""
-            width={800}
-            height={800}
-            className="h-[1.6rem] w-auto"
-            draggable={false}
-            aria-hidden="true"
-          />
-        );
-        if (requiresComplete && !complete) {
+      <div className="flex items-center gap-2">
+        {OWNER_HOME_ACTIONS.map(({ mode, icon, requiresComplete }) => {
+          const label = OWNER_PAGE_MODE_LABEL[mode];
+          if (requiresComplete && !complete) {
+            return (
+              <button
+                key={mode}
+                type="button"
+                disabled
+                aria-label={`${label} (매장 정보를 먼저 작성하세요)`}
+                className={`${OWNER_HOME_ACTION_CLASS} opacity-40 disabled:opacity-40`}
+              >
+                <OwnerHomeSymbol src={icon} muted />
+              </button>
+            );
+          }
+          const href = ownerPathForMode(mode);
           return (
-            <button
+            <Link
               key={mode}
-              type="button"
-              disabled
-              aria-label={`${label} (매장 정보를 먼저 작성하세요)`}
-              className={`${OWNER_HOME_ACTION_CLASS} opacity-40`}
+              href={href}
+              aria-label={label}
+              onClick={() => {
+                beginChromeBodyNav(href);
+              }}
+              className={OWNER_HOME_ACTION_CLASS}
             >
-              {img}
-            </button>
+              <OwnerHomeSymbol src={icon} />
+            </Link>
           );
-        }
-        const href = ownerPathForMode(mode);
-        return (
-          <Link
-            key={mode}
-            href={href}
-            aria-label={label}
-            onClick={() => {
-              beginChromeBodyNav(href);
-            }}
-            className={OWNER_HOME_ACTION_CLASS}
-          >
-            {img}
-          </Link>
-        );
-      })}
+        })}
+      </div>
+      <button type="button" aria-label="추가" className={OWNER_HOME_PHONE_TONE}>
+        <OwnerHomePlusIcon />
+      </button>
     </>
+  );
+}
+
+function OwnerHomePlusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-[2.375rem] w-[2.375rem]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      strokeLinecap="round"
+    >
+      <path d="M12 5.5v13M5.5 12h13" />
+    </svg>
   );
 }
 
@@ -202,11 +300,7 @@ export function OwnerHome() {
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
 
   if (!isReady || loading) {
-    return (
-      <p className="text-sm text-rsvd-text-muted" role="status" aria-live="polite">
-        불러오는 중…
-      </p>
-    );
+    return <ChromeBodyLoadingMessage className="px-0 pt-6" />;
   }
 
   if (error || !view) {
