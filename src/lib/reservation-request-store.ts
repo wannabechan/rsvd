@@ -94,6 +94,10 @@ import {
   listCatalogUsers,
   listCatalogUsersSnapshot,
 } from "@/lib/admin-catalog";
+import {
+  sendReservationCancelledNotices,
+  sendReservationCompletedNotices,
+} from "@/lib/reservation-completion-sms";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const THREAD_PREFIX = "rsvd:rr:thread:";
@@ -741,6 +745,73 @@ export async function listGuestReservationRequests(
       const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
       return bMs - aMs;
     });
+}
+
+/** Owner-approved reservation on one calendar date (read-only snapshot). */
+export type ApprovedReservationOnDate = {
+  id: string;
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+  guestNickname: string;
+  guestContactPhone: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+};
+
+/**
+ * Every approved reservation whose visit date is `dateKey` (`yyyy-mm-dd`).
+ * Reads thread keys directly and never mutates (no lazy repair / expiry).
+ */
+export async function listApprovedReservationsOnDate(
+  dateKey: string,
+): Promise<ApprovedReservationOnDate[]> {
+  const key = dateKey.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return [];
+  }
+  const redis = getRedis();
+  const threadKeys = await redis.keys(`${THREAD_PREFIX}*`);
+  const found: ApprovedReservationOnDate[] = [];
+  const chunkSize = 50;
+  for (let offset = 0; offset < threadKeys.length; offset += chunkSize) {
+    const chunk = threadKeys.slice(offset, offset + chunkSize);
+    const raws = await Promise.all(
+      chunk.map((threadRedisKey) =>
+        redis.get<ReservationRequestRecord | null>(threadRedisKey),
+      ),
+    );
+    for (const raw of raws) {
+      const record = normalizeRecord(raw);
+      if (!record) {
+        continue;
+      }
+      const decision = record.ownerDecision ?? record.thread.ownerDecision;
+      if (decision !== "approved" || !record.thread.requestSubmitted) {
+        continue;
+      }
+      if ((record.thread.selectedDate ?? "").trim() !== key) {
+        continue;
+      }
+      found.push({
+        id: record.id,
+        spaceId: record.spaceId,
+        spaceName:
+          (await currentSpaceNameById(record.spaceId)) ||
+          record.spaceName ||
+          record.thread.spaceName,
+        guestEmail: record.guestEmail,
+        guestNickname:
+          record.thread.applicantNickname || record.guestNickname || "회원",
+        guestContactPhone: record.thread.contactPhone,
+        dateKey: key,
+        time: record.thread.selectedTime ?? "",
+        partySize: record.thread.selectedPartySize ?? 0,
+      });
+    }
+  }
+  return found;
 }
 
 /**
@@ -1440,6 +1511,17 @@ export async function applyGuestReservationCancelFlowStep(input: {
     await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
     await addInboxId(authz.adminEmail, updated.id);
     await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+    // Cancel is final: text both sides with the booking that was just cleared.
+    await sendReservationCancelledNotices({
+      guestEmail: authz.guestEmail,
+      ownerEmail: authz.adminEmail,
+      guestContactPhone: authz.record.thread.contactPhone,
+      spaceName,
+      guestNickname: nickname,
+      dateKey,
+      time,
+      partySize: authz.record.thread.selectedPartySize,
+    });
     return updated;
   }
 
@@ -1940,6 +2022,19 @@ export async function setReservationOwnerDecision(input: {
   await getRedis().set(threadKey(space.id, guestEmail), updated);
   await addInboxId(adminEmail, updated.id);
   await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
+  if (input.decision === "approved") {
+    await sendReservationCompletedNotices({
+      guestEmail,
+      ownerEmail: adminEmail,
+      guestContactPhone: thread.contactPhone,
+      spaceName: updated.spaceName,
+      guestNickname:
+        thread.applicantNickname || record.guestNickname || "회원",
+      dateKey: thread.selectedDate,
+      time: thread.selectedTime,
+      partySize: thread.selectedPartySize,
+    });
+  }
   return updated;
 }
 

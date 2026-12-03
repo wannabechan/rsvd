@@ -47,9 +47,20 @@ export function isNhnSmsConfigured(): boolean {
   return getNhnSmsConfig() !== null;
 }
 
-export async function sendNhnSmsVerificationCode(
-  phone: string,
-  code: string,
+/** EUC-KR size: NHN bills SMS vs LMS on this (Hangul = 2 bytes). */
+function euckrByteLength(text: string): number {
+  let bytes = 0;
+  for (const char of text) {
+    bytes += char.charCodeAt(0) <= 0x7f ? 1 : 2;
+  }
+  return bytes;
+}
+
+const NHN_SMS_MAX_BYTES = 90;
+
+async function postNhnSms(
+  path: "sms" | "mms",
+  body: Record<string, unknown>,
 ): Promise<void> {
   const config = getNhnSmsConfig();
   if (!config) {
@@ -58,9 +69,7 @@ export async function sendNhnSmsVerificationCode(
     );
   }
 
-  const recipientNo = normalizePhone(phone);
-  const url = `${NHN_SMS_API_BASE}/sms/v3.0/appKeys/${encodeURIComponent(config.appKey)}/sender/sms`;
-
+  const url = `${NHN_SMS_API_BASE}/sms/v3.0/appKeys/${encodeURIComponent(config.appKey)}/sender/${path}`;
   const response = await fetch(url, {
     method: "POST",
     headers: {
@@ -68,14 +77,8 @@ export async function sendNhnSmsVerificationCode(
       "X-Secret-Key": config.secretKey,
     },
     body: JSON.stringify({
-      body: phoneVerificationSmsBody(code),
+      ...body,
       sendNo: config.sendNo,
-      recipientList: [
-        {
-          recipientNo,
-          countryCode: "82",
-        },
-      ],
       userId: "rsvd",
     }),
   });
@@ -105,4 +108,50 @@ export async function sendNhnSmsVerificationCode(
       `NHN SMS recipient failed: ${sendResult.resultMessage ?? "unknown"} (${sendResult.resultCode})`,
     );
   }
+}
+
+export async function sendNhnSmsVerificationCode(
+  phone: string,
+  code: string,
+): Promise<void> {
+  const recipientNo = normalizePhone(phone);
+  await postNhnSms("sms", {
+    body: phoneVerificationSmsBody(code),
+    recipientList: [
+      {
+        recipientNo,
+        countryCode: "82",
+      },
+    ],
+  });
+}
+
+/**
+ * Reservation notice. Short bodies use SMS; longer ones use LMS
+ * (NHN `/sender/mms` without attachments).
+ */
+export async function sendNhnSmsText(input: {
+  phone: string;
+  body: string;
+  title: string;
+}): Promise<void> {
+  const recipientNo = normalizePhone(input.phone);
+  const recipientList = [
+    {
+      recipientNo,
+      countryCode: "82",
+    },
+  ];
+  if (euckrByteLength(input.body) <= NHN_SMS_MAX_BYTES) {
+    await postNhnSms("sms", {
+      body: input.body,
+      recipientList,
+    });
+    return;
+  }
+  await postNhnSms("mms", {
+    title: input.title,
+    body: input.body,
+    recipientList,
+  });
 }
