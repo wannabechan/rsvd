@@ -15,8 +15,8 @@ export const CANDIDATE_INVITE_ADMIN_REQUEST_LABEL =
 /** Mosaic phase: how long cells keep flickering before the final QR settles. */
 export const CANDIDATE_INVITE_QR_REVEAL_MS = 1400;
 
-/** Mosaic frame interval while flickering. */
-export const CANDIDATE_INVITE_QR_FRAME_MS = 70;
+/** Mosaic frame interval while flickering (0.25s steps). */
+export const CANDIDATE_INVITE_QR_FRAME_MS = 250;
 
 /** Grid size shown before the first real QR exists (QR version 3). */
 export const CANDIDATE_INVITE_QR_PLACEHOLDER_SIZE = 29;
