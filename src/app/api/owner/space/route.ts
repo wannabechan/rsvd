@@ -16,6 +16,7 @@ import {
 import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
+import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 export async function GET() {
@@ -108,6 +109,14 @@ export async function PUT(request: Request) {
       adminEmail: byId.adminEmail,
       notices: asNoticeText(body.notices),
       heroImage,
+      // Only our own stored images; "" = follow the owner account's image.
+      // Omitted by an older client → keep what is stored.
+      profileImage:
+        typeof body.profileImage === "string"
+          ? isStoredSpaceImageUrl(body.profileImage)
+            ? body.profileImage.trim()
+            : ""
+          : (owned.profileImage ?? ""),
       menuImages: asTrimmedStringArray(body.menuImages),
       otherImages: asTrimmedStringArray(body.otherImages),
       bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),

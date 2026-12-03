@@ -91,7 +91,10 @@ import {
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import type { ReservationOwnerDecision } from "@/domain/reservation-request";
-import type { SpaceItem } from "@/domain/space";
+import {
+  resolveStoreSpeakerAvatarUrl,
+  type SpaceItem,
+} from "@/domain/space";
 import {
   VISIT_REVIEW_CHOICES,
   findVisitReviewChoice,
@@ -207,7 +210,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     : (user?.email ?? "");
   const restaurantEmail = space.storeAdminEmail?.trim() || "";
   const [guestAvatarUrl, setGuestAvatarUrl] = useState("");
-  const [restaurantAvatarUrl, setRestaurantAvatarUrl] = useState("");
+  const [ownerAvatarUrl, setOwnerAvatarUrl] = useState("");
+  // Store speaks as the store: its own profile image, else the owner's.
+  const restaurantAvatarUrl = resolveStoreSpeakerAvatarUrl(
+    space.storeProfileImageUrl,
+    ownerAvatarUrl,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -218,7 +226,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         return;
       }
       setGuestAvatarUrl(urls[normalizeEmail(guestEmail)] || "");
-      setRestaurantAvatarUrl(urls[normalizeEmail(restaurantEmail)] || "");
+      setOwnerAvatarUrl(urls[normalizeEmail(restaurantEmail)] || "");
     })();
     return () => {
       cancelled = true;

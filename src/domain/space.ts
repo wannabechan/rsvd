@@ -88,7 +88,20 @@ export type SpaceItem = {
   storeAdminEmail?: string;
   /** Matched store-admin profile image URL for reservation-chat speaker glyph. */
   storeAdminAvatarUrl?: string;
+  /** 매장 프로필 이미지 (empty/undefined → follow the owner account's image). */
+  storeProfileImageUrl?: string;
 };
+
+/**
+ * Avatar for the store acting as a store (chat speaker etc.):
+ * the store's own profile image, else the owner account's personal image.
+ */
+export function resolveStoreSpeakerAvatarUrl(
+  storeProfileImageUrl: string | null | undefined,
+  ownerAvatarUrl: string | null | undefined,
+): string {
+  return storeProfileImageUrl?.trim() || ownerAvatarUrl?.trim() || "";
+}
 
 /** Store admin cannot register as 단골 on their own matched space. */
 export function canViewerRegisterSpaceLike(space: Pick<SpaceItem, "viewerOwnsSpace">): boolean {

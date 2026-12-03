@@ -867,7 +867,10 @@ export type AdminSpaceEditableFields = Pick<
   | "minPartySize"
   | "maxPartySize"
   | "active"
->;
+> & {
+  /** Optional: omit to keep the stored 매장 프로필 이미지. */
+  profileImage?: string;
+};
 
 function normalizeImageFields(
   fields: AdminSpaceEditableFields,
@@ -879,6 +882,10 @@ function normalizeImageFields(
     address: fields.address.trim(),
     addressDetail: normalizeAddressDetail(fields.addressDetail),
     heroImage,
+    // Omitted → keep the stored value (spread over current in updateCatalogSpace).
+    ...(typeof fields.profileImage === "string"
+      ? { profileImage: fields.profileImage.trim() }
+      : {}),
     menuImages: fields.menuImages
       .map((url) => url.trim())
       .filter(Boolean)
@@ -1628,6 +1635,7 @@ async function publicItemForViewer(
     storeAdminAvatarUrl: storeAdminEmail
       ? avatarByEmail?.get(storeAdminEmail) || undefined
       : undefined,
+    storeProfileImageUrl: space.profileImage?.trim() || undefined,
   };
   const viewerId = viewerEmail ? userIdFromEmail(viewerEmail) : "";
   if (!viewerId) {

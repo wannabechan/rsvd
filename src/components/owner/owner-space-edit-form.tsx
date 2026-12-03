@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useAuth } from "@/components/auth/auth-context";
+import { UserAvatar } from "@/components/auth/user-avatar";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
@@ -20,7 +21,11 @@ import {
   type AdminSpace,
   type AdminSpaceRequiredFieldKey,
 } from "@/domain/admin-space";
+import { prepareAvatarWebp } from "@/lib/prepare-avatar-image";
 import { routes } from "@/lib/routes";
+
+const PROFILE_IMAGE_BUTTON =
+  "inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border px-4 text-sm font-medium transition disabled:border-rsvd-disabled-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg";
 
 type FieldErrors = Partial<Record<AdminSpaceRequiredFieldKey, string>>;
 
@@ -33,6 +38,7 @@ type FormSnapshot = {
   inviteChannel: string;
   inviteHandle: string;
   noticesText: string;
+  profileImage: string;
   heroImages: string[];
   menuImages: string[];
   otherImages: string[];
@@ -57,6 +63,7 @@ function snapshotFromSpace(space: AdminSpace): FormSnapshot {
     inviteChannel: space.inviteChannel || SPACE_INVITE_CHANNEL_DEFAULT,
     inviteHandle: space.inviteHandle || "",
     noticesText: noticesToEditableText(space.notices),
+    profileImage: space.profileImage ?? "",
     heroImages: space.heroImage ? [space.heroImage] : [],
     menuImages: [...space.menuImages],
     otherImages: [...space.otherImages],
@@ -79,6 +86,7 @@ function applySnapshot(
     setInviteChannel: (v: string) => void;
     setInviteHandle: (v: string) => void;
     setNoticesText: (v: string) => void;
+    setProfileImage: (v: string) => void;
     setHeroImages: (v: string[]) => void;
     setMenuImages: (v: string[]) => void;
     setOtherImages: (v: string[]) => void;
@@ -97,6 +105,7 @@ function applySnapshot(
   setters.setInviteChannel(snap.inviteChannel);
   setters.setInviteHandle(snap.inviteHandle);
   setters.setNoticesText(snap.noticesText);
+  setters.setProfileImage(snap.profileImage);
   setters.setHeroImages([...snap.heroImages]);
   setters.setMenuImages([...snap.menuImages]);
   setters.setOtherImages([...snap.otherImages]);
@@ -125,6 +134,13 @@ export function OwnerSpaceEditForm() {
   );
   const [inviteHandle, setInviteHandle] = useState("");
   const [noticesText, setNoticesText] = useState("");
+  // "" = follow the owner account's personal profile image.
+  const [profileImage, setProfileImage] = useState("");
+  const [profileImageBusy, setProfileImageBusy] = useState(false);
+  const [profileImageError, setProfileImageError] = useState<string | null>(
+    null,
+  );
+  const profileImageInputRef = useRef<HTMLInputElement | null>(null);
   const [heroImages, setHeroImages] = useState<string[]>([]);
   const [menuImages, setMenuImages] = useState<string[]>([]);
   const [otherImages, setOtherImages] = useState<string[]>([]);
@@ -147,6 +163,7 @@ export function OwnerSpaceEditForm() {
     setInviteChannel,
     setInviteHandle,
     setNoticesText,
+    setProfileImage,
     setHeroImages,
     setMenuImages,
     setOtherImages,
@@ -202,6 +219,48 @@ export function OwnerSpaceEditForm() {
     // Load once per authenticated owner email.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+
+  /** Square-crop → upload now; persisted with the form's 저장. */
+  async function handleProfileImageSelected(file: File | null) {
+    if (!file) {
+      return;
+    }
+    setProfileImageError(null);
+    setProfileImageBusy(true);
+    try {
+      if (!file.type.startsWith("image/")) {
+        setProfileImageError("이미지 파일만 업로드할 수 있습니다.");
+        return;
+      }
+      const webp = await prepareAvatarWebp(file);
+      const form = new FormData();
+      form.set("image", webp, "store-profile.webp");
+      const response = await fetch("/api/admin/space-images", {
+        method: "POST",
+        credentials: "same-origin",
+        body: form,
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        url?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.ok || !data.url) {
+        setProfileImageError(data.error ?? "이미지 업로드에 실패했습니다.");
+        return;
+      }
+      setProfileImage(data.url);
+    } catch {
+      setProfileImageError(
+        "이미지를 처리할 수 없습니다. 다른 파일을 선택해 주세요.",
+      );
+    } finally {
+      setProfileImageBusy(false);
+      if (profileImageInputRef.current) {
+        profileImageInputRef.current.value = "";
+      }
+    }
+  }
 
   function clearFieldError(key: AdminSpaceRequiredFieldKey) {
     setFieldErrors((current) => {
@@ -316,6 +375,7 @@ export function OwnerSpaceEditForm() {
           contact,
           adminEmail,
           notices: noticesText,
+          profileImage,
           heroImage: heroImages[0] ?? "",
           menuImages,
           otherImages,
@@ -378,6 +438,72 @@ export function OwnerSpaceEditForm() {
           className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
         />
       </Field>
+
+      <section aria-labelledby="owner-space-profile-image-heading">
+        <span
+          id="owner-space-profile-image-heading"
+          className="mb-1.5 block text-sm font-medium text-rsvd-text"
+        >
+          프로필 이미지{" "}
+          <span className="text-xs font-normal text-rsvd-text-muted">*필수</span>
+        </span>
+        <div className="mt-3 flex items-center gap-3">
+          {/* Default (no store image) shows the owner account's own image. */}
+          <UserAvatar
+            user={{
+              email: adminEmail || user?.email || "",
+              avatarUrl: profileImage || user?.avatarUrl || null,
+              role: "member",
+              ownerVerified: false,
+            }}
+            sizeClassName="h-20 w-20"
+            textClassName="text-2xl"
+          />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <input
+              ref={profileImageInputRef}
+              id="owner-space-profile-image-input"
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              disabled={profileImageBusy || saving}
+              onChange={(event) => {
+                void handleProfileImageSelected(event.target.files?.[0] ?? null);
+              }}
+            />
+            <button
+              type="button"
+              disabled={profileImageBusy || saving}
+              onClick={() => profileImageInputRef.current?.click()}
+              className={`${PROFILE_IMAGE_BUTTON} bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg`}
+            >
+              {profileImageBusy ? <ButtonSpinner /> : null}
+              이미지 등록
+            </button>
+            <button
+              type="button"
+              disabled={profileImageBusy || saving || !profileImage}
+              onClick={() => {
+                setProfileImageError(null);
+                setProfileImage("");
+              }}
+              className={`${PROFILE_IMAGE_BUTTON} bg-rsvd-bg text-rsvd-text-muted hover:bg-rsvd-tint`}
+            >
+              이미지 삭제
+            </button>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-rsvd-text-muted">
+          {profileImage
+            ? "예약챗 등 매장으로 표시될 때 이 이미지를 사용합니다."
+            : "이미지를 등록하지 않으면 사장님 계정의 프로필 이미지를 사용합니다."}
+        </p>
+        {profileImageError ? (
+          <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
+            {profileImageError}
+          </p>
+        ) : null}
+      </section>
 
       <div id={fieldDomId("address")}>
         <span className="mb-1.5 block text-sm font-medium text-rsvd-text">

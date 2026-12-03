@@ -79,6 +79,13 @@ export type AdminSpace = {
   /** Invite handle / id (read-only); typically space name without spaces. */
   inviteHandle: string;
   heroImage: string;
+  /**
+   * 매장 프로필 이미지 (stored space-image URL). Empty = follow the owner
+   * account's personal profile image. Used wherever the store speaks/appears
+   * as a store (reservation-chat speaker glyph); personal activity keeps the
+   * owner's own profile image.
+   */
+  profileImage?: string;
   menuImages: string[];
   otherImages: string[];
   /** 예약여유일 */
