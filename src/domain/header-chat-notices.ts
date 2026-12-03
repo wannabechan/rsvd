@@ -19,7 +19,8 @@ export type HeaderChatNotice =
       kind: "owner_reservation_requests";
       /** Unread reservation-request count (m). */
       count: number;
-      spaceName: string;
+      /** Store name; null when unread requests span multiple stores. */
+      spaceName: string | null;
       /** Present when count === 1 (open that thread). */
       target: HeaderChatNoticeTarget | null;
     }
@@ -67,12 +68,13 @@ export type UnreadPeerMessageItem = {
 };
 
 export function ownerReservationRequestsNoticeLabel(
-  spaceName: string,
+  spaceName: string | null,
   count: number,
 ): string {
-  const name = spaceName.trim() || "매장";
   const safeCount = Math.max(1, Math.floor(count));
-  return `${name} 예약 ${safeCount}개 도착`;
+  const name = spaceName?.trim();
+  // Multiple stores (or unknown name): no single store to name.
+  return name ? `${name} 예약 ${safeCount}개 도착` : `예약 ${safeCount}개 도착`;
 }
 
 export function peerMessagesNoticeLabel(
@@ -137,10 +139,14 @@ export function selectHeaderChatNotice(input: {
   );
   if (requests.length > 0) {
     const latest = requests[0]!;
+    const distinctSpaceIds = new Set(requests.map((row) => row.spaceId));
     return {
       kind: "owner_reservation_requests",
       count: requests.length,
-      spaceName: latest.spaceName,
+      spaceName:
+        distinctSpaceIds.size === 1
+          ? latest.spaceName.trim() || "매장"
+          : null,
       target:
         requests.length === 1
           ? {

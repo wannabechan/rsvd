@@ -170,9 +170,12 @@ function ownerHrefForMode(
 function OwnerHomeActions({
   complete,
   spaceId,
+  showAddStore,
 }: {
   complete: boolean;
   spaceId: string;
+  // + 버튼은 정상 등록된 매장이 1개 이상일 때만 보입니다.
+  showAddStore: boolean;
 }) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
@@ -209,16 +212,18 @@ function OwnerHomeActions({
           );
         })}
       </div>
-      <Link
-        href={routes.ownerNewSpace}
-        aria-label="새 매장 추가"
-        onClick={() => {
-          beginChromeBodyNav(routes.ownerNewSpace);
-        }}
-        className={OWNER_HOME_PHONE_TONE}
-      >
-        <OwnerHomePlusIcon />
-      </Link>
+      {showAddStore ? (
+        <Link
+          href={routes.ownerNewSpace}
+          aria-label="새 매장 추가"
+          onClick={() => {
+            beginChromeBodyNav(routes.ownerNewSpace);
+          }}
+          className={OWNER_HOME_PHONE_TONE}
+        >
+          <OwnerHomePlusIcon />
+        </Link>
+      ) : null}
     </>
   );
 }
@@ -344,19 +349,15 @@ export function OwnerHome() {
   }
 
   const view = views[Math.min(selectedIndex, views.length - 1)] ?? null;
+  // 새 매장 추가(+)는 정상 등록된 매장이 1개 이상일 때만 표시합니다.
+  const hasCompleteStore = views.some((row) => row.complete);
   if (!error && !loading && views.length === 0) {
-    // No store yet: the only path is adding one from here.
+    // 정상 등록된 매장이 없으면 새 매장을 추가할 수 없습니다.
     return (
       <div className="flex flex-col items-start gap-3 px-0 pt-6">
         <p className="text-sm text-rsvd-text-muted">
           아직 연결된 매장이 없습니다.
         </p>
-        <Link
-          href={routes.ownerNewSpace}
-          className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
-        >
-          새 매장 추가
-        </Link>
       </div>
     );
   }
@@ -381,7 +382,11 @@ export function OwnerHome() {
         emptyClassName="bg-rsvd-disabled-bg"
         emptyLogo
         topLeftActions={
-          <OwnerHomeActions complete={view.complete} spaceId={view.id} />
+          <OwnerHomeActions
+            complete={view.complete}
+            spaceId={view.id}
+            showAddStore={hasCompleteStore}
+          />
         }
         activeIndex={selectedIndex}
         onActiveIndexChange={setSelectedIndex}

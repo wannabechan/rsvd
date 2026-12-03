@@ -11,9 +11,11 @@ import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
   adminSpaceMissingRequiredFields,
+  isAdditionalOwnerStore,
   noticesToEditableText,
   SPACE_HERO_IMAGE_MAX,
   SPACE_INVITE_CHANNEL_DEFAULT,
+  SPACE_INVITE_HANDLE_ADDITIONAL_PLACEHOLDER,
   SPACE_MENU_IMAGES_MAX,
   SPACE_NAME_PLACEHOLDER,
   SPACE_NOTICE_PLACEHOLDER,
@@ -159,8 +161,9 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // 새 매장 입력에서 "이전 매장 정보 복사" 대상 (가장 최근 등록 매장).
-  const [previousSpace, setPreviousSpace] = useState<AdminSpace | null>(null);
+  // 내 매장 전체 (최근 등록순). 첫 행 = "이전 매장 정보 복사" 대상.
+  const [ownedSpaces, setOwnedSpaces] = useState<AdminSpace[]>([]);
+  const previousSpace = isNew ? (ownedSpaces[0] ?? null) : null;
 
   const setters = {
     setName,
@@ -182,6 +185,33 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
     setActive,
   };
 
+  // Owned stores: copy source (new) + 2nd+ store detection (invite id hint).
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/owner/spaces", {
+          credentials: "same-origin",
+        });
+        const data = (await response.json()) as {
+          ok?: boolean;
+          spaces?: AdminSpace[];
+        };
+        if (!cancelled && response.ok && data.ok && data.spaces) {
+          setOwnedSpaces(data.spaces);
+        }
+      } catch {
+        // Optional — the form still works without it.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+
   useEffect(() => {
     if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
       return;
@@ -195,26 +225,7 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
         setActive(true);
         setLoading(false);
       }, 0);
-      // Most-recently-created store is the copy source (server order).
-      let cancelled = false;
-      void (async () => {
-        try {
-          const response = await fetch("/api/owner/spaces", {
-            credentials: "same-origin",
-          });
-          const data = (await response.json()) as {
-            ok?: boolean;
-            spaces?: AdminSpace[];
-          };
-          if (!cancelled && response.ok && data.ok && data.spaces?.[0]) {
-            setPreviousSpace(data.spaces[0]);
-          }
-        } catch {
-          // Copy source is optional — the form still works without it.
-        }
-      })();
       return () => {
-        cancelled = true;
         window.clearTimeout(timer);
       };
     }
@@ -341,6 +352,12 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
     });
   }
 
+  // 2nd+ store: the invite id is auto-managed (first id + 5-digit sequence).
+  const inviteHandleAuto = isAdditionalOwnerStore(
+    ownedSpaces,
+    isNew ? null : spaceId,
+  );
+
   function requiredFieldValues() {
     return {
       name,
@@ -348,7 +365,8 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
       contact,
       adminEmail,
       inviteChannel,
-      inviteHandle,
+      // New stores get their invite id on the server.
+      inviteHandle: isNew ? "auto" : inviteHandle,
       notices: noticesText,
       heroImage: heroImages[0] ?? "",
       bookingBufferDays,
@@ -666,7 +684,12 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
         error={fieldErrors.inviteHandle}
       >
         <input
-          value={inviteHandle}
+          value={inviteHandleAuto ? "" : inviteHandle}
+          placeholder={
+            inviteHandleAuto
+              ? SPACE_INVITE_HANDLE_ADDITIONAL_PLACEHOLDER
+              : undefined
+          }
           readOnly
           tabIndex={-1}
           aria-readonly="true"

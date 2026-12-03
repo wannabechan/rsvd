@@ -9,7 +9,6 @@ import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
   adminSpaceMissingRequiredFields,
-  inviteHandleFromSpaceName,
   noticesToEditableText,
   SPACE_HERO_IMAGE_MAX,
   SPACE_INVITE_CHANNEL_DEFAULT,
@@ -63,10 +62,8 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
 
   const lockAdminEmail = Boolean(space.createdFromCandidate);
   const inviteChannel = space.inviteChannel || SPACE_INVITE_CHANNEL_DEFAULT;
-  const inviteHandle =
-    space.inviteHandle ||
-    (mode === "create" ? inviteHandleFromSpaceName(name) : "") ||
-    "";
+  // 생성 화면에서는 서버가 저장 시 순번을 정합니다(adminregisterNNNNN).
+  const inviteHandle = mode === "create" ? "" : space.inviteHandle || "";
 
   function clearFieldError(key: AdminSpaceRequiredFieldKey) {
     setFieldErrors((current) => {
@@ -86,7 +83,8 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
       contact,
       adminEmail,
       inviteChannel,
-      inviteHandle,
+      // 생성 시 초대아이디는 서버가 정합니다.
+      inviteHandle: mode === "create" ? "auto" : inviteHandle,
       notices: noticesText,
       heroImage: heroImages[0] ?? "",
       bookingBufferDays,
@@ -283,6 +281,9 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
           >
             <input
               value={inviteHandle}
+              placeholder={
+                mode === "create" ? "자동 생성 (adminregisterNNNNN)" : undefined
+              }
               readOnly
               tabIndex={-1}
               aria-readonly="true"

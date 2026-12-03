@@ -4,10 +4,12 @@ import {
   adminSpaceRequiredFieldsError,
   adminSpaceRequiredFieldValuesFromEditable,
   inviteHandleFromSpaceName,
+  nextAdditionalStoreInviteHandle,
   SPACE_INVITE_CHANNEL_DEFAULT,
 } from "@/domain/admin-space";
 import {
   createCatalogSpace,
+  listCatalogSpaces,
   listCatalogSpacesByAdminEmail,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
@@ -105,12 +107,28 @@ export async function POST(request: Request) {
       );
     }
 
+    // 2nd+ store: stored invite id = first store's id + 5-digit sequence.
+    // (Newest first, so the last row is the owner's original store.)
+    const owned = await listCatalogSpacesByAdminEmail(auth.email);
+    const original = owned[owned.length - 1];
+    let inviteChannel = SPACE_INVITE_CHANNEL_DEFAULT;
+    let inviteHandle = inviteHandleFromSpaceName(fields.name);
+    if (original) {
+      const allSpaces = await listCatalogSpaces();
+      inviteChannel = original.inviteChannel?.trim() || inviteChannel;
+      inviteHandle = nextAdditionalStoreInviteHandle(
+        original.inviteHandle?.trim() ||
+          inviteHandleFromSpaceName(original.name),
+        allSpaces.map((space) => space.inviteHandle ?? ""),
+      );
+    }
+
     // Full-info create: every required field must be present.
     const requiredError = adminSpaceRequiredFieldsError(
       adminSpaceRequiredFieldValuesFromEditable({
         ...fields,
-        inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
-        inviteHandle: inviteHandleFromSpaceName(fields.name),
+        inviteChannel,
+        inviteHandle,
       }),
     );
     if (requiredError) {
@@ -121,7 +139,10 @@ export async function POST(request: Request) {
     }
 
     try {
-      const space = await createCatalogSpace(fields);
+      const space = await createCatalogSpace(fields, {
+        inviteChannel,
+        inviteHandle,
+      });
       revalidatePath(routes.owner);
       revalidatePath(routes.adminSpaces);
       revalidatePath(routes.spaceList);

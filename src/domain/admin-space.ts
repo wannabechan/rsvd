@@ -826,9 +826,88 @@ export function noticesToEditableText(notices: string | string[]): string {
 /** Default invite channel for catalog spaces. */
 export const SPACE_INVITE_CHANNEL_DEFAULT = "인스타그램";
 
+/** Prefix for admin-registered stores' invite ids. */
+export const ADMIN_REGISTER_INVITE_PREFIX = "adminregister";
+
+/** Invite id for an admin-registered store (5-digit sequence). */
+export function adminRegisterInviteHandle(sequence: number): string {
+  const n = Math.max(1, Math.floor(sequence));
+  return `${ADMIN_REGISTER_INVITE_PREFIX}${String(n).padStart(SPACE_INVITE_SEQUENCE_DIGITS, "0")}`;
+}
+
+/**
+ * Next free admin-registered invite id (00001, 00002, ...;
+ * skips ids already used anywhere in the catalog).
+ */
+export function nextAdminRegisterInviteHandle(
+  usedHandles: readonly string[],
+): string {
+  const used = new Set(usedHandles.map(normalizeInviteHandleForCompare));
+  for (let sequence = 1; ; sequence += 1) {
+    const candidate = adminRegisterInviteHandle(sequence);
+    if (!used.has(normalizeInviteHandleForCompare(candidate))) {
+      return candidate;
+    }
+  }
+}
+
 /** Invite handle derived from space name (spaces removed). */
 export function inviteHandleFromSpaceName(name: string): string {
   return name.replace(/\s+/g, "");
+}
+
+/** Invite-id field hint for an owner's 2nd+ store (the id is auto-managed). */
+export const SPACE_INVITE_HANDLE_ADDITIONAL_PLACEHOLDER =
+  "2번째 매장부터는 생략";
+
+/** Digits of the sequence appended to the first store's invite id. */
+export const SPACE_INVITE_SEQUENCE_DIGITS = 5;
+
+function normalizeInviteHandleForCompare(handle: string): string {
+  return handle.replace(/\s+/g, "").replace(/^@/, "").toLowerCase();
+}
+
+/** Stored invite id for an additional store: first id + 5-digit sequence. */
+export function additionalStoreInviteHandle(
+  baseHandle: string,
+  sequence: number,
+): string {
+  const n = Math.max(1, Math.floor(sequence));
+  return `${baseHandle.trim()}${String(n).padStart(SPACE_INVITE_SEQUENCE_DIGITS, "0")}`;
+}
+
+/**
+ * Next free stored invite id for an owner's additional store.
+ * Starts at 00002 (the 2nd store), then 00003, ...; skips ids already
+ * used anywhere in the catalog.
+ */
+export function nextAdditionalStoreInviteHandle(
+  baseHandle: string,
+  usedHandles: readonly string[],
+): string {
+  const used = new Set(usedHandles.map(normalizeInviteHandleForCompare));
+  for (let sequence = 2; ; sequence += 1) {
+    const candidate = additionalStoreInviteHandle(baseHandle, sequence);
+    if (!used.has(normalizeInviteHandleForCompare(candidate))) {
+      return candidate;
+    }
+  }
+}
+
+/**
+ * Whether a store is the owner's 2nd-or-later store. `ownedNewestFirst` is
+ * the owner's stores newest first (the last row is the original store).
+ * spaceId null = a store about to be created.
+ */
+export function isAdditionalOwnerStore(
+  ownedNewestFirst: ReadonlyArray<Pick<AdminSpace, "id">>,
+  spaceId: string | null,
+): boolean {
+  if (!spaceId) {
+    return ownedNewestFirst.length > 0;
+  }
+  const original = ownedNewestFirst[ownedNewestFirst.length - 1];
+  return Boolean(original) && original!.id !== spaceId;
 }
 
 /** Fill invite fields when missing (legacy Redis rows / blank create). */

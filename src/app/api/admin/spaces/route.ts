@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import {
   adminSpaceRequiredFieldsError,
   adminSpaceRequiredFieldValuesFromEditable,
-  inviteHandleFromSpaceName,
+  nextAdminRegisterInviteHandle,
   SPACE_INVITE_CHANNEL_DEFAULT,
 } from "@/domain/admin-space";
 import {
   createCatalogSpace,
+  listCatalogSpaces,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
 import {
@@ -59,11 +60,16 @@ export async function POST(request: Request) {
       active: body.active !== false,
     };
 
+    // Admin-registered stores get a sequential adminregisterNNNNN id.
+    const allSpaces = await listCatalogSpaces();
+    const inviteHandle = nextAdminRegisterInviteHandle(
+      allSpaces.map((space) => space.inviteHandle ?? ""),
+    );
     const requiredError = adminSpaceRequiredFieldsError(
       adminSpaceRequiredFieldValuesFromEditable({
         ...fields,
         inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
-        inviteHandle: inviteHandleFromSpaceName(fields.name),
+        inviteHandle,
       }),
     );
     if (requiredError) {
@@ -80,7 +86,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const space = await createCatalogSpace(fields);
+    const space = await createCatalogSpace(fields, {
+      inviteChannel: SPACE_INVITE_CHANNEL_DEFAULT,
+      inviteHandle,
+    });
     revalidatePath(routes.adminSpaces);
     revalidatePath(routes.spaceList);
     revalidatePath(routes.spaceDetail(space.id));
