@@ -18,8 +18,8 @@ export const CANDIDATE_INVITE_QR_REVEAL_MS = 1400;
 /** Mosaic frame interval while flickering. */
 export const CANDIDATE_INVITE_QR_FRAME_MS = 70;
 
-/** Grid size shown before the first real QR exists (QR version 4). */
-export const CANDIDATE_INVITE_QR_PLACEHOLDER_SIZE = 33;
+/** Grid size shown before the first real QR exists (QR version 3). */
+export const CANDIDATE_INVITE_QR_PLACEHOLDER_SIZE = 29;
 
 /** `m:ss`, counting down from 5:00. Rounds up so the first tick reads 5:00. */
 export function formatCandidateInviteCountdown(remainingMs: number): string {

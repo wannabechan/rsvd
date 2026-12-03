@@ -93,7 +93,7 @@ export function CandidateInviteQr() {
           };
           return;
         }
-        const qr = QRCode.create(result.url, { errorCorrectionLevel: "M" });
+        const qr = QRCode.create(result.url, { errorCorrectionLevel: "L" });
         const size = qr.modules.size;
         const nowMs = Date.now();
         modelRef.current = {

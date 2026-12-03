@@ -10,7 +10,7 @@ import { getRedis } from "@/lib/redis";
 
 const TOKEN_KEY_PREFIX = "rsvd:candidate-invite:token:";
 const USER_KEY_PREFIX = "rsvd:candidate-invite:user:";
-const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{12,32}$/;
 
 export type CandidateInviteTokenRecord = {
   requesterEmail: string;
@@ -30,7 +30,9 @@ export async function issueCandidateInviteToken(
     await redis.del(`${TOKEN_KEY_PREFIX}${previous}`);
   }
 
-  const token = randomBytes(18).toString("base64url");
+  // 12 bytes = 16 base64url chars (96-bit). Enough for a 5-minute token and
+  // keeps the QR at version 3 instead of 4.
+  const token = randomBytes(12).toString("base64url");
   const record: CandidateInviteTokenRecord = {
     requesterEmail: email,
     issuedAt: new Date().toISOString(),
