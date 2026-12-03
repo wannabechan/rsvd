@@ -163,8 +163,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     (row) => ({
       key: `${row.spaceId}:${row.guestEmail}:${row.time}`,
       time: row.time,
-      // 사장님 모달: "매장명칭 - 예약자닉네임" (한 줄 말줄임).
-      label: `${row.spaceName} - ${row.guestNickname}`,
+      // 사장님 모달: 첫줄 매장명칭, 둘째줄 예약자 닉네임.
+      spaceName: row.spaceName,
+      nickname: row.guestNickname,
       partySize: row.partySize,
     }),
   );
@@ -173,7 +174,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         (row) => ({
           key: `${row.spaceId}:${row.time}`,
           time: row.time,
-          label: row.spaceName,
+          spaceName: row.spaceName,
+          nickname: null,
           partySize: row.partySize,
         }),
       )

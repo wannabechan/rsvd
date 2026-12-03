@@ -292,6 +292,33 @@ export function buildReservationOccupancyMap(
   return counts;
 }
 
+/** Minimum lead time before a start time: within the next hour it cannot be picked. */
+export const MIN_BOOKING_LEAD_MINUTES = 60;
+
+/**
+ * True when the slot starts less than 1 hour from `now`
+ * (Asia/Seoul wall clock, matching the KST date keys used across the app).
+ * Slots at or after now + 1 hour stay bookable.
+ */
+export function isBookableStartTimeTooSoon(
+  dateKey: string,
+  time: string,
+  now: Date = new Date(),
+): boolean {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  const timeMatch = /^(\d{2}):(\d{2})/.exec(time.trim());
+  if (!dateMatch || !timeMatch) {
+    return false;
+  }
+  const start = new Date(
+    `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}T${timeMatch[1]}:${timeMatch[2]}:00+09:00`,
+  );
+  if (Number.isNaN(start.getTime())) {
+    return false;
+  }
+  return start.getTime() < now.getTime() + MIN_BOOKING_LEAD_MINUTES * 60_000;
+}
+
 /** True when the start time is missing from rules or already at capacity. */
 export function isBookableStartTimeSoldOut(
   rules: SpaceBookingRules,

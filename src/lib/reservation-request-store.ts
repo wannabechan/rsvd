@@ -59,6 +59,7 @@ import {
 import {
   buildReservationOccupancyMap,
   isBookableStartTimeSoldOut,
+  isBookableStartTimeTooSoon,
   type ReservationOccupancyMap,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
@@ -353,7 +354,8 @@ export async function upsertReservationRequest(input: {
         dateKey,
         time,
         occupancy,
-      )
+      ) ||
+      isBookableStartTimeTooSoon(dateKey, time)
     ) {
       throw new ReservationSlotSoldOutError();
     }

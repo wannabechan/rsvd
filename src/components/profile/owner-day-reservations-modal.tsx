@@ -7,8 +7,10 @@ import { brandLogos } from "@/lib/brand-assets";
 export type DayReservationRow = {
   key: string;
   time: string;
-  /** Single-line label (owner: "매장명 - 닉네임", guest: 매장명). */
-  label: string;
+  /** First line: store name. */
+  spaceName: string;
+  /** Second line (owner only): reserver nickname. */
+  nickname: string | null;
   partySize: number | null;
 };
 
@@ -53,15 +55,22 @@ export function OwnerDayReservationsModal({
               <span className="w-12 shrink-0 text-sm font-medium tabular-nums text-rsvd-text">
                 {row.time}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm text-rsvd-text">
-                {row.label}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm text-rsvd-text">
+                  {row.spaceName}
+                </span>
+                {row.nickname ? (
+                  <span className="block truncate text-xs text-rsvd-text-muted">
+                    {row.nickname}
+                  </span>
+                ) : null}
               </span>
               <span className="shrink-0 text-sm tabular-nums text-rsvd-text-muted">
                 {row.partySize != null ? `${row.partySize}명` : "-"}
               </span>
               <button
                 type="button"
-                aria-label={`${row.label} 메신저`}
+                aria-label={`${row.spaceName} 메신저`}
                 onClick={() => onOpenMessenger(row)}
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
               >

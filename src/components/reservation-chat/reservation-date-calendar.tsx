@@ -8,6 +8,7 @@ import {
 import {
   bookingWindowRange,
   dayAvailability,
+  isBookableStartTimeTooSoon,
   listAllowedPartySizes,
   listBookableTimeGroups,
   startOfLocalDay,
@@ -54,6 +55,12 @@ export function ReservationDateCalendar({
   partyConfirmed = false,
 }: ReservationDateCalendarProps) {
   const today = useMemo(() => startOfLocalDay(new Date()), []);
+  // Tick so the 1-hour lead strikethrough reflects the current minute.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   // Default month = today+buffer (even if that day is closed/sold out).
   const bookingWindow = useMemo(() => {
     const range = bookingWindowRange(booking, today);
@@ -115,14 +122,19 @@ export function ReservationDateCalendar({
       return;
     }
     const stillOpen = timeGroups.some((group) =>
-      group.times.some((option) => option.time === selectedTime && !option.soldOut),
+      group.times.some(
+        (option) =>
+          option.time === selectedTime &&
+          !option.soldOut &&
+          !isBookableStartTimeTooSoon(selectedDate, option.time, now),
+      ),
     );
     if (!stillOpen) {
       onSelectTime("");
     }
     // Parent handlers are recreated each render — gate on selection + occupancy only.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
-  }, [booking, occupancy, selectedDate, selectedTime, timeConfirmed, timeGroups, today]);
+  }, [booking, occupancy, selectedDate, selectedTime, timeConfirmed, timeGroups, today, now]);
 
   const partySizes = useMemo(
     () => listAllowedPartySizes(booking),
@@ -284,16 +296,23 @@ export function ReservationDateCalendar({
                   <div className="grid grid-cols-4 gap-1.5">
                     {group.times.map((option) => {
                       const isTimeSelected = selectedTime === option.time;
-                      const struck = option.soldOut || groupSoldOut;
+                      const tooSoon = isBookableStartTimeTooSoon(
+                        selectedDate,
+                        option.time,
+                        now,
+                      );
+                      const struck = option.soldOut || groupSoldOut || tooSoon;
                       return (
                         <button
                           key={`${group.slotId}-${option.time}`}
                           type="button"
                           aria-pressed={isTimeSelected}
                           aria-label={
-                            struck
-                              ? `${option.time} 예약 마감`
-                              : `${option.time} 선택`
+                            tooSoon && !option.soldOut
+                              ? `${option.time} 선택 불가`
+                              : struck
+                                ? `${option.time} 예약 마감`
+                                : `${option.time} 선택`
                           }
                           disabled={struck || timeConfirmed}
                           onClick={() => onSelectTime(option.time)}
