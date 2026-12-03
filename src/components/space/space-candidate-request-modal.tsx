@@ -163,16 +163,26 @@ export function SpaceCandidateRequestModal({
             </p>
             <CandidateInviteQr />
             <hr className="mt-5 border-rsvd-border" />
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setStep("form");
-              }}
-              className="mt-[15px] px-0 text-left text-xs font-normal text-rsvd-text-muted"
-            >
-              {CANDIDATE_INVITE_ADMIN_REQUEST_LABEL}
-            </button>
+            <div className="mt-[15px] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setStep("form");
+                }}
+                className="px-0 text-left text-xs font-normal text-rsvd-text-muted"
+              >
+                {CANDIDATE_INVITE_ADMIN_REQUEST_LABEL}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="닫기"
+                className="px-0 text-right text-xs font-normal text-rsvd-text-muted"
+              >
+                ×
+              </button>
+            </div>
           </>
         ) : step === "already-registered" ? (
           <>

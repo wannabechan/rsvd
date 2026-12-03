@@ -10,7 +10,7 @@ export const CANDIDATE_INVITE_QR_BODY =
   "등록을 원하는 단골집 사장님께 아래의 QR코드를 보여주세요. 단골집 사장님의 핸드폰 카메라로 인식하면 단골집 등록이 시작됩니다.";
 
 export const CANDIDATE_INVITE_ADMIN_REQUEST_LABEL =
-  "*rsvd. 관리자에게 직접 등록 요청하기";
+  "*rsvd. 에게 직접 등록 요청하기";
 
 /** Mosaic phase: how long cells keep flickering before the final QR settles. */
 export const CANDIDATE_INVITE_QR_REVEAL_MS = 1400;
