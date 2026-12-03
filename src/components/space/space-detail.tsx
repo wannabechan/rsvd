@@ -43,7 +43,8 @@ type SpaceDetailProps = {
 export function SpaceDetail({ space }: SpaceDetailProps) {
   const router = useRouter();
   const { user, isLoggedIn, isReady } = useAuth();
-  const { activeChat, startChat, setDetailSpace } = useReservationChat();
+  const { activeChat, startChat, setDetailSpace, patchActiveChat } =
+    useReservationChat();
   const patchedSpace = usePatchedSpace(space);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteBlinking, setFavoriteBlinking] = useState(false);
@@ -68,6 +69,18 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
       activeChat?.spaceId === patchedSpace.id &&
       (showMessenger || ownerViewingRequest),
   );
+
+  // Chat header follows the store's current name (renames made after the chat opened).
+  useEffect(() => {
+    if (
+      activeChat &&
+      activeChat.spaceId === patchedSpace.id &&
+      patchedSpace.name.trim() &&
+      activeChat.spaceName !== patchedSpace.name
+    ) {
+      patchActiveChat({ spaceName: patchedSpace.name });
+    }
+  }, [activeChat, patchedSpace.id, patchedSpace.name, patchActiveChat]);
 
   useEffect(() => {
     if (!showMessenger && !ownerViewingRequest) {

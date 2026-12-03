@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
+  getCatalogSpaceById,
   updateCatalogSpace,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
@@ -10,6 +11,7 @@ import {
   asTrimmedStringArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
+import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
@@ -74,6 +76,7 @@ export async function PUT(request: Request, context: RouteContext) {
     }
 
     try {
+      const before = await getCatalogSpaceById(id);
       const space = await updateCatalogSpace(id, fields);
       if (!space) {
         return NextResponse.json(
@@ -82,9 +85,22 @@ export async function PUT(request: Request, context: RouteContext) {
         );
       }
 
+      try {
+        await syncReservationRequestsForSpaceChange({
+          spaceId: space.id,
+          spaceName: space.name,
+          adminEmail: space.adminEmail,
+          previousAdminEmail: before?.adminEmail,
+        });
+      } catch (syncError) {
+        console.error("reservation sync after admin space PUT failed", syncError);
+      }
+
       revalidatePath(routes.adminSpaces);
       revalidatePath(routes.spaceList);
       revalidatePath(routes.spaceDetail(id));
+      revalidatePath(routes.profileBookmark);
+      revalidatePath(routes.profileCalendar);
 
       return NextResponse.json({ ok: true, space });
     } catch (error) {

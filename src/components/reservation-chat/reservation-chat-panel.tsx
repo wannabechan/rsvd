@@ -314,7 +314,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               ...message,
               text: modernizeReservationChatMessageText(message.text, {
                 applicantNickname: nick,
-                spaceName: serverThread.spaceName || space.name,
+                spaceName: space.name || serverThread.spaceName,
               }),
             })),
           });
@@ -339,7 +339,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             ...message,
             text: modernizeReservationChatMessageText(message.text, {
               applicantNickname: nick,
-              spaceName: stored.spaceName || space.name,
+              spaceName: space.name || stored.spaceName,
             }),
           })),
         });
@@ -733,7 +733,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             message.role === "system"
               ? modernizeReservationChatMessageText(message.text, {
                   applicantNickname: nick,
-                  spaceName: serverThread.spaceName || space.name,
+                  spaceName: space.name || serverThread.spaceName,
                 })
               : message.text,
         }));
@@ -1366,7 +1366,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
           message.role === "system"
             ? modernizeReservationChatMessageText(message.text, {
                 applicantNickname: nick,
-                spaceName: serverThread.spaceName || space.name,
+                spaceName: space.name || serverThread.spaceName,
               })
             : message.text,
       })),

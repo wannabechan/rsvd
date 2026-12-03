@@ -2329,8 +2329,198 @@ async function readThreadRecord(
     return null;
   }
 
-  const withMorning = await ensureReservationDayMorningMessage(record);
+  const reconciled = await reconcileRecordSpaceName(record);
+  const withMorning = await ensureReservationDayMorningMessage(reconciled);
   return ensureVisitReviewPromptMessage(withMorning);
+}
+
+/** Process-local catalog name lookup (short TTL) for stale-name repair on read. */
+const SPACE_NAME_CACHE_TTL_MS = 10_000;
+let spaceNameCache: { at: number; byId: Map<string, string> } | null = null;
+
+function invalidateSpaceNameCache(): void {
+  spaceNameCache = null;
+}
+
+async function currentSpaceNameById(spaceId: string): Promise<string> {
+  const now = Date.now();
+  if (!spaceNameCache || now - spaceNameCache.at > SPACE_NAME_CACHE_TTL_MS) {
+    const spaces = await listCatalogSpaces();
+    spaceNameCache = {
+      at: now,
+      byId: new Map(spaces.map((space) => [space.id, space.name.trim()])),
+    };
+  }
+  return spaceNameCache.byId.get(spaceId) ?? "";
+}
+
+function replaceSpaceNameInText(text: string, from: string, to: string): string {
+  return from && from !== to ? text.split(from).join(to) : text;
+}
+
+/**
+ * Apply the store's current name to a stored thread: record + thread names,
+ * system-message copy, and frozen reservation summaries. Null when already current.
+ */
+function renameRecordSpace(
+  record: ReservationRequestRecord,
+  newName: string,
+): ReservationRequestRecord | null {
+  const target = newName.trim();
+  if (!target) {
+    return null;
+  }
+  const recordName = record.spaceName.trim();
+  const threadName = record.thread.spaceName.trim();
+  const staleNames = [
+    ...new Set([recordName, threadName].filter((name) => name && name !== target)),
+  ];
+  const summaryStale = (record.thread.messages ?? []).some(
+    (message) =>
+      message.reservationSummary &&
+      message.reservationSummary.spaceName !== target,
+  );
+  if (
+    recordName === target &&
+    threadName === target &&
+    !summaryStale &&
+    staleNames.length === 0
+  ) {
+    return null;
+  }
+  const messages = (record.thread.messages ?? []).map((message) => {
+    let text = message.text;
+    if (message.role === "system") {
+      for (const from of staleNames) {
+        text = replaceSpaceNameInText(text, from, target);
+      }
+    }
+    const summary = message.reservationSummary;
+    const nextSummary =
+      summary && summary.spaceName !== target
+        ? { ...summary, spaceName: target }
+        : summary;
+    if (text === message.text && nextSummary === summary) {
+      return message;
+    }
+    return {
+      ...message,
+      text,
+      ...(nextSummary ? { reservationSummary: nextSummary } : {}),
+    };
+  });
+  return {
+    ...record,
+    spaceName: target,
+    thread: { ...record.thread, spaceName: target, messages },
+  };
+}
+
+/** Re-read, rename, and persist one thread so concurrent edits are not clobbered. */
+async function persistRenamedThread(
+  key: string,
+  newName: string,
+): Promise<ReservationRequestRecord | null> {
+  const redis = getRedis();
+  const record = normalizeRecord(
+    await redis.get<ReservationRequestRecord | null>(key),
+  );
+  if (!record) {
+    return null;
+  }
+  const next = renameRecordSpace(record, newName);
+  if (!next) {
+    return record;
+  }
+  await redis.set(key, next);
+  return next;
+}
+
+/** Lazy repair: stored names that predate a store rename follow the catalog. */
+async function reconcileRecordSpaceName(
+  record: ReservationRequestRecord,
+): Promise<ReservationRequestRecord> {
+  try {
+    const currentName = await currentSpaceNameById(record.spaceId);
+    if (!currentName) {
+      return record;
+    }
+    const next = renameRecordSpace(record, currentName);
+    if (!next) {
+      return record;
+    }
+    const persisted = await persistRenamedThread(
+      threadKey(record.spaceId, record.guestEmail),
+      currentName,
+    );
+    return persisted ?? next;
+  } catch (error) {
+    console.error("reservation space-name reconcile failed", error);
+    return record;
+  }
+}
+
+/**
+ * Call after a store's info changes: renames every reservation thread of the
+ * space and moves owner-inbox rows when the matched owner account changed.
+ */
+export async function syncReservationRequestsForSpaceChange(input: {
+  spaceId: string;
+  spaceName: string;
+  adminEmail: string;
+  previousAdminEmail?: string;
+}): Promise<void> {
+  if (!isReservationRequestStoreConfigured()) {
+    return;
+  }
+  invalidateSpaceNameCache();
+  const redis = getRedis();
+  const spaceId = input.spaceId.trim();
+  const spaceName = input.spaceName.trim();
+  if (!spaceId) {
+    return;
+  }
+
+  if (spaceName) {
+    const keys =
+      ((await redis.keys(`${THREAD_PREFIX}${spaceId}:*`)) as string[] | null) ??
+      [];
+    for (let offset = 0; offset < keys.length; offset += 25) {
+      await Promise.all(
+        keys
+          .slice(offset, offset + 25)
+          .map((key) => persistRenamedThread(key, spaceName)),
+      );
+    }
+  }
+
+  const previous = normalizeEmail(input.previousAdminEmail ?? "");
+  const next = normalizeEmail(input.adminEmail);
+  if (previous && next && previous !== next) {
+    const prefix = `${spaceId}:`;
+    const oldIds =
+      (await redis.get<string[] | null>(inboxKey(previous))) ?? [];
+    const moving = oldIds.filter(
+      (id) => typeof id === "string" && id.startsWith(prefix),
+    );
+    if (moving.length > 0) {
+      await redis.set(
+        inboxKey(previous),
+        oldIds.filter((id) => !moving.includes(id)),
+      );
+      const nextIds =
+        (await redis.get<string[] | null>(inboxKey(next))) ?? [];
+      await redis.set(
+        inboxKey(next),
+        [
+          ...moving,
+          ...nextIds.filter(
+            (id) => typeof id === "string" && !moving.includes(id),
+          ),
+        ].slice(0, 100),
+      );
+    }
+  }
 }
 
 async function listInboxRecords(

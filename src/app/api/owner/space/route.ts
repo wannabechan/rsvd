@@ -13,6 +13,7 @@ import {
   asTrimmedStringArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
+import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
@@ -132,8 +133,21 @@ export async function PUT(request: Request) {
         );
       }
 
+      try {
+        await syncReservationRequestsForSpaceChange({
+          spaceId: space.id,
+          spaceName: space.name,
+          adminEmail: space.adminEmail,
+          previousAdminEmail: owned.adminEmail,
+        });
+      } catch (syncError) {
+        console.error("reservation sync after owner space PUT failed", syncError);
+      }
+
       revalidatePath(routes.owner);
       revalidatePath(routes.ownerEdit);
+      revalidatePath(routes.profileBookmark);
+      revalidatePath(routes.profileCalendar);
       revalidatePath(routes.adminSpaces);
       revalidatePath(routes.spaceList);
       revalidatePath(routes.spaceDetail(owned.id));
