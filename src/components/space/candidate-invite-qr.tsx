@@ -57,7 +57,7 @@ const INITIAL_VIEW: QrView = {
 
 /**
  * Random QR the store owner scans. Shows a cell mosaic while the code is being
- * issued, settles into the real code, counts down 5:00, then starts over.
+ * issued, settles into the real code, counts down 2:00, then starts over.
  */
 export function CandidateInviteQr() {
   const modelRef = useRef<QrModel>(INITIAL_MODEL);

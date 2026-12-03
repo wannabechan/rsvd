@@ -4,7 +4,13 @@
  */
 
 /** QR stays valid this long; the modal then issues a fresh one. */
-export const CANDIDATE_INVITE_QR_TTL_SECONDS = 5 * 60;
+export const CANDIDATE_INVITE_QR_TTL_SECONDS = 2 * 60;
+
+/**
+ * After a scan, the owner may take longer than the QR TTL to log in / sign up.
+ * The scan pins the invite for this long so the claim still succeeds.
+ */
+export const CANDIDATE_INVITE_SCAN_TTL_SECONDS = 15 * 60;
 
 export const CANDIDATE_INVITE_QR_BODY =
   "등록을 원하는 단골집 사장님께 아래의 QR코드를 보여주세요. 단골집 사장님의 핸드폰 카메라로 인식하면 단골집 등록이 시작됩니다.";
@@ -21,7 +27,7 @@ export const CANDIDATE_INVITE_QR_FRAME_MS = 250;
 /** Grid size shown before the first real QR exists (QR version 3). */
 export const CANDIDATE_INVITE_QR_PLACEHOLDER_SIZE = 29;
 
-/** `m:ss`, counting down from 5:00. Rounds up so the first tick reads 5:00. */
+/** `m:ss`, counting down from 2:00. Rounds up so the first tick reads 2:00. */
 export function formatCandidateInviteCountdown(remainingMs: number): string {
   const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
   const minutes = Math.floor(totalSeconds / 60);

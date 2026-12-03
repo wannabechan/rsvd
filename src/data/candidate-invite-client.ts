@@ -1,23 +1,59 @@
 /**
- * Browser adapter for the 단골집 등록 요청 QR token API.
+ * Browser adapter for the 단골집 등록 요청 QR APIs.
  */
+
+import type { CandidateInviteClaimOutcome } from "@/domain/candidate-invite-landing";
 
 type ApiResult<T> = ({ ok: true } & T) | { ok: false; error: string };
 
-export async function fetchCandidateInviteQr(): Promise<
-  ApiResult<{ url: string; ttlSeconds: number }>
-> {
+async function postJson<T>(
+  url: string,
+  body: unknown,
+  failure: string,
+): Promise<ApiResult<T>> {
   try {
-    const response = await fetch("/api/space-candidates/invite-token", {
+    const response = await fetch(url, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       cache: "no-store",
+      body: JSON.stringify(body ?? {}),
     });
-    return (await response.json()) as ApiResult<{
-      url: string;
-      ttlSeconds: number;
-    }>;
+    return (await response.json()) as ApiResult<T>;
   } catch {
-    return { ok: false, error: "QR 코드를 만들지 못했습니다." };
+    return { ok: false, error: failure };
   }
+}
+
+/** Requester side: issue a fresh QR token + the URL to encode. */
+export function fetchCandidateInviteQr(): Promise<
+  ApiResult<{ url: string; ttlSeconds: number }>
+> {
+  return postJson(
+    "/api/space-candidates/invite-token",
+    {},
+    "QR 코드를 만들지 못했습니다.",
+  );
+}
+
+/** Owner side: scanned token accepted and pinned (works logged out). */
+export function scanCandidateInvite(
+  token: string,
+): Promise<ApiResult<Record<never, never>>> {
+  return postJson(
+    "/api/space-candidates/invite-scan",
+    { token },
+    "QR 코드를 확인하지 못했습니다.",
+  );
+}
+
+/** Owner side (logged in): resolve the scanned QR. */
+export function claimCandidateInviteRequest(
+  token: string,
+): Promise<ApiResult<{ outcome: CandidateInviteClaimOutcome }>> {
+  return postJson(
+    "/api/space-candidates/invite-claim",
+    { token },
+    "초대를 처리하지 못했습니다.",
+  );
 }

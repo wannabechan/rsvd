@@ -69,10 +69,17 @@ export function LoginForm() {
   }
 
   function finishLogin() {
-    // Drop any pre-login intent; always land on the default home.
-    consumeAuthIntent();
+    // Drop any pre-login intent, except returning to a scanned owner invite.
+    const intent = consumeAuthIntent();
     // Home shows the phone prompt even inside the 3-hour quiet period.
     markFreshPhoneVerifyPrompt();
+    if (
+      intent?.type === "path" &&
+      intent.path.startsWith(routes.candidateInvite(""))
+    ) {
+      router.replace(intent.path);
+      return;
+    }
     router.replace(routes.spaceList);
   }
 

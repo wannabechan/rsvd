@@ -13,6 +13,7 @@ import {
   SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE,
   SPACE_CANDIDATE_CHANNELS,
   SPACE_CANDIDATE_REQUEST_TITLE,
+  normalizeCandidateHandle,
   spaceCandidateInviteMessage,
   spaceCandidateRepeatInviteMessage,
   type SpaceCandidateChannel,
@@ -61,8 +62,9 @@ export function SpaceCandidateRequestModal({
 
   async function handleFormSave() {
     setError(null);
-    const trimmed = handle.trim();
-    if (!trimmed) {
+    // "@shop" and "shop" are the same account; store/display the name only.
+    const normalizedHandle = normalizeCandidateHandle(handle);
+    if (!normalizedHandle) {
       setError("아이디를 입력해 주세요.");
       return;
     }
@@ -70,7 +72,7 @@ export function SpaceCandidateRequestModal({
     try {
       const params = new URLSearchParams({
         channel,
-        handle: trimmed,
+        handle: normalizedHandle,
       });
       const response = await fetch(`/api/space-candidates?${params}`, {
         method: "GET",
@@ -111,7 +113,7 @@ export function SpaceCandidateRequestModal({
         credentials: "same-origin",
         body: JSON.stringify({
           channel,
-          handle: handle.trim(),
+          handle: normalizeCandidateHandle(handle),
         }),
       });
       const data = (await response.json()) as {
@@ -258,7 +260,7 @@ export function SpaceCandidateRequestModal({
               </button>
               <button
                 type="button"
-                disabled={checking || !handle.trim()}
+                disabled={checking || !normalizeCandidateHandle(handle)}
                 aria-busy={checking}
                 onClick={() => {
                   void handleFormSave();
@@ -287,7 +289,9 @@ export function SpaceCandidateRequestModal({
               </p>
               <p className="mt-1.5">
                 <span className="text-rsvd-text-muted">아이디</span>{" "}
-                <span className="font-medium">{handle.trim()}</span>
+                <span className="font-medium">
+                  {normalizeCandidateHandle(handle)}
+                </span>
               </p>
             </div>
 

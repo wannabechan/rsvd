@@ -9,7 +9,7 @@ import { isUserStoreConfigured } from "@/lib/user-store";
 const ISSUE_MAX_PER_HOUR = 60;
 const ISSUE_WINDOW_SECONDS = 60 * 60;
 
-/** Issue a 5-minute invite token (+ the URL the QR should encode). */
+/** Issue a 2-minute invite token (+ the URL the QR should encode). */
 export async function POST(request: Request) {
   try {
     if (!isUserStoreConfigured()) {
