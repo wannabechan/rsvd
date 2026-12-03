@@ -40,7 +40,7 @@ import type { SpaceItem } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
-const RESERVED_HEART_SIZE_CLASS = "h-[1.05rem] w-[1.05rem]";
+const RESERVED_HEART_SIZE_CLASS = "h-[1.575rem] w-[1.575rem]";
 
 type ProfileCalendarPageProps = {
   spaces: SpaceItem[];
@@ -419,7 +419,7 @@ function ProfileMonthCalendar({
                     />
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 inline-flex items-center justify-center text-[0.5rem] font-bold leading-none text-rsvd-surface"
+                      className="absolute inset-0 inline-flex items-center justify-center text-[0.675rem] font-bold leading-none text-rsvd-surface"
                     >
                       {visitCount}
                     </span>

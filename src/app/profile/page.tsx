@@ -446,7 +446,7 @@ export default function ProfilePage() {
         </p>
       ) : null}
 
-      <div className="mt-auto flex items-center gap-4 pt-10">
+      <div className="mt-auto flex items-center gap-4 pb-[5px] pt-10">
         <button
           type="button"
           onClick={() => {

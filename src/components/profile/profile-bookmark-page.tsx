@@ -8,10 +8,7 @@ import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loadin
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { HeartIcon } from "@/components/ui/heart-icon";
-import {
-  AUTO_LIKE_NEW_STORES_LABEL,
-  AUTO_LIKE_NEW_STORES_TITLE,
-} from "@/domain/auto-like-new-stores";
+import { AUTO_LIKE_NEW_STORES_LABEL } from "@/domain/auto-like-new-stores";
 import {
   fetchBookmarkLoyaltyRanks,
   fetchGuestReservationRequestThreads,
@@ -179,10 +176,8 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
         })}
       </ul>
       <hr className="mt-10 border-0 border-t border-rsvd-border" />
-      <div className="mt-5">
-        <p className="mb-1.5 text-sm font-medium text-rsvd-text">
-          {AUTO_LIKE_NEW_STORES_TITLE}
-        </p>
+      {/* Removed the section title; keeps the box at the same height. */}
+      <div className="mt-[46px]">
         <div className="flex items-center gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
           <p className="shrink-0 text-sm font-medium text-rsvd-text">
             {AUTO_LIKE_NEW_STORES_LABEL}
@@ -224,7 +219,7 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
           </div>
         </div>
       </div>
-      <p className="mt-auto px-0 pt-[50px] text-left text-xs font-normal text-rsvd-text-muted">
+      <p className="mt-auto px-0 pb-[5px] pt-10 text-left text-xs font-normal text-rsvd-text-muted">
         {BOOKMARK_UNLIKE_NOTE}
       </p>
     </div>
