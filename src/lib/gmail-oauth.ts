@@ -2,19 +2,7 @@ import { google } from "googleapis";
 
 const SCOPES = ["https://www.googleapis.com/auth/gmail.send"];
 
-export function getAppOrigin(request: Request): string {
-  const configured = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
-  if (configured) {
-    return configured;
-  }
-
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") ?? "https";
-  if (!host) {
-    throw new Error("Cannot resolve app origin. Set NEXT_PUBLIC_APP_URL.");
-  }
-  return `${proto}://${host}`;
-}
+export { getAppOrigin } from "@/lib/app-origin";
 
 export function getGmailOAuthClient(redirectUri: string) {
   const clientId = process.env.GOOGLE_CLIENT_ID;

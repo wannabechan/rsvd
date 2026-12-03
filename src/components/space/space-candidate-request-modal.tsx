@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { CandidateInviteQr } from "@/components/space/candidate-invite-qr";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
+import {
+  CANDIDATE_INVITE_ADMIN_REQUEST_LABEL,
+  CANDIDATE_INVITE_QR_BODY,
+} from "@/domain/candidate-invite-qr";
 import {
   SPACE_CANDIDATE_ALREADY_REGISTERED_DISMISS_MS,
   SPACE_CANDIDATE_ALREADY_REGISTERED_MESSAGE,
@@ -22,7 +27,7 @@ type SpaceCandidateRequestModalProps = {
   onClose: () => void;
 };
 
-type Step = "form" | "confirm" | "already-registered";
+type Step = "qr" | "form" | "confirm" | "already-registered";
 
 export function SpaceCandidateRequestModal({
   onClose,
@@ -30,7 +35,7 @@ export function SpaceCandidateRequestModal({
   const { user } = useAuth();
   const nickname = user?.nickname?.trim() || "회원";
   const onCloseRef = useRef(onClose);
-  const [step, setStep] = useState<Step>("form");
+  const [step, setStep] = useState<Step>("qr");
   const [channel] = useState<SpaceCandidateChannel>(SPACE_CANDIDATE_CHANNELS[0]);
   const [handle, setHandle] = useState("");
   const [isRepeat, setIsRepeat] = useState(false);
@@ -137,9 +142,39 @@ export function SpaceCandidateRequestModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="space-candidate-request-title"
+      onClick={(event) => {
+        // QR step only: tapping outside dismisses (form steps keep typed input safe).
+        if (step === "qr" && event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
       <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
-        {step === "already-registered" ? (
+        {step === "qr" ? (
+          <>
+            <h2
+              id="space-candidate-request-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {SPACE_CANDIDATE_REQUEST_TITLE}
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-rsvd-text">
+              {CANDIDATE_INVITE_QR_BODY}
+            </p>
+            <CandidateInviteQr />
+            <hr className="mt-5 border-rsvd-border" />
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStep("form");
+              }}
+              className="mt-3 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+            >
+              {CANDIDATE_INVITE_ADMIN_REQUEST_LABEL}
+            </button>
+          </>
+        ) : step === "already-registered" ? (
           <>
             <h2
               id="space-candidate-request-title"

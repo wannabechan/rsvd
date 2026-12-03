@@ -13,6 +13,8 @@ export const routes = {
   spaceDetail: (spaceId: string) => `/space/${spaceId}`,
   calendar: "/calendar",
   login: "/login",
+  /** 사장님 초대 QR landing (scan flow itself is defined later). */
+  candidateInvite: (token: string) => `/invite/${encodeURIComponent(token)}`,
   /** 설정 → 1번째 하위(info): 프로필 설정 페이지. */
   profile: "/profile",
   profileInfo: "/profile",
