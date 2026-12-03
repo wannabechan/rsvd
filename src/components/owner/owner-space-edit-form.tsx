@@ -22,6 +22,8 @@ import {
   SPACE_OTHER_IMAGES_MAX,
   type AdminSpace,
   type AdminSpaceRequiredFieldKey,
+  type WeekdayKey,
+  type WeekdaySchedule,
 } from "@/domain/admin-space";
 import { prepareAvatarWebp } from "@/lib/prepare-avatar-image";
 import { routes } from "@/lib/routes";
@@ -164,6 +166,10 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
   // 내 매장 전체 (최근 등록순). 첫 행 = "이전 매장 정보 복사" 대상.
   const [ownedSpaces, setOwnedSpaces] = useState<AdminSpace[]>([]);
   const previousSpace = isNew ? (ownedSpaces[0] ?? null) : null;
+  // 복사 시에만 영업시간을 함께 가져옵니다 (예외일은 제외).
+  const [copiedWeeklyHours, setCopiedWeeklyHours] = useState<
+    Record<WeekdayKey, WeekdaySchedule> | null
+  >(null);
 
   const setters = {
     setName,
@@ -337,6 +343,16 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
       },
       setters,
     );
+    setCopiedWeeklyHours(
+      previousSpace.weeklyHours
+        ? (Object.fromEntries(
+            Object.entries(previousSpace.weeklyHours).map(([day, schedule]) => [
+              day,
+              { slots: [...schedule.slots] },
+            ]),
+          ) as Record<WeekdayKey, WeekdaySchedule>)
+        : null,
+    );
     setFieldErrors({});
     setError(null);
   }
@@ -457,6 +473,9 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
           credentials: "same-origin",
           body: JSON.stringify({
             ...(isNew ? {} : { id: spaceId }),
+            ...(isNew && copiedWeeklyHours
+              ? { weeklyHours: copiedWeeklyHours }
+              : {}),
           name,
           address,
           addressDetail,
@@ -878,7 +897,7 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
         </button>
         <button
           type="button"
-          disabled={saving || !spaceId || confirmOpen}
+          disabled={saving || (!isNew && !spaceId) || confirmOpen}
           onClick={requestSave}
           className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
         >

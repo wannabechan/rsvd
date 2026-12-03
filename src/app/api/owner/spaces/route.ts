@@ -5,6 +5,7 @@ import {
   adminSpaceRequiredFieldValuesFromEditable,
   inviteHandleFromSpaceName,
   nextAdditionalStoreInviteHandle,
+  normalizeWeeklyHoursInput,
   SPACE_INVITE_CHANNEL_DEFAULT,
 } from "@/domain/admin-space";
 import {
@@ -139,9 +140,22 @@ export async function POST(request: Request) {
     }
 
     try {
+      // 이전 매장 정보 복사 시 영업시간만 함께 반영합니다 (예외일은 제외).
+      const rawWeeklyHours = (body as { weeklyHours?: unknown }).weeklyHours;
+      let weeklyHours = undefined;
+      if (rawWeeklyHours !== undefined) {
+        weeklyHours = normalizeWeeklyHoursInput(rawWeeklyHours);
+        if (!weeklyHours) {
+          return NextResponse.json(
+            { ok: false, error: "시간대 값이 올바르지 않습니다." },
+            { status: 400 },
+          );
+        }
+      }
       const space = await createCatalogSpace(fields, {
         inviteChannel,
         inviteHandle,
+        weeklyHours,
       });
       revalidatePath(routes.owner);
       revalidatePath(routes.adminSpaces);

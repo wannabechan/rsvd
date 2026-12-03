@@ -829,6 +829,32 @@ export const SPACE_INVITE_CHANNEL_DEFAULT = "인스타그램";
 /** Prefix for admin-registered stores' invite ids. */
 export const ADMIN_REGISTER_INVITE_PREFIX = "adminregister";
 
+/**
+ * Validate a full-week hours payload (e.g. copied from a previous store).
+ * Missing days become closed days; any malformed day rejects the whole input.
+ */
+export function normalizeWeeklyHoursInput(
+  value: unknown,
+): Record<WeekdayKey, WeekdaySchedule> | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const source = value as Record<string, unknown>;
+  const weeklyHours = createEmptyWeekSchedule();
+  for (const day of WEEKDAY_KEYS) {
+    const raw = source[day];
+    if (raw === undefined) {
+      continue;
+    }
+    const slots = parseWeeklyHourSlots(raw);
+    if (!slots) {
+      return null;
+    }
+    weeklyHours[day] = { slots };
+  }
+  return weeklyHours;
+}
+
 /** Invite id for an admin-registered store (5-digit sequence). */
 export function adminRegisterInviteHandle(sequence: number): string {
   const n = Math.max(1, Math.floor(sequence));

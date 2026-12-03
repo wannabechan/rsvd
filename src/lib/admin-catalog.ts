@@ -1071,6 +1071,8 @@ export async function createCatalogSpace(
     createdFromCandidate?: boolean;
     /** 단골집 등록 요청자 — founding liker (not adminEmail). */
     foundingApplicantEmail?: string;
+    /** Initial weekly hours (e.g. copied from a previous store). */
+    weeklyHours?: Record<WeekdayKey, WeekdaySchedule>;
   },
 ): Promise<AdminSpace> {
   await ensureAdminCatalogSeeded();
@@ -1126,7 +1128,7 @@ export async function createCatalogSpace(
     createdAt,
     currentReservationCount: 0,
     totalReservationCount: 0,
-    weeklyHours: createEmptyWeekSchedule(),
+    weeklyHours: options?.weeklyHours ?? createEmptyWeekSchedule(),
     exceptions: [],
     regularUserIds,
     regularMembers,

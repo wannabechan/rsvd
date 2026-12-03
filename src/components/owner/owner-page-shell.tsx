@@ -37,7 +37,10 @@ export function OwnerPageShell({ children }: OwnerPageShellProps) {
 
   // Height follows content (no min-h-full) so main only scrolls until
   // the last controls reach the bottom of the viewport — not past empty space.
+  // `relative` makes this the containing block for absolutely positioned
+  // descendants (e.g. sr-only file inputs); otherwise they anchor to the
+  // viewport and stretch the page scroll past the last button.
   return (
-    <div className="bg-rsvd-surface px-4 pb-4 pt-4">{children}</div>
+    <div className="relative bg-rsvd-surface px-4 pb-4 pt-4">{children}</div>
   );
 }
