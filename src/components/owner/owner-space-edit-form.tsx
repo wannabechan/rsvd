@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
@@ -127,6 +127,7 @@ function applySnapshot(
 export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" }) {
   const isNew = mode === "new";
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const spaceIdParam = isNew ? "" : (searchParams.get("spaceId") ?? "");
   const { user, isReady, isLoggedIn } = useAuth();
@@ -217,6 +218,45 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
       cancelled = true;
     };
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
+
+  // 새 매장 화면은 나갔다가 다시 들어오면 빈 폼으로 초기화합니다.
+  // (라우터 캐시가 이전 화면 상태를 복원하는 경우에도 보장합니다.)
+  const leftNewFormRef = useRef(false);
+  useEffect(() => {
+    if (!isNew) {
+      return;
+    }
+    if (pathname !== routes.ownerNewSpace) {
+      leftNewFormRef.current = true;
+      return;
+    }
+    if (!leftNewFormRef.current) {
+      return;
+    }
+    leftNewFormRef.current = false;
+    setName("");
+    setAddress("");
+    setAddressDetail("");
+    setContact("");
+    setAdminEmail(user?.email ?? "");
+    setInviteChannel(SPACE_INVITE_CHANNEL_DEFAULT);
+    setInviteHandle("");
+    setNoticesText("");
+    setProfileImage("");
+    setProfileImageError(null);
+    setHeroImages([]);
+    setMenuImages([]);
+    setOtherImages([]);
+    setBookingBufferDays("0");
+    setMaxBookingDays("30");
+    setMinPartySize("1");
+    setMaxPartySize("4");
+    setActive(true);
+    setError(null);
+    setFieldErrors({});
+    setCopiedWeeklyHours(null);
+    setConfirmOpen(false);
+  }, [isNew, pathname, user?.email]);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {

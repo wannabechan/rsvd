@@ -268,6 +268,7 @@ export function SpaceImageCarousel({
 }
 
 function ChevronIcon({ direction }: { direction: "left" | "right" }) {
+  // Same full-arrow glyph as the header back arrow (shaft + head).
   return (
     <svg
       aria-hidden="true"
@@ -279,13 +280,17 @@ function ChevronIcon({ direction }: { direction: "left" | "right" }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path
-        d={
-          direction === "left"
-            ? "M15 5l-7 7 7 7"
-            : "M9 5l7 7-7 7"
-        }
-      />
+      {direction === "left" ? (
+        <>
+          <path d="M19 12H5" />
+          <path d="M12 5l-7 7 7 7" />
+        </>
+      ) : (
+        <>
+          <path d="M5 12h14" />
+          <path d="M12 5l7 7-7 7" />
+        </>
+      )}
     </svg>
   );
 }
