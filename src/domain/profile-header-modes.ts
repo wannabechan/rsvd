@@ -53,6 +53,16 @@ export type SettingPageMode = (typeof SETTING_PAGE_MODES)[number];
 
 export const DEFAULT_SETTING_PAGE_MODE: SettingPageMode = "info";
 
+/**
+ * Setting sub default on entry: 내 단골집이 1개 이상이면 하트(북마크),
+ * 없으면 개인정보(info).
+ */
+export function defaultSettingPageModeForLikedCount(
+  likedCount: number | null | undefined,
+): SettingPageMode {
+  return (likedCount ?? 0) >= 1 ? "bookmark" : DEFAULT_SETTING_PAGE_MODE;
+}
+
 export const SETTING_PAGE_MODE_LABEL: Record<SettingPageMode, string> = {
   info: "프로필 설정",
   bookmark: "북마크",

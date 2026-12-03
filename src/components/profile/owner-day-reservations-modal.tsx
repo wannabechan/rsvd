@@ -7,9 +7,9 @@ import { brandLogos } from "@/lib/brand-assets";
 export type DayReservationRow = {
   key: string;
   time: string;
-  /** First line: store name. */
+  /** Store name (main line when nickname is absent, sub line otherwise). */
   spaceName: string;
-  /** Second line (owner only): reserver nickname. */
+  /** Main line when present (owner rows); null for guest rows. */
   nickname: string | null;
   partySize: number | null;
 };
@@ -57,11 +57,11 @@ export function OwnerDayReservationsModal({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-rsvd-text">
-                  {row.spaceName}
+                  {row.nickname ?? row.spaceName}
                 </span>
                 {row.nickname ? (
                   <span className="block truncate text-xs text-rsvd-text-muted">
-                    {row.nickname}
+                    {row.spaceName}
                   </span>
                 ) : null}
               </span>

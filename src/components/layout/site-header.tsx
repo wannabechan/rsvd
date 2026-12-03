@@ -24,6 +24,7 @@ import { useOwnerExit } from "@/components/owner/owner-exit-context";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { fetchReservationChatHeaderNotice } from "@/data/reservation-request-client";
+import { fetchProfileLikedCount } from "@/data/profile-liked-client";
 import {
   isOwnerSpaceInfoComplete,
   type AdminSpace,
@@ -34,7 +35,7 @@ import {
 } from "@/domain/header-chat-notices";
 import {
   DEFAULT_PROFILE_HEADER_MODE,
-  DEFAULT_SETTING_PAGE_MODE,
+  defaultSettingPageModeForLikedCount,
   profileHeaderModesForUser,
   type ProfileHeaderMode,
   type SettingPageMode,
@@ -86,6 +87,10 @@ export function SiteHeader() {
     isLoggedIn && user?.canOwnerVerify && !user?.ownerVerified,
   );
   const [chatNotice, setChatNotice] = useState<HeaderChatNotice | null>(null);
+  // 단골 등록 매장이 1개 이상이면 설정 진입 기본값이 하트(북마크).
+  const [settingDefaultMode, setSettingDefaultMode] =
+    useState<SettingPageMode>("info");
+  const settingDefaultModeRef = useRef<SettingPageMode>("info");
   const profileModes = user ? profileHeaderModesForUser(user) : [];
   const [profileMode, setProfileMode] = useState<ProfileHeaderMode>(
     DEFAULT_PROFILE_HEADER_MODE,
@@ -149,6 +154,25 @@ export function SiteHeader() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingMode, ownerModeHold]);
+
+  useEffect(() => {
+    if (!isLoggedIn || !user) {
+      return;
+    }
+    let cancelled = false;
+    void fetchProfileLikedCount().then((result) => {
+      if (cancelled) {
+        return;
+      }
+      settingDefaultModeRef.current = defaultSettingPageModeForLikedCount(
+        result.ok ? result.likedCount : 0,
+      );
+      setSettingDefaultMode(settingDefaultModeRef.current);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn, user]);
 
   useEffect(() => {
     return () => {
@@ -281,13 +305,14 @@ export function SiteHeader() {
     ownerExpandSettledRef.current = false;
     setOwnerModeHold(null);
     setOwnerAnim("to-owner-1");
-    const dest = routes.profileInfo;
+    const defaultMode = settingDefaultModeRef.current;
+    const dest = settingPathForMode(defaultMode);
     // Clear profile body immediately.
     beginChromeBodyNav(dest);
 
     const t1 = window.setTimeout(() => {
       // Pin selection before expand + replace so path settle doesn't redraw.
-      setOwnerModeHold(DEFAULT_SETTING_PAGE_MODE);
+      setOwnerModeHold(defaultMode);
       setOwnerAnim("to-owner-2");
       beginChromeBodyNav(dest);
       // replace so setting routes don't sit under profile in history (X = pre-profile).
@@ -460,7 +485,7 @@ export function SiteHeader() {
               onSelect={handleProfileModeSelect}
               subChrome={ownerChromeVisible}
               subSelected={
-                ownerModeHold ?? settingMode ?? DEFAULT_SETTING_PAGE_MODE
+                ownerModeHold ?? settingMode ?? settingDefaultMode
               }
               onSubSelect={handleSubModeSelect}
               anim={ownerAnim}

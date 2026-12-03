@@ -163,7 +163,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     (row) => ({
       key: `${row.spaceId}:${row.guestEmail}:${row.time}`,
       time: row.time,
-      // 사장님 모달: 첫줄 매장명칭, 둘째줄 예약자 닉네임.
+      // 사장님 모달: 메인(첫줄) 예약자 닉네임, 보조(둘째줄) 매장명칭.
       spaceName: row.spaceName,
       nickname: row.guestNickname,
       partySize: row.partySize,
