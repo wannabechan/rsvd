@@ -7,8 +7,16 @@ import {
 } from "@/domain/auth";
 import { resolveAuthUser } from "@/lib/auth-user";
 import { verifyPassword } from "@/lib/password-hash";
+import { getRedis } from "@/lib/redis";
 import { attachSessionCookie } from "@/lib/session";
 import { getPasswordHash, isUserStoreConfigured } from "@/lib/user-store";
+
+const PASSWORD_LOGIN_MAX_FAILS = 10;
+const PASSWORD_LOGIN_WINDOW_SECONDS = 15 * 60;
+
+function passwordLoginFailKey(email: string): string {
+  return `rsvd:password-login-fails:${normalizeEmail(email)}`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -43,6 +51,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const redis = getRedis();
+    const failKey = passwordLoginFailKey(email);
+    const priorFails = Number((await redis.get<number | string>(failKey)) ?? 0);
+    if (Number.isFinite(priorFails) && priorFails >= PASSWORD_LOGIN_MAX_FAILS) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.",
+        },
+        { status: 429 },
+      );
+    }
+
     const stored = await getPasswordHash(email);
     if (!stored) {
       return NextResponse.json(
@@ -53,6 +74,10 @@ export async function POST(request: Request) {
 
     const matched = await verifyPassword(password, stored);
     if (!matched) {
+      const fails = await redis.incr(failKey);
+      if (fails === 1) {
+        await redis.expire(failKey, PASSWORD_LOGIN_WINDOW_SECONDS);
+      }
       return NextResponse.json(
         {
           ok: false,
@@ -61,6 +86,10 @@ export async function POST(request: Request) {
         },
         { status: 401 },
       );
+    }
+
+    if (priorFails > 0) {
+      await redis.del(failKey);
     }
 
     const user = await resolveAuthUser(email);

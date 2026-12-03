@@ -7,6 +7,10 @@ import {
   OTP_COOKIE,
   otpCookieOptions,
 } from "@/lib/otp";
+import { getRedis, isRedisConfigured } from "@/lib/redis";
+
+const OTP_REQUEST_MAX = 10;
+const OTP_REQUEST_WINDOW_SECONDS = 10 * 60;
 
 export async function POST(request: Request) {
   try {
@@ -18,6 +22,21 @@ export async function POST(request: Request) {
         { ok: false, error: "올바른 이메일을 입력해 주세요." },
         { status: 400 },
       );
+    }
+
+    if (isRedisConfigured()) {
+      const redis = getRedis();
+      const rateKey = `rsvd:otp-req:email:${email}`;
+      const count = await redis.incr(rateKey);
+      if (count === 1) {
+        await redis.expire(rateKey, OTP_REQUEST_WINDOW_SECONDS);
+      }
+      if (count > OTP_REQUEST_MAX) {
+        return NextResponse.json(
+          { ok: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+          { status: 429 },
+        );
+      }
     }
 
     const code = generateLoginCode();

@@ -779,11 +779,9 @@ export async function listApprovedReservationsOnDate(
   const chunkSize = 50;
   for (let offset = 0; offset < threadKeys.length; offset += chunkSize) {
     const chunk = threadKeys.slice(offset, offset + chunkSize);
-    const raws = await Promise.all(
-      chunk.map((threadRedisKey) =>
-        redis.get<ReservationRequestRecord | null>(threadRedisKey),
-      ),
-    );
+    const raws = (await redis.mget(
+      ...chunk,
+    )) as Array<ReservationRequestRecord | null>;
     for (const raw of raws) {
       const record = normalizeRecord(raw);
       if (!record) {
@@ -826,18 +824,32 @@ async function ensureGuestInboxForEmail(guestEmail: string): Promise<void> {
     return;
   }
   const spaces = await listCatalogSpaces();
-  await Promise.all(
-    spaces.map(async (space) => {
-      const record = await readThreadRecord(space.id, normalized);
-      if (!record) {
-        return;
-      }
-      if ((record.thread.messages?.length ?? 0) === 0) {
-        return;
-      }
-      await addInboxIdToKey(guestInboxKey(normalized), record.id);
-    }),
+  if (spaces.length === 0) {
+    return;
+  }
+  const keys = spaces.map((space) => threadKey(space.id, normalized));
+  const raws = await mgetThreadRecords(keys);
+  const hydrated = await Promise.all(
+    raws.map((raw) => (raw ? hydrateThreadRecord(raw, normalized) : null)),
   );
+  const missingIds = hydrated
+    .filter(
+      (record): record is ReservationRequestRecord =>
+        Boolean(record) && (record!.thread.messages?.length ?? 0) > 0,
+    )
+    .map((record) => record.id);
+  if (missingIds.length === 0) {
+    return;
+  }
+  const inbox = guestInboxKey(normalized);
+  const redis = getRedis();
+  const current = (await redis.get<string[] | null>(inbox)) ?? [];
+  const currentSet = new Set(current);
+  const toAdd = missingIds.filter((id) => !currentSet.has(id));
+  if (toAdd.length === 0) {
+    return;
+  }
+  await redis.set(inbox, [...toAdd, ...current].slice(0, 100));
 }
 
 /** Hide counterpart-private cancel/reject mid-wizard rows in API payloads. */
@@ -892,25 +904,54 @@ async function listInboxRecordsForOwner(
 
 /** Process-local: one-shot repairs need not re-hit Redis every notice poll. */
 let reservationRepairsSettled = false;
+let reservationRepairsInFlight: Promise<void> | null = null;
 
 /** Seed historical shared requests that only lived in guest localStorage. */
 export async function ensureReservationRequestBackfills(): Promise<void> {
   if (!isRedisConfigured() || reservationRepairsSettled) {
     return;
   }
-  const redis = getRedis();
-  await ensureReservationChatWipeOnce();
-  const done = await redis.get<string>(BACKFILL_KEY);
-  if (!done) {
-    await backfillMeetingroomRsvdNowRequest();
-    await redis.set(BACKFILL_KEY, new Date().toISOString());
+  if (reservationRepairsInFlight) {
+    return reservationRepairsInFlight;
   }
-  await Promise.all([
-    ensureGuestInboxRepaired(),
-    ensureMeetingroomSentCopyRepaired(),
-    ensureOwnerSelfReservationChatsCleared(),
-  ]);
-  reservationRepairsSettled = true;
+  const run = (async () => {
+    const redis = getRedis();
+    // Fast path: check all one-shot markers in a single MGET.
+    const markers = (await redis.mget(
+      RESERVATION_CHAT_WIPE_KEY,
+      BACKFILL_KEY,
+      GUEST_INBOX_REPAIR_KEY,
+      SENT_COPY_REPAIR_KEY,
+      OWNER_SELF_CHAT_REPAIR_KEY,
+    )) as Array<string | null>;
+    if (markers.every(Boolean)) {
+      reservationRepairsSettled = true;
+      return;
+    }
+
+    if (!markers[0]) {
+      await ensureReservationChatWipeOnce();
+    }
+    if (!markers[1]) {
+      await backfillMeetingroomRsvdNowRequest();
+      await redis.set(BACKFILL_KEY, new Date().toISOString());
+    }
+    await Promise.all([
+      markers[2] ? Promise.resolve() : ensureGuestInboxRepaired(),
+      markers[3] ? Promise.resolve() : ensureMeetingroomSentCopyRepaired(),
+      markers[4] ? Promise.resolve() : ensureOwnerSelfReservationChatsCleared(),
+    ]);
+    reservationRepairsSettled = true;
+  })();
+
+  reservationRepairsInFlight = run;
+  try {
+    await run;
+  } finally {
+    if (reservationRepairsInFlight === run) {
+      reservationRepairsInFlight = null;
+    }
+  }
 }
 
 /**
@@ -2384,6 +2425,25 @@ export async function applyOwnerVisitReviewChoice(input: {
   return updated;
 }
 
+async function mgetThreadRecords(
+  keys: readonly string[],
+): Promise<Array<ReservationRequestRecord | null>> {
+  if (keys.length === 0) {
+    return [];
+  }
+  const redis = getRedis();
+  const results: Array<ReservationRequestRecord | null> = [];
+  const chunkSize = 100;
+  for (let offset = 0; offset < keys.length; offset += chunkSize) {
+    const chunk = keys.slice(offset, offset + chunkSize);
+    const rows = (await redis.mget(
+      ...chunk,
+    )) as Array<ReservationRequestRecord | null>;
+    results.push(...rows);
+  }
+  return results;
+}
+
 async function readThreadRecord(
   spaceId: string,
   guestEmail: string,
@@ -2395,6 +2455,13 @@ async function readThreadRecord(
   const raw = await getRedis().get<ReservationRequestRecord | null>(
     threadKey(spaceId, normalizedGuest),
   );
+  return hydrateThreadRecord(raw, normalizedGuest);
+}
+
+async function hydrateThreadRecord(
+  raw: ReservationRequestRecord | null | undefined,
+  normalizedGuest: string,
+): Promise<ReservationRequestRecord | null> {
   const record = normalizeRecord(raw);
   if (!record) {
     return null;
@@ -2650,9 +2717,19 @@ async function listRecordsByInboxKey(
       guestEmail: id.slice(separator + 1),
     });
   }
-  // Parallel hydrate — sequential awaits were the inbox/header bottleneck.
+  // Batch-read all thread keys in one MGET, then hydrate non-null rows in parallel.
+  const keys = pairs.map(({ spaceId, guestEmail }) =>
+    threadKey(spaceId, guestEmail),
+  );
+  const raws = await mgetThreadRecords(keys);
   const hydrated = await Promise.all(
-    pairs.map(({ spaceId, guestEmail }) => readThreadRecord(spaceId, guestEmail)),
+    pairs.map(({ guestEmail }, index) => {
+      const raw = raws[index];
+      const normalizedGuest = normalizeEmail(guestEmail);
+      return raw && normalizedGuest
+        ? hydrateThreadRecord(raw, normalizedGuest)
+        : null;
+    }),
   );
   return hydrated.filter((record): record is ReservationRequestRecord =>
     Boolean(record),

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { timingSafeStringEqual } from "@/lib/otp-core";
 import { isRedisConfigured } from "@/lib/redis";
 import { sendTodayReservationReminders } from "@/lib/reservation-reminder-sms";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET?.trim();
   if (secret) {
     const header = request.headers.get("authorization") ?? "";
-    if (header !== `Bearer ${secret}`) {
+    if (!timingSafeStringEqual(header, `Bearer ${secret}`)) {
       return NextResponse.json({ ok: false }, { status: 401 });
     }
   }

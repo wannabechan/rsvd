@@ -6,9 +6,13 @@ import {
   PHONE_OTP_COOKIE,
   phoneOtpCookieOptions,
 } from "@/lib/phone-otp";
+import { getRedis, isRedisConfigured } from "@/lib/redis";
 import { requireSessionUser } from "@/lib/session";
 import { isSmsConfigured, sendPhoneVerificationCode } from "@/lib/sms-send";
 import { isUserStoreConfigured } from "@/lib/user-store";
+
+const PHONE_OTP_REQUEST_MAX = 10;
+const PHONE_OTP_REQUEST_WINDOW_SECONDS = 10 * 60;
 
 export async function POST(request: Request) {
   try {
@@ -32,6 +36,21 @@ export async function POST(request: Request) {
         { ok: false, error: "올바른 휴대폰 번호를 입력해 주세요." },
         { status: 400 },
       );
+    }
+
+    if (isRedisConfigured()) {
+      const redis = getRedis();
+      const rateKey = `rsvd:otp-req:phone:${phone}`;
+      const count = await redis.incr(rateKey);
+      if (count === 1) {
+        await redis.expire(rateKey, PHONE_OTP_REQUEST_WINDOW_SECONDS);
+      }
+      if (count > PHONE_OTP_REQUEST_MAX) {
+        return NextResponse.json(
+          { ok: false, error: "인증 문자 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+          { status: 429 },
+        );
+      }
     }
 
     const code = generatePhoneCode();

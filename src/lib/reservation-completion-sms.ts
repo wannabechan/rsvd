@@ -57,7 +57,7 @@ async function deliverReservationSms(input: {
   }
 }
 
-export async function sendReservationCompletedNotices(input: {
+type ReservationNoticeInput = {
   guestEmail: string;
   ownerEmail: string;
   /** Number saved on the reservation itself, used when the profile has none. */
@@ -67,8 +67,25 @@ export async function sendReservationCompletedNotices(input: {
   dateKey: string | null | undefined;
   time: string | null | undefined;
   partySize: number | null | undefined;
-}): Promise<void> {
-  const facts = {
+};
+
+type ReservationSmsFacts = {
+  spaceName: string;
+  guestNickname: string;
+  dateKey: string | null | undefined;
+  time: string | null | undefined;
+  partySize: number | null | undefined;
+};
+
+async function sendReservationDualNotices(
+  input: ReservationNoticeInput,
+  config: {
+    title: string;
+    guestBody: (facts: ReservationSmsFacts) => string;
+    ownerBody: (facts: ReservationSmsFacts) => string;
+  },
+): Promise<void> {
+  const facts: ReservationSmsFacts = {
     spaceName: input.spaceName,
     guestNickname: input.guestNickname,
     dateKey: input.dateKey,
@@ -85,57 +102,36 @@ export async function sendReservationCompletedNotices(input: {
   await Promise.all([
     deliverReservationSms({
       phone: guestPhone,
-      body: guestReservationCompletedSms(facts),
-      title: LMS_TITLE_COMPLETED,
+      body: config.guestBody(facts),
+      title: config.title,
       who: "guest",
     }),
     deliverReservationSms({
       phone: ownerPhone,
-      body: ownerReservationCompletedSms(facts),
-      title: LMS_TITLE_COMPLETED,
+      body: config.ownerBody(facts),
+      title: config.title,
       who: "owner",
     }),
   ]);
 }
 
-/** Reservation cancel confirmed — text the guest and the store owner. */
-export async function sendReservationCancelledNotices(input: {
-  guestEmail: string;
-  ownerEmail: string;
-  /** Number saved on the reservation itself, used when the profile has none. */
-  guestContactPhone?: string | null;
-  spaceName: string;
-  guestNickname: string;
-  dateKey: string | null | undefined;
-  time: string | null | undefined;
-  partySize: number | null | undefined;
-}): Promise<void> {
-  const facts = {
-    spaceName: input.spaceName,
-    guestNickname: input.guestNickname,
-    dateKey: input.dateKey,
-    time: input.time,
-    partySize: input.partySize,
-  };
-  const [guestProfilePhone, ownerPhone] = await Promise.all([
-    savedProfilePhone(input.guestEmail),
-    savedProfilePhone(input.ownerEmail),
-  ]);
-  const guestPhone =
-    guestProfilePhone ?? reservationSmsPhoneOrNull(input.guestContactPhone);
+export async function sendReservationCompletedNotices(
+  input: ReservationNoticeInput,
+): Promise<void> {
+  await sendReservationDualNotices(input, {
+    title: LMS_TITLE_COMPLETED,
+    guestBody: guestReservationCompletedSms,
+    ownerBody: ownerReservationCompletedSms,
+  });
+}
 
-  await Promise.all([
-    deliverReservationSms({
-      phone: guestPhone,
-      body: guestReservationCancelledSms(facts),
-      title: LMS_TITLE_CANCELLED,
-      who: "guest",
-    }),
-    deliverReservationSms({
-      phone: ownerPhone,
-      body: ownerReservationCancelledSms(facts),
-      title: LMS_TITLE_CANCELLED,
-      who: "owner",
-    }),
-  ]);
+/** Reservation cancel confirmed — text the guest and the store owner. */
+export async function sendReservationCancelledNotices(
+  input: ReservationNoticeInput,
+): Promise<void> {
+  await sendReservationDualNotices(input, {
+    title: LMS_TITLE_CANCELLED,
+    guestBody: guestReservationCancelledSms,
+    ownerBody: ownerReservationCancelledSms,
+  });
 }

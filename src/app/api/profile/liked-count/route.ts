@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listPublicSpaces } from "@/lib/admin-catalog";
+import { countLikedPublicSpaces } from "@/lib/admin-catalog";
 import { isUserStoreConfigured } from "@/lib/user-store";
 import { requireSessionUser } from "@/lib/session";
 
@@ -18,10 +18,7 @@ export async function GET() {
       return auth.response;
     }
 
-    const spaces = await listPublicSpaces(auth.email);
-    const likedCount = spaces.filter(
-      (space) => space.likedByCurrentUser,
-    ).length;
+    const likedCount = await countLikedPublicSpaces(auth.email);
 
     return NextResponse.json({ ok: true, likedCount });
   } catch (error) {

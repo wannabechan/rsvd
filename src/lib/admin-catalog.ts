@@ -176,17 +176,34 @@ export async function ensureAdminCatalogSeeded(): Promise<void> {
 
   const run = (async () => {
     const redis = getRedis();
-    const seeded = await redis.get<string>(SEEDED_KEY);
+    // Fast path: check all one-shot seed/repair markers in a single MGET.
+    const markers = (await redis.mget(
+      SEEDED_KEY,
+      HOURS_CLEARED_KEY,
+      IMAGES_STORED_KEY,
+      INVITE_FIELDS_KEY,
+      PUBLIC_IDS_KEY,
+      OWNER_SELF_LIKE_REPAIR_KEY,
+      SAMPLE_SPACE_REMOVED_KEY,
+    )) as Array<string | null>;
+    if (markers.every(Boolean)) {
+      adminCatalogSeededSettled = true;
+      return;
+    }
+
+    const seeded = markers[0];
     if (seeded) {
       await Promise.all([
-        ensureWeeklyHoursCleared(),
-        ensureSpaceImagesStored(),
-        ensureSpaceInviteFields(),
-        ensureSpacePublicIds(),
-        ensureOwnerSelfLikesCleared(),
+        markers[1] ? Promise.resolve() : ensureWeeklyHoursCleared(),
+        markers[2] ? Promise.resolve() : ensureSpaceImagesStored(),
+        markers[3] ? Promise.resolve() : ensureSpaceInviteFields(),
+        markers[4] ? Promise.resolve() : ensureSpacePublicIds(),
+        markers[5] ? Promise.resolve() : ensureOwnerSelfLikesCleared(),
       ]);
       // Sequential: rewrites SPACES_KEY, so it must not race the repairs above.
-      await ensureRemovedSampleSpaceDeleted();
+      if (!markers[6]) {
+        await ensureRemovedSampleSpaceDeleted();
+      }
       adminCatalogSeededSettled = true;
       return;
     }
@@ -1847,6 +1864,34 @@ export async function removeCatalogSpaceLike(
   });
   const saved = await persistSpaceIfChanged(space, next);
   return publicItemForViewer(saved, normalizedEmail);
+}
+
+/**
+ * Count active stores the viewer has registered as 단골 (excludes own stores).
+ * Skips avatar MGET and SpaceItem serialization used by listPublicSpaces.
+ */
+export async function countLikedPublicSpaces(
+  viewerEmail: string,
+): Promise<number> {
+  const normalized = normalizeEmail(viewerEmail);
+  const viewerId = normalized ? userIdFromEmail(normalized) : "";
+  if (!viewerId) {
+    return 0;
+  }
+  const spaces = await listCatalogSpaces();
+  let count = 0;
+  for (const space of spaces) {
+    if (space.active !== true) {
+      continue;
+    }
+    if (normalizeEmail(space.adminEmail) === normalized) {
+      continue;
+    }
+    if (normalizeRegularMembers(space).some((m) => m.userId === viewerId)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[]> {

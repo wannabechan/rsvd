@@ -74,8 +74,7 @@ async function SpaceDetailContent({
   params: Promise<{ id: string }>;
 }) {
   await connection();
-  const { id } = await params;
-  const session = await readSessionEmail();
+  const [{ id }, session] = await Promise.all([params, readSessionEmail()]);
   const space = await getPublicSpaceById(id, session.ok ? session.email : undefined);
 
   if (!space) {
