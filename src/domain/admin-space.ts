@@ -846,7 +846,12 @@ export function normalizeWeeklyHoursInput(
     if (raw === undefined) {
       continue;
     }
-    const slots = parseWeeklyHourSlots(raw);
+    // Accept either a schedule object ({ slots }) or a bare slots array.
+    const slotSource =
+      raw && typeof raw === "object" && "slots" in raw
+        ? (raw as { slots?: unknown }).slots
+        : raw;
+    const slots = parseWeeklyHourSlots(slotSource);
     if (!slots) {
       return null;
     }
