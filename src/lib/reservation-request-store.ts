@@ -96,6 +96,11 @@ import {
   listCatalogUsersSnapshot,
 } from "@/lib/admin-catalog";
 import {
+  removeReservationFromCalendar,
+  runAfterResponse,
+  syncApprovedReservationToCalendar,
+} from "@/lib/google-calendar";
+import {
   sendReservationCancelledNotices,
   sendReservationCompletedNotices,
 } from "@/lib/reservation-completion-sms";
@@ -1565,6 +1570,17 @@ export async function applyGuestReservationCancelFlowStep(input: {
       time,
       partySize: authz.record.thread.selectedPartySize,
     });
+    // 구글캘린더 연동: the cancelled visit leaves the owner's calendar.
+    const cancelledRecordId = updated.id;
+    const cancelledAdminEmail = authz.adminEmail;
+    runAfterResponse(() =>
+      removeReservationFromCalendar({
+        adminEmail: cancelledAdminEmail,
+        recordId: cancelledRecordId,
+        dateKey,
+        time,
+      }),
+    );
     return updated;
   }
 
@@ -2077,6 +2093,20 @@ export async function setReservationOwnerDecision(input: {
       time: thread.selectedTime,
       partySize: thread.selectedPartySize,
     });
+    // 구글캘린더 연동: put the approved visit on the owner's calendar.
+    if (thread.selectedDate && thread.selectedTime) {
+      const calendarInput = {
+        adminEmail,
+        recordId: updated.id,
+        spaceName: updated.spaceName,
+        guestNickname:
+          thread.applicantNickname || record.guestNickname || "회원",
+        dateKey: thread.selectedDate,
+        time: thread.selectedTime,
+        partySize: thread.selectedPartySize,
+      };
+      runAfterResponse(() => syncApprovedReservationToCalendar(calendarInput));
+    }
   }
   return updated;
 }

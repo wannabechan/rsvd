@@ -8,6 +8,7 @@ import { UserAvatar } from "@/components/auth/user-avatar";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
+import { GoogleCalendarSection } from "@/components/profile/google-calendar-section";
 import { InterestRegionPickerModal } from "@/components/profile/interest-region-picker-modal";
 import { PhoneVerifyModal } from "@/components/profile/phone-verify-modal";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
@@ -439,6 +440,8 @@ export default function ProfilePage() {
         </h2>
         <p className="mt-2 text-sm text-rsvd-text-muted">{user.email}</p>
       </section>
+
+      <GoogleCalendarSection />
 
       {error ? (
         <p className="mt-4 text-sm text-rsvd-danger" role="alert">
