@@ -19,12 +19,21 @@ import { isAdminPath, routes } from "@/lib/routes";
 import { useVisualViewportFrame } from "@/lib/use-visual-viewport-frame";
 import { useReturnGuard } from "./use-return-guard";
 
-export function SiteShell({ children }: { children: ReactNode }) {
+/**
+ * Renders nothing. `useReturnGuard` reads `usePathname()`, which must sit
+ * inside a `<Suspense>` boundary or it blocks prerendering of every route.
+ */
+function ReturnGuard() {
   useReturnGuard();
+  return null;
+}
+
+export function SiteShell({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
       <LoginBootProvider>
         <Suspense fallback={<div className="min-h-dvh w-full bg-rsvd-bg" />}>
+          <ReturnGuard />
           <ChromeBodyNavProvider>
             <ShellByPath>{children}</ShellByPath>
             <ChromeBodyNavOverlay />
