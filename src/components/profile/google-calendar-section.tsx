@@ -125,7 +125,7 @@ export function GoogleCalendarSection() {
 
   return (
     <section className="mt-8" aria-labelledby="profile-google-calendar-heading">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-baseline gap-2">
         <h2
           id="profile-google-calendar-heading"
           className="text-sm font-medium text-rsvd-text"
@@ -135,7 +135,7 @@ export function GoogleCalendarSection() {
         <button
           type="button"
           onClick={() => setGuideOpen(true)}
-          className="px-0 text-right text-xs font-normal text-rsvd-text-muted"
+          className="text-xs font-normal text-rsvd-text-muted"
         >
           {GOOGLE_CALENDAR_GUIDE_LABEL}
         </button>

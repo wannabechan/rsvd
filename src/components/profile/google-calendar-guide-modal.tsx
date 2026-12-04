@@ -60,7 +60,7 @@ export function GoogleCalendarGuideModal({
                 <p className="font-medium">
                   {index + 1}. {step.title}
                 </p>
-                <p className="mt-1 leading-relaxed text-rsvd-text-muted">
+                <p className="mt-1 whitespace-pre-line leading-relaxed text-rsvd-text-muted">
                   {step.body}
                 </p>
                 {index === 2 ? (
