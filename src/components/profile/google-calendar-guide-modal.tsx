@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  GOOGLE_CALENDAR_GUIDE_NOTES,
   GOOGLE_CALENDAR_GUIDE_STEPS,
   GOOGLE_CALENDAR_GUIDE_TITLE,
 } from "@/domain/google-calendar";
@@ -67,7 +66,7 @@ export function GoogleCalendarGuideModal({
                 {index === 2 ? (
                   <div className="mt-2 rounded-2xl border border-rsvd-border bg-rsvd-bg px-3 py-2.5">
                     <p className="text-xs text-rsvd-text-muted">
-                      rsvd. 서비스 계정 이메일
+                      rsvd. 캘린더 서비스 계정 이메일
                     </p>
                     {serviceAccountEmail ? (
                       <div className="mt-1 flex items-center gap-2">
@@ -95,18 +94,12 @@ export function GoogleCalendarGuideModal({
               </li>
             ))}
           </ol>
-
-          <ul className="mt-5 space-y-1.5 border-t border-rsvd-border pt-4 text-xs leading-relaxed text-rsvd-text-muted">
-            {GOOGLE_CALENDAR_GUIDE_NOTES.map((note) => (
-              <li key={note}>• {note}</li>
-            ))}
-          </ul>
         </div>
 
         <button
           type="button"
           onClick={onClose}
-          className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+          className="mt-4 inline-flex h-11 w-full shrink-0 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
         >
           확인
         </button>
