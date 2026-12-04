@@ -41,53 +41,59 @@ export function CandidateInviteLanding({ token }: CandidateInviteLandingProps) {
     startedRef.current = true;
 
     void (async () => {
-      // Pin first (works logged out) so login can outlast the 2-minute QR.
-      const scan = await scanCandidateInvite(token);
-      if (!scan.ok) {
-        setNotice(candidateInviteNoticeForOutcome("expired"));
-        return;
-      }
-
-      if (!isLoggedIn) {
-        saveAuthIntent({ type: "path", path: routes.candidateInvite(token) });
-        router.replace(routes.login);
-        return;
-      }
-
-      const claim = await claimCandidateInviteRequest(token);
-      const outcome: CandidateInviteClaimOutcome = claim.ok
-        ? claim.outcome
-        : "expired";
-
-      if (outcome === "claimed") {
-        // The claim verified the account server-side; make sure the local
-        // profile reflects it before moving on, or the owner screens stall
-        // on their loading state. Each attempt is timeboxed so a stalled
-        // request cannot hold the loading screen forever.
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-          const refreshed = await Promise.race([
-            refreshProfile(),
-            new Promise<never>((_, reject) =>
-              setTimeout(
-                () => reject(new Error("profile refresh timeout")),
-                5_000,
-              ),
-            ),
-          ]).catch(() => ({
-            ok: false as const,
-            error: "프로필 확인에 실패했습니다.",
-          }));
-          if (refreshed.ok && refreshed.user.ownerVerified) {
-            break;
-          }
-          if (attempt < 2) {
-            await new Promise((resolve) => setTimeout(resolve, 300));
-          }
+      try {
+        // Pin first (works logged out) so login can outlast the 2-minute QR.
+        const scan = await scanCandidateInvite(token);
+        if (!scan.ok) {
+          setNotice(candidateInviteNoticeForOutcome("expired"));
+          return;
         }
-        router.replace(routes.owner);
-        return;
+
+        if (!isLoggedIn) {
+          saveAuthIntent({ type: "path", path: routes.candidateInvite(token) });
+          router.replace(routes.login);
+          return;
+        }
+
+        const claim = await claimCandidateInviteRequest(token);
+        const outcome: CandidateInviteClaimOutcome = claim.ok
+          ? claim.outcome
+          : "expired";
+
+        if (outcome === "claimed") {
+          // The claim verified the account server-side; make sure the local
+          // profile reflects it before moving on, or the owner screens stall
+          // on their loading state. Each attempt is timeboxed so a stalled
+          // request cannot hold the loading screen forever.
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const refreshed = await Promise.race([
+              refreshProfile(),
+              new Promise<never>((_, reject) =>
+                setTimeout(
+                  () => reject(new Error("profile refresh timeout")),
+                  1_500,
+                ),
+              ),
+            ]).catch(() => ({
+              ok: false as const,
+              error: "프로필 확인에 실패했습니다.",
+            }));
+            if (refreshed.ok && refreshed.user.ownerVerified) {
+              break;
+            }
+            if (attempt < 2) {
+              await new Promise((resolve) => setTimeout(resolve, 200));
+            }
+          }
+          router.replace(routes.owner);
+          return;
+        }
+
+        setNotice(candidateInviteNoticeForOutcome(outcome));
+      } catch {
+        // Never leave the owner staring at an endless loading screen.
+        setNotice(candidateInviteNoticeForOutcome("expired"));
       }
-      setNotice(candidateInviteNoticeForOutcome(outcome));
     })();
   }, [isReady, isLoggedIn, token, router, refreshProfile]);
 

@@ -10,6 +10,8 @@ async function postJson<T>(
   url: string,
   body: unknown,
   failure: string,
+  /** Fail fast: the QR flow must settle within seconds, not hang. */
+  timeoutMs = 10_000,
 ): Promise<ApiResult<T>> {
   try {
     const response = await fetch(url, {
@@ -19,7 +21,7 @@ async function postJson<T>(
       cache: "no-store",
       // Bound the request so a stalled network never leaves the caller
       // hanging on a loading screen with no way out.
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(body ?? {}),
     });
     return (await response.json()) as ApiResult<T>;
@@ -47,6 +49,7 @@ export function scanCandidateInvite(
     "/api/space-candidates/invite-scan",
     { token },
     "QR 코드를 확인하지 못했습니다.",
+    3_000,
   );
 }
 
@@ -58,5 +61,6 @@ export function claimCandidateInviteRequest(
     "/api/space-candidates/invite-claim",
     { token },
     "초대를 처리하지 못했습니다.",
+    4_000,
   );
 }
