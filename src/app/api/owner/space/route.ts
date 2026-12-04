@@ -14,6 +14,7 @@ import {
   asTrimmedStringArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
+import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
@@ -72,6 +73,7 @@ export async function PUT(request: Request) {
 
     const body = (await request.json()) as Partial<AdminSpaceEditableFields> & {
       id?: string;
+      businessRegistration?: unknown;
     };
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
@@ -132,6 +134,20 @@ export async function PUT(request: Request) {
         { status: 400 },
       );
     }
+
+    // 사업자등록증: unchanged stored values pass; new/changed need a proof.
+    const businessRegistration = resolveSpaceBusinessRegistration(
+      body,
+      byId.businessRegistration,
+      auth.email,
+    );
+    if (!businessRegistration.ok) {
+      return NextResponse.json(
+        { ok: false, error: businessRegistration.error },
+        { status: 400 },
+      );
+    }
+    fields.businessRegistration = businessRegistration.value;
 
     try {
       const space = await updateCatalogSpace(owned.id, fields);

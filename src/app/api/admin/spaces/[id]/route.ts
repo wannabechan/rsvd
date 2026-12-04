@@ -11,6 +11,7 @@ import {
   asTrimmedStringArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
+import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
@@ -77,6 +78,21 @@ export async function PUT(request: Request, context: RouteContext) {
 
     try {
       const before = await getCatalogSpaceById(id);
+
+      // 사업자등록증: unchanged stored values pass; new/changed need a proof.
+      const businessRegistration = resolveSpaceBusinessRegistration(
+        body,
+        before?.businessRegistration,
+        auth.email,
+      );
+      if (!businessRegistration.ok) {
+        return NextResponse.json(
+          { ok: false, error: businessRegistration.error },
+          { status: 400 },
+        );
+      }
+      fields.businessRegistration = businessRegistration.value;
+
       const space = await updateCatalogSpace(id, fields);
       if (!space) {
         return NextResponse.json(

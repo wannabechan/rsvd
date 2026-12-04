@@ -19,7 +19,15 @@ import {
   type AdminSpace,
   type AdminSpaceRequiredFieldKey,
 } from "@/domain/admin-space";
+import { BusinessRegistrationField } from "@/components/space/business-registration-field";
+import {
+  businessRegistrationFormFromStored,
+  businessRegistrationPayload,
+  businessRegistrationSaveError,
+} from "@/domain/business-registration";
 import { routes } from "@/lib/routes";
+
+const BUSINESS_REGISTRATION_DOM_ID = "space-field-businessRegistration";
 
 type AdminSpaceEditFormProps = {
   mode: "create" | "edit";
@@ -58,6 +66,11 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
   const [active, setActive] = useState(space.active);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // 사업자등록증: stored values open as 확인 완료; edits need a new check.
+  const [businessForm, setBusinessForm] = useState(() =>
+    businessRegistrationFormFromStored(space.businessRegistration),
+  );
+  const [businessError, setBusinessError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const lockAdminEmail = Boolean(space.createdFromCandidate);
@@ -96,7 +109,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
 
   function showRequiredFieldErrors(): boolean {
     const missing = adminSpaceMissingRequiredFields(requiredFieldValues());
-    if (missing.length === 0) {
+    const businessMessage = businessRegistrationSaveError(
+      businessForm,
+      ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
+    );
+    setBusinessError(businessMessage);
+    if (missing.length === 0 && !businessMessage) {
       setFieldErrors({});
       return false;
     }
@@ -105,9 +123,18 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
       next[key] = ADMIN_SPACE_REQUIRED_FIELD_MESSAGE;
     }
     setFieldErrors(next);
+    // 사업자등록증 sits right below 주소 in the form.
+    const aboveBusiness = missing.find(
+      (key) => key === "name" || key === "address",
+    );
+    const firstId = aboveBusiness
+      ? fieldDomId(aboveBusiness)
+      : businessMessage
+        ? BUSINESS_REGISTRATION_DOM_ID
+        : fieldDomId(missing[0]);
     window.requestAnimationFrame(() => {
       document
-        .getElementById(fieldDomId(missing[0]))
+        .getElementById(firstId)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
     return true;
@@ -126,6 +153,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
         addressDetail,
         contact,
         adminEmail,
+        businessRegistration: businessRegistrationPayload(businessForm),
         notices: noticesText,
         heroImage: heroImages[0] ?? "",
         menuImages,
@@ -222,6 +250,16 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
             </p>
           ) : null}
         </div>
+
+        <BusinessRegistrationField
+          id={BUSINESS_REGISTRATION_DOM_ID}
+          state={businessForm}
+          error={businessError ?? undefined}
+          onChange={(next) => {
+            setBusinessError(null);
+            setBusinessForm(next);
+          }}
+        />
 
         <div className="grid gap-5 sm:grid-cols-2">
           <Field

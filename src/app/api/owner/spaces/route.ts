@@ -21,6 +21,7 @@ import {
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
 import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
+import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
 import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
@@ -108,6 +109,20 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+
+    // 사업자등록증: must carry a fresh 국세청 진위확인 proof.
+    const businessRegistration = resolveSpaceBusinessRegistration(
+      body,
+      null,
+      auth.email,
+    );
+    if (!businessRegistration.ok) {
+      return NextResponse.json(
+        { ok: false, error: businessRegistration.error },
+        { status: 400 },
+      );
+    }
+    fields.businessRegistration = businessRegistration.value;
 
     // 2nd+ store: stored invite id = first store's id + 5-digit sequence.
     // (Newest first, so the last row is the owner's original store.)

@@ -17,6 +17,7 @@ import {
   asTrimmedStringArray,
 } from "@/lib/admin-space-request";
 import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
+import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
@@ -60,6 +61,20 @@ export async function POST(request: Request) {
       maxPartySize: Math.max(1, asNonNegInt(body.maxPartySize, 6)),
       active: body.active !== false,
     };
+
+    // 사업자등록증: must carry a fresh 국세청 진위확인 proof.
+    const businessRegistration = resolveSpaceBusinessRegistration(
+      body,
+      null,
+      auth.email,
+    );
+    if (!businessRegistration.ok) {
+      return NextResponse.json(
+        { ok: false, error: businessRegistration.error },
+        { status: 400 },
+      );
+    }
+    fields.businessRegistration = businessRegistration.value;
 
     // Admin-registered stores get a sequential adminregisterNNNNN id.
     const allSpaces = await listCatalogSpaces();

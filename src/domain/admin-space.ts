@@ -3,6 +3,7 @@
  * Keep free of React/Next/DOM.
  */
 
+import type { BusinessRegistration } from "@/domain/business-registration";
 import type { SpaceRegularMember } from "@/domain/space";
 
 export const WEEKDAY_KEYS = [
@@ -86,6 +87,11 @@ export type AdminSpace = {
    * owner's own profile image.
    */
   profileImage?: string;
+  /**
+   * 사업자등록증 — saved only after 국세청 진위확인 passed.
+   * Absent on stores created before this field existed.
+   */
+  businessRegistration?: BusinessRegistration;
   menuImages: string[];
   otherImages: string[];
   /** 예약여유일 */

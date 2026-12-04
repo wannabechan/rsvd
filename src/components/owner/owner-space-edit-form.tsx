@@ -25,8 +25,17 @@ import {
   type WeekdayKey,
   type WeekdaySchedule,
 } from "@/domain/admin-space";
+import { BusinessRegistrationField } from "@/components/space/business-registration-field";
+import {
+  businessRegistrationFormFromStored,
+  businessRegistrationPayload,
+  businessRegistrationSaveError,
+  emptyBusinessRegistrationForm,
+} from "@/domain/business-registration";
 import { prepareAvatarWebp } from "@/lib/prepare-avatar-image";
 import { routes } from "@/lib/routes";
+
+const BUSINESS_REGISTRATION_DOM_ID = "owner-space-field-businessRegistration";
 
 const PROFILE_IMAGE_BUTTON =
   "inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border px-4 text-sm font-medium transition disabled:border-rsvd-disabled-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg";
@@ -162,6 +171,11 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
   const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // 사업자등록증: verification lives only in this page state until 저장.
+  const [businessForm, setBusinessForm] = useState(
+    emptyBusinessRegistrationForm,
+  );
+  const [businessError, setBusinessError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   // 내 매장 전체 (최근 등록순). 첫 행 = "이전 매장 정보 복사" 대상.
@@ -254,6 +268,8 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
     setActive(true);
     setError(null);
     setFieldErrors({});
+    setBusinessForm(emptyBusinessRegistrationForm());
+    setBusinessError(null);
     setCopiedWeeklyHours(null);
     setConfirmOpen(false);
   }, [isNew, pathname, user?.email]);
@@ -303,6 +319,10 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
         const snap = snapshotFromSpace(data.space);
         setSpaceId(data.space.id);
         applySnapshot(snap, setters);
+        // Stored values were verified when saved → open as 확인 완료.
+        setBusinessForm(
+          businessRegistrationFormFromStored(data.space.businessRegistration),
+        );
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -451,17 +471,31 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
       next.minPartySize = "최소 인원은 최대 인원보다 클 수 없습니다.";
       next.maxPartySize = "최대 인원은 최소 인원보다 작을 수 없습니다.";
     }
-    if (Object.keys(next).length === 0) {
+    const businessMessage = businessRegistrationSaveError(
+      businessForm,
+      ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
+    );
+    setBusinessError(businessMessage);
+    if (Object.keys(next).length === 0 && !businessMessage) {
       setFieldErrors({});
       return false;
     }
     setFieldErrors(next);
-    const firstKey =
-      missing[0] ??
-      ("minPartySize" in next ? "minPartySize" : "maxPartySize");
+    // 사업자등록증 sits right below 주소 in the form.
+    const aboveBusiness = missing.find(
+      (key) => key === "name" || key === "address",
+    );
+    const firstId = aboveBusiness
+      ? fieldDomId(aboveBusiness)
+      : businessMessage
+        ? BUSINESS_REGISTRATION_DOM_ID
+        : fieldDomId(
+            missing[0] ??
+              ("minPartySize" in next ? "minPartySize" : "maxPartySize"),
+          );
     window.requestAnimationFrame(() => {
       document
-        .getElementById(fieldDomId(firstKey))
+        .getElementById(firstId)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
     return true;
@@ -521,6 +555,7 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
           addressDetail,
           contact,
           adminEmail,
+          businessRegistration: businessRegistrationPayload(businessForm),
           notices: noticesText,
           profileImage,
           heroImage: heroImages[0] ?? "",
@@ -688,6 +723,16 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
           </p>
         ) : null}
       </div>
+
+      <BusinessRegistrationField
+        id={BUSINESS_REGISTRATION_DOM_ID}
+        state={businessForm}
+        error={businessError ?? undefined}
+        onChange={(next) => {
+          setBusinessError(null);
+          setBusinessForm(next);
+        }}
+      />
 
       <Field
         id={fieldDomId("contact")}

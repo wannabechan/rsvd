@@ -43,6 +43,7 @@ import {
   userIdFromEmail,
 } from "@/domain/auth";
 import { candidateHandlesMatch } from "@/domain/admin-space-candidate";
+import type { BusinessRegistration } from "@/domain/business-registration";
 import {
   createSpaceId,
   isSpacePublicId,
@@ -956,6 +957,8 @@ export type AdminSpaceEditableFields = Pick<
 > & {
   /** Optional: omit to keep the stored 매장 프로필 이미지. */
   profileImage?: string;
+  /** Already-verified 사업자등록증 (resolveBusinessRegistrationForSave). */
+  businessRegistration?: BusinessRegistration;
 };
 
 function normalizeImageFields(
