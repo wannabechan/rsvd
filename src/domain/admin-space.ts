@@ -175,6 +175,17 @@ export type AdminSpaceRequiredFieldKey =
 
 export const ADMIN_SPACE_REQUIRED_FIELD_MESSAGE = "필수 입력 사항입니다.";
 
+/** Same-account duplicate store name at save time. */
+export const ADMIN_SPACE_DUPLICATE_NAME_MESSAGE = "이미 등록된 매장 명칭입니다.";
+
+/**
+ * Store-name comparison key: all whitespace removed + lowercased, so
+ * "우리 집 " and "우리집" count as the same name within one owner account.
+ */
+export function normalizeSpaceNameForCompare(name: string): string {
+  return name.replace(/\s+/g, "").toLowerCase();
+}
+
 export type AdminSpaceRequiredFieldValues = {
   name: string;
   address: string;

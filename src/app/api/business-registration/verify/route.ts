@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { isValidEmail, normalizeEmail } from "@/domain/auth";
 import {
   BUSINESS_REGISTRATION_INVALID_MESSAGE,
   BUSINESS_REGISTRATION_UNAVAILABLE_MESSAGE,
   isBusinessRegistrationShapeValid,
   normalizeBusinessRegistration,
 } from "@/domain/business-registration";
+import { resolveUserRole } from "@/lib/admin";
+import { isBusinessRegistrationHeldByOtherAccount } from "@/lib/admin-catalog";
 import {
   checkBusinessRegistrationWithNts,
   signBusinessRegistrationProof,
@@ -46,6 +49,18 @@ export async function POST(request: Request) {
 
     const body = (await request.json()) as Record<string, unknown>;
     const value = normalizeBusinessRegistration(body);
+    // Target store account for the duplicate check: the store's adminEmail.
+    // Admins may verify on behalf of an owner; owners always verify for
+    // themselves, so a client-supplied adminEmail cannot claim someone else's
+    // account. Falls back to the caller.
+    const requestedTarget =
+      typeof body.adminEmail === "string" ? normalizeEmail(body.adminEmail) : "";
+    const targetEmail =
+      resolveUserRole(auth.email) === "admin" &&
+      requestedTarget &&
+      isValidEmail(requestedTarget)
+        ? requestedTarget
+        : auth.email;
     if (!isBusinessRegistrationShapeValid(value)) {
       return NextResponse.json(
         { ok: false, reason: "invalid", error: BUSINESS_REGISTRATION_INVALID_MESSAGE },
@@ -72,6 +87,24 @@ export async function POST(request: Request) {
             },
             { status: 503 },
           );
+    }
+
+    // Same number reused by the target account's own stores is fine;
+    // a number already held by a different account reads as invalid.
+    if (
+      await isBusinessRegistrationHeldByOtherAccount(
+        value.registrationNumber,
+        targetEmail,
+      )
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "invalid",
+          error: BUSINESS_REGISTRATION_INVALID_MESSAGE,
+        },
+        { status: 422 },
+      );
     }
 
     return NextResponse.json(

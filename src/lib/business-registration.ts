@@ -33,6 +33,7 @@ type NtsValidateResponse = {
   status_code?: string;
   data?: Array<{
     valid?: string;
+    valid_msg?: string;
     status?: { b_stt_cd?: string } | null;
   }>;
 };
@@ -71,12 +72,20 @@ export async function checkBusinessRegistrationWithNts(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // The NTS spec requires the optional keys to be present as empty
+        // strings — omitting them makes valid details fail the match.
         body: JSON.stringify({
           businesses: [
             {
               b_no: value.registrationNumber,
               start_dt: value.openDate,
               p_nm: value.representativeName,
+              p_nm2: "",
+              b_nm: "",
+              corp_no: "",
+              b_sector: "",
+              b_type: "",
+              b_adr: "",
             },
           ],
         }),
@@ -86,6 +95,7 @@ export async function checkBusinessRegistrationWithNts(
     );
     // 4xx from malformed input is "invalid"; auth/quota/server trouble is not.
     if (response.status === 400 || response.status === 411) {
+      console.error("NTS validate rejected input", response.status);
       return { ok: false, reason: "invalid" };
     }
     if (!response.ok) {
@@ -95,9 +105,12 @@ export async function checkBusinessRegistrationWithNts(
     const body = (await response.json()) as NtsValidateResponse;
     const row = body.data?.[0];
     if (body.status_code !== "OK" || !row) {
+      console.error("NTS validate unexpected response", body.status_code);
       return { ok: false, reason: "unavailable" };
     }
     if (row.valid !== "01") {
+      // No personal data in the log — only the NTS verdict.
+      console.error("NTS validate mismatch", row.valid, row.valid_msg ?? "");
       return { ok: false, reason: "invalid" };
     }
     if (row.status?.b_stt_cd === NTS_STATUS_CLOSED) {

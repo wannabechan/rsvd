@@ -255,6 +255,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
           id={BUSINESS_REGISTRATION_DOM_ID}
           state={businessForm}
           error={businessError ?? undefined}
+          targetAdminEmail={adminEmail}
           onChange={(next) => {
             setBusinessError(null);
             setBusinessForm(next);

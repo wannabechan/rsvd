@@ -1,13 +1,17 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
+  ADMIN_SPACE_DUPLICATE_NAME_MESSAGE,
   adminSpaceRequiredFieldsError,
   adminSpaceRequiredFieldValuesFromEditable,
   nextAdminRegisterInviteHandle,
   SPACE_INVITE_CHANNEL_DEFAULT,
 } from "@/domain/admin-space";
+import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
 import {
   createCatalogSpace,
+  hasDuplicateSpaceName,
+  isBusinessRegistrationHeldByOtherAccount,
   listCatalogSpaces,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
@@ -76,6 +80,20 @@ export async function POST(request: Request) {
     }
     fields.businessRegistration = businessRegistration.value;
 
+    // Re-check at save against the store's account (adminEmail): another
+    // account may have claimed the number since the 정보 확인 step.
+    if (
+      await isBusinessRegistrationHeldByOtherAccount(
+        businessRegistration.value.registrationNumber,
+        fields.adminEmail,
+      )
+    ) {
+      return NextResponse.json(
+        { ok: false, error: BUSINESS_REGISTRATION_INVALID_MESSAGE },
+        { status: 400 },
+      );
+    }
+
     // Admin-registered stores get a sequential adminregisterNNNNN id.
     const allSpaces = await listCatalogSpaces();
     const inviteHandle = nextAdminRegisterInviteHandle(
@@ -98,6 +116,14 @@ export async function POST(request: Request) {
     if (fields.minPartySize > fields.maxPartySize) {
       return NextResponse.json(
         { ok: false, error: "최소 인원은 최대 인원보다 클 수 없습니다." },
+        { status: 400 },
+      );
+    }
+
+    // Same-account store names must stay unique (whitespace-insensitive).
+    if (await hasDuplicateSpaceName(fields.adminEmail, name)) {
+      return NextResponse.json(
+        { ok: false, error: ADMIN_SPACE_DUPLICATE_NAME_MESSAGE },
         { status: 400 },
       );
     }

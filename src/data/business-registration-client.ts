@@ -13,6 +13,7 @@ export type BusinessRegistrationVerifyResult =
 
 export async function verifyBusinessRegistration(
   value: BusinessRegistration,
+  options?: { adminEmail?: string },
 ): Promise<BusinessRegistrationVerifyResult> {
   try {
     const response = await fetch("/api/business-registration/verify", {
@@ -20,7 +21,11 @@ export async function verifyBusinessRegistration(
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       cache: "no-store",
-      body: JSON.stringify(value),
+      body: JSON.stringify(
+        options?.adminEmail
+          ? { ...value, adminEmail: options.adminEmail }
+          : value,
+      ),
     });
     return (await response.json()) as BusinessRegistrationVerifyResult;
   } catch {

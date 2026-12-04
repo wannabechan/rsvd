@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
+  ADMIN_SPACE_DUPLICATE_NAME_MESSAGE,
   adminSpaceRequiredFieldsError,
   adminSpaceRequiredFieldValuesFromEditable,
   inviteHandleFromSpaceName,
@@ -8,8 +9,11 @@ import {
   normalizeWeeklyHoursInput,
   SPACE_INVITE_CHANNEL_DEFAULT,
 } from "@/domain/admin-space";
+import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
 import {
   createCatalogSpace,
+  hasDuplicateSpaceName,
+  isBusinessRegistrationHeldByOtherAccount,
   listCatalogSpaces,
   listCatalogSpacesByAdminEmail,
   type AdminSpaceEditableFields,
@@ -124,6 +128,20 @@ export async function POST(request: Request) {
     }
     fields.businessRegistration = businessRegistration.value;
 
+    // Re-check at save: another account may have claimed the number since
+    // the 정보 확인 step.
+    if (
+      await isBusinessRegistrationHeldByOtherAccount(
+        businessRegistration.value.registrationNumber,
+        auth.email,
+      )
+    ) {
+      return NextResponse.json(
+        { ok: false, error: BUSINESS_REGISTRATION_INVALID_MESSAGE },
+        { status: 400 },
+      );
+    }
+
     // 2nd+ store: stored invite id = first store's id + 5-digit sequence.
     // (Newest first, so the last row is the owner's original store.)
     const owned = await listCatalogSpacesByAdminEmail(auth.email);
@@ -151,6 +169,14 @@ export async function POST(request: Request) {
     if (requiredError) {
       return NextResponse.json(
         { ok: false, error: requiredError },
+        { status: 400 },
+      );
+    }
+
+    // Same-account store names must stay unique (whitespace-insensitive).
+    if (await hasDuplicateSpaceName(auth.email, fields.name)) {
+      return NextResponse.json(
+        { ok: false, error: ADMIN_SPACE_DUPLICATE_NAME_MESSAGE },
         { status: 400 },
       );
     }

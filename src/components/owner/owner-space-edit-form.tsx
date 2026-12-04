@@ -728,6 +728,7 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
         id={BUSINESS_REGISTRATION_DOM_ID}
         state={businessForm}
         error={businessError ?? undefined}
+        targetAdminEmail={user?.email}
         onChange={(next) => {
           setBusinessError(null);
           setBusinessForm(next);

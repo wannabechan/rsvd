@@ -19,6 +19,7 @@ import {
   normalizeSpaceCreatedAt,
   SPACE_INVITE_CHANNEL_DEFAULT,
   SPACE_MENU_IMAGES_MAX,
+  normalizeSpaceNameForCompare,
   SPACE_OTHER_IMAGES_MAX,
   syncAdminSpaceStats,
   withCandidateApplicantAsLiker,
@@ -913,6 +914,65 @@ export async function listOwnerRegularEmails(
     }
   }
   return [...emails];
+}
+
+/**
+ * True when a *different* owner account already uses this business
+ * registration number. The same account may reuse its own number across
+ * stores. exceptSpaceId skips the store being edited (so reassigning it, or
+ * re-saving it, never trips on itself). Legacy spaces without a stored
+ * business registration never block anyone.
+ */
+export async function isBusinessRegistrationHeldByOtherAccount(
+  registrationNumber: string,
+  adminEmail: string,
+  exceptSpaceId?: string,
+): Promise<boolean> {
+  const number = (registrationNumber || "").replace(/\D/g, "");
+  const owner = normalizeEmail(adminEmail);
+  if (!number) {
+    return false;
+  }
+  const spaces = (await getRedis().get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  return spaces.some((space) => {
+    if (space.id === exceptSpaceId) {
+      return false;
+    }
+    const stored = space.businessRegistration;
+    if (!stored) {
+      return false;
+    }
+    const holder = normalizeEmail(space.adminEmail);
+    return (
+      Boolean(holder) &&
+      holder !== owner &&
+      (stored.registrationNumber || "").replace(/\D/g, "") === number
+    );
+  });
+}
+
+/**
+ * True when this owner account already has a store with the same name
+ * (comparison key from normalizeSpaceNameForCompare). exceptSpaceId skips
+ * the store being edited so keeping its own name always passes.
+ */
+export async function hasDuplicateSpaceName(
+  adminEmail: string,
+  name: string,
+  exceptSpaceId?: string,
+): Promise<boolean> {
+  const owner = normalizeEmail(adminEmail);
+  const key = normalizeSpaceNameForCompare(name);
+  if (!owner || !key) {
+    return false;
+  }
+  const spaces = (await getRedis().get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  return spaces.some(
+    (space) =>
+      space.id !== exceptSpaceId &&
+      normalizeEmail(space.adminEmail) === owner &&
+      normalizeSpaceNameForCompare(space.name || "") === key,
+  );
 }
 
 /** One owned space by id, or null when it is missing / not the owner's. */

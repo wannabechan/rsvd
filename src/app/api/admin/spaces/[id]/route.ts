@@ -1,7 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { ADMIN_SPACE_DUPLICATE_NAME_MESSAGE } from "@/domain/admin-space";
+import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
 import {
   getCatalogSpaceById,
+  hasDuplicateSpaceName,
+  isBusinessRegistrationHeldByOtherAccount,
   updateCatalogSpace,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
@@ -92,6 +96,29 @@ export async function PUT(request: Request, context: RouteContext) {
         );
       }
       fields.businessRegistration = businessRegistration.value;
+
+      // Re-check at save against the store's account (adminEmail): another
+      // account may have claimed the number since the 정보 확인 step.
+      if (
+        await isBusinessRegistrationHeldByOtherAccount(
+          businessRegistration.value.registrationNumber,
+          fields.adminEmail,
+          id,
+        )
+      ) {
+        return NextResponse.json(
+          { ok: false, error: BUSINESS_REGISTRATION_INVALID_MESSAGE },
+          { status: 400 },
+        );
+      }
+
+      // Renames must stay unique within the account (the store itself excluded).
+      if (await hasDuplicateSpaceName(fields.adminEmail, name, id)) {
+        return NextResponse.json(
+          { ok: false, error: ADMIN_SPACE_DUPLICATE_NAME_MESSAGE },
+          { status: 400 },
+        );
+      }
 
       const space = await updateCatalogSpace(id, fields);
       if (!space) {

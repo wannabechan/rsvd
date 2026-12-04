@@ -31,6 +31,11 @@ type BusinessRegistrationFieldProps = {
   onChange: (next: BusinessRegistrationFormState) => void;
   /** Save-time warning (required / not yet verified). */
   error?: string;
+  /**
+   * Target store account (adminEmail) for the cross-account duplicate check.
+   * Defaults to the signed-in account on the server.
+   */
+  targetAdminEmail?: string;
 };
 
 /**
@@ -43,6 +48,7 @@ export function BusinessRegistrationField({
   state,
   onChange,
   error,
+  targetAdminEmail,
 }: BusinessRegistrationFieldProps) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -82,7 +88,9 @@ export function BusinessRegistrationField({
       return;
     }
     setPending(true);
-    const result = await verifyBusinessRegistration(value);
+    const result = await verifyBusinessRegistration(value, {
+      adminEmail: targetAdminEmail,
+    });
     setPending(false);
     if (!result.ok) {
       setMessage(result.error || BUSINESS_REGISTRATION_INVALID_MESSAGE);
