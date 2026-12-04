@@ -4,7 +4,7 @@
  * reuse it.
  *
  * Model: the owner shares one Google calendar with the rsvd service account
- * (“일정 변경 권한”) and pastes its Calendar ID. Approved reservations become
+ * (“변경 후 모든 일정 세부정보 확인”) and pastes its Calendar ID. Approved reservations become
  * events there; a cancelled reservation removes its event.
  */
 
@@ -102,15 +102,15 @@ export const GOOGLE_CALENDAR_GUIDE_STEPS: readonly {
   },
   {
     title: "rsvd. 캘린더 서비스 계정 연결하기",
-    body: "‘공유 대상 항목에서 ‘사용자 및 그룹 추가’를 누르고, 이메일 입력란에 아래에 표시된 rsvd. 캘린더 서비스 계정 이메일을 입력합니다. 권한은 반드시 ‘변경(비공개 일정을 한가함/바쁨으로 보기)’으로 선택한 뒤 ‘보내기’를 누르세요. 읽기 권한만 주면 일정을 넣을 수 없습니다.",
+    body: "‘공유 대상 항목에서 ‘사용자 및 그룹 추가’를 누르고, 이메일 입력란에 아래에 표시된 rsvd. 캘린더 서비스 계정 이메일을 입력합니다. 권한은 반드시 ‘변경 후 모든 일정 세부정보 확인’으로 선택한 뒤 ‘보내기’를 누르세요. 읽기 권한만 주면 일정을 넣을 수 없습니다.",
   },
   {
     title: "캘린더 ID 복사하기",
     body: "같은 설정 화면을 아래로 내려 ‘캘린더 통합’ 항목에서 ‘캘린더 ID’를 복사합니다.",
   },
   {
-    title: "rsvd.에 붙여넣고 저장하기",
-    body: "복사한 캘린더 ID를 rsvd.at 웹사이트 내 정보 설정 화면 ‘구글캘린더 연동’ 입력란에 붙여넣고 ‘저장’을 누릅니다. 이제 준비가 완료되었습니다. 사장님 매장의 예약 일정을 내 구글 캘린더에서 바로 확인할 수 있습니다.\n",
+    title: "rsvd. 홈페이지에 저장하기",
+    body: "복사한 캘린더 ID를 rsvd. 웹사이트(rsvd.at)의 ‘내 정보 설정’ 화면 ‘구글캘린더 연동’ 입력란에 붙여넣고 ‘저장’을 누릅니다. 이제 준비가 완료되었습니다. 사장님 매장의 예약 일정을 내 구글 캘린더에서 바로 확인할 수 있습니다.\n",
   },
 ];
 

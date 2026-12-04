@@ -2,7 +2,7 @@
  * Google Calendar adapter for 구글캘린더 연동 (server only).
  *
  * Auth: a Google service account. Owners share their calendar with it
- * (“일정 변경 권한”) and give us the Calendar ID. No per-user OAuth.
+ * (“변경 후 모든 일정 세부정보 확인”) and give us the Calendar ID. No per-user OAuth.
  *
  * Env: GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON — the service-account key file
  * contents (needs `client_email` + `private_key`).
