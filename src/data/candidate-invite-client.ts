@@ -17,6 +17,9 @@ async function postJson<T>(
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       cache: "no-store",
+      // Bound the request so a stalled network never leaves the caller
+      // hanging on a loading screen with no way out.
+      signal: AbortSignal.timeout(10_000),
       body: JSON.stringify(body ?? {}),
     });
     return (await response.json()) as ApiResult<T>;

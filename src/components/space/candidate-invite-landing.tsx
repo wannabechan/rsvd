@@ -26,7 +26,7 @@ type CandidateInviteLandingProps = {
  * Where the owner lands after scanning the 단골집 등록 QR.
  * - logged out → login, then back here
  * - finished store exists → "rsvd. 패밀리" notice
- * - otherwise → 사장님 인증 + 매장 정보 입력 페이지
+ * - otherwise → 사장님 인증 후 사장님홈
  */
 export function CandidateInviteLanding({ token }: CandidateInviteLandingProps) {
   const router = useRouter();
@@ -61,10 +61,22 @@ export function CandidateInviteLanding({ token }: CandidateInviteLandingProps) {
 
       if (outcome === "claimed") {
         // The claim verified the account server-side; make sure the local
-        // profile reflects it before moving on, or the edit form mounts
-        // unverified and stalls on its loading state.
+        // profile reflects it before moving on, or the owner screens stall
+        // on their loading state. Each attempt is timeboxed so a stalled
+        // request cannot hold the loading screen forever.
         for (let attempt = 0; attempt < 3; attempt += 1) {
-          const refreshed = await refreshProfile();
+          const refreshed = await Promise.race([
+            refreshProfile(),
+            new Promise<never>((_, reject) =>
+              setTimeout(
+                () => reject(new Error("profile refresh timeout")),
+                5_000,
+              ),
+            ),
+          ]).catch(() => ({
+            ok: false as const,
+            error: "프로필 확인에 실패했습니다.",
+          }));
           if (refreshed.ok && refreshed.user.ownerVerified) {
             break;
           }
@@ -72,7 +84,7 @@ export function CandidateInviteLanding({ token }: CandidateInviteLandingProps) {
             await new Promise((resolve) => setTimeout(resolve, 300));
           }
         }
-        router.replace(routes.ownerEdit);
+        router.replace(routes.owner);
         return;
       }
       setNotice(candidateInviteNoticeForOutcome(outcome));
