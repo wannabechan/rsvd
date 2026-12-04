@@ -73,7 +73,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { bumpLoginBoot } = useLoginBoot();
-  const { user, isLoggedIn } = useAuth();
+  const { user, isLoggedIn, isReady } = useAuth();
   const { activeChat, endChat, startChat } = useReservationChat();
   const { headerEntering, completeHeaderEnter } = useProfileEnter();
   const { beginChromeBodyNav } = useChromeBodyNav();
@@ -628,6 +628,13 @@ export function SiteHeader() {
               </span>
               <UserAvatar user={user} />
             </Link>
+          ) : !isReady ? (
+            // Auth unresolved and nothing cached: hold the avatar footprint so
+            // the profile button doesn't jump the header when it arrives.
+            <span
+              aria-hidden="true"
+              className="inline-flex h-10 w-10 shrink-0 rounded-full bg-rsvd-tint"
+            />
           ) : (
             <button
               type="button"

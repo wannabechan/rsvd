@@ -87,7 +87,11 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  // Seed from the local cache so returning users paint the header with their
+  // profile button on the first frame. The cookie revalidation below still
+  // runs on mount and corrects any stale cache; `isReady` stays false until
+  // the server confirms, so gated pages never act on the cache.
+  const [user, setUser] = useState<AuthUser | null>(() => readStoredSession());
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
