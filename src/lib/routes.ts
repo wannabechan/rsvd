@@ -126,6 +126,65 @@ export function isSpaceDetailPath(pathname: string, spaceId: string): boolean {
   return pathname === routes.spaceDetail(spaceId);
 }
 
+/**
+ * Return-guard cancel destination for major info-edit pages: the same page
+ * the in-page 취소 button (or header leave, for profile info) goes to.
+ * Returns null outside those pages. Exception/hours *list* pages are views,
+ * not edit forms, and are intentionally excluded.
+ * - Owner store edit / new-store / hours editor → 사장님홈.
+ * - Owner exception (휴무일) form → 휴무일 목록.
+ * - Profile info (nickname/phone/interest regions) → 기본 홈.
+ * - Admin store edit / new-store / hours editor → 매장 목록.
+ * - Admin exception form → 해당 매장의 휴무일 목록.
+ */
+export function majorEditCancelPath(pathname: string): string | null {
+  if (
+    pathname === routes.ownerEdit ||
+    pathname === routes.ownerNewSpace ||
+    pathname === routes.ownerHours
+  ) {
+    return routes.owner;
+  }
+  if (pathname.startsWith(`${routes.ownerExceptions}/`)) {
+    return routes.ownerExceptions;
+  }
+  if (pathname === routes.profileInfo) {
+    return routes.spaceList;
+  }
+  if (
+    pathname === routes.adminSpaceNew ||
+    (pathname.startsWith(`${routes.adminSpaces}/`) && pathname.endsWith("/edit"))
+  ) {
+    return routes.adminSpaces;
+  }
+  const segments = pathname.split("/"); // ["", "admin", "spaces", id, ...rest]
+  const adminSpaceId = segments[3];
+  if (
+    segments[1] === "admin" &&
+    segments[2] === "spaces" &&
+    adminSpaceId &&
+    segments.length === 5 &&
+    segments[4] === "hours"
+  ) {
+    return routes.adminSpaces;
+  }
+  if (
+    segments[1] === "admin" &&
+    segments[2] === "spaces" &&
+    adminSpaceId &&
+    segments.length === 6 &&
+    segments[4] === "exceptions"
+  ) {
+    return routes.adminSpaceExceptions(adminSpaceId);
+  }
+  return null;
+}
+
+/** True for the default home the return guard sends people back to. */
+export function isHomePathname(pathname: string): boolean {
+  return pathname === routes.home || pathname === routes.spaceList;
+}
+
 /** True for `/space/:id` (not the list `/space`). */
 export function isSpaceDetailPathname(pathname: string): boolean {
   if (!pathname.startsWith(`${routes.spaceList}/`)) {

@@ -17,8 +17,10 @@ import {
 } from "@/components/reservation-chat/reservation-chat-context";
 import { isAdminPath, routes } from "@/lib/routes";
 import { useVisualViewportFrame } from "@/lib/use-visual-viewport-frame";
+import { useReturnGuard } from "./use-return-guard";
 
 export function SiteShell({ children }: { children: ReactNode }) {
+  useReturnGuard();
   return (
     <AuthProvider>
       <LoginBootProvider>
