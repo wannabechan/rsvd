@@ -55,10 +55,11 @@ export function parseSignedOtpCookie<T extends BaseOtpPayload>(
   cookieValue: string,
   messages: { invalid: string; expired: string },
 ): { ok: true; payload: T } | { ok: false; error: string } {
-  const [body, sig] = cookieValue.split(".");
-  if (!body || !sig) {
+  const parts = cookieValue.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
     return { ok: false, error: messages.invalid };
   }
+  const [body, sig] = parts;
 
   const expectedSig = signBody(body);
   const sigBuf = Buffer.from(sig);

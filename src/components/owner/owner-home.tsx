@@ -129,13 +129,7 @@ function usePhoneToneSymbol(src: string): string | null {
   return url;
 }
 
-function OwnerHomeSymbol({
-  src,
-  muted = false,
-}: {
-  src: string;
-  muted?: boolean;
-}) {
+function OwnerHomeSymbol({ src }: { src: string }) {
   const tinted = usePhoneToneSymbol(src);
   if (!tinted) {
     return null;
@@ -147,7 +141,7 @@ function OwnerHomeSymbol({
       alt=""
       width={800}
       height={800}
-      className={`h-[1.45rem] w-auto drop-shadow ${muted ? "" : "opacity-75"}`}
+      className="h-[1.45rem] w-auto drop-shadow opacity-75"
       draggable={false}
       aria-hidden="true"
     />
@@ -183,18 +177,9 @@ function OwnerHomeActions({
       <div className="flex items-center gap-2">
         {OWNER_HOME_ACTIONS.map(({ mode, icon, requiresComplete }) => {
           const label = OWNER_PAGE_MODE_LABEL[mode];
+          // Hidden until the store info is complete (no disabled placeholders).
           if (requiresComplete && !complete) {
-            return (
-              <button
-                key={mode}
-                type="button"
-                disabled
-                aria-label={`${label} (매장 정보를 먼저 작성하세요)`}
-                className={`${OWNER_HOME_ACTION_CLASS} opacity-40 disabled:opacity-40`}
-              >
-                <OwnerHomeSymbol src={icon} muted />
-              </button>
-            );
+            return null;
           }
           const href = ownerHrefForMode(mode, spaceId);
           return (
@@ -299,7 +284,10 @@ export function OwnerHome() {
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
-    if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
+    // Server decides owner session (403 → error shown); gating on the local
+    // ownerVerified flag would strand the home on "불러오는 중…" when the
+    // profile state lags behind a fresh verification.
+    if (!isReady || !isLoggedIn || !user?.email) {
       return;
     }
 
@@ -379,8 +367,7 @@ export function OwnerHome() {
         phoneHref=""
         showHomeLink={false}
         showPhone={false}
-        emptyClassName="bg-rsvd-disabled-bg"
-        emptyLogo
+        emptyClassName="bg-rsvd-disabled-text"
         topLeftActions={
           <OwnerHomeActions
             complete={view.complete}

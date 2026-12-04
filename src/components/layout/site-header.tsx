@@ -26,10 +26,6 @@ import { useReservationChat } from "@/components/reservation-chat/reservation-ch
 import { fetchReservationChatHeaderNotice } from "@/data/reservation-request-client";
 import { fetchProfileLikedCount } from "@/data/profile-liked-client";
 import {
-  isOwnerSpaceInfoComplete,
-  type AdminSpace,
-} from "@/domain/admin-space";
-import {
   labelForHeaderChatNotice,
   type HeaderChatNotice,
 } from "@/domain/header-chat-notices";
@@ -49,7 +45,6 @@ import {
   settingPathForMode,
 } from "@/lib/routes";
 
-const OWNER_LANDING_FETCH_MS = 1500;
 const CHAT_NOTICE_POLL_MS = 5_000;
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
@@ -99,7 +94,6 @@ export function SiteHeader() {
   const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
   // Hold destination mode during expand so route settle doesn't reselect mid-anim.
   const [ownerModeHold, setOwnerModeHold] = useState<string | null>(null);
-  const ownerLandingBusyRef = useRef(false);
   const animTimersRef = useRef<number[]>([]);
   // Mirrors for timer callbacks: they must know whether the route has
   // settled before ending the expand animation.
@@ -250,50 +244,19 @@ export function SiteHeader() {
     router.replace(routes.spaceList);
   }
 
-  /** 사장님페이지: profile header stays; landing is 매장 홈 (draft → 매장정보 수정). */
+  /**
+   * 사장님페이지: always land on the store home. Draft/incomplete stores are
+   * guided there ("매장 정보를 작성하세요." CTA), so no pre-fetch routing.
+   * Profile header stays; replace so owner routes don't sit under profile
+   * in history (X = pre-profile).
+   */
   function enterOwnerPage() {
-    if (ownerAnim !== "idle" || ownerLandingBusyRef.current) {
+    if (ownerAnim !== "idle") {
       return;
     }
-    ownerLandingBusyRef.current = true;
-    // Clear profile body immediately; dest may switch to 수정 after landing fetch.
+    // Clear profile body immediately.
     beginChromeBodyNav(routes.owner);
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      controller.abort();
-    }, OWNER_LANDING_FETCH_MS);
-
-    void (async () => {
-      let dest: string = routes.owner;
-      if (user?.email) {
-        try {
-          const response = await fetch("/api/owner/space", {
-            credentials: "same-origin",
-            signal: controller.signal,
-          });
-          const data = (await response.json()) as {
-            ok: boolean;
-            space?: AdminSpace;
-          };
-          if (
-            response.ok &&
-            data.ok &&
-            data.space &&
-            !isOwnerSpaceInfoComplete(data.space)
-          ) {
-            dest = routes.ownerEdit;
-          }
-        } catch {
-          // Abort / network → home.
-        }
-      }
-      window.clearTimeout(timeoutId);
-      ownerLandingBusyRef.current = false;
-      beginChromeBodyNav(dest);
-      // replace so owner routes don't sit under profile in history (X = pre-profile).
-      router.replace(dest);
-    })();
+    router.replace(routes.owner);
   }
 
   /** 설정 symbol folds out its sub buttons (info / bookmark). */

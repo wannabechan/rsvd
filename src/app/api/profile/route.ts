@@ -21,10 +21,13 @@ export async function GET() {
       return auth.response;
     }
 
-    return NextResponse.json({
-      ok: true,
-      user: auth.user,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        user: auth.user,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error("profile GET failed", error);
     return NextResponse.json(

@@ -29,9 +29,16 @@ const TIME_ZONE = "Asia/Seoul";
 
 type ServiceAccount = { clientEmail: string; privateKey: string };
 
+let cachedServiceAccount: { raw: string; value: ServiceAccount | null } | null =
+  null;
+
 function readServiceAccount(): ServiceAccount | null {
-  const raw = process.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON?.trim();
+  const raw = process.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON?.trim() ?? "";
+  if (cachedServiceAccount && cachedServiceAccount.raw === raw) {
+    return cachedServiceAccount.value;
+  }
   if (!raw) {
+    cachedServiceAccount = { raw, value: null };
     return null;
   }
   try {
@@ -43,14 +50,18 @@ function readServiceAccount(): ServiceAccount | null {
       typeof parsed.client_email !== "string" ||
       typeof parsed.private_key !== "string"
     ) {
+      cachedServiceAccount = { raw, value: null };
       return null;
     }
-    return {
+    const value: ServiceAccount = {
       clientEmail: parsed.client_email.trim(),
       // Tolerate a double-escaped key pasted into an env UI.
       privateKey: parsed.private_key.replace(/\\n/g, "\n"),
     };
+    cachedServiceAccount = { raw, value };
+    return value;
   } catch {
+    cachedServiceAccount = { raw, value: null };
     return null;
   }
 }

@@ -24,11 +24,23 @@ export async function GET(request: Request) {
   const oauthError = url.searchParams.get("error");
 
   if (oauthError) {
-    return new NextResponse(`Google 동의 실패: ${oauthError}`, { status: 400 });
+    return new NextResponse(`Google 동의 실패: ${oauthError}`, {
+      status: 400,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
   }
 
   if (!code) {
-    return new NextResponse("code 파라미터가 없습니다.", { status: 400 });
+    return new NextResponse("code 파라미터가 없습니다.", {
+      status: 400,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
   }
 
   try {

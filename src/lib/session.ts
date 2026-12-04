@@ -36,10 +36,11 @@ export function verifySessionCookieValue(
     return { ok: false, error: "로그인이 필요합니다." };
   }
 
-  const [body, sig] = cookieValue.split(".");
-  if (!body || !sig) {
+  const parts = cookieValue.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
     return { ok: false, error: "세션이 올바르지 않습니다." };
   }
+  const [body, sig] = parts;
 
   const expectedSig = createHmac("sha256", getAuthSecret())
     .update(body)

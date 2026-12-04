@@ -5,7 +5,6 @@ import { ADMIN_SPACE_DUPLICATE_NAME_MESSAGE } from "@/domain/admin-space";
 import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
 import {
   getCatalogSpaceByAdminEmail,
-  getCatalogSpaceById,
   getOwnedCatalogSpaceById,
   hasDuplicateSpaceName,
   isBusinessRegistrationHeldByOtherAccount,
@@ -51,7 +50,10 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, space });
+    return NextResponse.json(
+      { ok: true, space },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error("owner space GET failed", error);
     return NextResponse.json(
@@ -91,8 +93,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const byId = await getCatalogSpaceById(owned.id);
-    if (!byId || normalizeEmail(byId.adminEmail) !== auth.email) {
+    if (normalizeEmail(owned.adminEmail) !== auth.email) {
       return NextResponse.json(
         { ok: false, error: "이 매장을 수정할 권한이 없습니다." },
         { status: 403 },
@@ -112,7 +113,7 @@ export async function PUT(request: Request) {
       addressDetail,
       contact: typeof body.contact === "string" ? body.contact.trim() : "",
       // Owner cannot reassign admin email — keep matched account.
-      adminEmail: byId.adminEmail,
+      adminEmail: owned.adminEmail,
       notices: asNoticeText(body.notices),
       heroImage,
       // Only our own stored images; "" = follow the owner account's image.
@@ -142,7 +143,7 @@ export async function PUT(request: Request) {
     // 사업자등록증: unchanged stored values pass; new/changed need a proof.
     const businessRegistration = resolveSpaceBusinessRegistration(
       body,
-      byId.businessRegistration,
+      owned.businessRegistration,
       auth.email,
     );
     if (!businessRegistration.ok) {
@@ -159,7 +160,7 @@ export async function PUT(request: Request) {
       await isBusinessRegistrationHeldByOtherAccount(
         businessRegistration.value.registrationNumber,
         auth.email,
-        byId.id,
+        owned.id,
       )
     ) {
       return NextResponse.json(
@@ -169,7 +170,7 @@ export async function PUT(request: Request) {
     }
 
     // Renames must stay unique within the account (the store itself excluded).
-    if (await hasDuplicateSpaceName(auth.email, name, byId.id)) {
+    if (await hasDuplicateSpaceName(auth.email, name, owned.id)) {
       return NextResponse.json(
         { ok: false, error: ADMIN_SPACE_DUPLICATE_NAME_MESSAGE },
         { status: 400 },

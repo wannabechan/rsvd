@@ -12,6 +12,7 @@ import { isSmsConfigured, sendPhoneVerificationCode } from "@/lib/sms-send";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 const PHONE_OTP_REQUEST_MAX = 10;
+const PHONE_OTP_USER_REQUEST_MAX = 15;
 const PHONE_OTP_REQUEST_WINDOW_SECONDS = 10 * 60;
 
 export async function POST(request: Request) {
@@ -40,12 +41,22 @@ export async function POST(request: Request) {
 
     if (isRedisConfigured()) {
       const redis = getRedis();
-      const rateKey = `rsvd:otp-req:phone:${phone}`;
-      const count = await redis.incr(rateKey);
-      if (count === 1) {
-        await redis.expire(rateKey, PHONE_OTP_REQUEST_WINDOW_SECONDS);
+      const phoneRateKey = `rsvd:otp-req:phone:${phone}`;
+      const userRateKey = `rsvd:otp-req:phone-user:${auth.email}`;
+      const [phoneCount, userCount] = await Promise.all([
+        redis.incr(phoneRateKey),
+        redis.incr(userRateKey),
+      ]);
+      if (phoneCount === 1) {
+        await redis.expire(phoneRateKey, PHONE_OTP_REQUEST_WINDOW_SECONDS);
       }
-      if (count > PHONE_OTP_REQUEST_MAX) {
+      if (userCount === 1) {
+        await redis.expire(userRateKey, PHONE_OTP_REQUEST_WINDOW_SECONDS);
+      }
+      if (
+        phoneCount > PHONE_OTP_REQUEST_MAX ||
+        userCount > PHONE_OTP_USER_REQUEST_MAX
+      ) {
         return NextResponse.json(
           { ok: false, error: "인증 문자 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
           { status: 429 },

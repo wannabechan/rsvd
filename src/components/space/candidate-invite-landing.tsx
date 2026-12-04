@@ -60,7 +60,18 @@ export function CandidateInviteLanding({ token }: CandidateInviteLandingProps) {
         : "expired";
 
       if (outcome === "claimed") {
-        await refreshProfile();
+        // The claim verified the account server-side; make sure the local
+        // profile reflects it before moving on, or the edit form mounts
+        // unverified and stalls on its loading state.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const refreshed = await refreshProfile();
+          if (refreshed.ok && refreshed.user.ownerVerified) {
+            break;
+          }
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+          }
+        }
         router.replace(routes.ownerEdit);
         return;
       }

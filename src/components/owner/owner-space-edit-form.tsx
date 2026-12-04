@@ -275,7 +275,11 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
   }, [isNew, pathname, user?.email]);
 
   useEffect(() => {
-    if (!isReady || !isLoggedIn || !user?.email || !user.ownerVerified) {
+    // No ownerVerified gate here: a just-verified user can mount before the
+    // profile state catches up, and an early return would strand the form on
+    // its loading state forever. The server enforces owner session (403 when
+    // unverified → proper error), and the deps retry when verification flips.
+    if (!isReady || !isLoggedIn || !user?.email) {
       return;
     }
     if (isNew) {

@@ -107,11 +107,15 @@ export async function POST(request: Request) {
         requesterEmail: auth.email,
       });
       revalidatePath(routes.adminSpaceCandidates);
-      return NextResponse.json({
-        ok: true,
-        created: result.created,
-        candidate: result.candidate,
-      });
+      // Do not return the full AdminSpaceCandidate (contains verifyCode,
+      // matched owner email, and other requesters' emails).
+      return NextResponse.json(
+        {
+          ok: true,
+          created: result.created,
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     } catch (error) {
       if (error instanceof Error && error.message === "channel-invalid") {
         return NextResponse.json(

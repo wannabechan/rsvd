@@ -15,6 +15,18 @@ import { listOwnerReservationRequests } from "@/lib/reservation-request-store";
 
 /** Safety cap so one link/unlink cannot run away on a huge backlog. */
 const MAX_BULK_EVENTS = 300;
+/** Modest concurrency keeps bulk sync fast without tripping Calendar API burst limits. */
+const BULK_CONCURRENCY = 5;
+
+async function runInBatches<T>(
+  items: readonly T[],
+  batchSize: number,
+  worker: (item: T) => Promise<unknown>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += batchSize) {
+    await Promise.all(items.slice(i, i + batchSize).map((item) => worker(item)));
+  }
+}
 
 async function listUpcomingApprovedReservations(
   adminEmail: string,
@@ -56,9 +68,10 @@ export async function backfillUpcomingReservationsToCalendar(
   if (!isGoogleCalendarConfigured()) {
     return;
   }
-  for (const reservation of await listUpcomingApprovedReservations(adminEmail)) {
-    await upsertReservationEvent(calendarId, reservation);
-  }
+  const upcoming = await listUpcomingApprovedReservations(adminEmail);
+  await runInBatches(upcoming, BULK_CONCURRENCY, (reservation) =>
+    upsertReservationEvent(calendarId, reservation),
+  );
 }
 
 /** Unlinked/replaced → take rsvd's upcoming events off that calendar. */
@@ -69,7 +82,8 @@ export async function removeUpcomingReservationsFromCalendar(
   if (!isGoogleCalendarConfigured()) {
     return;
   }
-  for (const reservation of await listUpcomingApprovedReservations(adminEmail)) {
-    await deleteReservationEvent(calendarId, reservation);
-  }
+  const upcoming = await listUpcomingApprovedReservations(adminEmail);
+  await runInBatches(upcoming, BULK_CONCURRENCY, (reservation) =>
+    deleteReservationEvent(calendarId, reservation),
+  );
 }

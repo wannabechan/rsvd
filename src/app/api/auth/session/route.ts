@@ -25,7 +25,10 @@ export async function GET() {
       return response;
     }
     const user = await resolveAuthUser(session.email);
-    return NextResponse.json({ ok: true, user });
+    return NextResponse.json(
+      { ok: true, user },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error("auth session GET failed", error);
     return NextResponse.json(

@@ -72,9 +72,12 @@ export async function sendLoginCodeEmail(to: string, code: string) {
   const htmlBody = buildLoginCodeHtml(code, logoUrl);
   const boundary = `rsvd_boundary_${Date.now()}`;
 
+  const safeSender = sender.replace(/[\r\n]/g, "").trim();
+  const safeTo = to.replace(/[\r\n]/g, "").trim();
+
   const mime = [
-    `From: rsvd <${sender}>`,
-    `To: ${to}`,
+    `From: rsvd <${safeSender}>`,
+    `To: ${safeTo}`,
     `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/alternative; boundary="${boundary}"`,

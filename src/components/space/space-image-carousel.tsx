@@ -8,7 +8,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 
 type SpaceImageCarouselProps = {
@@ -32,11 +31,6 @@ type SpaceImageCarouselProps = {
   showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
   emptyClassName?: string;
-  /**
-   * When there are no images, center the main logo (owner draft thumbnail).
-   * Colored to match the phone control (`rsvd-on-brand`).
-   */
-  emptyLogo?: boolean;
   /** Controls pinned to the top-left of the thumbnail (owner home actions). */
   topLeftActions?: ReactNode;
   /** Controlled slide index (owner-home store carousel). */
@@ -59,7 +53,6 @@ export function SpaceImageCarousel({
   isNewBadge = false,
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
-  emptyLogo = false,
   topLeftActions = null,
   activeIndex: controlledIndex,
   onActiveIndexChange,
@@ -146,21 +139,6 @@ export function SpaceImageCarousel({
                 className="aspect-[3/4] w-full object-cover"
                 draggable={false}
               />
-            ) : emptyLogo ? (
-              <div
-                className={`relative flex aspect-[3/4] w-full items-center justify-center ${emptyClassName}`}
-                aria-hidden="true"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={brandLogos.main}
-                  alt=""
-                  width={800}
-                  height={320}
-                  className="w-1/3 opacity-75 brightness-0 invert"
-                  draggable={false}
-                />
-              </div>
             ) : (
               <div
                 aria-hidden="true"
