@@ -24,7 +24,6 @@ import {
 } from "@/domain/reservation-request";
 import {
   BOOKMARK_EMPTY_MESSAGE,
-  BOOKMARK_UNLIKE_NOTE,
   buildSpaceLoyaltyIndexDisplay,
   formatBookmarkReservationLine,
   formatLoyaltyIndexInlineLabel,
@@ -193,57 +192,46 @@ export function ProfileBookmarkPage({
         );
         })}
       </ul>
-      <hr className="mt-10 border-0 border-t border-rsvd-border" />
-      {/* Removed the section title; keeps the box at the same height. */}
-      <div className="mt-[46px]">
-        <div className="flex items-center gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
-          <p className="shrink-0 text-sm font-medium text-rsvd-text">
-            {AUTO_LIKE_NEW_STORES_LABEL}
-          </p>
-          <div className="ml-auto flex items-center justify-end gap-1.5">
+      <div className="mt-10 flex items-center gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
+        <p className="shrink-0 text-sm font-medium text-rsvd-text">
+          {AUTO_LIKE_NEW_STORES_LABEL}
+        </p>
+        <div className="ml-auto flex items-center justify-end gap-1.5">
+          <span
+            className={`text-[0.6875rem] leading-none ${
+              autoLikeNewStores ? "text-rsvd-text-muted" : "text-rsvd-text"
+            }`}
+          >
+            Off
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoLikeNewStores}
+            aria-label={AUTO_LIKE_NEW_STORES_LABEL}
+            disabled={autoLikeBusy}
+            onClick={() => {
+              void toggleAutoLikeNewStores();
+            }}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+              autoLikeNewStores ? "bg-rsvd-brand" : "bg-rsvd-border"
+            }`}
+          >
             <span
-              className={`text-[0.6875rem] leading-none ${
-                autoLikeNewStores ? "text-rsvd-text-muted" : "text-rsvd-text"
+              className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                autoLikeNewStores ? "translate-x-5" : "translate-x-0"
               }`}
-            >
-              Off
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoLikeNewStores}
-              aria-label={AUTO_LIKE_NEW_STORES_LABEL}
-              disabled={autoLikeBusy}
-              onClick={() => {
-                void toggleAutoLikeNewStores();
-              }}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                autoLikeNewStores ? "bg-rsvd-brand" : "bg-rsvd-border"
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
-                  autoLikeNewStores ? "translate-x-5" : "translate-x-0"
-                }`}
-              />
-            </button>
-            <span
-              className={`text-[0.6875rem] leading-none ${
-                autoLikeNewStores ? "text-rsvd-text" : "text-rsvd-text-muted"
-              }`}
-            >
-              On
-            </span>
-          </div>
+            />
+          </button>
+          <span
+            className={`text-[0.6875rem] leading-none ${
+              autoLikeNewStores ? "text-rsvd-text" : "text-rsvd-text-muted"
+            }`}
+          >
+            On
+          </span>
         </div>
       </div>
-      <p
-        className={`px-0 text-left text-xs font-normal text-rsvd-text-muted ${
-          embedded ? "pt-10 pb-0" : "mt-auto pb-[5px] pt-10"
-        }`}
-      >
-        {BOOKMARK_UNLIKE_NOTE}
-      </p>
     </div>
   );
 }
