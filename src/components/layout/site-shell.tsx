@@ -16,6 +16,7 @@ import {
   useReservationChat,
 } from "@/components/reservation-chat/reservation-chat-context";
 import { isAdminPath, routes } from "@/lib/routes";
+import { RSVD_SHELL_MAIN_ATTR } from "@/lib/use-lock-shell-scroll";
 import { useVisualViewportFrame } from "@/lib/use-visual-viewport-frame";
 import { useReturnGuard } from "./use-return-guard";
 
@@ -87,6 +88,7 @@ function MobileShellFrame({ children }: { children: ReactNode }) {
     >
       <SiteHeader />
       <main
+        {...{ [RSVD_SHELL_MAIN_ATTR]: "" }}
         className={`flex min-h-0 flex-1 flex-col bg-rsvd-surface ${
           chatOpen
             ? "relative overflow-hidden"

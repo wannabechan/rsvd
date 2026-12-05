@@ -9,6 +9,8 @@ import {
   isValidPhone,
   normalizePhone,
 } from "@/domain/auth";
+import { useLockShellScroll } from "@/lib/use-lock-shell-scroll";
+import { useVisualViewportOverlay } from "@/lib/use-visual-viewport-overlay";
 
 type PhoneVerifyStep = "phone" | "code";
 type PendingAction = "request-code" | "verify" | null;
@@ -20,6 +22,10 @@ type PhoneVerifyModalProps = {
 
 export function PhoneVerifyModal({ onClose, onVerified }: PhoneVerifyModalProps) {
   const { requestPhoneCode, verifyPhone } = useAuth();
+  // iOS Safari pans the shell behind fixed dialogs on focus; pin overlay +
+  // freeze `<main>` so dismiss does not leave the header clipped.
+  useLockShellScroll();
+  const overlayRef = useVisualViewportOverlay<HTMLDivElement>();
   const [step, setStep] = useState<PhoneVerifyStep>("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -65,6 +71,7 @@ export function PhoneVerifyModal({ onClose, onVerified }: PhoneVerifyModalProps)
 
   return (
     <div
+      ref={overlayRef}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
       role="dialog"
       aria-modal="true"

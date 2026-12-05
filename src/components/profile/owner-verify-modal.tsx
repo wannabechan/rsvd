@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import { isValidLoginCode } from "@/domain/auth";
+import { useLockShellScroll } from "@/lib/use-lock-shell-scroll";
+import { useVisualViewportOverlay } from "@/lib/use-visual-viewport-overlay";
 
 type OwnerVerifyModalProps = {
   onClose: () => void;
@@ -12,6 +14,8 @@ type OwnerVerifyModalProps = {
 
 export function OwnerVerifyModal({ onClose, onVerified }: OwnerVerifyModalProps) {
   const { verifyOwner } = useAuth();
+  useLockShellScroll();
+  const overlayRef = useVisualViewportOverlay<HTMLDivElement>();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -54,6 +58,7 @@ export function OwnerVerifyModal({ onClose, onVerified }: OwnerVerifyModalProps)
 
   return (
     <div
+      ref={overlayRef}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
       role="dialog"
       aria-modal="true"
