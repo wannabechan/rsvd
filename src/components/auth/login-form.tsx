@@ -18,7 +18,6 @@ import {
 import { consumeAuthIntent } from "@/lib/auth-intent";
 import { markFreshPhoneVerifyPrompt } from "@/lib/phone-verify-prompt-storage";
 import { routes } from "@/lib/routes";
-import { useVirtualKeyboardOpen } from "@/lib/use-virtual-keyboard-open";
 
 const CODE_PLACEHOLDER = "이메일 발송된 6자리 숫자";
 const ERROR_DISMISS_MS = 5000;
@@ -45,12 +44,6 @@ export function LoginForm() {
     "request-code" | "choose-password" | "password-reset" | null
   >(null);
   const errorTimerRef = useRef<number | null>(null);
-  const keyboardOpen = useVirtualKeyboardOpen();
-  const [emailFocused, setEmailFocused] = useState(false);
-  // Android Chrome (resizes-content) + iOS: hide while typing in the email field
-  // or whenever the virtual keyboard occludes the viewport.
-  const hideEmailHint =
-    step === "email" && (keyboardOpen || emailFocused);
 
   function clearError() {
     if (errorTimerRef.current !== null) {
@@ -248,11 +241,7 @@ export function LoginForm() {
           value={email}
           disabled={step !== "email" || pending}
           onChange={(event) => setEmail(event.target.value)}
-          onFocus={() => {
-            setEmailFocused(true);
-            clearError();
-          }}
-          onBlur={() => setEmailFocused(false)}
+          onFocus={clearError}
           placeholder="name@example.com"
           className={`auth-input auth-input-email mt-2 w-full rounded-2xl border border-rsvd-border px-3.5 py-3 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:text-rsvd-text-muted ${
             emailFilled ? "bg-rsvd-tint disabled:bg-rsvd-tint" : "bg-rsvd-surface disabled:bg-rsvd-bg"
@@ -365,11 +354,11 @@ export function LoginForm() {
           ) : null}
           {step === "email" ? (
             <>
-              {!hideEmailHint ? (
+              {emailFilled ? null : (
                 <p className="text-sm text-rsvd-text-muted">
                   이메일 입력 후, 아래 중 한 가지를 선택하세요.
                 </p>
-              ) : null}
+              )}
               <button
                 type="button"
                 disabled={pending}
