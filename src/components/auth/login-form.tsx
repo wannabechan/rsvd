@@ -6,7 +6,9 @@ import { useAuth } from "@/components/auth/auth-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   isValidEmail,
+  LOGIN_CODE_CONFIRM_LABEL,
   LOGIN_CODE_REQUEST_LABEL,
+  LOGIN_EMAIL_REENTER_LABEL,
   LOGIN_PASSWORD_CHOICE_LABEL,
   PASSWORD_LOGIN_LOCKED_PLACEHOLDER,
   PASSWORD_LOGIN_MAX_ATTEMPTS,
@@ -385,15 +387,7 @@ export function LoginForm() {
           ) : null}
 
           {step === "code" ? (
-            <>
-              <button
-                type="button"
-                disabled={pending || code.length !== 6}
-                onClick={handleVerifyCode}
-                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
-              >
-                코드로 로그인
-              </button>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={pending}
@@ -404,21 +398,21 @@ export function LoginForm() {
                 }}
                 className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"
               >
-                이메일 다시 입력
+                {LOGIN_EMAIL_REENTER_LABEL}
               </button>
-            </>
+              <button
+                type="button"
+                disabled={pending || code.length !== 6}
+                onClick={handleVerifyCode}
+                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
+              >
+                {LOGIN_CODE_CONFIRM_LABEL}
+              </button>
+            </div>
           ) : null}
 
           {step === "password" ? (
-            <>
-              <button
-                type="button"
-                disabled={pending || passwordLocked || !password}
-                onClick={handlePasswordLogin}
-                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
-              >
-                비밀번호로 로그인
-              </button>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={pending}
@@ -431,9 +425,17 @@ export function LoginForm() {
                 }}
                 className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"
               >
-                이메일 다시 입력
+                {LOGIN_EMAIL_REENTER_LABEL}
               </button>
-            </>
+              <button
+                type="button"
+                disabled={pending || passwordLocked || !password}
+                onClick={handlePasswordLogin}
+                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
+              >
+                {LOGIN_CODE_CONFIRM_LABEL}
+              </button>
+            </div>
           ) : null}
 
           {step === "password-setup" ? (

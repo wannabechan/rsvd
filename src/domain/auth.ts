@@ -62,6 +62,12 @@ export const LOGIN_CODE_REQUEST_LABEL = "이메일로 로그인 코드 전달받
 /** Email-step secondary choice: sign in with an existing password. */
 export const LOGIN_PASSWORD_CHOICE_LABEL = "내 비밀번호 직접 입력하기";
 
+/** Code-step: go back to the email field. */
+export const LOGIN_EMAIL_REENTER_LABEL = "이메일 재입력";
+
+/** Code-step: submit the 6-digit code. */
+export const LOGIN_CODE_CONFIRM_LABEL = "확인";
+
 export const INVALID_PASSWORD_ERROR = "비밀번호가 올바르지 않습니다.";
 
 export function normalizeEmail(email: string | null | undefined): string {
