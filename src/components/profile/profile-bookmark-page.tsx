@@ -46,10 +46,15 @@ const LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 
 type ProfileBookmarkPageProps = {
   spaces: SpaceItem[];
+  /** Rendered under 내 정보 (no page chrome / outer padding). */
+  embedded?: boolean;
 };
 
-/** 설정 → 북마크: 내 단골집 관리 (1열 카드 리스트). */
-export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
+/** 내 단골집 관리 (1열 카드 리스트). */
+export function ProfileBookmarkPage({
+  spaces,
+  embedded = false,
+}: ProfileBookmarkPageProps) {
   const router = useRouter();
   const { user, isReady, isLoggedIn, saveAutoLikeNewStores } = useAuth();
   const patchedSpaces = usePatchedSpaces(spaces);
@@ -71,8 +76,11 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
     null,
   );
   const [ranks, setRanks] = useState<Record<string, number> | null>(null);
+  // Embedded: parent 내 정보 page ends chrome nav; avoid stalling on ranks.
   useEndChromeBodyNavWhen(
-    Boolean(isReady && isLoggedIn && records !== null && ranks !== null),
+    embedded
+      ? true
+      : Boolean(isReady && isLoggedIn && records !== null && ranks !== null),
   );
 
   useEffect(() => {
@@ -103,7 +111,11 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
   }, [isReady, isLoggedIn]);
 
   if (!isReady || !isLoggedIn || records === null || ranks === null) {
-    return <ChromeBodyLoadingMessage />;
+    return (
+      <ChromeBodyLoadingMessage
+        className={embedded ? "px-0 py-6" : "px-4 py-10"}
+      />
+    );
   }
 
   // Saved the moment it flips — no separate save button.
@@ -136,14 +148,18 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
 
   if (favorites.length === 0) {
     return (
-      <div className="bg-rsvd-surface px-4 py-10">
+      <div className={`bg-rsvd-surface ${embedded ? "px-0 py-6" : "px-4 py-10"}`}>
         <p className="text-sm text-rsvd-text-muted">{BOOKMARK_EMPTY_MESSAGE}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface px-4 pb-6 pt-4">
+    <div
+      className={`flex min-h-0 flex-1 flex-col bg-rsvd-surface ${
+        embedded ? "px-0 pb-0 pt-6" : "px-4 pb-6 pt-4"
+      }`}
+    >
       <ul
         className="flex flex-col gap-10"
         aria-label="내 단골집"
@@ -219,7 +235,11 @@ export function ProfileBookmarkPage({ spaces }: ProfileBookmarkPageProps) {
           </div>
         </div>
       </div>
-      <p className="mt-auto px-0 pb-[5px] pt-10 text-left text-xs font-normal text-rsvd-text-muted">
+      <p
+        className={`px-0 text-left text-xs font-normal text-rsvd-text-muted ${
+          embedded ? "pt-10 pb-0" : "mt-auto pb-[5px] pt-10"
+        }`}
+      >
         {BOOKMARK_UNLIKE_NOTE}
       </p>
     </div>
@@ -266,7 +286,7 @@ function BookmarkSpaceCard({
       spaceId: space.id,
       spaceName: space.name,
       applicantNickname: user?.nickname ?? "",
-      returnPath: routes.profileBookmark,
+      returnPath: routes.profile,
     });
     router.push(detailHref);
   }

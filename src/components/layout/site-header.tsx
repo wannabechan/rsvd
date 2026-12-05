@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { IconNotice } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
@@ -13,36 +13,24 @@ import {
 import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
 import { HeaderLogo } from "@/components/layout/header-logo";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
-import {
-  PROFILE_OWNER_PRIMARY_MS,
-  ProfileHeaderModes,
-  profileOwnerSubChoreographyMs,
-  profileSubItems,
-  type ProfileOwnerAnim,
-} from "@/components/layout/profile-header-modes";
-import { useOwnerExit } from "@/components/owner/owner-exit-context";
+import { ProfileHeaderModes } from "@/components/layout/profile-header-modes";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { fetchReservationChatHeaderNotice } from "@/data/reservation-request-client";
-import { fetchProfileLikedCount } from "@/data/profile-liked-client";
 import {
   labelForHeaderChatNotice,
   type HeaderChatNotice,
 } from "@/domain/header-chat-notices";
 import {
   DEFAULT_PROFILE_HEADER_MODE,
-  defaultSettingPageModeForLikedCount,
   profileHeaderModesForUser,
   type ProfileHeaderMode,
-  type SettingPageMode,
 } from "@/domain/profile-header-modes";
 import {
   isProfilePath,
   isOwnerPath,
   ownerSubBackPath,
   routes,
-  settingModeForPath,
-  settingPathForMode,
 } from "@/lib/routes";
 
 const CHAT_NOTICE_POLL_MS = 5_000;
@@ -63,6 +51,12 @@ function profileModeForPath(pathname: string): ProfileHeaderMode {
   return DEFAULT_PROFILE_HEADER_MODE;
 }
 
+function isProfileSettingsPath(pathname: string): boolean {
+  return (
+    pathname === routes.profileInfo || pathname === routes.profileBookmark
+  );
+}
+
 export function SiteHeader() {
   const router = useRouter();
   const pathname = usePathname();
@@ -72,107 +66,19 @@ export function SiteHeader() {
   const { activeChat, endChat, startChat } = useReservationChat();
   const { headerEntering, completeHeaderEnter } = useProfileEnter();
   const { beginChromeBodyNav } = useChromeBodyNav();
-  const { setLeaveHandler } = useOwnerExit();
   const onProfile = isProfilePath(pathname);
   const onOwner = isOwnerPath(pathname);
-  const settingMode = settingModeForPath(pathname);
-  const onSetting = settingMode !== null;
+  const onProfileSettings = isProfileSettingsPath(pathname);
   const onProfileChrome = onProfile || onOwner;
   const needsOwnerVerify = Boolean(
     isLoggedIn && user?.canOwnerVerify && !user?.ownerVerified,
   );
   const [chatNotice, setChatNotice] = useState<HeaderChatNotice | null>(null);
-  // 단골 등록 매장이 1개 이상이면 설정 진입 기본값이 하트(북마크).
-  const [settingDefaultMode, setSettingDefaultMode] =
-    useState<SettingPageMode>("info");
-  const settingDefaultModeRef = useRef<SettingPageMode>("info");
   const profileModes = user ? profileHeaderModesForUser(user) : [];
   const [profileMode, setProfileMode] = useState<ProfileHeaderMode>(
     DEFAULT_PROFILE_HEADER_MODE,
   );
   const [ownerVerifyOpen, setOwnerVerifyOpen] = useState(false);
-  const [ownerAnim, setOwnerAnim] = useState<ProfileOwnerAnim>("idle");
-  // Hold destination mode during expand so route settle doesn't reselect mid-anim.
-  const [ownerModeHold, setOwnerModeHold] = useState<string | null>(null);
-  const animTimersRef = useRef<number[]>([]);
-  // Mirrors for timer callbacks: they must know whether the route has
-  // settled before ending the expand animation.
-  const ownerModeHoldRef = useRef<string | null>(null);
-  const settingModeRef = useRef<string | null>(null);
-  const ownerAnimRef = useRef<ProfileOwnerAnim>("idle");
-  const ownerExpandSettledRef = useRef(false);
-
-  function clearAnimTimers() {
-    for (const id of animTimersRef.current) {
-      window.clearTimeout(id);
-    }
-    animTimersRef.current = [];
-  }
-
-  function finishOwnerExpand() {
-    if (ownerExpandSettledRef.current || ownerAnimRef.current !== "to-owner-2") {
-      return;
-    }
-    ownerExpandSettledRef.current = true;
-    clearAnimTimers();
-    // Drop animation class only after paint of the final keyframe — avoids a
-    // WebKit flash when removing `animation` while fill-mode still applies.
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        if (ownerAnimRef.current !== "to-owner-2") {
-          return;
-        }
-        setOwnerAnim("idle");
-      });
-    });
-  }
-
-  useEffect(() => {
-    ownerAnimRef.current = ownerAnim;
-  }, [ownerAnim]);
-
-  useEffect(() => {
-    ownerModeHoldRef.current = ownerModeHold;
-  }, [ownerModeHold]);
-
-  useEffect(() => {
-    settingModeRef.current = settingMode;
-  }, [settingMode]);
-
-  useEffect(() => {
-    if (ownerModeHold && settingMode === ownerModeHold) {
-      setOwnerModeHold(null);
-      // The route has settled — safe to end the expand now (double-rAF
-      // inside guarantees the final keyframe painted first).
-      finishOwnerExpand();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingMode, ownerModeHold]);
-
-  useEffect(() => {
-    if (!isLoggedIn || !user) {
-      return;
-    }
-    let cancelled = false;
-    void fetchProfileLikedCount().then((result) => {
-      if (cancelled) {
-        return;
-      }
-      settingDefaultModeRef.current = defaultSettingPageModeForLikedCount(
-        result.ok ? result.likedCount : 0,
-      );
-      setSettingDefaultMode(settingDefaultModeRef.current);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isLoggedIn, user]);
-
-  useEffect(() => {
-    return () => {
-      clearAnimTimers();
-    };
-  }, []);
 
   useEffect(() => {
     if (!isLoggedIn || !user || onProfileChrome || activeChat) {
@@ -224,13 +130,13 @@ export function SiteHeader() {
       }, 0);
       return () => window.clearTimeout(timer);
     }
-    if (!ownerVerifyOpen && ownerAnim === "idle") {
+    if (!ownerVerifyOpen) {
       const timer = window.setTimeout(() => {
         setProfileMode(profileModeForPath(pathname));
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [onProfile, searchParams, router, ownerVerifyOpen, ownerAnim, pathname]);
+  }, [onProfile, searchParams, router, ownerVerifyOpen, pathname]);
 
   function openInitialLogin() {
     bumpLoginBoot();
@@ -251,109 +157,11 @@ export function SiteHeader() {
    * in history (X = pre-profile).
    */
   function enterOwnerPage() {
-    if (ownerAnim !== "idle") {
-      return;
-    }
-    // Clear profile body immediately.
     beginChromeBodyNav(routes.owner);
     router.replace(routes.owner);
   }
 
-  /** 설정 symbol folds out its sub buttons (info / bookmark). */
-  function enterSettingChrome() {
-    if (ownerAnim !== "idle") {
-      return;
-    }
-    clearAnimTimers();
-    ownerExpandSettledRef.current = false;
-    setOwnerModeHold(null);
-    setOwnerAnim("to-owner-1");
-    const defaultMode = settingDefaultModeRef.current;
-    const dest = settingPathForMode(defaultMode);
-    // Clear profile body immediately.
-    beginChromeBodyNav(dest);
-
-    const t1 = window.setTimeout(() => {
-      // Pin selection before expand + replace so path settle doesn't redraw.
-      setOwnerModeHold(defaultMode);
-      setOwnerAnim("to-owner-2");
-      beginChromeBodyNav(dest);
-      // replace so setting routes don't sit under profile in history (X = pre-profile).
-      router.replace(dest);
-      // Fallback if animationend is skipped (tab background / reduced motion).
-      // Only finish once the route has settled — ending it earlier can
-      // flash the old mode while the redraw is still pending. When the
-      // route arrives, the settle hook above finishes the expand.
-      const choreographyMs =
-        profileOwnerSubChoreographyMs(profileSubItems().length);
-      const t2 = window.setTimeout(() => {
-        if (
-          ownerModeHoldRef.current &&
-          settingModeRef.current !== ownerModeHoldRef.current
-        ) {
-          return;
-        }
-        finishOwnerExpand();
-      }, choreographyMs);
-      animTimersRef.current.push(t2);
-      // Safety net: a route that never settles must not wedge the header.
-      const t3 = window.setTimeout(() => {
-        finishOwnerExpand();
-      }, choreographyMs + 5000);
-      animTimersRef.current.push(t3);
-    }, PROFILE_OWNER_PRIMARY_MS);
-    animTimersRef.current.push(t1);
-  }
-
-  const leaveOwnerToProfileSettings = useCallback(() => {
-    const anim = ownerAnimRef.current;
-    if (
-      anim === "to-owner-1" ||
-      anim === "to-profile-1" ||
-      anim === "to-profile-2"
-    ) {
-      return;
-    }
-    clearAnimTimers();
-    ownerExpandSettledRef.current = false;
-    setOwnerModeHold(null);
-    setOwnerAnim("to-profile-1");
-    beginChromeBodyNav(routes.profileSymbol);
-    // Wait for rightmost→anchor fold (last delay = modes.length * stagger).
-    const collapseMs = profileOwnerSubChoreographyMs(
-      profileSubItems().length,
-    );
-    const t1 = window.setTimeout(() => {
-      setProfileMode(DEFAULT_PROFILE_HEADER_MODE);
-      router.replace(routes.profileSymbol);
-      setOwnerAnim("to-profile-2");
-      // Only go idle once the route has settled (left the setting group);
-      // going idle early can reselect the old mode for a frame.
-      const t2 = window.setTimeout(() => {
-        if (settingModeRef.current !== null) {
-          return;
-        }
-        setOwnerAnim("idle");
-      }, PROFILE_OWNER_PRIMARY_MS);
-      animTimersRef.current.push(t2);
-      // Safety net if the route never settles.
-      const t3 = window.setTimeout(() => {
-        setOwnerAnim("idle");
-      }, PROFILE_OWNER_PRIMARY_MS + 5000);
-      animTimersRef.current.push(t3);
-    }, collapseMs);
-    animTimersRef.current.push(t1);
-  }, [beginChromeBodyNav, router]);
-
-  useEffect(() => {
-    setLeaveHandler(leaveOwnerToProfileSettings);
-    return () => setLeaveHandler(null);
-  }, [leaveOwnerToProfileSettings, setLeaveHandler]);
-
   function handleProfileModeSelect(mode: ProfileHeaderMode) {
-    if (ownerAnim !== "idle") {
-      return;
-    }
     setProfileMode(mode);
     if (mode === "symbol") {
       beginChromeBodyNav(routes.profileSymbol);
@@ -366,7 +174,9 @@ export function SiteHeader() {
       return;
     }
     if (mode === "setting") {
-      enterSettingChrome();
+      // Unified 내 정보 page (profile + 단골집). No sub-mode row / animation.
+      beginChromeBodyNav(routes.profile);
+      router.push(routes.profile);
       return;
     }
     if (mode === "lock") {
@@ -384,26 +194,6 @@ export function SiteHeader() {
     }
   }
 
-  function handleSubModeSelect(id: string) {
-    if (ownerAnim !== "idle") {
-      return;
-    }
-    const dest = settingPathForMode(id as SettingPageMode);
-    if (pathname === dest) {
-      return;
-    }
-    beginChromeBodyNav(dest);
-    router.replace(dest);
-  }
-
-  // Only the 설정 group folds into a sub row; 사장님페이지 keeps the profile row.
-  const ownerChromeVisible =
-    onSetting || ownerAnim === "to-owner-2" || ownerAnim === "to-profile-1";
-  const showBackAction =
-    onSetting ||
-    ownerAnim === "to-owner-1" ||
-    ownerAnim === "to-owner-2" ||
-    ownerAnim === "to-profile-1";
   // 사장님 하부 화면: 예외 날짜 지정 → 예외일 목록, 그 외 → 매장 홈.
   const ownerBackHref = ownerSubBackPath(pathname);
 
@@ -424,35 +214,25 @@ export function SiteHeader() {
     >
       <div
         className={`flex h-[4.5rem] w-full items-center justify-between border-b border-rsvd-border px-4 ${
-          onProfileChrome || ownerAnim !== "idle"
-            ? "bg-rsvd-bg"
-            : "bg-rsvd-surface"
+          onProfileChrome ? "bg-rsvd-bg" : "bg-rsvd-surface"
         }`}
       >
         <div
           className={`flex h-10 min-w-0 items-center ${
-            // Clip only during profile/owner icon choreography — not HeaderLogo status copy.
-            onProfileChrome || ownerAnim !== "idle" ? "overflow-hidden" : ""
+            onProfileChrome ? "overflow-hidden" : ""
           }`}
         >
           {onProfileChrome && isLoggedIn && user ? (
             <ProfileHeaderModes
               modes={profileModes}
               selected={
-                ownerChromeVisible
-                  ? "setting"
-                  : onOwner
-                    ? "manager"
+                onOwner
+                  ? "manager"
+                  : onProfileSettings
+                    ? "setting"
                     : profileMode
               }
               onSelect={handleProfileModeSelect}
-              subChrome={ownerChromeVisible}
-              subSelected={
-                ownerModeHold ?? settingMode ?? settingDefaultMode
-              }
-              onSubSelect={handleSubModeSelect}
-              anim={ownerAnim}
-              onSubExpandSettled={finishOwnerExpand}
             />
           ) : needsOwnerVerify ? (
             <button
@@ -551,15 +331,6 @@ export function SiteHeader() {
                 beginChromeBodyNav(ownerBackHref);
                 router.replace(ownerBackHref);
               }}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
-            >
-              <HeaderActionIcon asBack />
-            </button>
-          ) : showBackAction ? (
-            <button
-              type="button"
-              aria-label="프로필 설정으로 돌아가기"
-              onClick={leaveOwnerToProfileSettings}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rsvd-text transition hover:bg-rsvd-tint"
             >
               <HeaderActionIcon asBack />

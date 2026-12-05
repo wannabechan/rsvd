@@ -15,10 +15,10 @@ export const routes = {
   login: "/login",
   /** 사장님이 단골집 등록 QR을 촬영하면 열리는 landing. */
   candidateInvite: (token: string) => `/invite/${encodeURIComponent(token)}`,
-  /** 설정 → 1번째 하위(info): 프로필 설정 페이지. */
+  /** 내 정보 (프로필 수정 + 내 단골집). */
   profile: "/profile",
   profileInfo: "/profile",
-  /** 설정 → 2번째 하위(bookmark). */
+  /** @deprecated Merged into `profile`; kept for redirects / revalidatePath. */
   profileBookmark: "/profile/bookmark",
   profileSymbol: "/profile/symbol",
   profileCalendar: "/profile/calendar",

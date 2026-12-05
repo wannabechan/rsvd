@@ -20,7 +20,7 @@ export const DEFAULT_PROFILE_HEADER_MODE: ProfileHeaderMode = "symbol";
 export const PROFILE_HEADER_MODE_LABEL: Record<ProfileHeaderMode, string> = {
   symbol: "예약챗",
   calendar: "캘린더",
-  setting: "프로필 설정",
+  setting: "내 정보",
   lock: "사장님인증",
   manager: "사장님페이지",
   admin: "관리자페이지",
