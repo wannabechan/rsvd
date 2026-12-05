@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatPanel } from "@/components/reservation-chat/reservation-chat-panel";
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
@@ -145,11 +146,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   }, [isReady, isLoggedIn, patchedSpace.id, patchedSpace.name, patchedSpace.viewerOwnsSpace]);
 
   if (!isReady) {
-    return (
-      <div className="px-4 py-10">
-        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-      </div>
-    );
+    return <ChromeBodyLoadingMessage />;
   }
 
   if (isChatOpen) {

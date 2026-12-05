@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { AdminHoursEditor } from "@/components/admin/admin-hours-editor";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 
@@ -9,7 +10,7 @@ type HoursPageProps = {
 
 export default function AdminSpaceHoursPage({ params }: HoursPageProps) {
   return (
-    <Suspense fallback={<p className="text-sm text-rsvd-text-muted">불러오는 중…</p>}>
+    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
       <HoursContent params={params} />
     </Suspense>
   );

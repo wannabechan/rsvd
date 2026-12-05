@@ -3,7 +3,7 @@
  * Keep free of React/Next/DOM.
  */
 
-/** QR stays valid this long; the modal then issues a fresh one. */
+/** QR stays valid this long; the modal closes when the countdown hits zero. */
 export const CANDIDATE_INVITE_QR_TTL_SECONDS = 2 * 60;
 
 /**

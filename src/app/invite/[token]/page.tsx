@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { CandidateInviteLanding } from "@/components/space/candidate-invite-landing";
 
 type InvitePageProps = {
@@ -8,13 +9,7 @@ type InvitePageProps = {
 /** 사장님이 단골집 등록 QR을 촬영하면 열리는 페이지. */
 export default function CandidateInvitePage({ params }: InvitePageProps) {
   return (
-    <Suspense
-      fallback={
-        <div className="px-4 py-10">
-          <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-        </div>
-      }
-    >
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <CandidateInviteContent params={params} />
     </Suspense>
   );

@@ -31,14 +31,21 @@ type CandidateInviteLandingProps = {
 export function CandidateInviteLanding({ token }: CandidateInviteLandingProps) {
   const router = useRouter();
   const { isReady, isLoggedIn, refreshProfile } = useAuth();
-  const startedRef = useRef(false);
+  // Next may soft-restore this route after login without remounting. A single
+  // boolean "started" flag then blocks the claim pass forever. Key the run by
+  // auth phase so logged-out scan → login → logged-in claim each run once.
+  const ranPhaseRef = useRef<"scan" | "claim" | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   useEffect(() => {
-    if (!isReady || startedRef.current) {
+    if (!isReady) {
       return;
     }
-    startedRef.current = true;
+    const phase = isLoggedIn ? "claim" : "scan";
+    if (ranPhaseRef.current === phase) {
+      return;
+    }
+    ranPhaseRef.current = phase;
 
     void (async () => {
       try {

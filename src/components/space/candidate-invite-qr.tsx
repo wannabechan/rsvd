@@ -55,18 +55,30 @@ const INITIAL_VIEW: QrView = {
   failed: false,
 };
 
+type CandidateInviteQrProps = {
+  /** Fired once when the live QR countdown reaches zero. */
+  onExpired?: () => void;
+};
+
 /**
  * Random QR the store owner scans. Shows a cell mosaic while the code is being
- * issued, settles into the real code, counts down 2:00, then starts over.
+ * issued, settles into the real code, counts down 2:00, then notifies expiry.
  */
-export function CandidateInviteQr() {
+export function CandidateInviteQr({ onExpired }: CandidateInviteQrProps) {
   const modelRef = useRef<QrModel>(INITIAL_MODEL);
   const issuingRef = useRef(false);
   const aliveRef = useRef(true);
+  const expiredNotifiedRef = useRef(false);
+  const onExpiredRef = useRef(onExpired);
   const [view, setView] = useState<QrView>(INITIAL_VIEW);
 
   useEffect(() => {
+    onExpiredRef.current = onExpired;
+  }, [onExpired]);
+
+  useEffect(() => {
     aliveRef.current = true;
+    expiredNotifiedRef.current = false;
 
     async function issue() {
       if (issuingRef.current) {
@@ -126,8 +138,11 @@ export function CandidateInviteQr() {
           void issue();
         }
       } else if (nowMs >= model.expiresAtMs) {
-        // Expired: new code, with the mosaic playing while it is issued.
-        void issue();
+        // Countdown finished: close the modal instead of issuing another code.
+        if (!expiredNotifiedRef.current) {
+          expiredNotifiedRef.current = true;
+          onExpiredRef.current?.();
+        }
       }
 
       const current = modelRef.current;
@@ -144,7 +159,7 @@ export function CandidateInviteQr() {
         path: candidateInviteCellsToPath(current.size, cells),
         remainingMs: mosaic
           ? CANDIDATE_INVITE_QR_TTL_SECONDS * 1000
-          : current.expiresAtMs - nowMs,
+          : Math.max(0, current.expiresAtMs - nowMs),
         failed: current.failed,
       });
     }

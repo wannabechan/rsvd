@@ -182,6 +182,8 @@ function OwnerHomeActions({
             return null;
           }
           const href = ownerHrefForMode(mode, spaceId);
+          const attention =
+            mode === "edit" && !complete ? " owner-home-draft-cta" : "";
           return (
             <Link
               key={mode}
@@ -190,7 +192,7 @@ function OwnerHomeActions({
               onClick={() => {
                 beginChromeBodyNav(href);
               }}
-              className={OWNER_HOME_ACTION_CLASS}
+              className={`${OWNER_HOME_ACTION_CLASS}${attention}`}
             >
               <OwnerHomeSymbol src={icon} />
             </Link>

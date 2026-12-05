@@ -145,6 +145,48 @@ body {
   -webkit-text-fill-color: var(--rsvd-text);
 }
 
+/* Body loading: one more "." every 0.5s up to six, then restart.
+   Keep in sync with src/domain/chrome-loading.ts (count × interval). */
+@keyframes rsvd-loading-dots {
+  0%,
+  100% {
+    content: "";
+  }
+  14.285% {
+    content: ".";
+  }
+  28.571% {
+    content: "..";
+  }
+  42.857% {
+    content: "...";
+  }
+  57.142% {
+    content: "....";
+  }
+  71.428% {
+    content: ".....";
+  }
+  85.714% {
+    content: "......";
+  }
+}
+
+.rsvd-loading-dots::after {
+  content: "";
+  display: inline-block;
+  width: 6ch;
+  text-align: left;
+  animation: rsvd-loading-dots 3.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rsvd-loading-dots::after {
+    animation: none;
+    content: "......";
+  }
+}
+
 /* Floating + : pulse current border with darker brand */
 @keyframes rsvd-add-attention {
   0%,

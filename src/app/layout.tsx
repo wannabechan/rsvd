@@ -5,7 +5,7 @@ import "./globals.css";
 
 const appOrigin =
   process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-  "https://rsvd-rosy.vercel.app";
+  "https://www.rsvd.at";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appOrigin),

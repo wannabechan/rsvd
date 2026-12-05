@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { SpaceDetail } from "@/components/space/space-detail";
 import { getCatalogSpaceById, getPublicSpaceById } from "@/lib/admin-catalog";
 import { brandLogos } from "@/lib/brand-assets";
@@ -56,13 +57,7 @@ export async function generateMetadata({
 
 export default function SpaceDetailPage({ params }: SpacePageProps) {
   return (
-    <Suspense
-      fallback={
-        <div className="px-4 py-10">
-          <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-        </div>
-      }
-    >
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <SpaceDetailContent params={params} />
     </Suspense>
   );

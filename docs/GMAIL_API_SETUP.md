@@ -9,7 +9,7 @@
 3. OAuth 클라이언트(웹) 생성
 4. 승인된 리디렉션 URI에 **배포 주소** 추가:
    - `https://<배포도메인>/api/auth/google/callback`  
-   - 예: `https://rsvd.vercel.app/api/auth/google/callback`
+   - 예: `https://www.rsvd.at/api/auth/google/callback`
 
 ## 2) Vercel 환경변수
 
@@ -17,7 +17,7 @@
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | OAuth 클라이언트 ID |
 | `GOOGLE_CLIENT_SECRET` | OAuth 클라이언트 시크릿 |
-| `NEXT_PUBLIC_APP_URL` | `https://<배포도메인>` (끝 `/` 없이) |
+| `NEXT_PUBLIC_APP_URL` | `https://www.rsvd.at` (끝 `/` 없이) |
 | `ALLOW_GMAIL_OAUTH_SETUP` | `true` (토큰 받을 때만, 끝나면 삭제/false) |
 
 저장 후 재배포.

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { routes } from "@/lib/routes";
 
 export function ProfileBlankPage() {
@@ -17,9 +18,7 @@ export function ProfileBlankPage() {
 
   if (!isReady || !isLoggedIn) {
     return (
-      <div className="flex flex-1 flex-col px-4 py-10">
-        <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-      </div>
+      <ChromeBodyLoadingMessage className="flex flex-1 flex-col px-4 py-10" />
     );
   }
 

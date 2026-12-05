@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { AdminExceptionsList } from "@/components/admin/admin-exceptions-list";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 
@@ -9,7 +10,7 @@ type ExceptionsPageProps = {
 
 export default function AdminSpaceExceptionsPage({ params }: ExceptionsPageProps) {
   return (
-    <Suspense fallback={<p className="text-sm text-rsvd-text-muted">불러오는 중…</p>}>
+    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
       <ExceptionsContent params={params} />
     </Suspense>
   );

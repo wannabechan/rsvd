@@ -163,7 +163,7 @@ export function SpaceCandidateRequestModal({
             <p className="mt-4 text-sm leading-relaxed text-rsvd-text">
               {CANDIDATE_INVITE_QR_BODY}
             </p>
-            <CandidateInviteQr />
+            <CandidateInviteQr onExpired={onClose} />
             <hr className="mt-5 border-rsvd-border" />
             <div className="mt-[15px] flex items-center justify-between">
               <button
@@ -180,7 +180,7 @@ export function SpaceCandidateRequestModal({
                 type="button"
                 onClick={onClose}
                 aria-label="닫기"
-                className="px-0 text-right text-xs font-normal text-rsvd-text-muted"
+                className="px-0 text-right text-2xl font-normal leading-none text-rsvd-text-muted"
               >
                 ×
               </button>

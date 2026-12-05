@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { AdminSpaceEditForm } from "@/components/admin/admin-space-edit-form";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 
@@ -9,7 +10,7 @@ type EditPageProps = {
 
 export default function AdminSpaceEditPage({ params }: EditPageProps) {
   return (
-    <Suspense fallback={<p className="text-sm text-rsvd-text-muted">불러오는 중…</p>}>
+    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
       <EditContent params={params} />
     </Suspense>
   );
