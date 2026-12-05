@@ -98,10 +98,98 @@ export function isVisitGuestNoticeMessageId(
   return typeof id === "string" && id.startsWith(GUEST_NOTICE_PREFIX);
 }
 
+export function parseVisitGuestNoticeId(
+  id: string | null | undefined,
+): { slotKey: string; outcome: VisitReviewOutcome } | null {
+  if (!isVisitGuestNoticeMessageId(id)) {
+    return null;
+  }
+  const rest = (id as string).slice(GUEST_NOTICE_PREFIX.length);
+  const split = rest.lastIndexOf(":");
+  if (split <= 0) {
+    return null;
+  }
+  const outcomeRaw = rest.slice(split + 1);
+  const outcome: VisitReviewOutcome | null =
+    outcomeRaw === "completed" || outcomeRaw === "no_show" ? outcomeRaw : null;
+  const slotKey = rest.slice(0, split);
+  if (!outcome || !slotKey) {
+    return null;
+  }
+  return { slotKey, outcome };
+}
+
 export function visitGuestNoticeText(outcome: VisitReviewOutcome): string {
   return outcome === "no_show"
     ? VISIT_GUEST_NOTICE_NO_SHOW_TEXT
     : VISIT_GUEST_NOTICE_COMPLETED_TEXT;
+}
+
+export type MissingVisitGuestNotice = {
+  slotKey: string;
+  outcome: VisitReviewOutcome;
+  /** ISO stamp to place the notice just after the owner reply when possible. */
+  createdAt: string;
+};
+
+/**
+ * Outcomes that already finished (reply and/or visitOutcomes) but still lack a
+ * guest-visible notice — used to backfill historical threads.
+ */
+export function listMissingVisitGuestNotices(
+  messages: ReadonlyArray<{ id: string; createdAt: string }>,
+  visitOutcomes?: Record<string, VisitReviewOutcome> | null,
+): MissingVisitGuestNotice[] {
+  const outcomeBySlot = new Map<string, VisitReviewOutcome>();
+  const replyAtBySlot = new Map<string, number>();
+
+  if (visitOutcomes) {
+    for (const [slotKey, outcome] of Object.entries(visitOutcomes)) {
+      if (
+        slotKey &&
+        (outcome === "completed" || outcome === "no_show")
+      ) {
+        outcomeBySlot.set(slotKey, outcome);
+      }
+    }
+  }
+
+  for (const message of messages) {
+    const parsed = parseVisitReviewReplyId(message.id);
+    if (!parsed) {
+      continue;
+    }
+    outcomeBySlot.set(
+      parsed.slotKey,
+      visitReviewOutcomeForChoice(parsed.choice),
+    );
+    const ms = Date.parse(message.createdAt);
+    if (Number.isFinite(ms)) {
+      replyAtBySlot.set(parsed.slotKey, ms);
+    }
+  }
+
+  const noticedSlots = new Set<string>();
+  for (const message of messages) {
+    const notice = parseVisitGuestNoticeId(message.id);
+    if (notice) {
+      noticedSlots.add(notice.slotKey);
+    }
+  }
+
+  const missing: MissingVisitGuestNotice[] = [];
+  for (const [slotKey, outcome] of outcomeBySlot) {
+    if (noticedSlots.has(slotKey)) {
+      continue;
+    }
+    const replyMs = replyAtBySlot.get(slotKey);
+    const createdAt =
+      replyMs != null
+        ? new Date(replyMs + 1).toISOString()
+        : new Date().toISOString();
+    missing.push({ slotKey, outcome, createdAt });
+  }
+  return missing;
 }
 
 export function slotKeyFromVisitReviewPromptId(

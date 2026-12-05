@@ -48,6 +48,7 @@ import {
   isVisitGuestNoticeMessageId,
   isVisitReviewDue,
   isVisitReviewMessageId,
+  listMissingVisitGuestNotices,
   visitGuestNoticeMessageId,
   visitGuestNoticeText,
   visitReviewDueAtMs,
@@ -120,6 +121,9 @@ const GUEST_INBOX_REPAIR_KEY = "rsvd:rr:guest-inbox-repair:v2";
 const SENT_COPY_REPAIR_KEY = "rsvd:rr:repair:meetingroom-chat-copy:v3";
 /** Drop reservation chats where guestEmail is the space admin (self-chat). */
 const OWNER_SELF_CHAT_REPAIR_KEY = "rsvd:rr:repair:owner-self-chats:v1";
+/** Backfill guest visit-outcome notices for already-reviewed historical threads. */
+const VISIT_GUEST_NOTICE_BACKFILL_KEY =
+  "rsvd:rr:repair:visit-guest-notices:v1";
 /** One-shot wipe of all reservation-chat Redis data for a clean test reset. */
 const RESERVATION_CHAT_WIPE_KEY = "rsvd:rr:wipe-chats:v2026-12-01b";
 
@@ -194,6 +198,7 @@ export async function clearAllReservationRequestData(): Promise<{
   await redis.set(GUEST_INBOX_REPAIR_KEY, now);
   await redis.set(SENT_COPY_REPAIR_KEY, now);
   await redis.set(OWNER_SELF_CHAT_REPAIR_KEY, now);
+  await redis.set(VISIT_GUEST_NOTICE_BACKFILL_KEY, now);
   // Process-local repairs should not re-run against an empty store this boot.
   reservationRepairsSettled = true;
   return {
@@ -932,6 +937,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       GUEST_INBOX_REPAIR_KEY,
       SENT_COPY_REPAIR_KEY,
       OWNER_SELF_CHAT_REPAIR_KEY,
+      VISIT_GUEST_NOTICE_BACKFILL_KEY,
     )) as Array<string | null>;
     if (markers.every(Boolean)) {
       reservationRepairsSettled = true;
@@ -949,6 +955,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       markers[2] ? Promise.resolve() : ensureGuestInboxRepaired(),
       markers[3] ? Promise.resolve() : ensureMeetingroomSentCopyRepaired(),
       markers[4] ? Promise.resolve() : ensureOwnerSelfReservationChatsCleared(),
+      markers[5] ? Promise.resolve() : ensureVisitGuestNoticesBackfilled(),
     ]);
     reservationRepairsSettled = true;
   })();
@@ -995,6 +1002,75 @@ async function ensureOwnerSelfReservationChatsCleared(): Promise<void> {
   }
 
   await redis.set(OWNER_SELF_CHAT_REPAIR_KEY, new Date().toISOString());
+}
+
+/**
+ * One-shot: for threads that already have a visit outcome / owner review reply,
+ * append the guest-only completion or no-show notice when missing.
+ */
+async function ensureVisitGuestNoticesBackfilled(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(VISIT_GUEST_NOTICE_BACKFILL_KEY);
+  if (done) {
+    return;
+  }
+
+  const threadKeys = await redis.keys(`${THREAD_PREFIX}*`);
+  const chunkSize = 50;
+  for (let offset = 0; offset < threadKeys.length; offset += chunkSize) {
+    const chunk = threadKeys.slice(offset, offset + chunkSize);
+    const raws = (await redis.mget(
+      ...chunk,
+    )) as Array<ReservationRequestRecord | null>;
+    for (let index = 0; index < chunk.length; index += 1) {
+      const record = normalizeRecord(raws[index]);
+      if (!record) {
+        continue;
+      }
+      const existing = record.thread.messages ?? [];
+      const missing = listMissingVisitGuestNotices(
+        existing,
+        record.thread.visitOutcomes,
+      );
+      if (missing.length === 0) {
+        continue;
+      }
+      const notices: PersistedChatMessage[] = missing.map((row) => ({
+        id: visitGuestNoticeMessageId(row.slotKey, row.outcome),
+        role: "system",
+        text: visitGuestNoticeText(row.outcome),
+        createdAt: row.createdAt,
+      }));
+      const merged = trimReservationChatMessagesToCap(
+        [...existing, ...notices].sort(compareChatMessageRowsByTime),
+      );
+      const latestNoticeMs = Math.max(
+        ...notices.map((row) => Date.parse(row.createdAt) || 0),
+        Date.parse(record.thread.lastActivityAt) || 0,
+      );
+      const updated: ReservationRequestRecord = {
+        ...record,
+        thread: {
+          ...record.thread,
+          messages: merged,
+          // Keep historical activity; do not bump to "now" (avoids mass alarms).
+          lastActivityAt:
+            latestNoticeMs > 0
+              ? new Date(latestNoticeMs).toISOString()
+              : record.thread.lastActivityAt,
+        },
+      };
+      await redis.set(
+        threadKey(record.spaceId, record.guestEmail),
+        updated,
+      );
+    }
+  }
+
+  await redis.set(VISIT_GUEST_NOTICE_BACKFILL_KEY, new Date().toISOString());
 }
 
 async function deleteReservationRequestRecord(

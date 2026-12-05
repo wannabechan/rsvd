@@ -31,7 +31,7 @@ export function useProfileEnter() {
 }
 
 /**
- * External → /profile/symbol (default profile entry): header slides down, then body shows.
+ * External → /profile/chat (default profile entry): header slides down, then body shows.
  * /profile/* ↔ /profile and /owner* → profile: no header enter.
  * Refresh/deep-link on profile entry: no enter anim.
  */

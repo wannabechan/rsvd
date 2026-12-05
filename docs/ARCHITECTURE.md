@@ -28,7 +28,7 @@ Preferred near-term native path: **Capacitor (or equivalent) WebView shell** aro
 
 ## Deep links
 
-Use `src/lib/routes.ts` for all in-app paths (`/space`, `/space/:id`, …). The same paths should become Universal Links / App Links when native shells ship. Space public ids are opaque 12-character codes (`createSpaceId` in `src/domain/space.ts`), not name slugs.
+Use `src/lib/routes.ts` for all in-app paths (`/home`, `/space/:id`, `/profile/chat`, …). The same paths should become Universal Links / App Links when native shells ship. Space public ids are opaque 12-character codes (`createSpaceId` in `src/domain/space.ts`), not name slugs. Legacy `/space` (list) and `/profile/symbol` redirect to `/home` and `/profile/chat`.
 
 ## Do / Don't (mobile readiness)
 

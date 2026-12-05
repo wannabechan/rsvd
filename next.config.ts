@@ -14,6 +14,20 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  async redirects() {
+    return [
+      {
+        source: "/space",
+        destination: "/home",
+        permanent: true,
+      },
+      {
+        source: "/profile/symbol",
+        destination: "/profile/chat",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

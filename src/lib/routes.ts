@@ -9,7 +9,8 @@ import type {
  */
 export const routes = {
   home: "/",
-  spaceList: "/space",
+  /** Public store list (formerly `/space`). */
+  spaceList: "/home",
   spaceDetail: (spaceId: string) => `/space/${spaceId}`,
   calendar: "/calendar",
   login: "/login",
@@ -20,10 +21,11 @@ export const routes = {
   profileInfo: "/profile",
   /** @deprecated Merged into `profile`; kept for redirects / revalidatePath. */
   profileBookmark: "/profile/bookmark",
-  profileSymbol: "/profile/symbol",
+  /** Reservation-chat dashboard (header mode id remains `symbol`). */
+  profileSymbol: "/profile/chat",
   profileCalendar: "/profile/calendar",
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */
-  profileOwnerVerify: "/profile/symbol?ownerVerify=1",
+  profileOwnerVerify: "/profile/chat?ownerVerify=1",
   /** Owner (사장님) mobile pages — default lands on 사장님홈. */
   owner: "/owner",
   ownerEdit: "/owner/edit",
@@ -185,11 +187,11 @@ export function isHomePathname(pathname: string): boolean {
   return pathname === routes.home || pathname === routes.spaceList;
 }
 
-/** True for `/space/:id` (not the list `/space`). */
+/** True for `/space/:id` (not the public list `/home`). */
 export function isSpaceDetailPathname(pathname: string): boolean {
-  if (!pathname.startsWith(`${routes.spaceList}/`)) {
+  if (!pathname.startsWith("/space/")) {
     return false;
   }
-  const rest = pathname.slice(routes.spaceList.length + 1);
+  const rest = pathname.slice("/space/".length);
   return rest.length > 0 && !rest.includes("/");
 }

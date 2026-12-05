@@ -1,21 +1,7 @@
-import { connection } from "next/server";
-import { Suspense } from "react";
-import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
-import { SpaceList } from "@/components/space/space-list";
-import { listPublicSpaces } from "@/lib/admin-catalog";
-import { readSessionEmail } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { routes } from "@/lib/routes";
 
-export default function SpacePage() {
-  return (
-    <Suspense fallback={<ChromeBodyLoadingMessage />}>
-      <SpacePageContent />
-    </Suspense>
-  );
-}
-
-async function SpacePageContent() {
-  await connection();
-  const session = await readSessionEmail();
-  const spaces = await listPublicSpaces(session.ok ? session.email : undefined);
-  return <SpaceList spaces={spaces} />;
+/** Legacy `/space` list → `/home`. Detail stays at `/space/:id`. */
+export default function LegacySpaceListPage() {
+  redirect(routes.spaceList);
 }
