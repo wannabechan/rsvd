@@ -225,7 +225,7 @@ export function ProfileSettingsPage({ spaces }: ProfileSettingsPageProps) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface px-4 pt-4 pb-6">
+    <div className="flex flex-col bg-rsvd-surface px-4 pt-4 pb-6">
       <section aria-labelledby="profile-avatar-heading">
         <h2
           id="profile-avatar-heading"
@@ -462,7 +462,7 @@ export function ProfileSettingsPage({ spaces }: ProfileSettingsPageProps) {
 
       <hr className="mt-10 border-0 border-t border-rsvd-border" />
 
-      <div className="mt-auto flex items-center gap-4 pb-[5px] pt-10">
+      <div className="flex items-center gap-4 pb-[5px] pt-10">
         <button
           type="button"
           onClick={() => {

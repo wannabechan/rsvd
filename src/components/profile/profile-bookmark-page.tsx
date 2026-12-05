@@ -156,8 +156,10 @@ export function ProfileBookmarkPage({
 
   return (
     <div
-      className={`flex min-h-0 flex-1 flex-col bg-rsvd-surface ${
-        embedded ? "px-0 pb-0 pt-6" : "px-4 pb-6 pt-4"
+      className={`flex flex-col bg-rsvd-surface ${
+        embedded
+          ? "px-0 pb-0 pt-6"
+          : "min-h-0 flex-1 px-4 pb-6 pt-4"
       }`}
     >
       <ul
