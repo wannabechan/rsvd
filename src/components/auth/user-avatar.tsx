@@ -8,14 +8,14 @@ type UserAvatarProps = {
   textClassName?: string;
 };
 
-/** admin / manager (ownerVerified) get a privilege ring in the header avatar. */
+/** admin / owner (ownerVerified) get a privilege ring in the header avatar. */
 export function hasPrivilegeAvatarRing(
   user: Pick<AuthUser, "role" | "ownerVerified">,
 ): boolean {
   return user.role === "admin" || user.ownerVerified;
 }
 
-/** admin → success ring; manager(ownerVerified) → accent; others → none. */
+/** admin → success ring; owner(ownerVerified) → accent; others → none. */
 function privilegeRingClass(
   user: Pick<AuthUser, "role" | "ownerVerified">,
 ): string {

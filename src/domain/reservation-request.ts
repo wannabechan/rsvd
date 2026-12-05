@@ -5,6 +5,7 @@
 
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
 import { reservationSlotStartsAt } from "@/domain/reservation-chat";
+import { listOwnerStoreReservationHolds } from "@/domain/profile-calendar";
 
 /** Owner decision on a submitted reservation request. */
 export type ReservationOwnerDecision = "approved" | "rejected";
@@ -35,6 +36,41 @@ export function isReservationRequestAwaitingOwnerDecision(
     return false;
   }
   return Boolean(record.thread.requestSubmitted);
+}
+
+/**
+ * Blocks owner→user demotion pencil while any non-pending reservation still
+ * appears on the owner's reservation list (approved holds / incomplete cancel).
+ * Pending approve/reject does not block (auto-rejected on demotion save).
+ */
+export function ownerHasDemotionBlockingReservations(
+  records: readonly ReservationRequestRecord[],
+  now: Date = new Date(),
+): boolean {
+  const holds = listOwnerStoreReservationHolds(records, now);
+  if (holds.length === 0) {
+    return false;
+  }
+  for (const hold of holds) {
+    const record = records.find(
+      (row) =>
+        row.spaceId === hold.spaceId &&
+        row.guestEmail.trim().toLowerCase() ===
+          hold.guestEmail.trim().toLowerCase(),
+    );
+    if (!record) {
+      continue;
+    }
+    if (isReservationRequestAwaitingOwnerDecision(record)) {
+      continue;
+    }
+    const decision =
+      record.ownerDecision ?? record.thread.ownerDecision ?? null;
+    if (decision === "approved") {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

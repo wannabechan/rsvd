@@ -929,11 +929,11 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
 
       <div>
         <p className="mb-1.5 text-sm font-medium text-rsvd-text">
-          활성 상태를 켜고 단골 예약을 받으세요!
+          영업 상태를 켜고 단골 예약을 받으세요!
         </p>
         <div className="flex items-center gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
           <p className="shrink-0 text-sm font-medium text-rsvd-text">
-            활성 상태
+            영업중
           </p>
           <div className="ml-auto flex items-center justify-end gap-1.5">
             <span
@@ -947,7 +947,7 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
               type="button"
               role="switch"
               aria-checked={active}
-              aria-label="활성 여부"
+              aria-label="영업중"
               onClick={() => setActive((value) => !value)}
               className={`relative h-6 w-11 shrink-0 rounded-full transition ${
                 active ? "bg-rsvd-brand" : "bg-rsvd-border"

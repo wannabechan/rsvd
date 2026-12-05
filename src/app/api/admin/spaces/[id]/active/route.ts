@@ -61,6 +61,18 @@ export async function PUT(request: Request, context: RouteContext) {
           { status: 400 },
         );
       }
+      if (result.reason === "scheduled-purge") {
+        return NextResponse.json(
+          {
+            ok: false,
+            reason: "scheduled-purge",
+            error:
+              result.error ??
+              "강등으로 비활성화된 매장은 다시 활성화할 수 없습니다.",
+          },
+          { status: 409 },
+        );
+      }
       return NextResponse.json(
         { ok: false, error: "공간을 찾을 수 없습니다." },
         { status: 404 },

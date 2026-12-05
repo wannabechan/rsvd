@@ -1,10 +1,18 @@
 /**
  * Admin-managed platform users.
+ *
+ * Grade ladder (high → low privilege):
+ * - admin: platform operator
+ * - owner: 사장님 — owns/operates store(s) as adminEmail
+ * - staff: 매장 스태프 — co-manages an owner's store(s); not the store owner
+ * - user1 / user2 / user3: guest tiers
+ * - sample: seed / demo accounts
  */
 
 export const PLATFORM_USER_GRADES = [
   "admin",
-  "manager",
+  "owner",
+  "staff",
   "user1",
   "user2",
   "user3",
@@ -13,8 +21,42 @@ export const PLATFORM_USER_GRADES = [
 
 export type PlatformUserGrade = (typeof PLATFORM_USER_GRADES)[number];
 
+/** Grades an admin may demote an `owner` account to (users tab). */
+export const OWNER_DEMOTION_TARGET_GRADES = [
+  "user1",
+  "user2",
+  "user3",
+] as const;
+
+export type OwnerDemotionTargetGrade =
+  (typeof OWNER_DEMOTION_TARGET_GRADES)[number];
+
+export function isOwnerDemotionTargetGrade(
+  grade: string | null | undefined,
+): grade is OwnerDemotionTargetGrade {
+  return (
+    typeof grade === "string" &&
+    (OWNER_DEMOTION_TARGET_GRADES as readonly string[]).includes(grade)
+  );
+}
+
+/** Confirm copy before the email re-entry step. */
+export function ownerDemotionConfirmMessage(input: {
+  email: string;
+  fromGrade: string;
+  toGrade: string;
+}): string {
+  return `${input.email.trim()} 사용자의 등급을 ${input.fromGrade}에서 ${input.toGrade}으로 수정하시겠습니까?`;
+}
+
+export const OWNER_DEMOTION_EMAIL_MISMATCH_MESSAGE =
+  "이메일이 일치하지 않습니다";
+
 /** Default grade for newly onboarded accounts. */
 export const DEFAULT_PLATFORM_USER_GRADE: PlatformUserGrade = "user3";
+
+/** Pre-rename Redis value for the 사장님(매장 운영) grade. */
+const LEGACY_OWNER_GRADE = "manager";
 
 export type AdminUser = {
   id: string;
@@ -25,6 +67,45 @@ export type AdminUser = {
   phone: string;
   grade: PlatformUserGrade;
 };
+
+/** Map legacy `manager` → `owner`; unknown → default. */
+export function normalizePlatformUserGrade(
+  grade: string | null | undefined,
+): PlatformUserGrade {
+  if (grade === LEGACY_OWNER_GRADE) {
+    return "owner";
+  }
+  if (
+    typeof grade === "string" &&
+    (PLATFORM_USER_GRADES as readonly string[]).includes(grade)
+  ) {
+    return grade as PlatformUserGrade;
+  }
+  return DEFAULT_PLATFORM_USER_GRADE;
+}
+
+export function normalizeAdminUser(user: AdminUser): AdminUser {
+  const grade = normalizePlatformUserGrade(user.grade);
+  return grade === user.grade ? user : { ...user, grade };
+}
+
+/** 사장님 소유의 매장을 같이 운영하는 스태프 등급. */
+export function isStoreStaffGrade(
+  grade: string | null | undefined,
+): boolean {
+  return normalizePlatformUserGrade(grade) === "staff";
+}
+
+/**
+ * Store-side operator grades: owner (매장 계정) or staff (공동 관리).
+ * Distinct from platform `admin`.
+ */
+export function isStoreOperatorGrade(
+  grade: string | null | undefined,
+): boolean {
+  const normalized = normalizePlatformUserGrade(grade);
+  return normalized === "owner" || normalized === "staff";
+}
 
 export function formatJoinedAt(joinedAt: string): string {
   if (/^\d{4}-\d{2}-\d{2}/.test(joinedAt)) {
@@ -48,9 +129,11 @@ export const ADMIN_USER_SORT_KEYS = [
 export type AdminUserSortKey = (typeof ADMIN_USER_SORT_KEYS)[number];
 export type AdminUserSortDir = "asc" | "desc";
 
-/** Rank for grade sort: admin → manager → user1 → user2 → user3 → sample. */
+/** Rank for grade sort: admin → owner → staff → user1 → user2 → user3 → sample. */
 export function platformUserGradeRank(grade: string): number {
-  const index = (PLATFORM_USER_GRADES as readonly string[]).indexOf(grade);
+  const index = (PLATFORM_USER_GRADES as readonly string[]).indexOf(
+    normalizePlatformUserGrade(grade),
+  );
   return index >= 0 ? index : PLATFORM_USER_GRADES.length;
 }
 

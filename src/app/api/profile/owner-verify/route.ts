@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     await redis.del(attemptKey);
 
     await markOwnerVerified(auth.email);
-    await setCatalogUserGrade(auth.email, "manager");
+    await setCatalogUserGrade(auth.email, "owner");
     revalidatePath(routes.adminSpaceCandidates);
     revalidatePath(routes.adminSpaces);
     revalidatePath(routes.adminUsers);

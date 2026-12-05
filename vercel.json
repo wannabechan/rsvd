@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/reservation-reminders",
       "schedule": "50 0 * * *"
+    },
+    {
+      "path": "/api/cron/purge-deactivated-spaces",
+      "schedule": "20 1 * * *"
     }
   ]
 }

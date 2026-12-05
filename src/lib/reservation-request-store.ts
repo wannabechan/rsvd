@@ -1004,6 +1004,60 @@ async function deleteReservationRequestRecord(
   await removeInboxIdFromKey(guestInboxKey(guestEmail), record.id);
 }
 
+/**
+ * Owner demotion: drop every request thread for this store admin
+ * (guest inbox ids included). Pending rows are wiped rather than
+ * walked through the interactive reject UI.
+ */
+export async function purgeReservationChatsForOwner(
+  adminEmail: string,
+): Promise<number> {
+  if (!isRedisConfigured()) {
+    return 0;
+  }
+  await ensureReservationRequestBackfills();
+  const owner = normalizeEmail(adminEmail);
+  const records = await listInboxRecordsForOwner(owner);
+  for (const record of records) {
+    await deleteReservationRequestRecord(record, owner);
+  }
+  return records.length;
+}
+
+/** Hard-delete every reservation thread keyed under a space id. */
+export async function purgeReservationChatsForSpace(
+  spaceId: string,
+): Promise<number> {
+  if (!isRedisConfigured() || !spaceId.trim()) {
+    return 0;
+  }
+  const redis = getRedis();
+  const id = spaceId.trim();
+  const threadKeys = await redis.keys(`rsvd:rr:thread:${id}:*`);
+  let deleted = 0;
+  for (const key of threadKeys) {
+    const raw = await redis.get<ReservationRequestRecord | null>(key);
+    const record = normalizeRecord(raw);
+    if (record) {
+      const adminEmail = normalizeEmail(
+        (await getCatalogSpaceById(id))?.adminEmail ?? "",
+      );
+      if (adminEmail) {
+        await deleteReservationRequestRecord(record, adminEmail);
+      } else {
+        const guestEmail = normalizeEmail(record.guestEmail);
+        await redis.del(threadKey(id, guestEmail));
+        await removeInboxIdFromKey(guestInboxKey(guestEmail), record.id);
+      }
+      deleted += 1;
+      continue;
+    }
+    await redis.del(key);
+    deleted += 1;
+  }
+  return deleted;
+}
+
 async function removeInboxIdFromKey(key: string, id: string): Promise<void> {
   const redis = getRedis();
   const current = (await redis.get<string[] | null>(key)) ?? [];

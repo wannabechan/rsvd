@@ -14,6 +14,8 @@ import {
   formatSpaceAddress,
   formatWeeklyHoursLines,
   inviteHandleFromSpaceName,
+  isOwnerDemotionDeactivated,
+  isSpacePurgeDue,
   normalizeAddressDetail,
   normalizeNoticesText,
   normalizeSpaceCreatedAt,
@@ -31,6 +33,8 @@ import {
 } from "@/domain/admin-space";
 import {
   DEFAULT_PLATFORM_USER_GRADE,
+  normalizeAdminUser,
+  normalizePlatformUserGrade,
   platformUserGradeRank,
   preferHigherPrivilegeGrade,
   type AdminUser,
@@ -593,7 +597,7 @@ export async function findCatalogSpaceByInvite(
   );
 }
 
-/** Space owned by this admin email (owner-verified manager match). */
+/** Space owned by this admin email (owner-verified owner-grade match). */
 async function resolveApplicantLikerImageUrl(
   email: string,
   _userId: string,
@@ -1050,7 +1054,11 @@ export type UpdateSpaceActiveResult =
   | { ok: true; space: AdminSpace }
   | {
       ok: false;
-      reason: "not-found" | "has-reservations" | "incomplete";
+      reason:
+        | "not-found"
+        | "has-reservations"
+        | "incomplete"
+        | "scheduled-purge";
       error?: string;
     };
 
@@ -1071,6 +1079,13 @@ export async function updateCatalogSpace(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
+  if (
+    !current.active &&
+    fields.active === true &&
+    isOwnerDemotionDeactivated(current)
+  ) {
+    throw new Error("scheduled-purge");
+  }
   if (
     current.active &&
     fields.active === false &&
@@ -1129,6 +1144,13 @@ export async function updateCatalogSpaceActive(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
+  if (active && isOwnerDemotionDeactivated(current)) {
+    return {
+      ok: false,
+      reason: "scheduled-purge",
+      error: "강등으로 비활성화된 매장은 다시 활성화할 수 없습니다.",
+    };
+  }
   if (
     current.active &&
     !active &&
@@ -1162,6 +1184,8 @@ export async function updateCatalogSpaceActive(
   const next = syncAdminSpaceStats({
     ...current,
     active,
+    // Manual toggle must not clear demotion purge schedule (reactivation blocked above).
+    deactivatedAt: current.deactivatedAt,
   });
   const updated = [...spaces];
   updated[index] = next;
@@ -1262,6 +1286,7 @@ export async function createCatalogSpace(
     createdFromCandidate,
     foundingApplicantEmail,
     createdAt,
+    deactivatedAt: "",
     currentReservationCount: 0,
     totalReservationCount: 0,
     weeklyHours: options?.weeklyHours ?? createEmptyWeekSchedule(),
@@ -1458,7 +1483,7 @@ export async function listCatalogUsers(): Promise<AdminUser[]> {
   await ensureUsersCatalogReady();
   await backfillCatalogUsersFromAuthStore();
   const users = await getRedis().get<AdminUser[]>(USERS_KEY);
-  return sortCatalogUsers(users ?? []);
+  return sortCatalogUsers((users ?? []).map(normalizeAdminUser));
 }
 
 export async function saveCatalogUsers(users: AdminUser[]): Promise<void> {
@@ -1494,7 +1519,7 @@ export async function listCatalogUsersSnapshot(): Promise<AdminUser[]> {
   }
   await ensureUsersCatalogReady();
   const users = await getRedis().get<AdminUser[]>(USERS_KEY);
-  return users ?? [];
+  return (users ?? []).map(normalizeAdminUser);
 }
 
 let usersCatalogReadySettled = false;
@@ -1588,7 +1613,7 @@ async function backfillCatalogUsersFromAuthStore(): Promise<void> {
     const existingIndex = indexByEmail.get(email);
     let grade: PlatformUserGrade = desiredGrade;
     if (existingIndex !== undefined) {
-      grade = users[existingIndex]!.grade;
+      grade = normalizePlatformUserGrade(users[existingIndex]!.grade);
       if (desiredGrade === "admin") {
         grade = "admin";
       } else if (grade === "sample") {
@@ -1598,7 +1623,7 @@ async function backfillCatalogUsersFromAuthStore(): Promise<void> {
     if (desiredGrade === "admin") {
       grade = "admin";
     } else if (ownerVerified) {
-      grade = preferHigherPrivilegeGrade(grade, "manager");
+      grade = preferHigherPrivilegeGrade(grade, "owner");
     }
 
     if (existingIndex !== undefined) {
@@ -1633,7 +1658,8 @@ async function backfillCatalogUsersFromAuthStore(): Promise<void> {
 
 /**
  * Ensure an onboarded auth account appears in the admin user list.
- * New accounts default to user3; ADMIN_EMAIL → admin; ownerVerified → ≥ manager.
+ * New accounts default to user3; ADMIN_EMAIL → admin; ownerVerified → ≥ owner
+ * (staff stays below owner; owner-verify promotes to owner, not staff).
  */
 export async function syncOnboardedCatalogUser(input: {
   email: string;
@@ -1658,7 +1684,7 @@ export async function syncOnboardedCatalogUser(input: {
 
   let grade: PlatformUserGrade = desiredGrade;
   if (index >= 0) {
-    grade = users[index].grade;
+    grade = normalizePlatformUserGrade(users[index].grade);
     if (desiredGrade === "admin") {
       grade = "admin";
     } else if (grade === "sample") {
@@ -1668,7 +1694,7 @@ export async function syncOnboardedCatalogUser(input: {
   if (desiredGrade === "admin") {
     grade = "admin";
   } else if (input.ownerVerified) {
-    grade = preferHigherPrivilegeGrade(grade, "manager");
+    grade = preferHigherPrivilegeGrade(grade, "owner");
   }
 
   if (index >= 0) {
@@ -1702,6 +1728,115 @@ export async function syncOnboardedCatalogUser(input: {
   await redis.set(USERS_KEY, users);
 }
 
+/**
+ * Set catalog grade exactly (allows demotion). Does not prefer-higher.
+ * ADMIN_EMAIL accounts stay admin.
+ */
+export async function setCatalogUserGradeAbsolute(
+  email: string,
+  grade: PlatformUserGrade,
+): Promise<AdminUser | null> {
+  if (!isRedisConfigured()) {
+    return null;
+  }
+  await ensureUsersCatalogReady();
+
+  const redis = getRedis();
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return null;
+  }
+  const users = (await redis.get<AdminUser[]>(USERS_KEY)) ?? [];
+  const index = users.findIndex(
+    (user) => normalizeEmail(user.email) === normalized,
+  );
+  const nextGrade =
+    onboardGradeForEmail(normalized) === "admin" ? "admin" : grade;
+
+  if (index < 0) {
+    const created: AdminUser = {
+      id: userIdFromEmail(normalized),
+      email: normalized,
+      joinedAt: new Date().toISOString(),
+      nickname: defaultNickname(normalized),
+      phone: "",
+      grade: nextGrade,
+    };
+    users.push(created);
+    await redis.set(USERS_KEY, users);
+    return created;
+  }
+
+  const current = normalizeAdminUser(users[index]);
+  const next: AdminUser = {
+    ...current,
+    grade: nextGrade,
+  };
+  users[index] = next;
+  await redis.set(USERS_KEY, users);
+  return next;
+}
+
+/** Owner demotion: force-inactive + schedule hard delete (no reservation gate). */
+export async function deactivateSpacesForOwnerDemotion(
+  adminEmail: string,
+  deactivatedAtIso = new Date().toISOString(),
+): Promise<AdminSpace[]> {
+  if (!isRedisConfigured()) {
+    return [];
+  }
+  await ensureAdminCatalogSeeded();
+  const redis = getRedis();
+  const owner = normalizeEmail(adminEmail);
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  let changed = false;
+  const touched: AdminSpace[] = [];
+  const next = spaces.map((space) => {
+    const current = syncAdminSpaceStats(space);
+    if (normalizeEmail(current.adminEmail) !== owner) {
+      return current;
+    }
+    changed = true;
+    const updated = syncAdminSpaceStats({
+      ...current,
+      active: false,
+      deactivatedAt: current.deactivatedAt || deactivatedAtIso,
+    });
+    touched.push(updated);
+    return updated;
+  });
+  if (changed) {
+    await redis.set(SPACES_KEY, next);
+  }
+  return touched;
+}
+
+/** Hard-delete demotion-deactivated spaces whose purge window elapsed. */
+export async function purgeExpiredDeactivatedSpaces(
+  nowMs = Date.now(),
+): Promise<{ purgedIds: string[] }> {
+  if (!isRedisConfigured()) {
+    return { purgedIds: [] };
+  }
+  await ensureAdminCatalogSeeded();
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const keep: AdminSpace[] = [];
+  const purgedIds: string[] = [];
+  for (const space of spaces) {
+    const current = syncAdminSpaceStats(space);
+    if (isSpacePurgeDue(current, nowMs)) {
+      purgedIds.push(current.id);
+      continue;
+    }
+    keep.push(current);
+  }
+  if (purgedIds.length > 0) {
+    await redis.set(SPACES_KEY, keep);
+  }
+  return { purgedIds };
+}
+
 /** Promote (or upsert) an onboarded catalog user to the given grade. */
 export async function setCatalogUserGrade(
   email: string,
@@ -1733,7 +1868,7 @@ export async function setCatalogUserGrade(
     return created;
   }
 
-  const current = users[index];
+  const current = normalizeAdminUser(users[index]);
   const nextGrade = preferHigherPrivilegeGrade(
     current.grade === "admin" || grade === "admin" ? "admin" : grade,
     current.grade,

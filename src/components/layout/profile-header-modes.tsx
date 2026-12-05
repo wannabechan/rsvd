@@ -48,7 +48,7 @@ const MODE_ICON: Record<ProfileHeaderMode, string> = {
   lock: brandLogos.symbolLock,
   // 사장님페이지 uses the store mark (same as the owner-home thumbnail identity).
   manager: brandLogos.symbolStore,
-  admin: brandLogos.symbolAdmin,
+  admin: brandLogos.symbolManager,
 };
 
 const SETTING_MODE_ICON: Record<SettingPageMode, string> = {

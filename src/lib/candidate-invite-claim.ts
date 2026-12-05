@@ -60,7 +60,7 @@ export async function claimCandidateInvite(
   }
 
   await markOwnerVerified(owner);
-  await setCatalogUserGrade(owner, "manager");
+  await setCatalogUserGrade(owner, "owner");
 
   // A repeat claim (or an earlier draft) keeps its store; never duplicate.
   const hasDraft = owned.length > 0;

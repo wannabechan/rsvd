@@ -416,6 +416,32 @@ function sortCandidates(
   });
 }
 
+/**
+ * Owner demotion: remove candidate rows whose matched store-owner `email`
+ * equals this account so the same channel+handle can start fresh.
+ */
+export async function deleteSpaceCandidatesByMatchedEmail(
+  email: string,
+): Promise<number> {
+  if (!isRedisConfigured()) {
+    return 0;
+  }
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return 0;
+  }
+  const redis = getRedis();
+  const current = (await redis.get<AdminSpaceCandidate[]>(CANDIDATES_KEY)) ?? [];
+  const next = current.filter(
+    (row) => normalizeEmail(normalizeCandidate(row).email) !== normalized,
+  );
+  const removed = current.length - next.length;
+  if (removed > 0) {
+    await redis.set(CANDIDATES_KEY, next.map(normalizeCandidate));
+  }
+  return removed;
+}
+
 /** True when this email is saved on any space-candidate row (single GET). */
 export async function isEmailMatchedSpaceCandidate(
   email: string,

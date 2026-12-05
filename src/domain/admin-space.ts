@@ -108,6 +108,12 @@ export type AdminSpace = {
   /** Cumulative reservations for public home-feed ranking. */
   totalReservationCount: number;
   active: boolean;
+  /**
+   * ISO timestamp when owner-demotion deactivated this store.
+   * Empty when never demotion-deactivated. While set, reactivation is
+   * blocked and the row is purged after {@link SPACE_PURGE_AFTER_MS}.
+   */
+  deactivatedAt: string;
   weeklyHours: Record<WeekdayKey, WeekdaySchedule>;
   exceptions: ExceptionDateRange[];
   /**
@@ -152,6 +158,68 @@ export function isCandidateOnboardingDraft(
   space: Pick<AdminSpace, "active" | "createdFromCandidate">,
 ): boolean {
   return Boolean(space.createdFromCandidate) && space.active === false;
+}
+
+/** 30 days after owner-demotion deactivation → hard-delete catalog row. */
+export const SPACE_PURGE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function normalizeSpaceDeactivatedAt(value: unknown): string {
+  if (typeof value !== "string") {
+    return "";
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return "";
+  }
+  return Number.isFinite(Date.parse(trimmed)) ? trimmed : "";
+}
+
+/** Owner-demotion inactive stores cannot be toggled active again. */
+export function isOwnerDemotionDeactivated(
+  space: Pick<AdminSpace, "deactivatedAt">,
+): boolean {
+  return Boolean(normalizeSpaceDeactivatedAt(space.deactivatedAt));
+}
+
+export function spacePurgeAtMs(
+  space: Pick<AdminSpace, "deactivatedAt">,
+): number | null {
+  const deactivatedAt = normalizeSpaceDeactivatedAt(space.deactivatedAt);
+  if (!deactivatedAt) {
+    return null;
+  }
+  return Date.parse(deactivatedAt) + SPACE_PURGE_AFTER_MS;
+}
+
+export function isSpacePurgeDue(
+  space: Pick<AdminSpace, "deactivatedAt">,
+  nowMs = Date.now(),
+): boolean {
+  const purgeAt = spacePurgeAtMs(space);
+  return purgeAt != null && nowMs >= purgeAt;
+}
+
+/** Whole days remaining until hard delete (ceil); 0 when due/overdue. */
+export function spacePurgeRemainingDays(
+  space: Pick<AdminSpace, "deactivatedAt">,
+  nowMs = Date.now(),
+): number | null {
+  const purgeAt = spacePurgeAtMs(space);
+  if (purgeAt == null) {
+    return null;
+  }
+  return Math.max(0, Math.ceil((purgeAt - nowMs) / (24 * 60 * 60 * 1000)));
+}
+
+export function formatSpacePurgeCountdownLabel(
+  space: Pick<AdminSpace, "deactivatedAt">,
+  nowMs = Date.now(),
+): string | null {
+  const days = spacePurgeRemainingDays(space, nowMs);
+  if (days == null) {
+    return null;
+  }
+  return `${days}일 후 완전 삭제`;
 }
 
 /** Form order; menu/other images are never required. */
@@ -483,6 +551,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
   const addressDetail = normalizeAddressDetail(withInvite.addressDetail);
   const createdFromCandidate = Boolean(withInvite.createdFromCandidate);
   const createdAt = normalizeSpaceCreatedAt(withInvite);
+  const deactivatedAt = normalizeSpaceDeactivatedAt(withInvite.deactivatedAt);
   const foundingApplicantEmail =
     typeof withInvite.foundingApplicantEmail === "string"
       ? withInvite.foundingApplicantEmail.trim().toLowerCase()
@@ -498,6 +567,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
       createdFromCandidate,
       foundingApplicantEmail,
       createdAt,
+      deactivatedAt,
       regularUserIds: withInvite.regularUserIds ?? [],
       regularMembers: withInvite.regularMembers ?? [],
       currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -510,6 +580,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     createdFromCandidate,
     foundingApplicantEmail,
     createdAt,
+    deactivatedAt,
     regularMembers: members,
     regularUserIds: members.map((member) => member.userId),
     currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -1017,6 +1088,7 @@ export function createBlankAdminSpace(): AdminSpace {
     currentReservationCount: 0,
     totalReservationCount: 0,
     active: true,
+    deactivatedAt: "",
     weeklyHours: createEmptyWeekSchedule(),
     exceptions: [],
     regularUserIds: [],

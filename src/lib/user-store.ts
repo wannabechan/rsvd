@@ -231,6 +231,20 @@ export async function markOwnerVerified(email: string): Promise<UserProfile> {
   return profile;
 }
 
+/** Clear 사장님 인증 (owner demotion / revoke). */
+export async function clearOwnerVerified(email: string): Promise<UserProfile> {
+  const normalized = normalizeEmail(email);
+  const current = await ensureUserProfile(normalized);
+  const next = toStoredProfile({
+    ...current,
+    ownerVerified: false,
+  });
+  await getRedis().set(profileKey(normalized), next);
+  const profile = toUserProfile(normalized, next);
+  await syncCatalogListing(normalized, profile, { force: true });
+  return profile;
+}
+
 export async function updateNickname(
   email: string,
   nickname: string,

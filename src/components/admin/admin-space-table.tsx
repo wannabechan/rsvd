@@ -14,6 +14,8 @@ import {
   formatSpaceAddress,
   adminSpaceReservationCount,
   formatSpaceCreatedAt,
+  formatSpacePurgeCountdownLabel,
+  isOwnerDemotionDeactivated,
   openWeekdays,
   sortAdminSpaces,
   WEEKDAY_KEYS,
@@ -71,6 +73,10 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
 
   function requestToggle(space: AdminSpace) {
     setError(null);
+    if (isOwnerDemotionDeactivated(space)) {
+      setError("강등으로 비활성화된 매장은 다시 활성화할 수 없습니다.");
+      return;
+    }
     const nextActive = !space.active;
     if (
       space.active &&
@@ -105,6 +111,14 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
       };
       if (response.status === 409 || data.reason === "has-reservations") {
         setDialog({ kind: "blocked", space });
+        setSaving(false);
+        return;
+      }
+      if (data.reason === "scheduled-purge") {
+        setError(
+          data.error ?? "강등으로 비활성화된 매장은 다시 활성화할 수 없습니다.",
+        );
+        setDialog(null);
         setSaving(false);
         return;
       }
@@ -222,23 +236,33 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                     {adminSpaceRegularCount(space)}
                   </td>
                   <td className="px-2 py-2.5 md:px-4 md:py-3.5">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={space.active}
-                      aria-label={`${space.name || "매장"} 활성 여부`}
-                      disabled={saving}
-                      onClick={() => requestToggle(space)}
-                      className={`relative h-6 w-11 rounded-full transition ${
-                        space.active ? "bg-rsvd-brand" : "bg-rsvd-border"
-                      }`}
-                    >
+                    {isOwnerDemotionDeactivated(space) ? (
                       <span
-                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
-                          space.active ? "translate-x-5" : "translate-x-0"
+                        className="text-xs font-medium text-rsvd-danger whitespace-nowrap"
+                        title="강등 비활성 — 재활성화 불가"
+                      >
+                        {formatSpacePurgeCountdownLabel(space) ??
+                          "완전 삭제 예정"}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={space.active}
+                        aria-label={`${space.name || "매장"} 활성 여부`}
+                        disabled={saving}
+                        onClick={() => requestToggle(space)}
+                        className={`relative h-6 w-11 rounded-full transition ${
+                          space.active ? "bg-rsvd-brand" : "bg-rsvd-border"
                         }`}
-                      />
-                    </button>
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                            space.active ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    )}
                   </td>
                   <td className="px-2 py-2.5 md:px-4 md:py-3.5">
                     <div className="flex items-center gap-1.5 text-rsvd-text-muted">

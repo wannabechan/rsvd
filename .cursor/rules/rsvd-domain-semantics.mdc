@@ -12,3 +12,8 @@ alwaysApply: true
   2) 최근 라이크순
 - 리스트·공간 상세·사장님홈 모두 동일. UI 표시 개수 상한(현재 각 최대 7)에 걸리지 않으면 **프로필 개수 = 라이크 수**.
 - 공개 필드명은 `recentReservers`를 유지(아바타 스택). `recentLikers`로 바꾸지 말 것. 내용은 위 정렬의 단골 사용자이다.
+- **Platform grades**: `admin` → `owner` → `staff` → `user1` → `user2` → `user3` → `sample`.
+  - **owner**: 사장님(매장 계정 / `adminEmail`).
+  - **staff**: 사장님 소유 매장을 **같이 관리**하는 등급. 매장 소유자(`adminEmail`)와 동일시하지 말 것.
+  - Helpers: `isStoreStaffGrade` / `isStoreOperatorGrade` in `src/domain/admin-user.ts`.
+- **Owner demotion (admin users tab)**: `owner` → `user1|user2|user3` only. Clears `ownerVerified`, sets store `active:false` + `deactivatedAt` (no reactivation; purge after 30d), deletes matched-candidate rows (`email`), hard-deletes reservation chats (guest+owner). Re-onboarding creates a **new** store. Pencil blocked while approved incomplete reservations remain on the owner list; pending requests do not block (wiped on save).
