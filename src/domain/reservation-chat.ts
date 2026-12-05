@@ -4,6 +4,7 @@
  */
 
 import {
+  isVisitGuestNoticeMessageId,
   isVisitReviewMessageId,
   isVisitReviewPromptMessageId,
 } from "@/domain/visit-review";
@@ -563,6 +564,10 @@ export function filterReservationChatMessagesForViewer<
     }
     // 방문 평가 prompt/reply are owner-only.
     if (viewer === "guest" && isVisitReviewMessageId(message.id)) {
+      return false;
+    }
+    // Guest visit-outcome notice is guest-only (owner keeps their review reply).
+    if (viewer === "owner" && isVisitGuestNoticeMessageId(message.id)) {
       return false;
     }
     if (viewer === "guest" && isPrivateOwnerRejectFlowMessageId(message.id)) {
@@ -1374,6 +1379,13 @@ export function listUnreadReservationMessagingEvents(input: {
         isVisitReviewPromptMessageId(message.id)
       ) {
         events.push({ kind: "visit_review", createdAt: message.createdAt });
+      }
+      continue;
+    }
+    // Guest visit-outcome notice: alarm the guest (peerRole "restaurant").
+    if (isVisitGuestNoticeMessageId(message.id)) {
+      if (input.peerRole === "restaurant") {
+        events.push({ kind: "peer", createdAt: message.createdAt });
       }
       continue;
     }

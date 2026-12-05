@@ -1,6 +1,9 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { ADMIN_SPACE_DUPLICATE_NAME_MESSAGE } from "@/domain/admin-space";
+import {
+  ADMIN_SPACE_DUPLICATE_NAME_MESSAGE,
+  isOwnerDemotionDeactivated,
+} from "@/domain/admin-space";
 import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
 import {
   getCatalogSpaceById,
@@ -82,6 +85,16 @@ export async function PUT(request: Request, context: RouteContext) {
 
     try {
       const before = await getCatalogSpaceById(id);
+      if (before && isOwnerDemotionDeactivated(before)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            reason: "scheduled-purge",
+            error: "삭제 예정 매장은 수정할 수 없습니다.",
+          },
+          { status: 409 },
+        );
+      }
 
       // 사업자등록증: unchanged stored values pass; new/changed need a proof.
       const businessRegistration = resolveSpaceBusinessRegistration(

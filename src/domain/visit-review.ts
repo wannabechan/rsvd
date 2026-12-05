@@ -1,5 +1,5 @@
 /**
- * Post-visit review (방문 평가) — owner-only system rows + saved outcome.
+ * Post-visit review (방문 평가) — owner-only prompt/reply + guest notice.
  * Keep free of React/Next/DOM and of imports from `reservation-chat`
  * (that module imports id helpers from here).
  *
@@ -8,6 +8,8 @@
  *   visit-review-reply:{slotKey}:{best|so_so|no_show}
  * Outcomes: best / so_so → "completed", no_show → "no_show"
  * (both feed the guest↔space loyalty index).
+ * Same moment → guest-visible system notice (owner does not see it):
+ *   visit-guest-notice:{slotKey}:{completed|no_show}
  */
 
 export type VisitReviewChoice = "best" | "so_so" | "no_show";
@@ -27,10 +29,18 @@ export const VISIT_REVIEW_CHOICES: ReadonlyArray<{
 
 const REVIEW_PREFIX = "visit-review:";
 const REPLY_PREFIX = "visit-review-reply:";
+const GUEST_NOTICE_PREFIX = "visit-guest-notice:";
 
 const CHOICE_SET: ReadonlySet<string> = new Set(
   VISIT_REVIEW_CHOICES.map((row) => row.id),
 );
+
+/** Guest chat copy after the owner finishes 방문 평가. */
+export const VISIT_GUEST_NOTICE_COMPLETED_TEXT =
+  "맛있는 시간 되셨나요? 또 뵙겠습니다. 감사합니다!";
+
+export const VISIT_GUEST_NOTICE_NO_SHOW_TEXT =
+  "예약 방문이 정상적으로 완료되지 않았습니다. 참고 부탁드립니다.";
 
 export function parseVisitReviewChoice(
   value: unknown,
@@ -73,6 +83,25 @@ export function isVisitReviewMessageId(
   id: string | null | undefined,
 ): boolean {
   return isVisitReviewPromptMessageId(id) || isVisitReviewReplyMessageId(id);
+}
+
+export function visitGuestNoticeMessageId(
+  slotKey: string,
+  outcome: VisitReviewOutcome,
+): string {
+  return `${GUEST_NOTICE_PREFIX}${slotKey}:${outcome}`;
+}
+
+export function isVisitGuestNoticeMessageId(
+  id: string | null | undefined,
+): boolean {
+  return typeof id === "string" && id.startsWith(GUEST_NOTICE_PREFIX);
+}
+
+export function visitGuestNoticeText(outcome: VisitReviewOutcome): string {
+  return outcome === "no_show"
+    ? VISIT_GUEST_NOTICE_NO_SHOW_TEXT
+    : VISIT_GUEST_NOTICE_COMPLETED_TEXT;
 }
 
 export function slotKeyFromVisitReviewPromptId(

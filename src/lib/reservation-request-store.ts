@@ -45,8 +45,11 @@ import {
 } from "@/domain/reservation-chat";
 import {
   findVisitReviewChoice,
+  isVisitGuestNoticeMessageId,
   isVisitReviewDue,
   isVisitReviewMessageId,
+  visitGuestNoticeMessageId,
+  visitGuestNoticeText,
   visitReviewDueAtMs,
   visitReviewMessageId,
   visitReviewOutcomeForChoice,
@@ -388,6 +391,7 @@ export async function upsertReservationRequest(input: {
       (row.role === "restaurant" ||
         Boolean(row.showReservationConfirmedSummary) ||
         isVisitReviewMessageId(row.id) ||
+        isVisitGuestNoticeMessageId(row.id) ||
         isReservationCancelOrRejectDoneMessageId(row.id)),
   );
   const mergedHistory = trimReservationChatMessagesToCap(
@@ -2485,23 +2489,39 @@ export async function applyOwnerVisitReviewChoice(input: {
     authz.record.thread.applicantNickname || authz.record.guestNickname;
   const latestMs = latestThreadMessageMs(existing);
   const createdIso = new Date(Math.max(Date.now(), latestMs + 1)).toISOString();
+  const outcome = visitReviewOutcomeForChoice(input.choice);
   const reply: PersistedChatMessage = {
     id: visitReviewReplyMessageId(slotKey, input.choice),
     role: "system",
     text: visitReviewReplyText(input.choice, nickname),
     createdAt: createdIso,
   };
+  // Guest-only notice at the same moment (filtered out of the owner view).
+  const guestNoticeId = visitGuestNoticeMessageId(slotKey, outcome);
+  const guestNotice: PersistedChatMessage = {
+    id: guestNoticeId,
+    role: "system",
+    text: visitGuestNoticeText(outcome),
+    // +1ms so sort order stays after the owner reply in the shared store.
+    createdAt: new Date(
+      Math.max(Date.parse(createdIso) + 1, latestMs + 2),
+    ).toISOString(),
+  };
+  const nextMessages = existing.some((row) => row.id === guestNoticeId)
+    ? [...existing, reply]
+    : [...existing, reply, guestNotice];
+  const activityIso = guestNotice.createdAt;
   const updated: ReservationRequestRecord = {
     ...authz.record,
     ownerSeenAt: authz.record.ownerSeenAt ?? createdIso,
     ownerLastReadAt: createdIso,
     thread: {
       ...authz.record.thread,
-      lastActivityAt: createdIso,
-      messages: trimReservationChatMessagesToCap([...existing, reply]),
+      lastActivityAt: activityIso,
+      messages: trimReservationChatMessagesToCap(nextMessages),
       visitOutcomes: {
         ...(authz.record.thread.visitOutcomes ?? {}),
-        [slotKey]: visitReviewOutcomeForChoice(input.choice),
+        [slotKey]: outcome,
       },
     },
   };

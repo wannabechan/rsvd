@@ -12,6 +12,7 @@ type AdminSpaceImageFieldProps = {
   urls: string[];
   maxCount: number;
   onChange: (urls: string[]) => void;
+  disabled?: boolean;
 };
 
 export function AdminSpaceImageField({
@@ -20,14 +21,15 @@ export function AdminSpaceImageField({
   urls,
   maxCount,
   onChange,
+  disabled = false,
 }: AdminSpaceImageFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canAdd = urls.length < maxCount;
+  const canAdd = !disabled && urls.length < maxCount;
 
   async function handleFiles(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0 || !canAdd) {
+    if (disabled || !fileList || fileList.length === 0 || !canAdd) {
       return;
     }
     setError(null);
@@ -107,20 +109,22 @@ export function AdminSpaceImageField({
               alt=""
               className="h-full w-full object-cover"
             />
-            <button
-              type="button"
-              onClick={() => removeAt(index)}
-              className="absolute top-1 right-1 rounded-md bg-rsvd-surface/90 px-1.5 py-0.5 text-[11px] font-medium text-rsvd-danger"
-            >
-              삭제
-            </button>
+            {disabled ? null : (
+              <button
+                type="button"
+                onClick={() => removeAt(index)}
+                className="absolute top-1 right-1 rounded-md bg-rsvd-surface/90 px-1.5 py-0.5 text-[11px] font-medium text-rsvd-danger"
+              >
+                삭제
+              </button>
+            )}
           </div>
         ))}
 
         {canAdd ? (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || disabled}
             aria-busy={busy}
             onClick={() => inputRef.current?.click()}
             className="inline-flex aspect-[3/4] w-[5.25rem] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-rsvd-border bg-rsvd-bg text-rsvd-text-muted transition hover:border-rsvd-brand hover:text-rsvd-brand disabled:opacity-60"

@@ -273,20 +273,45 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                       >
                         <IconEdit />
                       </Link>
-                      <Link
-                        href={routes.adminSpaceHours(space.id)}
-                        aria-label={`${space.name || "매장"} 영업 시간`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rsvd-bg hover:text-rsvd-text"
-                      >
-                        <IconClock />
-                      </Link>
-                      <Link
-                        href={routes.adminSpaceExceptions(space.id)}
-                        aria-label={`${space.name || "매장"} 예외 날짜`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rsvd-bg hover:text-rsvd-text"
-                      >
-                        <IconCalendar />
-                      </Link>
+                      {isOwnerDemotionDeactivated(space) ? (
+                        <>
+                          <span
+                            role="button"
+                            aria-disabled="true"
+                            aria-label={`${space.name || "매장"} 영업 시간 (삭제 예정으로 비활성)`}
+                            title="삭제 예정 매장은 영업시간을 수정할 수 없습니다."
+                            className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg opacity-40"
+                          >
+                            <IconClock />
+                          </span>
+                          <span
+                            role="button"
+                            aria-disabled="true"
+                            aria-label={`${space.name || "매장"} 예외 날짜 (삭제 예정으로 비활성)`}
+                            title="삭제 예정 매장은 예외일을 수정할 수 없습니다."
+                            className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg opacity-40"
+                          >
+                            <IconCalendar />
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Link
+                            href={routes.adminSpaceHours(space.id)}
+                            aria-label={`${space.name || "매장"} 영업 시간`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rsvd-bg hover:text-rsvd-text"
+                          >
+                            <IconClock />
+                          </Link>
+                          <Link
+                            href={routes.adminSpaceExceptions(space.id)}
+                            aria-label={`${space.name || "매장"} 예외 날짜`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rsvd-bg hover:text-rsvd-text"
+                          >
+                            <IconCalendar />
+                          </Link>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

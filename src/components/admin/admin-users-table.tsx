@@ -284,31 +284,29 @@ export function AdminUsersTable({ users: initialUsers }: AdminUsersTableProps) {
                 return (
                   <tr
                     key={user.id}
-                    className="border-b border-rsvd-border last:border-b-0"
+                    className="h-14 border-b border-rsvd-border last:border-b-0"
                   >
-                    <td className="px-2 py-2.5 align-middle md:px-4 md:py-3.5 text-rsvd-text">
-                      <span className="line-clamp-2 [overflow-wrap:anywhere] md:line-clamp-none">
+                    <td className="h-14 px-2 align-middle md:px-4 text-rsvd-text">
+                      <span className="line-clamp-1 [overflow-wrap:anywhere]">
                         {user.email}
                       </span>
                     </td>
-                    <td className="px-2 py-2.5 align-middle md:px-4 md:py-3.5 text-rsvd-text-muted">
-                      <span className="line-clamp-2 [overflow-wrap:anywhere] md:line-clamp-none">
+                    <td className="h-14 px-2 align-middle md:px-4 text-rsvd-text-muted">
+                      <span className="line-clamp-1 [overflow-wrap:anywhere]">
                         {formatJoinedAt(user.joinedAt)}
                       </span>
                     </td>
-                    <td className="px-2 py-2.5 align-middle md:px-4 md:py-3.5 text-rsvd-text">
-                      <span className="line-clamp-2 md:line-clamp-none">
-                        {user.nickname}
-                      </span>
+                    <td className="h-14 px-2 align-middle md:px-4 text-rsvd-text">
+                      <span className="line-clamp-1">{user.nickname}</span>
                     </td>
-                    <td className="px-2 py-2.5 align-middle md:px-4 md:py-3.5 text-rsvd-text-muted">
-                      <span className="line-clamp-2 [overflow-wrap:anywhere] md:line-clamp-none">
+                    <td className="h-14 px-2 align-middle md:px-4 text-rsvd-text-muted">
+                      <span className="line-clamp-1 [overflow-wrap:anywhere]">
                         {user.phone}
                       </span>
                     </td>
-                    <td className="px-2 py-2.5 align-middle md:px-4 md:py-3.5 font-medium text-rsvd-brand">
+                    <td className="h-14 px-2 align-middle md:px-4 font-medium text-rsvd-brand">
                       {editing ? (
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <div className="flex h-9 items-center gap-1.5">
                           <select
                             value={draftGrade}
                             onChange={(event) =>
@@ -316,7 +314,7 @@ export function AdminUsersTable({ users: initialUsers }: AdminUsersTableProps) {
                                 event.target.value as OwnerDemotionTargetGrade,
                               )
                             }
-                            className="auth-input min-h-10 rounded-lg border border-rsvd-border bg-rsvd-surface px-2 py-1.5 text-sm text-rsvd-text"
+                            className="auth-input h-9 min-w-[4.75rem] rounded-lg border border-rsvd-border bg-rsvd-surface px-2 text-xs text-rsvd-text md:text-sm"
                             aria-label="변경할 등급"
                           >
                             {OWNER_DEMOTION_TARGET_GRADES.map((grade) => (
@@ -325,30 +323,26 @@ export function AdminUsersTable({ users: initialUsers }: AdminUsersTableProps) {
                               </option>
                             ))}
                           </select>
-                          <div className="flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => requestDemote(user)}
-                              className="inline-flex h-9 items-center justify-center rounded-full bg-rsvd-brand px-3 text-xs font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
-                            >
-                              수정
-                            </button>
-                            <button
-                              type="button"
-                              onClick={closeEditor}
-                              className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-text transition hover:bg-rsvd-bg"
-                            >
-                              취소
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => requestDemote(user)}
+                            className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-rsvd-brand px-2.5 text-xs font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong md:px-3"
+                          >
+                            수정
+                          </button>
+                          <button
+                            type="button"
+                            onClick={closeEditor}
+                            className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-2.5 text-xs font-medium text-rsvd-text transition hover:bg-rsvd-bg md:px-3"
+                          >
+                            취소
+                          </button>
                         </div>
                       ) : (
-                        <span className="line-clamp-2 md:line-clamp-none">
-                          {user.grade}
-                        </span>
+                        <span className="line-clamp-1">{user.grade}</span>
                       )}
                     </td>
-                    <td className="px-2 py-2.5 align-middle md:px-4 md:py-3.5">
+                    <td className="h-14 px-2 align-middle md:px-4">
                       {isOwner ? (
                         <button
                           type="button"

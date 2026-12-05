@@ -36,6 +36,7 @@ type BusinessRegistrationFieldProps = {
    * Defaults to the signed-in account on the server.
    */
   targetAdminEmail?: string;
+  disabled?: boolean;
 };
 
 /**
@@ -49,6 +50,7 @@ export function BusinessRegistrationField({
   onChange,
   error,
   targetAdminEmail,
+  disabled = false,
 }: BusinessRegistrationFieldProps) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -72,13 +74,16 @@ export function BusinessRegistrationField({
       >
     >,
   ) {
+    if (disabled) {
+      return;
+    }
     setMessage(null);
     // Any change invalidates a previous check.
     onChange({ ...state, ...patch, verified: false, proof: "" });
   }
 
   async function handleVerify() {
-    if (pending || state.verified) {
+    if (disabled || pending || state.verified) {
       return;
     }
     setMessage(null);
@@ -121,7 +126,8 @@ export function BusinessRegistrationField({
           placeholder={BUSINESS_REGISTRATION_NAME_PLACEHOLDER}
           aria-label="대표자성명"
           autoComplete="off"
-          className={INPUT_CLASS}
+          disabled={disabled}
+          className={`${INPUT_CLASS} disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text`}
         />
         <input
           value={state.openDate}
@@ -137,7 +143,8 @@ export function BusinessRegistrationField({
           aria-label="개업일자"
           inputMode="numeric"
           autoComplete="off"
-          className={INPUT_CLASS}
+          disabled={disabled}
+          className={`${INPUT_CLASS} disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text`}
         />
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -155,11 +162,12 @@ export function BusinessRegistrationField({
           aria-label="사업자등록번호"
           inputMode="numeric"
           autoComplete="off"
-          className={`${INPUT_CLASS} min-w-0 flex-1`}
+          disabled={disabled}
+          className={`${INPUT_CLASS} min-w-0 flex-1 disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text`}
         />
         <button
           type="button"
-          disabled={pending || state.verified}
+          disabled={disabled || pending || state.verified}
           aria-busy={pending}
           onClick={() => {
             void handleVerify();

@@ -9,6 +9,8 @@ import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_REQUIRED_FIELD_MESSAGE,
   adminSpaceMissingRequiredFields,
+  formatSpacePurgeCountdownLabel,
+  isOwnerDemotionDeactivated,
   noticesToEditableText,
   SPACE_HERO_IMAGE_MAX,
   SPACE_INVITE_CHANNEL_DEFAULT,
@@ -77,6 +79,13 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
   const inviteChannel = space.inviteChannel || SPACE_INVITE_CHANNEL_DEFAULT;
   // 생성 화면에서는 서버가 저장 시 순번을 정합니다(adminregisterNNNNN).
   const inviteHandle = mode === "create" ? "" : space.inviteHandle || "";
+  const readOnly =
+    mode === "edit" && isOwnerDemotionDeactivated(space);
+  const purgeLabel = readOnly
+    ? formatSpacePurgeCountdownLabel(space)
+    : null;
+  const disabledFieldClass =
+    "disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text";
 
   function clearFieldError(key: AdminSpaceRequiredFieldKey) {
     setFieldErrors((current) => {
@@ -141,6 +150,9 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
   }
 
   async function handleSave() {
+    if (readOnly) {
+      return;
+    }
     setError(null);
     if (showRequiredFieldErrors()) {
       return;
@@ -215,6 +227,16 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
       </div>
 
       <div className="max-w-2xl space-y-5 rounded-2xl border border-rsvd-border bg-rsvd-surface p-5 md:p-6">
+        {readOnly ? (
+          <p
+            className="rounded-xl border border-rsvd-border bg-rsvd-bg px-3.5 py-2.5 text-sm text-rsvd-danger"
+            role="status"
+          >
+            삭제 예정 매장입니다
+            {purgeLabel ? ` · ${purgeLabel}` : ""}. 항목을 수정할 수 없습니다.
+          </p>
+        ) : null}
+
         <Field
           id={fieldDomId("name")}
           label="공간명칭"
@@ -222,12 +244,13 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
         >
           <input
             value={name}
+            disabled={readOnly}
             onChange={(event) => {
               clearFieldError("name");
               setName(event.target.value);
             }}
             placeholder={SPACE_NAME_PLACEHOLDER}
-            className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
+            className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted ${disabledFieldClass}`}
           />
         </Field>
 
@@ -238,6 +261,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
           <AdminAddressSearchField
             address={address}
             addressDetail={addressDetail}
+            disabled={readOnly}
             onChange={(next) => {
               clearFieldError("address");
               setAddress(next.address);
@@ -256,6 +280,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
           state={businessForm}
           error={businessError ?? undefined}
           targetAdminEmail={adminEmail}
+          disabled={readOnly}
           onChange={(next) => {
             setBusinessError(null);
             setBusinessForm(next);
@@ -270,11 +295,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
           >
             <input
               value={contact}
+              disabled={readOnly}
               onChange={(event) => {
                 clearFieldError("contact");
                 setContact(event.target.value);
               }}
-              className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+              className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text ${disabledFieldClass}`}
             />
           </Field>
           <Field
@@ -285,16 +311,17 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
             <input
               type="email"
               value={adminEmail}
-              readOnly={lockAdminEmail}
-              tabIndex={lockAdminEmail ? -1 : undefined}
-              aria-readonly={lockAdminEmail || undefined}
+              readOnly={readOnly || lockAdminEmail}
+              disabled={readOnly}
+              tabIndex={readOnly || lockAdminEmail ? -1 : undefined}
+              aria-readonly={readOnly || lockAdminEmail || undefined}
               onChange={(event) => {
                 clearFieldError("adminEmail");
                 setAdminEmail(event.target.value);
               }}
               className={`auth-input w-full rounded-xl border border-rsvd-border px-3.5 py-2.5 text-sm text-rsvd-text ${
-                lockAdminEmail ? "bg-rsvd-bg" : "bg-rsvd-surface"
-              }`}
+                readOnly || lockAdminEmail ? "bg-rsvd-bg" : "bg-rsvd-surface"
+              } ${disabledFieldClass}`}
             />
           </Field>
         </div>
@@ -338,13 +365,14 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
         >
           <textarea
             value={noticesText}
+            disabled={readOnly}
             onChange={(event) => {
               clearFieldError("notices");
               setNoticesText(event.target.value);
             }}
             rows={6}
             placeholder={SPACE_NOTICE_PLACEHOLDER}
-            className="auth-input w-full whitespace-pre-wrap rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
+            className={`auth-input w-full whitespace-pre-wrap rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted ${disabledFieldClass}`}
           />
         </Field>
 
@@ -353,6 +381,7 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
             label="대표 이미지 (필수)"
             urls={heroImages}
             maxCount={SPACE_HERO_IMAGE_MAX}
+            disabled={readOnly}
             onChange={(urls) => {
               clearFieldError("heroImage");
               setHeroImages(urls);
@@ -368,12 +397,14 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
           label="메뉴 이미지"
           urls={menuImages}
           maxCount={SPACE_MENU_IMAGES_MAX}
+          disabled={readOnly}
           onChange={setMenuImages}
         />
         <AdminSpaceImageField
           label="기타 이미지"
           urls={otherImages}
           maxCount={SPACE_OTHER_IMAGES_MAX}
+          disabled={readOnly}
           onChange={setOtherImages}
         />
 
@@ -387,11 +418,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
               type="number"
               min={0}
               value={bookingBufferDays}
+              disabled={readOnly}
               onChange={(event) => {
                 clearFieldError("bookingBufferDays");
                 setBookingBufferDays(event.target.value);
               }}
-              className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+              className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text ${disabledFieldClass}`}
             />
           </Field>
           <Field
@@ -403,11 +435,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
               type="number"
               min={0}
               value={maxBookingDays}
+              disabled={readOnly}
               onChange={(event) => {
                 clearFieldError("maxBookingDays");
                 setMaxBookingDays(event.target.value);
               }}
-              className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+              className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text ${disabledFieldClass}`}
             />
           </Field>
           <Field
@@ -419,11 +452,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
               type="number"
               min={1}
               value={minPartySize}
+              disabled={readOnly}
               onChange={(event) => {
                 clearFieldError("minPartySize");
                 setMinPartySize(event.target.value);
               }}
-              className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+              className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text ${disabledFieldClass}`}
             />
           </Field>
           <Field
@@ -435,11 +469,12 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
               type="number"
               min={1}
               value={maxPartySize}
+              disabled={readOnly}
               onChange={(event) => {
                 clearFieldError("maxPartySize");
                 setMaxPartySize(event.target.value);
               }}
-              className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
+              className={`auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text ${disabledFieldClass}`}
             />
           </Field>
         </div>
@@ -447,14 +482,18 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
         <div className="flex items-center justify-between gap-3 rounded-xl border border-rsvd-border bg-rsvd-bg px-4 py-3">
           <div>
             <p className="text-sm font-medium text-rsvd-text">활성 상태</p>
+            {readOnly && purgeLabel ? (
+              <p className="mt-0.5 text-xs text-rsvd-danger">{purgeLabel}</p>
+            ) : null}
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={active}
             aria-label="활성 여부"
+            disabled={readOnly}
             onClick={() => setActive((value) => !value)}
-            className={`relative h-6 w-11 rounded-full transition ${
+            className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
               active ? "bg-rsvd-brand" : "bg-rsvd-border"
             }`}
           >
@@ -477,23 +516,25 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
             href={routes.adminSpaces}
             className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-4 text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"
           >
-            취소
+            {readOnly ? "목록으로" : "취소"}
           </Link>
-          <button
-            type="button"
-            disabled={saving}
-            aria-busy={saving}
-            onClick={() => {
-              void handleSave();
-            }}
-            className={`inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong ${
-              saving
-                ? "disabled:bg-rsvd-brand disabled:text-rsvd-on-brand disabled:hover:bg-rsvd-brand"
-                : "disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-            }`}
-          >
-            {saving ? <ButtonSpinner /> : "저장"}
-          </button>
+          {readOnly ? null : (
+            <button
+              type="button"
+              disabled={saving}
+              aria-busy={saving}
+              onClick={() => {
+                void handleSave();
+              }}
+              className={`inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong ${
+                saving
+                  ? "disabled:bg-rsvd-brand disabled:text-rsvd-on-brand disabled:hover:bg-rsvd-brand"
+                  : "disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              }`}
+            >
+              {saving ? <ButtonSpinner /> : "저장"}
+            </button>
+          )}
         </div>
       </div>
     </div>

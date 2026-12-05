@@ -7,12 +7,14 @@ type AdminAddressSearchFieldProps = {
   address: string;
   addressDetail: string;
   onChange: (next: { address: string; addressDetail: string }) => void;
+  disabled?: boolean;
 };
 
 export function AdminAddressSearchField({
   address,
   addressDetail,
   onChange,
+  disabled = false,
 }: AdminAddressSearchFieldProps) {
   const baseId = useId();
   const detailId = useId();
@@ -48,7 +50,7 @@ export function AdminAddressSearchField({
         />
         <button
           type="button"
-          disabled={opening}
+          disabled={disabled || opening}
           aria-busy={opening}
           onClick={() => {
             void handleSearch();
@@ -68,7 +70,7 @@ export function AdminAddressSearchField({
           });
         }}
         placeholder="상세주소 (동·호수 등)"
-        disabled={!address.trim()}
+        disabled={disabled || !address.trim()}
         className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:bg-rsvd-bg disabled:text-rsvd-disabled-text"
       />
       {error ? (
