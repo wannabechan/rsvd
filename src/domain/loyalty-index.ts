@@ -284,7 +284,7 @@ function findOutcomeAfterConfirmed(
  * logic is deferred. Slot start is used as the actual-visit instant for `a`.
  *
  * No-show: only from the owner's explicit 방문 평가 choice ("노쇼 -_-");
- * 역시 단골 최고! / 그럭저럭... count as completed (same as the default).
+ * 단골 최고! / 보통 count as completed (same as the default).
  */
 export function listLoyaltyIndexEventsFromRecord(
   record: Pick<ReservationRequestRecord, "thread" | "ownerDecision">,

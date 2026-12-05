@@ -20,8 +20,8 @@ export const VISIT_REVIEW_CHOICES: ReadonlyArray<{
   id: VisitReviewChoice;
   label: string;
 }> = [
-  { id: "best", label: "역시 단골 최고!" },
-  { id: "so_so", label: "그럭저럭..." },
+  { id: "best", label: "단골 최고!" },
+  { id: "so_so", label: "보통" },
   { id: "no_show", label: "노쇼 -_-" },
 ];
 

@@ -2331,7 +2331,7 @@ function ChatBubble({
                     : locked
                       ? "border-rsvd-border bg-rsvd-disabled-bg text-rsvd-disabled-text"
                       : choice.id === "no_show"
-                        ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                        ? "border-rsvd-border bg-rsvd-surface text-rsvd-text-muted hover:bg-rsvd-bg disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
                         : "border-rsvd-brand bg-rsvd-surface text-rsvd-brand hover:bg-rsvd-tint disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
                 }`}
               >

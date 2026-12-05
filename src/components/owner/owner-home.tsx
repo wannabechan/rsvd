@@ -407,7 +407,10 @@ export function OwnerHome() {
             className={`inline-flex translate-y-[2px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS}`}
           >
             <HeartIcon
-              className={`fill-rsvd-danger text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
+              filled={false}
+              strokeWidth={2}
+              nonScalingStroke
+              className={`text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
             />
           </span>
           <span className="translate-y-[4px] text-[1.05rem] font-medium">
