@@ -345,7 +345,7 @@ export function LoginForm() {
 
       </div>
 
-      <div className="shrink-0 bg-rsvd-surface px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 bg-rsvd-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-col gap-3">
           {error ? (
             <p className="text-sm text-rsvd-danger" role="alert">
