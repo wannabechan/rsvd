@@ -192,11 +192,26 @@ export function spacePurgeAtMs(
 }
 
 export function isSpacePurgeDue(
-  space: Pick<AdminSpace, "deactivatedAt">,
+  space: Pick<AdminSpace, "active" | "deactivatedAt">,
   nowMs = Date.now(),
 ): boolean {
+  if (space.active !== false) {
+    return false;
+  }
   const purgeAt = spacePurgeAtMs(space);
   return purgeAt != null && nowMs >= purgeAt;
+}
+
+/** Force-inactive + stamp demotion purge clock (idempotent if already set). */
+export function withOwnerDemotionDeactivation(
+  space: AdminSpace,
+  deactivatedAtIso: string,
+): AdminSpace {
+  return {
+    ...space,
+    active: false,
+    deactivatedAt: normalizeSpaceDeactivatedAt(space.deactivatedAt) || deactivatedAtIso,
+  };
 }
 
 /** Whole days remaining until hard delete (ceil); 0 when due/overdue. */

@@ -1,19 +1,16 @@
 import { NextResponse } from "next/server";
-import { timingSafeStringEqual } from "@/lib/otp-core";
+import { unauthorizedCronResponse } from "@/lib/cron-auth";
 import { isRedisConfigured } from "@/lib/redis";
 import { sendTodayReservationReminders } from "@/lib/reservation-reminder-sms";
 
 /**
  * Daily 09:50 (Asia/Seoul) cron — see vercel.json.
- * When CRON_SECRET is set, Vercel sends it as `Authorization: Bearer …`.
+ * Requires CRON_SECRET (`Authorization: Bearer …`).
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (secret) {
-    const header = request.headers.get("authorization") ?? "";
-    if (!timingSafeStringEqual(header, `Bearer ${secret}`)) {
-      return NextResponse.json({ ok: false }, { status: 401 });
-    }
+  const unauthorized = unauthorizedCronResponse(request);
+  if (unauthorized) {
+    return unauthorized;
   }
 
   if (!isRedisConfigured()) {

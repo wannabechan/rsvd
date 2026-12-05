@@ -187,6 +187,25 @@ export function isHomePathname(pathname: string): boolean {
   return pathname === routes.home || pathname === routes.spaceList;
 }
 
+/** Append Next.js `searchParams` onto a path (legacy redirect helpers). */
+export function pathWithSearchParams(
+  path: string,
+  searchParams: Record<string, string | string[] | undefined>,
+): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (typeof value === "string") {
+      query.set(key, value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        query.append(key, item);
+      }
+    }
+  }
+  const suffix = query.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
 /** True for `/space/:id` (not the public list `/home`). */
 export function isSpaceDetailPathname(pathname: string): boolean {
   if (!pathname.startsWith("/space/")) {

@@ -1,22 +1,19 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { purgeExpiredDeactivatedSpaces } from "@/lib/admin-catalog";
-import { timingSafeStringEqual } from "@/lib/otp-core";
+import { unauthorizedCronResponse } from "@/lib/cron-auth";
 import { isRedisConfigured } from "@/lib/redis";
 import { purgeReservationChatsForSpace } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 
 /**
  * Daily purge of owner-demotion deactivated stores past the 30-day window.
- * See vercel.json. When CRON_SECRET is set, Vercel sends `Authorization: Bearer …`.
+ * See vercel.json. Requires CRON_SECRET (`Authorization: Bearer …`).
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (secret) {
-    const header = request.headers.get("authorization") ?? "";
-    if (!timingSafeStringEqual(header, `Bearer ${secret}`)) {
-      return NextResponse.json({ ok: false }, { status: 401 });
-    }
+  const unauthorized = unauthorizedCronResponse(request);
+  if (unauthorized) {
+    return unauthorized;
   }
 
   if (!isRedisConfigured()) {

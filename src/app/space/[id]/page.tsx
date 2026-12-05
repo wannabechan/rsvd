@@ -4,8 +4,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { SpaceDetail } from "@/components/space/space-detail";
-import { getCatalogSpaceById, getPublicSpaceById } from "@/lib/admin-catalog";
 import { brandLogos } from "@/lib/brand-assets";
+import {
+  getCatalogSpaceByIdCached,
+  getPublicSpaceByIdCached,
+} from "@/lib/catalog-request-cache";
 import { readSessionEmail } from "@/lib/session";
 
 type SpacePageProps = {
@@ -19,7 +22,7 @@ export async function generateMetadata({
 }: SpacePageProps): Promise<Metadata> {
   const { id } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : {};
-  const rawSpace = await getCatalogSpaceById(id);
+  const rawSpace = await getCatalogSpaceByIdCached(id);
   const space = rawSpace?.active === true ? rawSpace : null;
   const fromRaw = resolvedSearchParams.from;
   const sharerName =
@@ -70,7 +73,10 @@ async function SpaceDetailContent({
 }) {
   await connection();
   const [{ id }, session] = await Promise.all([params, readSessionEmail()]);
-  const space = await getPublicSpaceById(id, session.ok ? session.email : undefined);
+  const space = await getPublicSpaceByIdCached(
+    id,
+    session.ok ? session.email : undefined,
+  );
 
   if (!space) {
     notFound();

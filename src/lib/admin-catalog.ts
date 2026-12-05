@@ -26,6 +26,7 @@ import {
   syncAdminSpaceStats,
   withCandidateApplicantAsLiker,
   withInviteFields,
+  withOwnerDemotionDeactivation,
   type AdminSpace,
   type ExceptionDateRange,
   type WeekdayKey,
@@ -878,9 +879,13 @@ export async function listCatalogSpacesByAdminEmail(
   if (!normalized) {
     return [];
   }
-  const matches = (await listCatalogSpaces()).filter(
-    (space) => normalizeEmail(space.adminEmail) === normalized,
-  );
+  const matches = (await listCatalogSpaces()).filter((space) => {
+    if (normalizeEmail(space.adminEmail) !== normalized) {
+      return false;
+    }
+    // Demotion-scheduled rows are not re-usable drafts for re-onboarding.
+    return !isOwnerDemotionDeactivated(space);
+  });
   matches.sort((a, b) => {
     const aMs = Date.parse(normalizeSpaceCreatedAt(a)) || 0;
     const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
@@ -1079,11 +1084,7 @@ export async function updateCatalogSpace(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
-  if (
-    !current.active &&
-    fields.active === true &&
-    isOwnerDemotionDeactivated(current)
-  ) {
+  if (isOwnerDemotionDeactivated(current)) {
     throw new Error("scheduled-purge");
   }
   if (
@@ -1394,6 +1395,9 @@ export async function updateCatalogSpaceDayHours(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
+  if (isOwnerDemotionDeactivated(current)) {
+    throw new Error("scheduled-purge");
+  }
   const weeklyHours = {
     ...current.weeklyHours,
     [day]: {
@@ -1430,6 +1434,9 @@ export async function upsertCatalogSpaceException(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
+  if (isOwnerDemotionDeactivated(current)) {
+    throw new Error("scheduled-purge");
+  }
   const existing = Array.isArray(current.exceptions) ? current.exceptions : [];
   const nextExceptions = existing.some((item) => item.id === exception.id)
     ? existing.map((item) => (item.id === exception.id ? exception : item))
@@ -1461,6 +1468,9 @@ export async function deleteCatalogSpaceException(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
+  if (isOwnerDemotionDeactivated(current)) {
+    throw new Error("scheduled-purge");
+  }
   const existing = Array.isArray(current.exceptions) ? current.exceptions : [];
   if (!existing.some((item) => item.id === exceptionId)) {
     return null;
@@ -1797,11 +1807,9 @@ export async function deactivateSpacesForOwnerDemotion(
       return current;
     }
     changed = true;
-    const updated = syncAdminSpaceStats({
-      ...current,
-      active: false,
-      deactivatedAt: current.deactivatedAt || deactivatedAtIso,
-    });
+    const updated = syncAdminSpaceStats(
+      withOwnerDemotionDeactivation(current, deactivatedAtIso),
+    );
     touched.push(updated);
     return updated;
   });

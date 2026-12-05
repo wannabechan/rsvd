@@ -300,20 +300,3 @@ export function spaceMatchesHomeSearchQuery(
   return name.includes(needle) || address.includes(needle);
 }
 
-/** @deprecated Prefer sortSpacesForHomeFeed — recent reservation then like then name. */
-export function sortSpacesByRecentReservationDesc(spaces: SpaceItem[]): SpaceItem[] {
-  return sortSpacesForHomeFeed(spaces, []);
-}
-
-/** Spaces the current user liked, ordered by my-liked home rules (no visit map). */
-export function filterSpacesByLikedIds(
-  spaces: SpaceItem[],
-  likedSpaceIds: readonly string[],
-): SpaceItem[] {
-  const liked = new Set(likedSpaceIds);
-  return sortMyLikedSpacesForHome(
-    spaces.filter((space) => liked.has(space.id)),
-    {},
-    [],
-  );
-}

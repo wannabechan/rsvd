@@ -61,11 +61,3 @@ export function buildSeedAdminSpaces(): AdminSpace[] {
   });
 }
 
-/** @deprecated Prefer listCatalogSpaces() — kept for local fallbacks. */
-export function listAdminSpaces(): AdminSpace[] {
-  return buildSeedAdminSpaces();
-}
-
-export function getAdminSpaceById(id: string): AdminSpace | null {
-  return buildSeedAdminSpaces().find((space) => space.id === id) ?? null;
-}

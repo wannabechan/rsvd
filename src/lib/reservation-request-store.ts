@@ -109,6 +109,7 @@ import {
   sendReservationCompletedNotices,
 } from "@/lib/reservation-completion-sms";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
+import { scanRedisKeys } from "@/lib/redis-scan";
 
 const THREAD_PREFIX = "rsvd:rr:thread:";
 const INBOX_PREFIX = "rsvd:rr:inbox:";
@@ -837,11 +838,12 @@ async function ensureGuestInboxForEmail(guestEmail: string): Promise<void> {
   if (!normalized) {
     return;
   }
-  const spaces = await listCatalogSpaces();
-  if (spaces.length === 0) {
+  // Thread keys are `rsvd:rr:thread:{spaceId}:{email}` — discover by email suffix
+  // instead of listing every catalog space (O(spaces) Redis MGET on every read).
+  const keys = await scanRedisKeys(`${THREAD_PREFIX}*:${normalized}`);
+  if (keys.length === 0) {
     return;
   }
-  const keys = spaces.map((space) => threadKey(space.id, normalized));
   const raws = await mgetThreadRecords(keys);
   const hydrated = await Promise.all(
     raws.map((raw) => (raw ? hydrateThreadRecord(raw, normalized) : null)),
@@ -1018,7 +1020,7 @@ async function ensureVisitGuestNoticesBackfilled(): Promise<void> {
     return;
   }
 
-  const threadKeys = await redis.keys(`${THREAD_PREFIX}*`);
+  const threadKeys = await scanRedisKeys(`${THREAD_PREFIX}*`);
   const chunkSize = 50;
   for (let offset = 0; offset < threadKeys.length; offset += chunkSize) {
     const chunk = threadKeys.slice(offset, offset + chunkSize);
