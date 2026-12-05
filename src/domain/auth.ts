@@ -56,6 +56,12 @@ export const PASSWORD_LOGIN_LOCKED_PLACEHOLDER = "비밀번호 오류 제한 도
 
 export const PASSWORD_RESET_LABEL = "비밀번호 재설정";
 
+/** Email-step primary choice: request a 6-digit login code. */
+export const LOGIN_CODE_REQUEST_LABEL = "이메일로 로그인 코드 전달받기";
+
+/** Email-step secondary choice: sign in with an existing password. */
+export const LOGIN_PASSWORD_CHOICE_LABEL = "내 비밀번호 직접 입력하기";
+
 export const INVALID_PASSWORD_ERROR = "비밀번호가 올바르지 않습니다.";
 
 export function normalizeEmail(email: string | null | undefined): string {

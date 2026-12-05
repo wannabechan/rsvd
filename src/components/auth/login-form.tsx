@@ -6,6 +6,8 @@ import { useAuth } from "@/components/auth/auth-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   isValidEmail,
+  LOGIN_CODE_REQUEST_LABEL,
+  LOGIN_PASSWORD_CHOICE_LABEL,
   PASSWORD_LOGIN_LOCKED_PLACEHOLDER,
   PASSWORD_LOGIN_MAX_ATTEMPTS,
   PASSWORD_RESET_LABEL,
@@ -353,34 +355,32 @@ export function LoginForm() {
               <p className="text-sm text-rsvd-text-muted">
                 이메일 입력 후, 아래 중 한 가지를 선택하세요.
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={pending}
-                  aria-busy={pendingAction === "request-code"}
-                  onClick={handleRequestCodeLogin}
-                  className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
-                >
-                  {pendingAction === "request-code" ? (
-                    <ButtonSpinner tone="on-brand" />
-                  ) : (
-                    "로그인 코드"
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  aria-busy={pendingAction === "choose-password"}
-                  onClick={handleChoosePassword}
-                  className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-disabled-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
-                >
-                  {pendingAction === "choose-password" ? (
-                    <ButtonSpinner tone="brand" />
-                  ) : (
-                    "내 비밀번호"
-                  )}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={pending}
+                aria-busy={pendingAction === "request-code"}
+                onClick={handleRequestCodeLogin}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand px-3 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
+              >
+                {pendingAction === "request-code" ? (
+                  <ButtonSpinner tone="on-brand" />
+                ) : (
+                  LOGIN_CODE_REQUEST_LABEL
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                aria-busy={pendingAction === "choose-password"}
+                onClick={handleChoosePassword}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface px-3 text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-disabled-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text disabled:hover:bg-rsvd-disabled-bg"
+              >
+                {pendingAction === "choose-password" ? (
+                  <ButtonSpinner tone="brand" />
+                ) : (
+                  LOGIN_PASSWORD_CHOICE_LABEL
+                )}
+              </button>
             </>
           ) : null}
 

@@ -77,12 +77,17 @@ export function GoogleCalendarSection() {
   }
 
   const trimmed = input.trim();
+  // Saved value stays locked until 삭제 empties the field (then editable again).
+  const inputLocked = savedId.length > 0 && trimmed.length > 0;
   const canSave =
     !saving &&
     (pendingClear || (trimmed.length > 0 && trimmed.toLowerCase() !== savedId));
   const canDelete = !saving && trimmed.length > 0;
 
   function handleChange(value: string) {
+    if (inputLocked) {
+      return;
+    }
     setInput(value);
     setError(null);
     // Emptying a saved value stages its removal, same as 삭제.
@@ -152,10 +157,16 @@ export function GoogleCalendarSection() {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          readOnly={inputLocked}
+          aria-readonly={inputLocked}
           placeholder={GOOGLE_CALENDAR_PLACEHOLDER}
           onChange={(event) => handleChange(event.target.value)}
           onFocus={() => setError(null)}
-          className="auth-input min-w-0 flex-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-3 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
+          className={`auth-input min-w-0 flex-1 rounded-2xl border border-rsvd-border px-3.5 py-3 text-sm text-rsvd-text placeholder:text-rsvd-text-muted ${
+            inputLocked
+              ? "bg-rsvd-bg text-rsvd-text-muted"
+              : "bg-rsvd-surface"
+          }`}
         />
         <button
           type="button"
