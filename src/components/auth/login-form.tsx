@@ -18,6 +18,7 @@ import {
 import { consumeAuthIntent } from "@/lib/auth-intent";
 import { markFreshPhoneVerifyPrompt } from "@/lib/phone-verify-prompt-storage";
 import { routes } from "@/lib/routes";
+import { useVirtualKeyboardOpen } from "@/lib/use-virtual-keyboard-open";
 
 const CODE_PLACEHOLDER = "이메일 발송된 6자리 숫자";
 const ERROR_DISMISS_MS = 5000;
@@ -44,6 +45,7 @@ export function LoginForm() {
     "request-code" | "choose-password" | "password-reset" | null
   >(null);
   const errorTimerRef = useRef<number | null>(null);
+  const keyboardOpen = useVirtualKeyboardOpen();
 
   function clearError() {
     if (errorTimerRef.current !== null) {
@@ -354,9 +356,11 @@ export function LoginForm() {
           ) : null}
           {step === "email" ? (
             <>
-              <p className="text-sm text-rsvd-text-muted">
-                이메일 입력 후, 아래 중 한 가지를 선택하세요.
-              </p>
+              {!keyboardOpen ? (
+                <p className="text-sm text-rsvd-text-muted">
+                  이메일 입력 후, 아래 중 한 가지를 선택하세요.
+                </p>
+              ) : null}
               <button
                 type="button"
                 disabled={pending}
