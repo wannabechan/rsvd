@@ -63,6 +63,20 @@ body {
   font-family: var(--font-sans);
 }
 
+/*
+ * iOS Safari auto-zooms focused fields when computed font-size is under 16px
+ * (Galaxy Chrome does not). Keep text fields at 16px so the page never
+ * stays zoomed after login / form entry. !important beats utility text-sm.
+ */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+    [type="file"]
+  ):not([type="hidden"]):not([type="button"]):not([type="submit"]):not(
+    [type="reset"]
+  ):not([type="image"]),
+textarea {
+  font-size: 16px !important;
+}
+
 :focus-visible {
   outline: 2px solid var(--rsvd-focus);
   outline-offset: 3px;

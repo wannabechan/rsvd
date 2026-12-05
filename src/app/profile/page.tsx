@@ -320,7 +320,7 @@ export default function ProfilePage() {
             placeholder={
               phoneVerifyOpen
                 ? "연락처를 입력하세요."
-                : "연락처를 인증하세요"
+                : "인증 버튼을 누르세요"
             }
             className="auth-input min-w-0 flex-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-3 text-sm text-rsvd-text placeholder:text-rsvd-text-muted"
           />
