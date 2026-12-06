@@ -24,7 +24,10 @@ import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
 import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import {
+  isUserStoreConfigured,
+  markOwnerSpaceCompletedOnce,
+} from "@/lib/user-store";
 
 export async function POST(request: Request) {
   try {
@@ -137,6 +140,11 @@ export async function POST(request: Request) {
       inviteHandle,
       initialLikerEmails,
     });
+    try {
+      await markOwnerSpaceCompletedOnce(space.adminEmail);
+    } catch (markError) {
+      console.error("admin spaces completed-once mark failed", markError);
+    }
     revalidatePath(routes.adminSpaces);
     revalidatePath(routes.spaceList);
     revalidatePath(routes.spaceDetail(space.id));

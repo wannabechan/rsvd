@@ -6,6 +6,10 @@
       "schedule": "50 0 * * *"
     },
     {
+      "path": "/api/cron/owner-onboarding-deadline",
+      "schedule": "10 1 * * *"
+    },
+    {
       "path": "/api/cron/purge-deactivated-spaces",
       "schedule": "20 1 * * *"
     }

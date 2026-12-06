@@ -22,7 +22,10 @@ import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
 import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import {
+  isUserStoreConfigured,
+  markOwnerSpaceCompletedOnce,
+} from "@/lib/user-store";
 
 export async function GET(request: Request) {
   try {
@@ -184,6 +187,12 @@ export async function PUT(request: Request) {
           { ok: false, error: "매장을 찾을 수 없습니다." },
           { status: 404 },
         );
+      }
+
+      try {
+        await markOwnerSpaceCompletedOnce(space.adminEmail);
+      } catch (markError) {
+        console.error("owner space completed-once mark failed", markError);
       }
 
       try {

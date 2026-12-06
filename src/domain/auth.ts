@@ -37,6 +37,21 @@ export type UserProfile = {
   interestRegions: string[];
   /** Completed 사장님 인증 with a space-candidate verify code. */
   ownerVerified: boolean;
+  /**
+   * ISO timestamp when ownerVerified became true for this unlock cycle.
+   * Cleared on demotion; omitted on legacy profiles.
+   */
+  ownerVerifiedAt: string | null;
+  /**
+   * Unlock channels for this cycle (`id-invite` / `qr-invite`).
+   * Empty on legacy profiles → auto-demotion uses feature-start + 30d.
+   */
+  ownerUnlockSources: string[];
+  /**
+   * Current unlock-cycle exemption: completed ≥1 store this tenure.
+   * Cleared on demotion so a later re-invite starts a new timer.
+   */
+  ownerSpaceCompletedOnce: boolean;
   /** Auto-like new stores of owners I already like. Default on. */
   autoLikeNewStores: boolean;
   /** When true, avatar bytes exist in the user store. */

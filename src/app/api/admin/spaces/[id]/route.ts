@@ -22,7 +22,10 @@ import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { syncReservationRequestsForSpaceChange } from "@/lib/reservation-request-store";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import {
+  isUserStoreConfigured,
+  markOwnerSpaceCompletedOnce,
+} from "@/lib/user-store";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -139,6 +142,12 @@ export async function PUT(request: Request, context: RouteContext) {
           { ok: false, error: "공간을 찾을 수 없습니다." },
           { status: 404 },
         );
+      }
+
+      try {
+        await markOwnerSpaceCompletedOnce(space.adminEmail);
+      } catch (markError) {
+        console.error("admin space completed-once mark failed", markError);
       }
 
       try {

@@ -13,6 +13,11 @@ import {
   type UserProfile,
 } from "@/domain/auth";
 import { normalizeInterestRegions } from "@/domain/interest-region";
+import {
+  mergeOwnerUnlockSources,
+  normalizeOwnerUnlockSources,
+  type OwnerUnlockSource,
+} from "@/domain/owner-onboarding-deadline";
 import { syncOnboardedCatalogUser } from "@/lib/admin-catalog";
 import { isEmailMatchedSpaceCandidate } from "@/lib/admin-space-candidates";
 import { resolveUserRole } from "@/lib/admin";
@@ -27,6 +32,9 @@ type StoredProfile = {
   phone: string | null;
   interestRegions?: string[];
   ownerVerified?: boolean;
+  ownerVerifiedAt?: string | null;
+  ownerUnlockSources?: string[];
+  ownerSpaceCompletedOnce?: boolean;
   /** Omitted = on (default). */
   autoLikeNewStores?: boolean;
   hasAvatar: boolean;
@@ -73,6 +81,9 @@ function toUserProfile(email: string, stored: StoredProfile | null): UserProfile
       phone: null,
       interestRegions: [],
       ownerVerified: false,
+      ownerVerifiedAt: null,
+      ownerUnlockSources: [],
+      ownerSpaceCompletedOnce: false,
       autoLikeNewStores: true,
       hasAvatar: false,
       avatarVersion: 0,
@@ -82,11 +93,18 @@ function toUserProfile(email: string, stored: StoredProfile | null): UserProfile
     typeof stored.phone === "string" && stored.phone
       ? normalizePhone(stored.phone)
       : null;
+  const ownerVerifiedAt =
+    typeof stored.ownerVerifiedAt === "string" && stored.ownerVerifiedAt.trim()
+      ? stored.ownerVerifiedAt.trim()
+      : null;
   return {
     nickname: stored.nickname || defaultNickname(email),
     phone: phone || null,
     interestRegions: normalizeInterestRegions(stored.interestRegions),
     ownerVerified: Boolean(stored.ownerVerified),
+    ownerVerifiedAt,
+    ownerUnlockSources: normalizeOwnerUnlockSources(stored.ownerUnlockSources),
+    ownerSpaceCompletedOnce: Boolean(stored.ownerSpaceCompletedOnce),
     autoLikeNewStores: stored.autoLikeNewStores !== false,
     hasAvatar: Boolean(stored.hasAvatar),
     avatarVersion: Number(stored.avatarVersion) || 0,
@@ -99,6 +117,9 @@ function toStoredProfile(profile: UserProfile): StoredProfile {
     phone: profile.phone,
     interestRegions: normalizeInterestRegions(profile.interestRegions),
     ownerVerified: Boolean(profile.ownerVerified),
+    ownerVerifiedAt: profile.ownerVerifiedAt,
+    ownerUnlockSources: normalizeOwnerUnlockSources(profile.ownerUnlockSources),
+    ownerSpaceCompletedOnce: Boolean(profile.ownerSpaceCompletedOnce),
     autoLikeNewStores: profile.autoLikeNewStores !== false,
     hasAvatar: profile.hasAvatar,
     avatarVersion: profile.avatarVersion,
@@ -198,6 +219,9 @@ export async function ensureUserProfile(email: string): Promise<UserProfile> {
     phone: null,
     interestRegions: [],
     ownerVerified: false,
+    ownerVerifiedAt: null,
+    ownerUnlockSources: [],
+    ownerSpaceCompletedOnce: false,
     autoLikeNewStores: true,
     hasAvatar: false,
     avatarVersion: 0,
@@ -218,12 +242,28 @@ export async function buildAuthUser(email: string): Promise<AuthUser> {
   });
 }
 
-export async function markOwnerVerified(email: string): Promise<UserProfile> {
+export async function markOwnerVerified(
+  email: string,
+  options: { source: OwnerUnlockSource },
+): Promise<UserProfile> {
   const normalized = normalizeEmail(email);
   const current = await ensureUserProfile(normalized);
+  const alreadyVerified = Boolean(current.ownerVerified);
   const next = toStoredProfile({
     ...current,
     ownerVerified: true,
+    // Keep the first unlock instant in this cycle; append channels for max window.
+    ownerVerifiedAt: alreadyVerified
+      ? current.ownerVerifiedAt || new Date().toISOString()
+      : new Date().toISOString(),
+    ownerUnlockSources: mergeOwnerUnlockSources(
+      normalizeOwnerUnlockSources(current.ownerUnlockSources),
+      options.source,
+    ),
+    // New unlock cycle must complete a store again (re-invite after demotion).
+    ownerSpaceCompletedOnce: alreadyVerified
+      ? current.ownerSpaceCompletedOnce
+      : false,
   });
   await getRedis().set(profileKey(normalized), next);
   const profile = toUserProfile(normalized, next);
@@ -231,18 +271,47 @@ export async function markOwnerVerified(email: string): Promise<UserProfile> {
   return profile;
 }
 
-/** Clear 사장님 인증 (owner demotion / revoke). */
+/**
+ * Clear 사장님 인증 (owner demotion / revoke).
+ * Also clears completed-once so a later re-invite starts a fresh onboarding timer.
+ */
 export async function clearOwnerVerified(email: string): Promise<UserProfile> {
   const normalized = normalizeEmail(email);
   const current = await ensureUserProfile(normalized);
   const next = toStoredProfile({
     ...current,
     ownerVerified: false,
+    ownerVerifiedAt: null,
+    ownerUnlockSources: [],
+    ownerSpaceCompletedOnce: false,
   });
   await getRedis().set(profileKey(normalized), next);
   const profile = toUserProfile(normalized, next);
   await syncCatalogListing(normalized, profile, { force: true });
   return profile;
+}
+
+/**
+ * Onboarding auto-demotion exemption for the current unlock cycle
+ * (cleared on demotion / clearOwnerVerified).
+ */
+export async function markOwnerSpaceCompletedOnce(
+  email: string,
+): Promise<UserProfile | null> {
+  const normalized = normalizeEmail(email);
+  if (!normalized.includes("@")) {
+    return null;
+  }
+  const current = await ensureUserProfile(normalized);
+  if (current.ownerSpaceCompletedOnce) {
+    return current;
+  }
+  const next = toStoredProfile({
+    ...current,
+    ownerSpaceCompletedOnce: true,
+  });
+  await getRedis().set(profileKey(normalized), next);
+  return toUserProfile(normalized, next);
 }
 
 export async function updateNickname(

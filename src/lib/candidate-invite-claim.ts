@@ -59,7 +59,7 @@ export async function claimCandidateInvite(
     return { outcome: "expired", changed: false };
   }
 
-  await markOwnerVerified(owner);
+  await markOwnerVerified(owner, { source: "qr-invite" });
   await setCatalogUserGrade(owner, "owner");
 
   // A repeat claim (or an earlier draft) keeps its store; never duplicate.

@@ -3,7 +3,10 @@ import { NextResponse } from "next/server";
 import { updateCatalogSpaceActive } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
 import { requireAdminSession } from "@/lib/session";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import {
+  isUserStoreConfigured,
+  markOwnerSpaceCompletedOnce,
+} from "@/lib/user-store";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -77,6 +80,14 @@ export async function PUT(request: Request, context: RouteContext) {
         { ok: false, error: "공간을 찾을 수 없습니다." },
         { status: 404 },
       );
+    }
+
+    if (body.active) {
+      try {
+        await markOwnerSpaceCompletedOnce(result.space.adminEmail);
+      } catch (markError) {
+        console.error("admin space active completed-once mark failed", markError);
+      }
     }
 
     revalidatePath(routes.adminSpaces);

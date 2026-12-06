@@ -29,7 +29,10 @@ import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
 import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import {
+  isUserStoreConfigured,
+  markOwnerSpaceCompletedOnce,
+} from "@/lib/user-store";
 
 /** All stores matched to the signed-in owner, most-recent-first. */
 export async function GET() {
@@ -204,6 +207,11 @@ export async function POST(request: Request) {
         weeklyHours,
         initialLikerEmails,
       });
+      try {
+        await markOwnerSpaceCompletedOnce(space.adminEmail);
+      } catch (markError) {
+        console.error("owner spaces completed-once mark failed", markError);
+      }
       revalidatePath(routes.owner);
       revalidatePath(routes.adminSpaces);
       revalidatePath(routes.spaceList);

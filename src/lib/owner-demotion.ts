@@ -1,6 +1,7 @@
 /**
  * Admin owner→user demotion: clear owner access, deactivate stores,
  * wipe reservation chats / matched candidates, set absolute grade.
+ * Also used by onboarding-deadline auto-demotion (same side effects).
  */
 
 import { normalizeEmail } from "@/domain/auth";
@@ -49,7 +50,7 @@ export async function getOwnerDemotionStatus(
   };
 }
 
-export type DemoteOwnerResult =
+export type ApplyOwnerDemotionResult =
   | { ok: true; userEmail: string; grade: OwnerDemotionTargetGrade }
   | {
       ok: false;
@@ -62,25 +63,20 @@ export type DemoteOwnerResult =
       error: string;
     };
 
-export async function demoteOwnerUser(input: {
+/**
+ * Shared demotion side effects (admin pencil + onboarding auto-demotion).
+ * Skips email confirm; still refuses when blocking reservations exist.
+ */
+export async function applyOwnerDemotion(input: {
   email: string;
-  grade: string;
-  confirmEmail: string;
-}): Promise<DemoteOwnerResult> {
+  grade: OwnerDemotionTargetGrade;
+}): Promise<ApplyOwnerDemotionResult> {
   const email = normalizeEmail(input.email);
-  const confirmEmail = normalizeEmail(input.confirmEmail);
   if (!email) {
     return {
       ok: false,
       reason: "not-owner",
       error: "사용자를 찾을 수 없습니다.",
-    };
-  }
-  if (email !== confirmEmail) {
-    return {
-      ok: false,
-      reason: "email-mismatch",
-      error: OWNER_DEMOTION_EMAIL_MISMATCH_MESSAGE,
     };
   }
   if (!isOwnerDemotionTargetGrade(input.grade)) {
@@ -128,4 +124,38 @@ export async function demoteOwnerUser(input: {
   }
 
   return { ok: true, userEmail: email, grade: input.grade };
+}
+
+export type DemoteOwnerResult = ApplyOwnerDemotionResult;
+
+export async function demoteOwnerUser(input: {
+  email: string;
+  grade: string;
+  confirmEmail: string;
+}): Promise<DemoteOwnerResult> {
+  const email = normalizeEmail(input.email);
+  const confirmEmail = normalizeEmail(input.confirmEmail);
+  if (!email) {
+    return {
+      ok: false,
+      reason: "not-owner",
+      error: "사용자를 찾을 수 없습니다.",
+    };
+  }
+  if (email !== confirmEmail) {
+    return {
+      ok: false,
+      reason: "email-mismatch",
+      error: OWNER_DEMOTION_EMAIL_MISMATCH_MESSAGE,
+    };
+  }
+  if (!isOwnerDemotionTargetGrade(input.grade)) {
+    return {
+      ok: false,
+      reason: "invalid-grade",
+      error: "선택할 수 없는 등급입니다.",
+    };
+  }
+
+  return applyOwnerDemotion({ email, grade: input.grade });
 }
