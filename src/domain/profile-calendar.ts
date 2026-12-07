@@ -207,7 +207,7 @@ export function upcomingReservationDateKeySet(
   return new Set(upcoming.map((row) => row.dateKey));
 }
 
-/** One owner-store hold (pending or approved) on a calendar day. */
+/** One owner-approved store booking on a calendar day. */
 export type OwnerStoreDayReservation = {
   spaceId: string;
   spaceName: string;
@@ -221,8 +221,9 @@ export type OwnerStoreDayReservation = {
 };
 
 /**
- * Owner-store holds (pending + approved) that still occupy a slot on/after
- * today. Shared by the per-day team count and the day reservation modal.
+ * Owner-approved bookings on/after today for the profile store calendar.
+ * Pending submitted requests are omitted until the owner completes approval.
+ * Shared by the per-day team count and the day reservation modal.
  */
 export function listOwnerStoreReservationHolds(
   records: readonly ReservationRequestRecord[],
@@ -233,6 +234,9 @@ export function listOwnerStoreReservationHolds(
   for (const record of records) {
     const decision =
       record.ownerDecision ?? record.thread.ownerDecision ?? null;
+    if (decision !== "approved") {
+      continue;
+    }
     if (
       !reservationHoldsBookableSlot({
         selectedDate: record.thread.selectedDate,
@@ -276,7 +280,7 @@ export function listOwnerStoreReservationHolds(
 }
 
 /**
- * Owner-store holds (pending + approved) counted per calendar day as teams.
+ * Owner-approved bookings counted per calendar day as teams.
  * Only dates on/after today so past slots do not linger on the profile calendar.
  */
 /** Guest reservations per visit date (reserved-heart number source). */

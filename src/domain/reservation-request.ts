@@ -47,30 +47,8 @@ export function ownerHasDemotionBlockingReservations(
   records: readonly ReservationRequestRecord[],
   now: Date = new Date(),
 ): boolean {
-  const holds = listOwnerStoreReservationHolds(records, now);
-  if (holds.length === 0) {
-    return false;
-  }
-  for (const hold of holds) {
-    const record = records.find(
-      (row) =>
-        row.spaceId === hold.spaceId &&
-        row.guestEmail.trim().toLowerCase() ===
-          hold.guestEmail.trim().toLowerCase(),
-    );
-    if (!record) {
-      continue;
-    }
-    if (isReservationRequestAwaitingOwnerDecision(record)) {
-      continue;
-    }
-    const decision =
-      record.ownerDecision ?? record.thread.ownerDecision ?? null;
-    if (decision === "approved") {
-      return true;
-    }
-  }
-  return false;
+  // Calendar holds are approved-only; pending approve/reject does not block.
+  return listOwnerStoreReservationHolds(records, now).length > 0;
 }
 
 /**
