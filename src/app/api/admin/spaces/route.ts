@@ -7,7 +7,7 @@ import {
   nextAdminRegisterInviteHandle,
   SPACE_INVITE_CHANNEL_DEFAULT,
 } from "@/domain/admin-space";
-import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
+import { BUSINESS_REGISTRATION_IN_USE_MESSAGE } from "@/domain/business-registration";
 import {
   createCatalogSpace,
   hasDuplicateSpaceName,
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       )
     ) {
       return NextResponse.json(
-        { ok: false, error: BUSINESS_REGISTRATION_INVALID_MESSAGE },
+        { ok: false, error: BUSINESS_REGISTRATION_IN_USE_MESSAGE },
         { status: 400 },
       );
     }

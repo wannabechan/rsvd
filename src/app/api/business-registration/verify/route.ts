@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/domain/auth";
 import {
   BUSINESS_REGISTRATION_INVALID_MESSAGE,
+  BUSINESS_REGISTRATION_IN_USE_MESSAGE,
   BUSINESS_REGISTRATION_UNAVAILABLE_MESSAGE,
   isBusinessRegistrationShapeValid,
   normalizeBusinessRegistration,
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     }
 
     // Same number reused by the target account's own stores is fine;
-    // a number already held by a different account reads as invalid.
+    // a number already held by a different account is called out separately.
     if (
       await isBusinessRegistrationHeldByOtherAccount(
         value.registrationNumber,
@@ -100,8 +101,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          reason: "invalid",
-          error: BUSINESS_REGISTRATION_INVALID_MESSAGE,
+          reason: "in-use",
+          error: BUSINESS_REGISTRATION_IN_USE_MESSAGE,
         },
         { status: 422 },
       );

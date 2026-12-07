@@ -52,7 +52,7 @@ type OwnerHomeView = {
   recentReservers: SpaceReserver[];
 };
 
-/** Thumbnail top-left actions (수정 always; 영업시간·예외일 once info is complete). */
+/** Thumbnail top-left actions (수정 always; 영업시간·예외일·comanager once info is complete). */
 const OWNER_HOME_ACTIONS: ReadonlyArray<{
   mode: Exclude<OwnerPageMode, "home">;
   icon: string;
@@ -62,6 +62,8 @@ const OWNER_HOME_ACTIONS: ReadonlyArray<{
   { mode: "open", icon: brandLogos.symbolCalendar, requiresComplete: true },
   { mode: "exception", icon: brandLogos.symbolException, requiresComplete: true },
 ];
+
+const OWNER_HOME_COMANAGER_LABEL = "comanager";
 
 /** Same box as the detail-page phone control. */
 const OWNER_HOME_CONTROL =
@@ -198,6 +200,15 @@ function OwnerHomeActions({
             </Link>
           );
         })}
+        {complete ? (
+          <button
+            type="button"
+            aria-label={OWNER_HOME_COMANAGER_LABEL}
+            className={OWNER_HOME_ACTION_CLASS}
+          >
+            <OwnerHomeSymbol src={brandLogos.symbolCowork} />
+          </button>
+        ) : null}
       </div>
       {showAddStore ? (
         <Link

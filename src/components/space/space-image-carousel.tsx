@@ -62,6 +62,9 @@ export function SpaceImageCarousel({
   showNextSlide = false,
 }: SpaceImageCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  /** Slide index at gesture start — used to cap momentum to ±1 slide. */
+  const gestureStartIndexRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [internalIndex, setInternalIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
   const activeIndex = controlledIndex ?? internalIndex;
@@ -81,18 +84,40 @@ export function SpaceImageCarousel({
   // New-store mark; reserved wins when both apply.
   const badgeLabel = reservedLabel || (isNewBadge ? "new" : "");
 
-  const syncActiveIndex = useCallback(() => {
+  const slideIndexFromScroll = useCallback(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) {
+      return 0;
+    }
+    const width = scroller.clientWidth || 1;
+    const nextIndex = Math.round(scroller.scrollLeft / width);
+    return Math.min(Math.max(nextIndex, 0), slides.length - 1);
+  }, [slides.length]);
+
+  const settleActiveIndex = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) {
       return;
     }
     const width = scroller.clientWidth || 1;
-    const nextIndex = Math.round(scroller.scrollLeft / width);
-    const clamped = Math.min(Math.max(nextIndex, 0), slides.length - 1);
-    if (clamped !== activeIndex) {
-      setActiveIndex(clamped);
+    let nextIndex = slideIndexFromScroll();
+    const start = gestureStartIndexRef.current;
+    // A light flick must not skip past the next/prev store (or image).
+    if (start != null && Math.abs(nextIndex - start) > 1) {
+      nextIndex = start + Math.sign(nextIndex - start);
+      gestureStartIndexRef.current = null;
+      scroller.scrollTo({ left: nextIndex * width, behavior: "smooth" });
+    } else {
+      gestureStartIndexRef.current = null;
     }
-  }, [activeIndex, setActiveIndex, slides.length]);
+    if (nextIndex !== activeIndex) {
+      setActiveIndex(nextIndex);
+    }
+  }, [activeIndex, setActiveIndex, slideIndexFromScroll]);
+
+  const markGestureStart = useCallback(() => {
+    gestureStartIndexRef.current = slideIndexFromScroll();
+  }, [slideIndexFromScroll]);
 
   // Arrow-driven jump (controlled) — skip when the swipe already landed there.
   useEffect(() => {
@@ -108,6 +133,8 @@ export function SpaceImageCarousel({
     if (Math.round(scroller.scrollLeft / width) === target) {
       return;
     }
+    // Arrow / external control — do not treat as a swipe gesture.
+    gestureStartIndexRef.current = null;
     scroller.scrollTo({ left: target * width, behavior: "smooth" });
   }, [controlledIndex, slides.length]);
 
@@ -116,21 +143,56 @@ export function SpaceImageCarousel({
     if (!scroller) {
       return;
     }
-    syncActiveIndex();
-    scroller.addEventListener("scroll", syncActiveIndex, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", syncActiveIndex);
+
+    const clearSettleTimer = () => {
+      if (settleTimerRef.current != null) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
+      }
     };
-  }, [syncActiveIndex]);
+
+    const onScroll = () => {
+      // Avoid mid-momentum index updates fighting the snap / parent state.
+      clearSettleTimer();
+      settleTimerRef.current = setTimeout(() => {
+        settleTimerRef.current = null;
+        settleActiveIndex();
+      }, 90);
+    };
+
+    const onScrollEnd = () => {
+      clearSettleTimer();
+      settleActiveIndex();
+    };
+
+    settleActiveIndex();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("scrollend", onScrollEnd);
+    return () => {
+      clearSettleTimer();
+      scroller.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("scrollend", onScrollEnd);
+    };
+  }, [settleActiveIndex]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl">
       <div
         ref={scrollerRef}
-        className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onTouchStart={markGestureStart}
+        onPointerDown={(event) => {
+          // Touch is handled above; mouse/pen drag on desktop trackpads too.
+          if (event.pointerType !== "touch") {
+            markGestureStart();
+          }
+        }}
+        className="flex snap-x snap-mandatory overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {slides.map((imageUrl, index) => (
-          <div key={`${spaceName}-image-${images[index] ?? "empty"}-${index}`} className="w-full shrink-0 snap-center">
+          <div
+            key={`${spaceName}-image-${images[index] ?? "empty"}-${index}`}
+            className="w-full shrink-0 snap-center snap-always"
+          >
             {imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img

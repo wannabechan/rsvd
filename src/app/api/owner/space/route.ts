@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { normalizeEmail } from "@/domain/auth";
 import { ADMIN_SPACE_DUPLICATE_NAME_MESSAGE } from "@/domain/admin-space";
-import { BUSINESS_REGISTRATION_INVALID_MESSAGE } from "@/domain/business-registration";
+import { BUSINESS_REGISTRATION_IN_USE_MESSAGE } from "@/domain/business-registration";
 import {
   getCatalogSpaceByAdminEmail,
   getOwnedCatalogSpaceById,
@@ -167,7 +167,7 @@ export async function PUT(request: Request) {
       )
     ) {
       return NextResponse.json(
-        { ok: false, error: BUSINESS_REGISTRATION_INVALID_MESSAGE },
+        { ok: false, error: BUSINESS_REGISTRATION_IN_USE_MESSAGE },
         { status: 400 },
       );
     }

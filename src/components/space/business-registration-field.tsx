@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import { verifyBusinessRegistration } from "@/data/business-registration-client";
 import {
   BUSINESS_REGISTRATION_INVALID_MESSAGE,
   BUSINESS_REGISTRATION_LABEL,
-  BUSINESS_REGISTRATION_MESSAGE_DISMISS_MS,
   BUSINESS_REGISTRATION_NAME_MAX,
   BUSINESS_REGISTRATION_NAME_PLACEHOLDER,
   BUSINESS_REGISTRATION_NUMBER_LENGTH,
@@ -55,17 +54,6 @@ export function BusinessRegistrationField({
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!message) {
-      return;
-    }
-    const timer = window.setTimeout(
-      () => setMessage(null),
-      BUSINESS_REGISTRATION_MESSAGE_DISMISS_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [message]);
-
   function edit(
     patch: Partial<
       Pick<
@@ -77,7 +65,6 @@ export function BusinessRegistrationField({
     if (disabled) {
       return;
     }
-    setMessage(null);
     // Any change invalidates a previous check.
     onChange({ ...state, ...patch, verified: false, proof: "" });
   }
@@ -158,6 +145,9 @@ export function BusinessRegistrationField({
               ),
             })
           }
+          onFocus={() => {
+            setMessage(null);
+          }}
           placeholder={BUSINESS_REGISTRATION_NUMBER_PLACEHOLDER}
           aria-label="사업자등록번호"
           inputMode="numeric"

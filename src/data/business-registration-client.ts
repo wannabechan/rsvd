@@ -9,7 +9,11 @@ import {
 
 export type BusinessRegistrationVerifyResult =
   | { ok: true; proof: string }
-  | { ok: false; reason: "invalid" | "unavailable"; error: string };
+  | {
+      ok: false;
+      reason: "invalid" | "in-use" | "unavailable";
+      error: string;
+    };
 
 export async function verifyBusinessRegistration(
   value: BusinessRegistration,
