@@ -11,6 +11,8 @@ import {
   STORE_STAFF_STATUS_ACTIVE_LABEL,
   STORE_STAFF_STATUS_PENDING_LABEL,
   storeStaffAcceptConfirmMessage,
+  storeStaffDeskInviterLine,
+  storeStaffDeskSpaceLine,
 } from "@/domain/store-staff";
 import type { StoreStaffListItem } from "@/lib/store-staff";
 import { routes } from "@/lib/routes";
@@ -200,13 +202,10 @@ export function StaffDeskPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-rsvd-text">
-                  {row.spaceName || "매장"}
+                  {storeStaffDeskSpaceLine(row.spaceName)}
                 </p>
                 <p className="mt-1 truncate text-xs text-rsvd-text-muted">
-                  {row.ownerEmail}
-                </p>
-                <p className="truncate text-xs text-rsvd-text-muted">
-                  {row.ownerNickname || row.ownerEmail}
+                  {storeStaffDeskInviterLine(row.ownerEmail)}
                 </p>
               </div>
               {row.status === "pending" ? (
