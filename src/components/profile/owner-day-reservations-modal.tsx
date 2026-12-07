@@ -19,6 +19,8 @@ type OwnerDayReservationsModalProps = {
   rows: DayReservationRow[];
   onOpenMessenger: (row: DayReservationRow) => void;
   onClose: () => void;
+  /** Staff store view: hide messenger; party size stays at the trailing edge. */
+  showMessenger?: boolean;
 };
 
 /**
@@ -30,6 +32,7 @@ export function OwnerDayReservationsModal({
   rows,
   onOpenMessenger,
   onClose,
+  showMessenger = true,
 }: OwnerDayReservationsModalProps) {
   return (
     <div
@@ -68,21 +71,23 @@ export function OwnerDayReservationsModal({
               <span className="shrink-0 text-sm tabular-nums text-rsvd-text-muted">
                 {row.partySize != null ? `${row.partySize}명` : "-"}
               </span>
-              <button
-                type="button"
-                aria-label={`${row.spaceName} 메신저`}
-                onClick={() => onOpenMessenger(row)}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={brandLogos.symbol}
-                  alt=""
-                  width={800}
-                  height={800}
-                  className="h-[1.75rem] w-[1.75rem]"
-                />
-              </button>
+              {showMessenger ? (
+                <button
+                  type="button"
+                  aria-label={`${row.spaceName} 메신저`}
+                  onClick={() => onOpenMessenger(row)}
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={brandLogos.symbol}
+                    alt=""
+                    width={800}
+                    height={800}
+                    className="h-[1.75rem] w-[1.75rem]"
+                  />
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

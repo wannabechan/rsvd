@@ -81,6 +81,23 @@ export async function hasAnyStoreStaffDesk(
   return rows.length > 0;
 }
 
+/** Space ids where this account is an accepted (active) comanager. */
+export async function listActiveStoreStaffSpaceIds(
+  staffEmail: string,
+): Promise<string[]> {
+  const rows = await listStoreStaffForStaffEmail(staffEmail);
+  return rows
+    .filter((row) => row.status === "active")
+    .map((row) => row.spaceId);
+}
+
+export async function hasAnyActiveStoreStaffDesk(
+  staffEmail: string,
+): Promise<boolean> {
+  const ids = await listActiveStoreStaffSpaceIds(staffEmail);
+  return ids.length > 0;
+}
+
 export async function findStoreStaffMembership(
   membershipId: string,
 ): Promise<StoreStaffMembership | null> {

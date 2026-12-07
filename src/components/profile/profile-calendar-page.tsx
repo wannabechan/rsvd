@@ -15,11 +15,14 @@ import { HeartIcon } from "@/components/ui/heart-icon";
 import {
   fetchGuestReservationRequestThreads,
   fetchOwnerReservationRequestThreads,
+  fetchStaffReservationRequestThreads,
 } from "@/data/reservation-request-client";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
 import { toDateKey } from "@/domain/reservation-availability";
 import {
-  OWNER_CALENDAR_TOGGLE_LABEL,
+  OWNER_CALENDAR_TOGGLE_ARIA_LABEL,
+  OWNER_CALENDAR_TOGGLE_OFF_LABEL,
+  OWNER_CALENDAR_TOGGLE_ON_LABEL,
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
   UPCOMING_RESERVATIONS_SECTION_TITLE,
   buildMonthCalendarDays,
@@ -74,12 +77,16 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [lastReservationDateKey, setLastReservationDateKey] = useState<
     string | null
   >(null);
-  /** Owner-verified: ON = store reservations, OFF = guest visits. Default ON. */
+  /** Owner/staff store view: ON = store reservations, OFF = guest visits. Default ON. */
   const [ownerCalendarOn, setOwnerCalendarOn] = useState(true);
   useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
 
-  const canToggleOwnerCalendar = Boolean(user?.ownerVerified);
+  const canToggleOwnerCalendar = Boolean(
+    user?.ownerVerified || user?.hasActiveStaffDesk,
+  );
   const showOwnerStoreCalendar = canToggleOwnerCalendar && ownerCalendarOn;
+  /** Staff-only viewers cannot open store chat from the day modal. */
+  const storeDayShowMessenger = Boolean(user?.ownerVerified);
 
   const spacesById = useMemo(() => {
     const map = new Map<string, SpaceItem>();
@@ -103,11 +110,14 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
 
     async function load() {
       setLoading(true);
-      const [guestResult, ownerResult] = await Promise.all([
+      const storeThreadsTask = user?.ownerVerified
+        ? fetchOwnerReservationRequestThreads()
+        : user?.hasActiveStaffDesk
+          ? fetchStaffReservationRequestThreads()
+          : Promise.resolve(null);
+      const [guestResult, storeResult] = await Promise.all([
         fetchGuestReservationRequestThreads(),
-        user?.ownerVerified
-          ? fetchOwnerReservationRequestThreads()
-          : Promise.resolve(null),
+        storeThreadsTask,
       ]);
       if (cancelled) {
         return;
@@ -117,16 +127,16 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         ? listUpcomingApprovedGuestReservations(guestResult.requests)
         : [];
       const visitKeys = upcomingReservationDateKeySet(upcoming);
-      const ownerCounts =
-        ownerResult?.ok
-          ? ownerStoreReservationTeamCountsByDate(ownerResult.requests)
-          : {};
+      const storeRecords = storeResult?.ok ? storeResult.requests : [];
+      const ownerCounts = storeResult?.ok
+        ? ownerStoreReservationTeamCountsByDate(storeRecords)
+        : {};
 
       setUpcomingCards(cardsForUpcomingReservations(upcoming, spacesById));
       setGuestUpcoming(upcoming);
       setReservedDateKeys(visitKeys);
       setOwnerTeamCountsByDate(ownerCounts);
-      setOwnerRecords(ownerResult?.ok ? ownerResult.requests : []);
+      setOwnerRecords(storeRecords);
       setLastReservationDateKey(
         latestProfileCalendarAnchorDateKey(visitKeys, ownerCounts),
       );
@@ -137,7 +147,13 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, spacesById, user?.ownerVerified]);
+  }, [
+    isReady,
+    isLoggedIn,
+    spacesById,
+    user?.ownerVerified,
+    user?.hasActiveStaffDesk,
+  ]);
 
   const monthKeys = useMemo(
     () => listProfileCalendarMonthKeys(new Date(), lastReservationDateKey),
@@ -351,6 +367,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           rows={dayModalRows}
           onOpenMessenger={openOwnerMessenger}
           onClose={() => setDayModalDateKey(null)}
+          showMessenger={storeDayShowMessenger}
         />
       ) : null}
       {guestDayModalDateKey && guestDayRows.length > 0 ? (
@@ -373,42 +390,37 @@ function OwnerCalendarToggle({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <span className="text-[0.6875rem] font-medium leading-none text-rsvd-text">
-        {OWNER_CALENDAR_TOGGLE_LABEL}
+    <div className="flex shrink-0 items-center gap-1.5">
+      <span
+        className={`text-[0.6875rem] leading-none ${
+          on ? "text-rsvd-text-muted" : "text-rsvd-text"
+        }`}
+      >
+        {OWNER_CALENDAR_TOGGLE_OFF_LABEL}
       </span>
-      <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={OWNER_CALENDAR_TOGGLE_ARIA_LABEL}
+        onClick={onToggle}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+          on ? "bg-rsvd-brand" : "bg-rsvd-border"
+        }`}
+      >
         <span
-          className={`text-[0.6875rem] leading-none ${
-            on ? "text-rsvd-text-muted" : "text-rsvd-text"
+          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+            on ? "translate-x-5" : "translate-x-0"
           }`}
-        >
-          Off
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={OWNER_CALENDAR_TOGGLE_LABEL}
-          onClick={onToggle}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-            on ? "bg-rsvd-brand" : "bg-rsvd-border"
-          }`}
-        >
-          <span
-            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
-              on ? "translate-x-5" : "translate-x-0"
-            }`}
-          />
-        </button>
-        <span
-          className={`text-[0.6875rem] leading-none ${
-            on ? "text-rsvd-text" : "text-rsvd-text-muted"
-          }`}
-        >
-          On
-        </span>
-      </div>
+        />
+      </button>
+      <span
+        className={`text-[0.6875rem] leading-none ${
+          on ? "text-rsvd-text" : "text-rsvd-text-muted"
+        }`}
+      >
+        {OWNER_CALENDAR_TOGGLE_ON_LABEL}
+      </span>
     </div>
   );
 }

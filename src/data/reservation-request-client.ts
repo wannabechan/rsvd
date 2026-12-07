@@ -106,6 +106,23 @@ export async function fetchOwnerReservationRequestThreads(): Promise<
   }
 }
 
+/** Active staff: store-side threads for accepted comanager spaces. */
+export async function fetchStaffReservationRequestThreads(): Promise<
+  ApiResult<{ requests: ReservationRequestRecord[] }>
+> {
+  try {
+    const response = await fetch("/api/staff/reservation-requests", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{
+      requests: ReservationRequestRecord[];
+    }>;
+  } catch {
+    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
 export async function fetchSpaceReservationOccupancy(
   spaceId: string,
 ): Promise<ApiResult<{ occupancy: ReservationOccupancyMap }>> {

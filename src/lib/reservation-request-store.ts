@@ -747,6 +747,46 @@ export async function listOwnerReservationRequests(
     });
 }
 
+/**
+ * Active comanager: store-side reservation threads for accepted staff spaces
+ * only (read-only calendar / desk views).
+ */
+export async function listStaffManagedReservationRequests(
+  staffEmail: string,
+): Promise<ReservationRequestRecord[]> {
+  const { listActiveStoreStaffSpaceIds } = await import("@/lib/store-staff");
+  const spaceIds = new Set(await listActiveStoreStaffSpaceIds(staffEmail));
+  if (spaceIds.size === 0) {
+    return [];
+  }
+  await ensureReservationRequestBackfills();
+  const spaces = await listCatalogSpaces();
+  const ownerEmails = new Set<string>();
+  for (const space of spaces) {
+    if (!spaceIds.has(space.id)) {
+      continue;
+    }
+    const owner = normalizeEmail(space.adminEmail);
+    if (owner) {
+      ownerEmails.add(owner);
+    }
+  }
+  const byId = new Map<string, ReservationRequestRecord>();
+  for (const owner of ownerEmails) {
+    const records = await listOwnerReservationRequests(owner);
+    for (const record of records) {
+      if (spaceIds.has(record.spaceId)) {
+        byId.set(record.id, record);
+      }
+    }
+  }
+  return [...byId.values()].sort((a, b) => {
+    const aMs = Date.parse(a.thread.lastActivityAt || a.requestedAt) || 0;
+    const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
+    return bMs - aMs;
+  });
+}
+
 /** All request threads where this user is the reservation applicant. */
 export async function listGuestReservationRequests(
   guestEmail: string,

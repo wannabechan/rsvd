@@ -247,15 +247,20 @@ export async function ensureUserProfile(email: string): Promise<UserProfile> {
 }
 
 export async function buildAuthUser(email: string): Promise<AuthUser> {
-  const { hasAnyStoreStaffDesk } = await import("@/lib/store-staff");
-  const [profile, canOwnerVerify, hasStaffDesk] = await Promise.all([
-    ensureUserProfile(email),
-    isEmailMatchedSpaceCandidate(email),
-    hasAnyStoreStaffDesk(email),
-  ]);
+  const { hasAnyActiveStoreStaffDesk, hasAnyStoreStaffDesk } = await import(
+    "@/lib/store-staff"
+  );
+  const [profile, canOwnerVerify, hasStaffDesk, hasActiveStaffDesk] =
+    await Promise.all([
+      ensureUserProfile(email),
+      isEmailMatchedSpaceCandidate(email),
+      hasAnyStoreStaffDesk(email),
+      hasAnyActiveStoreStaffDesk(email),
+    ]);
   return authUserFromProfile(email, profile, resolveUserRole(email), {
     canOwnerVerify,
     hasStaffDesk,
+    hasActiveStaffDesk,
   });
 }
 

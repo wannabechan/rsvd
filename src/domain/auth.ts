@@ -28,6 +28,10 @@ export type AuthUser = {
    * Pending or active store-staff membership — shows cowork header button.
    */
   hasStaffDesk: boolean;
+  /**
+   * Active store-staff membership — store-side calendar toggle (read-only).
+   */
+  hasActiveStaffDesk: boolean;
   /** Public avatar image URL, or null for letter+tone fallback. */
   avatarUrl: string | null;
   role: UserRole;
@@ -196,7 +200,11 @@ export function authUserFromProfile(
   email: string,
   profile: UserProfile,
   role: UserRole = "member",
-  options?: { canOwnerVerify?: boolean; hasStaffDesk?: boolean },
+  options?: {
+    canOwnerVerify?: boolean;
+    hasStaffDesk?: boolean;
+    hasActiveStaffDesk?: boolean;
+  },
 ): AuthUser {
   const normalized = normalizeEmail(email);
   const ownerVerified = Boolean(profile.ownerVerified);
@@ -212,6 +220,7 @@ export function authUserFromProfile(
     autoLikeNewStores: profile.autoLikeNewStores !== false,
     canOwnerVerify: Boolean(options?.canOwnerVerify) || ownerVerified,
     hasStaffDesk: Boolean(options?.hasStaffDesk),
+    hasActiveStaffDesk: Boolean(options?.hasActiveStaffDesk),
     avatarUrl: profile.hasAvatar
       ? avatarPublicPath(normalized, profile.avatarVersion)
       : null,

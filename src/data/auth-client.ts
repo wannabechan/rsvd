@@ -67,6 +67,7 @@ function normalizeSessionUser(value: unknown): AuthUser | null {
     autoLikeNewStores: raw.autoLikeNewStores !== false,
     canOwnerVerify: Boolean(raw.canOwnerVerify) || Boolean(raw.ownerVerified),
     hasStaffDesk: Boolean(raw.hasStaffDesk),
+    hasActiveStaffDesk: Boolean(raw.hasActiveStaffDesk),
     avatarUrl: typeof raw.avatarUrl === "string" ? raw.avatarUrl : null,
     role: raw.role === "admin" ? "admin" : "member",
   };

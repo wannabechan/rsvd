@@ -26,6 +26,7 @@ export async function resolveAuthUser(email: string): Promise<AuthUser> {
       autoLikeNewStores: true,
       canOwnerVerify: false,
       hasStaffDesk: false,
+      hasActiveStaffDesk: false,
       avatarUrl: null,
       role,
     };
