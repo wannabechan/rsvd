@@ -388,7 +388,14 @@ export function AdminUsersTable({ users: initialUsers }: AdminUsersTableProps) {
                 toGrade: dialog.grade,
               })}
             </p>
-            <div className="mt-5 flex justify-center">
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={closeDialog}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg"
+              >
+                취소
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -400,18 +407,11 @@ export function AdminUsersTable({ users: initialUsers }: AdminUsersTableProps) {
                     grade: dialog.grade,
                   });
                 }}
-                className="inline-flex h-11 min-w-[7rem] items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
               >
                 확인
               </button>
             </div>
-            <button
-              type="button"
-              onClick={closeDialog}
-              className="mt-3 w-full text-center text-xs text-rsvd-text-muted transition hover:text-rsvd-text"
-            >
-              닫기
-            </button>
           </div>
         </div>
       ) : null}

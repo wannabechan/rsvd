@@ -199,6 +199,12 @@ export function OwnerComanagerPanel() {
             setQuery(event.target.value);
             setError(null);
           }}
+          onFocus={() => {
+            // Refocusing the field dismisses the candidate row; staff list stays.
+            setHit(null);
+            setSelected(false);
+            setError(null);
+          }}
           className="auth-input min-w-0 flex-1 rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
         />
         <button
