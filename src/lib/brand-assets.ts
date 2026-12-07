@@ -26,6 +26,8 @@ export const brandLogos = {
   symbolException: "/img/rsvd_logo_symbol_exceptiion.png",
   /** Owner comanager + staff cowork header symbol. */
   symbolCowork: "/img/rsvd_logo_symbol_cowork.png",
+  /** Community header / feature symbol. */
+  symbolCommunity: "/img/rsvd_logo_symbol_community.png",
 } as const;
 
 export const brandFavicons = {
