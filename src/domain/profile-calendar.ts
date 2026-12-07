@@ -18,6 +18,9 @@ export const UPCOMING_RESERVATIONS_SECTION_TITLE = "다가오는 단골집 예�
 export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
   "방문 예정 예약이 없습니다.";
 
+/** Profile calendar: owner-verified accounts switch owner vs guest overlays. */
+export const OWNER_CALENDAR_TOGGLE_LABEL = "사장님 달력";
+
 export type UpcomingGuestReservation = {
   spaceId: string;
   spaceName: string;

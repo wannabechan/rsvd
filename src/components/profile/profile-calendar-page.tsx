@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -19,6 +19,7 @@ import {
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
 import { toDateKey } from "@/domain/reservation-availability";
 import {
+  OWNER_CALENDAR_TOGGLE_LABEL,
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
   UPCOMING_RESERVATIONS_SECTION_TITLE,
   buildMonthCalendarDays,
@@ -73,7 +74,12 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [lastReservationDateKey, setLastReservationDateKey] = useState<
     string | null
   >(null);
+  /** Owner-verified: ON = store reservations, OFF = guest visits. Default ON. */
+  const [ownerCalendarOn, setOwnerCalendarOn] = useState(true);
   useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
+
+  const canToggleOwnerCalendar = Boolean(user?.ownerVerified);
+  const showOwnerStoreCalendar = canToggleOwnerCalendar && ownerCalendarOn;
 
   const spacesById = useMemo(() => {
     const map = new Map<string, SpaceItem>();
@@ -147,6 +153,24 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     () => guestReservationCountsByDate(guestUpcoming),
     [guestUpcoming],
   );
+  const calendarReservedDateKeys = useMemo(
+    () => (showOwnerStoreCalendar ? new Set<string>() : reservedDateKeys),
+    [showOwnerStoreCalendar, reservedDateKeys],
+  );
+  const calendarGuestCountsByDate = useMemo(
+    () => (showOwnerStoreCalendar ? {} : guestCountsByDate),
+    [showOwnerStoreCalendar, guestCountsByDate],
+  );
+  const calendarOwnerTeamCountsByDate = useMemo(() => {
+    if (!canToggleOwnerCalendar) {
+      return {};
+    }
+    return showOwnerStoreCalendar ? ownerTeamCountsByDate : {};
+  }, [
+    canToggleOwnerCalendar,
+    showOwnerStoreCalendar,
+    ownerTeamCountsByDate,
+  ]);
 
   if (!isReady || !isLoggedIn) {
     return (
@@ -274,11 +298,23 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   key={firstMonthKey}
                   monthStart={firstMonthStart}
                   todayKey={todayKey}
-                  reservedDateKeys={reservedDateKeys}
-                  guestCountsByDate={guestCountsByDate}
-                  ownerTeamCountsByDate={ownerTeamCountsByDate}
+                  reservedDateKeys={calendarReservedDateKeys}
+                  guestCountsByDate={calendarGuestCountsByDate}
+                  ownerTeamCountsByDate={calendarOwnerTeamCountsByDate}
                   onSelectTeamDate={setDayModalDateKey}
                   onSelectGuestDate={setGuestDayModalDateKey}
+                  headerEnd={
+                    canToggleOwnerCalendar ? (
+                      <OwnerCalendarToggle
+                        on={ownerCalendarOn}
+                        onToggle={() => {
+                          setOwnerCalendarOn((current) => !current);
+                          setDayModalDateKey(null);
+                          setGuestDayModalDateKey(null);
+                        }}
+                      />
+                    ) : null
+                  }
                 />
               ) : null}
             </section>
@@ -297,9 +333,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   key={monthKey}
                   monthStart={monthStart}
                   todayKey={todayKey}
-                  reservedDateKeys={reservedDateKeys}
-                  guestCountsByDate={guestCountsByDate}
-                  ownerTeamCountsByDate={ownerTeamCountsByDate}
+                  reservedDateKeys={calendarReservedDateKeys}
+                  guestCountsByDate={calendarGuestCountsByDate}
+                  ownerTeamCountsByDate={calendarOwnerTeamCountsByDate}
                   onSelectTeamDate={setDayModalDateKey}
                   onSelectGuestDate={setGuestDayModalDateKey}
                 />
@@ -329,6 +365,54 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   );
 }
 
+function OwnerCalendarToggle({
+  on,
+  onToggle,
+}: {
+  on: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <span className="text-[0.6875rem] font-medium leading-none text-rsvd-text">
+        {OWNER_CALENDAR_TOGGLE_LABEL}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <span
+          className={`text-[0.6875rem] leading-none ${
+            on ? "text-rsvd-text-muted" : "text-rsvd-text"
+          }`}
+        >
+          Off
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={OWNER_CALENDAR_TOGGLE_LABEL}
+          onClick={onToggle}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+            on ? "bg-rsvd-brand" : "bg-rsvd-border"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+              on ? "translate-x-5" : "translate-x-0"
+            }`}
+          />
+        </button>
+        <span
+          className={`text-[0.6875rem] leading-none ${
+            on ? "text-rsvd-text" : "text-rsvd-text-muted"
+          }`}
+        >
+          On
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function ProfileMonthCalendar({
   monthStart,
   todayKey,
@@ -337,6 +421,7 @@ function ProfileMonthCalendar({
   ownerTeamCountsByDate,
   onSelectTeamDate,
   onSelectGuestDate,
+  headerEnd = null,
 }: {
   monthStart: Date;
   todayKey: string;
@@ -345,13 +430,19 @@ function ProfileMonthCalendar({
   ownerTeamCountsByDate: Readonly<Record<string, number>>;
   onSelectTeamDate: (dateKey: string) => void;
   onSelectGuestDate: (dateKey: string) => void;
+  headerEnd?: ReactNode;
 }) {
   const days = buildMonthCalendarDays(monthStart);
   const label = formatProfileCalendarMonthLabel(monthStart);
 
   return (
     <div>
-      <h3 className="text-sm font-medium text-rsvd-text">{label}</h3>
+      <div className="flex items-center gap-3">
+        <h3 className="min-w-0 flex-1 text-sm font-medium text-rsvd-text">
+          {label}
+        </h3>
+        {headerEnd}
+      </div>
       <div className="mt-3 grid grid-cols-7 gap-1">
         {WEEKDAYS.map((weekday) => (
           <div

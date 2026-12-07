@@ -33,12 +33,11 @@ export type StoreStaffMembership = {
 export const STORE_STAFF_OWNER_PAGE_TITLE = "관리 스태프 지정";
 export const STORE_STAFF_OWNER_SECTION_TITLE = "관리 스태프";
 export const STORE_STAFF_DESK_TITLE = "관리 스태프 매장";
-export const STORE_STAFF_DESK_SPACE_LABEL = "관리매장";
 export const STORE_STAFF_DESK_INVITER_LABEL = "초대계정";
 export const STORE_STAFF_SEARCH_PLACEHOLDER = "이메일로 검색";
 
 export function storeStaffDeskSpaceLine(spaceName: string): string {
-  return `${STORE_STAFF_DESK_SPACE_LABEL}: ${spaceName.trim() || "매장"}`;
+  return `"${spaceName.trim() || "매장"}"`;
 }
 
 export function storeStaffDeskInviterLine(ownerEmail: string): string {
