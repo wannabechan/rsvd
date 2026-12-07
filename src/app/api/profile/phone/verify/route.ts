@@ -4,6 +4,7 @@ import {
   isValidLoginCode,
   isValidPhone,
   normalizePhone,
+  PHONE_ALREADY_REGISTERED_MESSAGE,
 } from "@/domain/auth";
 import {
   PHONE_OTP_COOKIE,
@@ -13,6 +14,7 @@ import {
 import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
+  isPhoneHeldByOtherAccount,
   isUserStoreConfigured,
   updatePhone,
 } from "@/lib/user-store";
@@ -76,6 +78,14 @@ export async function POST(request: Request) {
         );
       }
       return response;
+    }
+
+    // Race guard: another account may have claimed the number after SMS send.
+    if (await isPhoneHeldByOtherAccount(phone, auth.email)) {
+      return NextResponse.json(
+        { ok: false, error: PHONE_ALREADY_REGISTERED_MESSAGE },
+        { status: 409 },
+      );
     }
 
     await updatePhone(auth.email, phone);

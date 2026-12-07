@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { AuthProvider } from "@/components/auth/auth-context";
 import { LoginBootProvider } from "@/components/auth/login-boot-context";
 import {
@@ -79,10 +79,46 @@ function MobileShellFrame({ children }: { children: ReactNode }) {
     pathname.startsWith(`${routes.login}/`);
   const shellRef = useVisualViewportFrame<HTMLDivElement>(trackKeyboard);
 
+  // Keep scroll inside <main>. iOS otherwise chains overscroll to the document
+  // and the whole shell (including the header) slides away.
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const html = document.documentElement;
+    const body = document.body;
+    const previous = {
+      htmlOverflow: html.style.overflow,
+      htmlOverscroll: html.style.overscrollBehavior,
+      bodyOverflow: body.style.overflow,
+      bodyOverscroll: body.style.overscrollBehavior,
+    };
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+
+    const pinWindow = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+    pinWindow();
+    window.addEventListener("scroll", pinWindow, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", pinWindow);
+      html.style.overflow = previous.htmlOverflow;
+      html.style.overscrollBehavior = previous.htmlOverscroll;
+      body.style.overflow = previous.bodyOverflow;
+      body.style.overscrollBehavior = previous.bodyOverscroll;
+    };
+  }, []);
+
   return (
     <div
       ref={shellRef}
-      className={`mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden bg-rsvd-surface pt-[env(safe-area-inset-top)] text-rsvd-text ${
+      className={`mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden overscroll-none bg-rsvd-surface pt-[env(safe-area-inset-top)] text-rsvd-text ${
         chatOpen ? "pb-0" : "pb-[env(safe-area-inset-bottom)]"
       }`}
     >
@@ -92,7 +128,7 @@ function MobileShellFrame({ children }: { children: ReactNode }) {
         className={`flex min-h-0 flex-1 flex-col bg-rsvd-surface ${
           chatOpen
             ? "relative overflow-hidden"
-            : "overflow-y-auto"
+            : "overflow-y-auto overscroll-y-contain"
         }`}
       >
         {children}

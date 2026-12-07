@@ -30,6 +30,21 @@ type AdminHoursEditorProps = {
 
 const SLOT_ADD_WARNING_MS = 3000;
 
+/** Draft keeps interval/max as strings so the user can clear the field while typing. */
+type SlotDraft = Omit<TimeSlot, "intervalMinutes" | "maxReservations"> & {
+  intervalMinutes: string;
+  maxReservations: string;
+};
+
+function createEmptySlotDraft(): SlotDraft {
+  const slot = createEmptySlot();
+  return {
+    ...slot,
+    intervalMinutes: String(slot.intervalMinutes),
+    maxReservations: String(slot.maxReservations),
+  };
+}
+
 function slotsEqual(a: TimeSlot[], b: TimeSlot[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -173,7 +188,7 @@ function DayCard({
   onSave: () => void;
 }) {
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState<TimeSlot>(() => createEmptySlot());
+  const [draft, setDraft] = useState<SlotDraft>(() => createEmptySlotDraft());
   const [addWarning, setAddWarning] = useState<string | null>(null);
   const warningTimerRef = useRef<number | null>(null);
   const addFormRef = useRef<HTMLDivElement>(null);
@@ -206,7 +221,7 @@ function DayCard({
 
   function openAddForm() {
     setAddWarning(null);
-    setDraft(createEmptySlot());
+    setDraft(createEmptySlotDraft());
     setAdding(true);
   }
 
@@ -225,9 +240,27 @@ function DayCard({
       return;
     }
 
-    const candidate = { ...draft, extraBufferDays: 0 };
+    const intervalMinutes = Number(draft.intervalMinutes);
+    const maxReservations = Number(draft.maxReservations);
+    if (!Number.isFinite(intervalMinutes) || intervalMinutes < 1) {
+      showAddWarning("예약시간간격을 확인해 주세요.");
+      return;
+    }
+    if (!Number.isFinite(maxReservations) || maxReservations < 1) {
+      showAddWarning("구간 예약허용횟수를 확인해 주세요.");
+      return;
+    }
+
+    const candidate: TimeSlot = {
+      id: draft.id,
+      start: draft.start,
+      end: draft.end,
+      intervalMinutes: Math.floor(intervalMinutes),
+      maxReservations: Math.floor(maxReservations),
+      extraBufferDays: 0,
+    };
     if (timeSlotOverlapsAny(candidate, slots)) {
-      setDraft(createEmptySlot());
+      setDraft(createEmptySlotDraft());
       showAddWarning("중복된 시간대입니다.");
       return;
     }
@@ -341,11 +374,12 @@ function DayCard({
                 <input
                   type="number"
                   min={1}
+                  inputMode="numeric"
                   value={draft.intervalMinutes}
                   onChange={(event) =>
                     setDraft((current) => ({
                       ...current,
-                      intervalMinutes: Number(event.target.value) || 1,
+                      intervalMinutes: event.target.value,
                     }))
                   }
                   className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
@@ -358,11 +392,12 @@ function DayCard({
                 <input
                   type="number"
                   min={1}
+                  inputMode="numeric"
                   value={draft.maxReservations}
                   onChange={(event) =>
                     setDraft((current) => ({
                       ...current,
-                      maxReservations: Number(event.target.value) || 1,
+                      maxReservations: event.target.value,
                     }))
                   }
                   className="auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"

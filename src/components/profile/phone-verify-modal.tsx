@@ -97,7 +97,10 @@ export function PhoneVerifyModal({ onClose, onVerified }: PhoneVerifyModalProps)
               autoComplete="tel"
               placeholder="연락처를 입력하세요."
               value={phone}
-              onChange={(event) => setPhone(normalizePhone(event.target.value))}
+              onChange={(event) => {
+                setError(null);
+                setPhone(normalizePhone(event.target.value));
+              }}
               className="auth-input w-full rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-3 text-sm text-rsvd-text"
             />
           </div>

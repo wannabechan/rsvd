@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { isValidPhone, normalizePhone } from "@/domain/auth";
+import {
+  isValidPhone,
+  normalizePhone,
+  PHONE_ALREADY_REGISTERED_MESSAGE,
+} from "@/domain/auth";
 import {
   createPhoneOtpCookieValue,
   generatePhoneCode,
@@ -9,7 +13,10 @@ import {
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 import { requireSessionUser } from "@/lib/session";
 import { isSmsConfigured, sendPhoneVerificationCode } from "@/lib/sms-send";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import {
+  isPhoneHeldByOtherAccount,
+  isUserStoreConfigured,
+} from "@/lib/user-store";
 
 const PHONE_OTP_REQUEST_MAX = 10;
 const PHONE_OTP_USER_REQUEST_MAX = 15;
@@ -36,6 +43,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "올바른 휴대폰 번호를 입력해 주세요." },
         { status: 400 },
+      );
+    }
+
+    if (await isPhoneHeldByOtherAccount(phone, auth.email)) {
+      return NextResponse.json(
+        { ok: false, error: PHONE_ALREADY_REGISTERED_MESSAGE },
+        { status: 409 },
       );
     }
 

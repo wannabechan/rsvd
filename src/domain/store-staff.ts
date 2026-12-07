@@ -1,0 +1,124 @@
+/**
+ * Store comanager (스태프) invites — per space, pending → active.
+ * Keep free of React/Next/DOM.
+ */
+
+import {
+  normalizePlatformUserGrade,
+  platformUserGradeRank,
+  type PlatformUserGrade,
+} from "@/domain/admin-user";
+import { normalizeEmail } from "@/domain/auth";
+
+export const STORE_STAFF_STATUSES = ["pending", "active"] as const;
+export type StoreStaffStatus = (typeof STORE_STAFF_STATUSES)[number];
+
+export type StoreStaffMembership = {
+  id: string;
+  spaceId: string;
+  /** Denormalized for staff desk list. */
+  spaceName: string;
+  ownerEmail: string;
+  staffEmail: string;
+  status: StoreStaffStatus;
+  createdAt: string;
+  acceptedAt?: string;
+  /**
+   * Catalog grade before promote-to-staff on accept.
+   * Used later when the owner releases the staff seat (B2: restore UI later).
+   */
+  previousGrade?: PlatformUserGrade;
+};
+
+export const STORE_STAFF_OWNER_SECTION_TITLE = "관리 스태프";
+export const STORE_STAFF_DESK_TITLE = "관리 스태프 매장";
+export const STORE_STAFF_SEARCH_PLACEHOLDER = "이메일로 검색";
+export const STORE_STAFF_CONFIRM_INVITE_LABEL = "확정/초대";
+export const STORE_STAFF_STATUS_PENDING_LABEL = "승인대기";
+export const STORE_STAFF_STATUS_ACTIVE_LABEL = "스태프";
+export const STORE_STAFF_SELECT_UNAVAILABLE_LABEL = "선택 불가";
+export const STORE_STAFF_NOT_FOUND_MESSAGE = "사용자를 찾을 수 없습니다.";
+
+export function storeStaffAcceptConfirmMessage(spaceName: string): string {
+  const name = spaceName.trim() || "매장";
+  return `${name} 스태프로 등록하시겠습니까?`;
+}
+
+export function storeStaffCancelConfirmMessage(nicknameOrEmail: string): string {
+  const who = nicknameOrEmail.trim() || "이 사용자";
+  return `${who} 초대를 취소하시겠습니까?`;
+}
+
+export function isStoreStaffStatus(
+  value: string | null | undefined,
+): value is StoreStaffStatus {
+  return (
+    typeof value === "string" &&
+    (STORE_STAFF_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+/** Grades that may be invited (not excluded by role alone). */
+export function isStoreStaffInviteExcludedGrade(
+  grade: string | null | undefined,
+): boolean {
+  const normalized = normalizePlatformUserGrade(grade);
+  return (
+    normalized === "admin" ||
+    normalized === "owner" ||
+    normalized === "sample"
+  );
+}
+
+/**
+ * On accept: promote to staff when below staff; keep owner/admin/staff.
+ * Returns the grade to write and optional previousGrade to persist.
+ */
+export function gradeChangeOnStaffAccept(current: PlatformUserGrade): {
+  nextGrade: PlatformUserGrade;
+  previousGrade?: PlatformUserGrade;
+} {
+  if (platformUserGradeRank(current) > platformUserGradeRank("staff")) {
+    return { nextGrade: "staff", previousGrade: current };
+  }
+  return { nextGrade: current };
+}
+
+export function normalizeStoreStaffMembership(
+  raw: Partial<StoreStaffMembership> | null | undefined,
+): StoreStaffMembership | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const spaceId = typeof raw.spaceId === "string" ? raw.spaceId.trim() : "";
+  const staffEmail = normalizeEmail(raw.staffEmail);
+  const ownerEmail = normalizeEmail(raw.ownerEmail);
+  if (!id || !spaceId || !staffEmail || !ownerEmail) {
+    return null;
+  }
+  if (!isStoreStaffStatus(raw.status)) {
+    return null;
+  }
+  const previousGrade =
+    typeof raw.previousGrade === "string"
+      ? normalizePlatformUserGrade(raw.previousGrade)
+      : undefined;
+  return {
+    id,
+    spaceId,
+    spaceName: typeof raw.spaceName === "string" ? raw.spaceName.trim() : "",
+    ownerEmail,
+    staffEmail,
+    status: raw.status,
+    createdAt:
+      typeof raw.createdAt === "string" && raw.createdAt.trim()
+        ? raw.createdAt.trim()
+        : new Date().toISOString(),
+    acceptedAt:
+      typeof raw.acceptedAt === "string" && raw.acceptedAt.trim()
+        ? raw.acceptedAt.trim()
+        : undefined,
+    previousGrade,
+  };
+}

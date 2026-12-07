@@ -36,6 +36,10 @@ export const routes = {
   ownerExceptionNew: "/owner/exceptions/new",
   ownerExceptionEdit: (exceptionId: string) =>
     `/owner/exceptions/${exceptionId}`,
+  /** Owner: invite / manage store staff (comanager). */
+  ownerComanager: "/owner/comanager",
+  /** Staff desk: pending/active store memberships. */
+  profileStaff: "/profile/staff",
   admin: "/admin",
   adminSettings: "/admin",
   adminSpaces: "/admin/spaces",
@@ -122,6 +126,10 @@ export function ownerHoursForSpace(spaceId: string): string {
 
 export function ownerExceptionsForSpace(spaceId: string): string {
   return ownerPathForSpace(routes.ownerExceptions, spaceId);
+}
+
+export function ownerComanagerForSpace(spaceId: string): string {
+  return ownerPathForSpace(routes.ownerComanager, spaceId);
 }
 
 export function isSpaceDetailPath(pathname: string, spaceId: string): boolean {

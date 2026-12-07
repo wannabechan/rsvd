@@ -30,6 +30,7 @@ import {
 } from "@/domain/profile-header-modes";
 import { brandLogos } from "@/lib/brand-assets";
 import {
+  ownerComanagerForSpace,
   ownerEditForSpace,
   ownerExceptionsForSpace,
   ownerHoursForSpace,
@@ -201,13 +202,16 @@ function OwnerHomeActions({
           );
         })}
         {complete ? (
-          <button
-            type="button"
+          <Link
+            href={ownerComanagerForSpace(spaceId)}
             aria-label={OWNER_HOME_COMANAGER_LABEL}
+            onClick={() => {
+              beginChromeBodyNav(ownerComanagerForSpace(spaceId));
+            }}
             className={OWNER_HOME_ACTION_CLASS}
           >
             <OwnerHomeSymbol src={brandLogos.symbolCowork} />
-          </button>
+          </Link>
         ) : null}
       </div>
       {showAddStore ? (

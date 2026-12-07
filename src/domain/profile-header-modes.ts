@@ -11,6 +11,7 @@ export const PROFILE_HEADER_MODES = [
   "lock",
   "manager",
   "admin",
+  "cowork",
 ] as const;
 
 export type ProfileHeaderMode = (typeof PROFILE_HEADER_MODES)[number];
@@ -24,6 +25,7 @@ export const PROFILE_HEADER_MODE_LABEL: Record<ProfileHeaderMode, string> = {
   lock: "사장님인증",
   manager: "사장님페이지",
   admin: "관리자페이지",
+  cowork: "관리 스태프 매장",
 };
 
 /**
@@ -88,19 +90,28 @@ export function isOwnerPageModeImplemented(mode: OwnerPageMode): boolean {
  * - admin → + admin (and manager when also ownerVerified)
  */
 export function profileHeaderModesForUser(
-  user: Pick<AuthUser, "role" | "canOwnerVerify" | "ownerVerified">,
+  user: Pick<
+    AuthUser,
+    "role" | "canOwnerVerify" | "ownerVerified" | "hasStaffDesk"
+  >,
 ): ProfileHeaderMode[] {
   const base: ProfileHeaderMode[] = ["symbol", "calendar", "setting"];
+  let modes: ProfileHeaderMode[];
   if (user.role === "admin") {
-    return user.ownerVerified ? [...base, "manager", "admin"] : [...base, "admin"];
+    modes = user.ownerVerified
+      ? [...base, "manager", "admin"]
+      : [...base, "admin"];
+  } else if (user.ownerVerified) {
+    modes = [...base, "manager"];
+  } else if (user.canOwnerVerify) {
+    modes = [...base, "lock"];
+  } else {
+    modes = [...base];
   }
-  if (user.ownerVerified) {
-    return [...base, "manager"];
+  if (user.hasStaffDesk) {
+    modes = [...modes, "cowork"];
   }
-  if (user.canOwnerVerify) {
-    return [...base, "lock"];
-  }
-  return base;
+  return modes;
 }
 
 /** Profile chrome icons that already have a destination. */

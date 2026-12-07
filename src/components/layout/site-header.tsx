@@ -48,6 +48,9 @@ function profileModeForPath(pathname: string): ProfileHeaderMode {
   if (pathname === routes.profileInfo || pathname === routes.profileBookmark) {
     return "setting";
   }
+  if (pathname === routes.profileStaff) {
+    return "cowork";
+  }
   return DEFAULT_PROFILE_HEADER_MODE;
 }
 
@@ -190,6 +193,11 @@ export function SiteHeader() {
     }
     if (mode === "manager") {
       enterOwnerPage();
+      return;
+    }
+    if (mode === "cowork") {
+      beginChromeBodyNav(routes.profileStaff);
+      router.push(routes.profileStaff);
       return;
     }
   }

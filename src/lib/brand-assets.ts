@@ -24,7 +24,7 @@ export const brandLogos = {
   symbolOpen: "/img/rsvd_logo_symbol_open.png",
   /** Filename keeps the source typo (`exceptiion`). */
   symbolException: "/img/rsvd_logo_symbol_exceptiion.png",
-  /** Owner home: comanager (staff) invite — placeholder until flow ships. */
+  /** Owner comanager + staff cowork header symbol. */
   symbolCowork: "/img/rsvd_logo_symbol_cowork.png",
 } as const;
 

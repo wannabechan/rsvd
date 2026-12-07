@@ -29,7 +29,7 @@ export const BUSINESS_REGISTRATION_INVALID_MESSAGE =
 export const BUSINESS_REGISTRATION_IN_USE_MESSAGE =
   "이미 사용중인 사업자 정보입니다.";
 export const BUSINESS_REGISTRATION_UNAVAILABLE_MESSAGE =
-  "확인 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+  "오류가 발생하였습니다. 다시 시도해 보세요.";
 export const BUSINESS_REGISTRATION_UNVERIFIED_MESSAGE =
   "사업자등록 정보 확인이 필요합니다.";
 

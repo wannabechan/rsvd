@@ -24,6 +24,10 @@ export type AuthUser = {
   autoLikeNewStores: boolean;
   /** Email is matched on a space-candidate (eligible for 사장님인증). */
   canOwnerVerify: boolean;
+  /**
+   * Pending or active store-staff membership — shows cowork header button.
+   */
+  hasStaffDesk: boolean;
   /** Public avatar image URL, or null for letter+tone fallback. */
   avatarUrl: string | null;
   role: UserRole;
@@ -141,6 +145,9 @@ export function isValidNickname(nickname: string): boolean {
   return trimmed.length >= 1 && trimmed.length <= NICKNAME_MAX_LENGTH;
 }
 
+/** Shown when another account already verified this mobile number. */
+export const PHONE_ALREADY_REGISTERED_MESSAGE = "이미 등록된 번호입니다.";
+
 /** Digits only from free-form phone input. */
 export function normalizePhone(phone: string): string {
   return phone.replace(/\D/g, "");
@@ -189,7 +196,7 @@ export function authUserFromProfile(
   email: string,
   profile: UserProfile,
   role: UserRole = "member",
-  options?: { canOwnerVerify?: boolean },
+  options?: { canOwnerVerify?: boolean; hasStaffDesk?: boolean },
 ): AuthUser {
   const normalized = normalizeEmail(email);
   const ownerVerified = Boolean(profile.ownerVerified);
@@ -204,6 +211,7 @@ export function authUserFromProfile(
     ownerVerified,
     autoLikeNewStores: profile.autoLikeNewStores !== false,
     canOwnerVerify: Boolean(options?.canOwnerVerify) || ownerVerified,
+    hasStaffDesk: Boolean(options?.hasStaffDesk),
     avatarUrl: profile.hasAvatar
       ? avatarPublicPath(normalized, profile.avatarVersion)
       : null,

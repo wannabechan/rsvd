@@ -18,7 +18,10 @@ import {
   normalizeOwnerUnlockSources,
   type OwnerUnlockSource,
 } from "@/domain/owner-onboarding-deadline";
-import { syncOnboardedCatalogUser } from "@/lib/admin-catalog";
+import {
+  listCatalogUsers,
+  syncOnboardedCatalogUser,
+} from "@/lib/admin-catalog";
 import { isEmailMatchedSpaceCandidate } from "@/lib/admin-space-candidates";
 import { resolveUserRole } from "@/lib/admin";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
@@ -233,12 +236,15 @@ export async function ensureUserProfile(email: string): Promise<UserProfile> {
 }
 
 export async function buildAuthUser(email: string): Promise<AuthUser> {
-  const [profile, canOwnerVerify] = await Promise.all([
+  const { hasAnyStoreStaffDesk } = await import("@/lib/store-staff");
+  const [profile, canOwnerVerify, hasStaffDesk] = await Promise.all([
     ensureUserProfile(email),
     isEmailMatchedSpaceCandidate(email),
+    hasAnyStoreStaffDesk(email),
   ]);
   return authUserFromProfile(email, profile, resolveUserRole(email), {
     canOwnerVerify,
+    hasStaffDesk,
   });
 }
 
@@ -328,6 +334,29 @@ export async function updateNickname(
   const profile = toUserProfile(normalized, next);
   await syncCatalogListing(normalized, profile);
   return profile;
+}
+
+/**
+ * True when another account already has this verified mobile number.
+ * Same account re-verifying its own number is allowed.
+ */
+export async function isPhoneHeldByOtherAccount(
+  phone: string,
+  email: string,
+): Promise<boolean> {
+  const digits = normalizePhone(phone);
+  const owner = normalizeEmail(email);
+  if (!digits || !owner) {
+    return false;
+  }
+  // listCatalogUsers backfills phones from auth profiles first.
+  const users = await listCatalogUsers();
+  return users.some((user) => {
+    if (normalizeEmail(user.email) === owner) {
+      return false;
+    }
+    return normalizePhone(user.phone || "") === digits;
+  });
 }
 
 export async function updatePhone(
