@@ -18,7 +18,8 @@ const TOKEN_KEY_PREFIX = "rsvd:candidate-invite:token:";
 const SCAN_KEY_PREFIX = "rsvd:candidate-invite:scan:";
 const CLAIM_KEY_PREFIX = "rsvd:candidate-invite:claim:";
 const USER_KEY_PREFIX = "rsvd:candidate-invite:user:";
-const TOKEN_RE = /^[A-Za-z0-9_-]{12,32}$/;
+/** Accept current 8-char tokens and any still-live longer legacy tokens. */
+const TOKEN_RE = /^[A-Za-z0-9_-]{8,32}$/;
 
 export type CandidateInviteTokenRecord = {
   requesterEmail: string;
@@ -49,9 +50,9 @@ export async function issueCandidateInviteToken(
     await redis.del(`${TOKEN_KEY_PREFIX}${previous}`);
   }
 
-  // 12 bytes = 16 base64url chars (96-bit). Enough for a 2-minute token and
-  // keeps the QR at version 3 instead of 4.
-  const token = randomBytes(12).toString("base64url");
+  // 6 bytes = 8 base64url chars (48-bit). Enough for a 2-minute token with
+  // per-user issue rate limits, and keeps prod QR URLs at version 2 (L).
+  const token = randomBytes(6).toString("base64url");
   const record: CandidateInviteTokenRecord = {
     requesterEmail: email,
     issuedAt: new Date().toISOString(),

@@ -3,11 +3,17 @@
  */
 
 import { normalizePlatformUserGrade } from "@/domain/admin-user";
+import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
 import { normalizeEmail } from "@/domain/auth";
 import {
   gradeChangeOnStaffAccept,
   isStoreStaffInviteExcludedGrade,
   normalizeStoreStaffMembership,
+  storeStaffInviteExcludedGradeMessage,
+  STORE_STAFF_INVITE_OWNER_MESSAGE,
+  STORE_STAFF_INVITE_SELF_MESSAGE,
+  STORE_STAFF_INVITE_STORE_OWNER_MESSAGE,
+  STORE_STAFF_NOT_FOUND_MESSAGE,
   type StoreStaffMembership,
   type StoreStaffStatus,
 } from "@/domain/store-staff";
@@ -17,7 +23,11 @@ import {
   setCatalogUserGradeAbsolute,
 } from "@/lib/admin-catalog";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
-import { getProfileAvatarPublicUrl, getUserProfile } from "@/lib/user-store";
+import {
+  findStoredUserProfile,
+  getProfileAvatarPublicUrl,
+  getUserProfile,
+} from "@/lib/user-store";
 
 const MEMBERSHIPS_KEY = "rsvd:store-staff:memberships";
 
@@ -104,34 +114,58 @@ export type StoreStaffSearchHit = {
 
 /**
  * Exact email match. Excludes self / admin / sample / owners (grade or
- * adminEmail). Existing staff for the space are returned as unavailable.
+ * live store adminEmail). Demotion-deactivated stores still carry adminEmail
+ * until purge, but do not count as current ownership (same as re-onboarding).
+ * Existing staff for the space are returned as unavailable.
  */
 export async function searchStoreStaffCandidate(input: {
   spaceId: string;
   queryEmail: string;
   ownerEmail: string;
-}): Promise<StoreStaffSearchHit | null> {
+}): Promise<
+  | { ok: true; user: StoreStaffSearchHit }
+  | { ok: false; error: string }
+> {
   const email = normalizeEmail(input.queryEmail);
   const owner = normalizeEmail(input.ownerEmail);
-  if (!email || email === owner) {
-    return null;
+  if (!email) {
+    return { ok: false, error: STORE_STAFF_NOT_FOUND_MESSAGE };
+  }
+  if (email === owner) {
+    return { ok: false, error: STORE_STAFF_INVITE_SELF_MESSAGE };
   }
 
-  const users = await listCatalogUsers();
-  const user = users.find((row) => normalizeEmail(row.email) === email);
-  if (!user) {
-    return null;
+  const [users, storedProfile] = await Promise.all([
+    listCatalogUsers(),
+    findStoredUserProfile(email),
+  ]);
+  const catalogUser = users.find(
+    (row) => normalizeEmail(row.email) === email,
+  );
+
+  if (!catalogUser && !storedProfile) {
+    return { ok: false, error: STORE_STAFF_NOT_FOUND_MESSAGE };
   }
-  if (isStoreStaffInviteExcludedGrade(user.grade)) {
-    return null;
+
+  if (catalogUser && isStoreStaffInviteExcludedGrade(catalogUser.grade)) {
+    return {
+      ok: false,
+      error: storeStaffInviteExcludedGradeMessage(catalogUser.grade),
+    };
+  }
+  // Catalog grade can lag; verified owners are never inviteable as staff.
+  if (storedProfile?.ownerVerified) {
+    return { ok: false, error: STORE_STAFF_INVITE_OWNER_MESSAGE };
   }
 
   const spaces = await listCatalogSpaces();
-  const ownsAnotherStore = spaces.some(
-    (space) => normalizeEmail(space.adminEmail) === email,
+  const ownsLiveStore = spaces.some(
+    (space) =>
+      normalizeEmail(space.adminEmail) === email &&
+      !isOwnerDemotionDeactivated(space),
   );
-  if (ownsAnotherStore) {
-    return null;
+  if (ownsLiveStore) {
+    return { ok: false, error: STORE_STAFF_INVITE_STORE_OWNER_MESSAGE };
   }
 
   const existing = membershipForSpaceAndStaff(
@@ -139,13 +173,16 @@ export async function searchStoreStaffCandidate(input: {
     input.spaceId,
     email,
   );
-  const profile = await getUserProfile(email);
+  const profile = storedProfile ?? (await getUserProfile(email));
   const avatarUrl = await getProfileAvatarPublicUrl(email);
   return {
-    email,
-    nickname: profile.nickname || user.nickname || email,
-    avatarUrl,
-    unavailable: Boolean(existing),
+    ok: true,
+    user: {
+      email,
+      nickname: profile.nickname || catalogUser?.nickname || email,
+      avatarUrl,
+      unavailable: Boolean(existing),
+    },
   };
 }
 
@@ -165,10 +202,10 @@ export async function inviteStoreStaff(input: {
     queryEmail: staffEmail,
     ownerEmail,
   });
-  if (!hit) {
-    return { ok: false, error: "초대할 수 없는 계정입니다." };
+  if (!hit.ok) {
+    return { ok: false, error: hit.error };
   }
-  if (hit.unavailable) {
+  if (hit.user.unavailable) {
     return { ok: false, error: "이미 초대되었거나 스태프인 계정입니다." };
   }
 

@@ -134,6 +134,17 @@ export async function getUserProfile(email: string): Promise<UserProfile> {
   return toUserProfile(email, stored);
 }
 
+/** Raw profile row when the account has signed up; null if no Redis profile yet. */
+export async function findStoredUserProfile(
+  email: string,
+): Promise<UserProfile | null> {
+  const stored = await getRedis().get<StoredProfile>(profileKey(email));
+  if (!stored) {
+    return null;
+  }
+  return toUserProfile(email, stored);
+}
+
 /** Current public avatar URL for an email; empty when none (chat speakers stay live). */
 export async function getProfileAvatarPublicUrl(email: string): Promise<string> {
   const map = await getProfileAvatarPublicUrls([email]);

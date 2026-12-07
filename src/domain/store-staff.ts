@@ -30,6 +30,7 @@ export type StoreStaffMembership = {
   previousGrade?: PlatformUserGrade;
 };
 
+export const STORE_STAFF_OWNER_PAGE_TITLE = "관리 스태프 지정";
 export const STORE_STAFF_OWNER_SECTION_TITLE = "관리 스태프";
 export const STORE_STAFF_DESK_TITLE = "관리 스태프 매장";
 export const STORE_STAFF_SEARCH_PLACEHOLDER = "이메일로 검색";
@@ -38,6 +39,16 @@ export const STORE_STAFF_STATUS_PENDING_LABEL = "승인대기";
 export const STORE_STAFF_STATUS_ACTIVE_LABEL = "스태프";
 export const STORE_STAFF_SELECT_UNAVAILABLE_LABEL = "선택 불가";
 export const STORE_STAFF_NOT_FOUND_MESSAGE = "사용자를 찾을 수 없습니다.";
+export const STORE_STAFF_INVITE_SELF_MESSAGE =
+  "본인 계정은 스태프로 지정할 수 없습니다.";
+export const STORE_STAFF_INVITE_OWNER_MESSAGE =
+  "사장님 계정은 스태프로 지정할 수 없습니다.";
+export const STORE_STAFF_INVITE_ADMIN_MESSAGE =
+  "관리자 계정은 스태프로 지정할 수 없습니다.";
+export const STORE_STAFF_INVITE_SAMPLE_MESSAGE =
+  "샘플 계정은 스태프로 지정할 수 없습니다.";
+export const STORE_STAFF_INVITE_STORE_OWNER_MESSAGE =
+  "다른 매장의 사장님 계정은 스태프로 지정할 수 없습니다.";
 
 export function storeStaffAcceptConfirmMessage(spaceName: string): string {
   const name = spaceName.trim() || "매장";
@@ -68,6 +79,20 @@ export function isStoreStaffInviteExcludedGrade(
     normalized === "owner" ||
     normalized === "sample"
   );
+}
+
+/** User-facing reason when a grade alone blocks invite. */
+export function storeStaffInviteExcludedGradeMessage(
+  grade: string | null | undefined,
+): string {
+  const normalized = normalizePlatformUserGrade(grade);
+  if (normalized === "admin") {
+    return STORE_STAFF_INVITE_ADMIN_MESSAGE;
+  }
+  if (normalized === "sample") {
+    return STORE_STAFF_INVITE_SAMPLE_MESSAGE;
+  }
+  return STORE_STAFF_INVITE_OWNER_MESSAGE;
 }
 
 /**

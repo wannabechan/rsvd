@@ -14,8 +14,12 @@ export const routes = {
   spaceDetail: (spaceId: string) => `/space/${spaceId}`,
   calendar: "/calendar",
   login: "/login",
-  /** 사장님이 단골집 등록 QR을 촬영하면 열리는 landing. */
-  candidateInvite: (token: string) => `/invite/${encodeURIComponent(token)}`,
+  /**
+   * 사장님이 단골집 등록 QR을 촬영하면 열리는 landing.
+   * Short `/i/` path keeps the encoded URL in QR version 2 (with 8-char tokens).
+   * Legacy `/invite/:token` permanently redirects here.
+   */
+  candidateInvite: (token: string) => `/i/${encodeURIComponent(token)}`,
   /** 내 정보 (프로필 수정 + 내 단골집). */
   profile: "/profile",
   profileInfo: "/profile",
@@ -66,6 +70,14 @@ export function isOwnerPath(pathname: string): boolean {
 
 export function isProfilePath(pathname: string): boolean {
   return pathname === routes.profile || pathname.startsWith(`${routes.profile}/`);
+}
+
+/** Canonical `/i/:token` or legacy `/invite/:token` (redirect target). */
+export function isCandidateInvitePath(pathname: string): boolean {
+  return (
+    pathname.startsWith(`${routes.candidateInvite("")}`) ||
+    pathname.startsWith("/invite/")
+  );
 }
 
 /**

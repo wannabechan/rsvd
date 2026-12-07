@@ -38,18 +38,18 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
-    const hit = await searchStoreStaffCandidate({
+    const result = await searchStoreStaffCandidate({
       spaceId: space.id,
       queryEmail: email,
       ownerEmail: auth.email,
     });
-    if (!hit) {
+    if (!result.ok) {
       return NextResponse.json(
-        { ok: false, error: STORE_STAFF_NOT_FOUND_MESSAGE },
+        { ok: false, error: result.error },
         { status: 404 },
       );
     }
-    return NextResponse.json({ ok: true, user: hit });
+    return NextResponse.json({ ok: true, user: result.user });
   } catch (error) {
     console.error("owner staff search failed", error);
     return NextResponse.json(

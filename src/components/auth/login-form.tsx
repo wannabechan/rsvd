@@ -17,7 +17,7 @@ import {
 } from "@/domain/auth";
 import { consumeAuthIntent } from "@/lib/auth-intent";
 import { markFreshPhoneVerifyPrompt } from "@/lib/phone-verify-prompt-storage";
-import { routes } from "@/lib/routes";
+import { isCandidateInvitePath, routes } from "@/lib/routes";
 
 const CODE_PLACEHOLDER = "이메일 발송된 6자리 숫자";
 const ERROR_DISMISS_MS = 5000;
@@ -79,7 +79,7 @@ export function LoginForm() {
     markFreshPhoneVerifyPrompt();
     if (
       intent?.type === "path" &&
-      intent.path.startsWith(routes.candidateInvite(""))
+      isCandidateInvitePath(intent.path)
     ) {
       router.replace(intent.path);
       return;

@@ -26,6 +26,11 @@ const nextConfig: NextConfig = {
         destination: "/profile/chat",
         permanent: true,
       },
+      {
+        source: "/invite/:token",
+        destination: "/i/:token",
+        permanent: true,
+      },
     ];
   },
   async headers() {

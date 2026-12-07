@@ -19,13 +19,13 @@ export const CANDIDATE_INVITE_ADMIN_REQUEST_LABEL =
   "*rsvd. 에게 직접 등록 요청하기";
 
 /** Mosaic phase: how long cells keep flickering before the final QR settles. */
-export const CANDIDATE_INVITE_QR_REVEAL_MS = 1400;
+export const CANDIDATE_INVITE_QR_REVEAL_MS = 1000;
 
 /** Mosaic frame interval while flickering (0.25s steps). */
 export const CANDIDATE_INVITE_QR_FRAME_MS = 250;
 
-/** Grid size shown before the first real QR exists (QR version 3). */
-export const CANDIDATE_INVITE_QR_PLACEHOLDER_SIZE = 29;
+/** Grid size shown before the first real QR exists (QR version 2). */
+export const CANDIDATE_INVITE_QR_PLACEHOLDER_SIZE = 25;
 
 /** `m:ss`, counting down from 2:00. Rounds up so the first tick reads 2:00. */
 export function formatCandidateInviteCountdown(remainingMs: number): string {
