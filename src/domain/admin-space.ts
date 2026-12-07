@@ -109,6 +109,11 @@ export type AdminSpace = {
   totalReservationCount: number;
   active: boolean;
   /**
+   * Admin 손익관리 feature flag for this store.
+   * Missing/legacy rows normalize to false (off).
+   */
+  profitManagementEnabled: boolean;
+  /**
    * ISO timestamp when owner-demotion deactivated this store.
    * Empty when never demotion-deactivated. While set, reactivation is
    * blocked and the row is purged after {@link SPACE_PURGE_AFTER_MS}.
@@ -497,12 +502,14 @@ export function formatSpaceCreatedAt(createdAt: string): string {
 export const ADMIN_SPACE_SORT_KEYS = [
   "name",
   "createdAt",
-  "address",
   "openDays",
   "reservationCount",
   "regularCount",
   "active",
 ] as const;
+
+/** Admin spaces table: 손익관리 column (settings neighbor). */
+export const ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL = "손익관리";
 
 export type AdminSpaceSortKey = (typeof ADMIN_SPACE_SORT_KEYS)[number];
 export type AdminSpaceSortDir = "asc" | "desc";
@@ -567,6 +574,9 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
   const createdFromCandidate = Boolean(withInvite.createdFromCandidate);
   const createdAt = normalizeSpaceCreatedAt(withInvite);
   const deactivatedAt = normalizeSpaceDeactivatedAt(withInvite.deactivatedAt);
+  const profitManagementEnabled = Boolean(
+    withInvite.profitManagementEnabled,
+  );
   const foundingApplicantEmail =
     typeof withInvite.foundingApplicantEmail === "string"
       ? withInvite.foundingApplicantEmail.trim().toLowerCase()
@@ -583,6 +593,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
       foundingApplicantEmail,
       createdAt,
       deactivatedAt,
+      profitManagementEnabled,
       regularUserIds: withInvite.regularUserIds ?? [],
       regularMembers: withInvite.regularMembers ?? [],
       currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -596,6 +607,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     foundingApplicantEmail,
     createdAt,
     deactivatedAt,
+    profitManagementEnabled,
     regularMembers: members,
     regularUserIds: members.map((member) => member.userId),
     currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -1103,6 +1115,7 @@ export function createBlankAdminSpace(): AdminSpace {
     currentReservationCount: 0,
     totalReservationCount: 0,
     active: true,
+    profitManagementEnabled: false,
     deactivatedAt: "",
     weeklyHours: createEmptyWeekSchedule(),
     exceptions: [],

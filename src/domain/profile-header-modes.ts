@@ -12,6 +12,7 @@ export const PROFILE_HEADER_MODES = [
   "manager",
   "admin",
   "cowork",
+  "profit",
 ] as const;
 
 export type ProfileHeaderMode = (typeof PROFILE_HEADER_MODES)[number];
@@ -26,6 +27,7 @@ export const PROFILE_HEADER_MODE_LABEL: Record<ProfileHeaderMode, string> = {
   manager: "사장님페이지",
   admin: "관리자페이지",
   cowork: "관리 스태프 매장",
+  profit: "손익관리",
 };
 
 /**
@@ -92,7 +94,11 @@ export function isOwnerPageModeImplemented(mode: OwnerPageMode): boolean {
 export function profileHeaderModesForUser(
   user: Pick<
     AuthUser,
-    "role" | "canOwnerVerify" | "ownerVerified" | "hasStaffDesk"
+    | "role"
+    | "canOwnerVerify"
+    | "ownerVerified"
+    | "hasStaffDesk"
+    | "hasProfitManagement"
   >,
 ): ProfileHeaderMode[] {
   const base: ProfileHeaderMode[] = ["symbol", "calendar", "setting"];
@@ -110,6 +116,9 @@ export function profileHeaderModesForUser(
   }
   if (user.hasStaffDesk) {
     modes = [...modes, "cowork"];
+  }
+  if (user.hasProfitManagement) {
+    modes = [...modes, "profit"];
   }
   return modes;
 }

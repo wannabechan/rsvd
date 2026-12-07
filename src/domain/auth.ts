@@ -32,6 +32,11 @@ export type AuthUser = {
    * Active store-staff membership — store-side calendar toggle (read-only).
    */
   hasActiveStaffDesk: boolean;
+  /**
+   * Owns or actively staffs a store with admin 손익관리 enabled —
+   * shows the profit header symbol.
+   */
+  hasProfitManagement: boolean;
   /** Public avatar image URL, or null for letter+tone fallback. */
   avatarUrl: string | null;
   role: UserRole;
@@ -204,6 +209,7 @@ export function authUserFromProfile(
     canOwnerVerify?: boolean;
     hasStaffDesk?: boolean;
     hasActiveStaffDesk?: boolean;
+    hasProfitManagement?: boolean;
   },
 ): AuthUser {
   const normalized = normalizeEmail(email);
@@ -221,6 +227,7 @@ export function authUserFromProfile(
     canOwnerVerify: Boolean(options?.canOwnerVerify) || ownerVerified,
     hasStaffDesk: Boolean(options?.hasStaffDesk),
     hasActiveStaffDesk: Boolean(options?.hasActiveStaffDesk),
+    hasProfitManagement: Boolean(options?.hasProfitManagement),
     avatarUrl: profile.hasAvatar
       ? avatarPublicPath(normalized, profile.avatarVersion)
       : null,

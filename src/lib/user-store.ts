@@ -250,17 +250,25 @@ export async function buildAuthUser(email: string): Promise<AuthUser> {
   const { hasAnyActiveStoreStaffDesk, hasAnyStoreStaffDesk } = await import(
     "@/lib/store-staff"
   );
-  const [profile, canOwnerVerify, hasStaffDesk, hasActiveStaffDesk] =
-    await Promise.all([
-      ensureUserProfile(email),
-      isEmailMatchedSpaceCandidate(email),
-      hasAnyStoreStaffDesk(email),
-      hasAnyActiveStoreStaffDesk(email),
-    ]);
+  const { userHasProfitManagementAccess } = await import("@/lib/admin-catalog");
+  const [
+    profile,
+    canOwnerVerify,
+    hasStaffDesk,
+    hasActiveStaffDesk,
+    hasProfitManagement,
+  ] = await Promise.all([
+    ensureUserProfile(email),
+    isEmailMatchedSpaceCandidate(email),
+    hasAnyStoreStaffDesk(email),
+    hasAnyActiveStoreStaffDesk(email),
+    userHasProfitManagementAccess(email),
+  ]);
   return authUserFromProfile(email, profile, resolveUserRole(email), {
     canOwnerVerify,
     hasStaffDesk,
     hasActiveStaffDesk,
+    hasProfitManagement,
   });
 }
 

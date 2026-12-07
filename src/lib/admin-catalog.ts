@@ -900,6 +900,41 @@ export async function listCatalogSpacesByAdminEmail(
 }
 
 /**
+ * True when the user owns or actively staffs any store with
+ * admin 손익관리 enabled (profile header profit symbol).
+ */
+export async function userHasProfitManagementAccess(
+  email: string,
+): Promise<boolean> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return false;
+  }
+  const spaces = await listCatalogSpaces();
+  const profitSpaces = spaces.filter((space) =>
+    Boolean(space.profitManagementEnabled),
+  );
+  if (profitSpaces.length === 0) {
+    return false;
+  }
+  if (
+    profitSpaces.some(
+      (space) => normalizeEmail(space.adminEmail) === normalized,
+    )
+  ) {
+    return true;
+  }
+  const { listActiveStoreStaffSpaceIds } = await import("@/lib/store-staff");
+  const staffSpaceIds = new Set(
+    await listActiveStoreStaffSpaceIds(normalized),
+  );
+  if (staffSpaceIds.size === 0) {
+    return false;
+  }
+  return profitSpaces.some((space) => staffSpaceIds.has(space.id));
+}
+
+/**
  * Emails of users currently 단골 on any store of this owner account
  * (the candidates for auto-registering the owner's next new store).
  */
@@ -1194,6 +1229,33 @@ export async function updateCatalogSpaceActive(
   return { ok: true, space: next };
 }
 
+export async function updateCatalogSpaceProfitManagement(
+  id: string,
+  profitManagementEnabled: boolean,
+): Promise<{ ok: true; space: AdminSpace } | { ok: false }> {
+  await ensureAdminCatalogSeeded();
+  if (!isRedisConfigured()) {
+    throw new Error("Catalog store is not configured.");
+  }
+
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const index = spaces.findIndex((space) => space.id === id);
+  if (index < 0) {
+    return { ok: false };
+  }
+
+  const current = syncAdminSpaceStats(spaces[index]);
+  const next = syncAdminSpaceStats({
+    ...current,
+    profitManagementEnabled,
+  });
+  const updated = [...spaces];
+  updated[index] = next;
+  await redis.set(SPACES_KEY, updated);
+  return { ok: true, space: next };
+}
+
 export async function createCatalogSpace(
   fields: AdminSpaceEditableFields,
   options?: {
@@ -1288,6 +1350,7 @@ export async function createCatalogSpace(
     foundingApplicantEmail,
     createdAt,
     deactivatedAt: "",
+    profitManagementEnabled: false,
     currentReservationCount: 0,
     totalReservationCount: 0,
     weeklyHours: options?.weeklyHours ?? createEmptyWeekSchedule(),

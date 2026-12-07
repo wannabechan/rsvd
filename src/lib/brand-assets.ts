@@ -28,6 +28,8 @@ export const brandLogos = {
   symbolCowork: "/img/rsvd_logo_symbol_cowork.png",
   /** Community header / feature symbol. */
   symbolCommunity: "/img/rsvd_logo_symbol_community.png",
+  /** Payment / billing feature symbol. */
+  symbolPayment: "/img/rsvd_logo_symbol_payment.png",
 } as const;
 
 export const brandFavicons = {

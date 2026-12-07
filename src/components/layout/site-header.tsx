@@ -51,6 +51,9 @@ function profileModeForPath(pathname: string): ProfileHeaderMode {
   if (pathname === routes.profileStaff) {
     return "cowork";
   }
+  if (pathname === routes.profileProfit) {
+    return "profit";
+  }
   return DEFAULT_PROFILE_HEADER_MODE;
 }
 
@@ -198,6 +201,11 @@ export function SiteHeader() {
     if (mode === "cowork") {
       beginChromeBodyNav(routes.profileStaff);
       router.push(routes.profileStaff);
+      return;
+    }
+    if (mode === "profit") {
+      beginChromeBodyNav(routes.profileProfit);
+      router.push(routes.profileProfit);
       return;
     }
   }

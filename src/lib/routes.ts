@@ -44,6 +44,8 @@ export const routes = {
   ownerComanager: "/owner/comanager",
   /** Staff desk: pending/active store memberships. */
   profileStaff: "/profile/staff",
+  /** Profit / 손익관리 desk (owner or active staff of enabled stores). */
+  profileProfit: "/profile/profit",
   admin: "/admin",
   adminSettings: "/admin",
   adminSpaces: "/admin/spaces",

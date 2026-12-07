@@ -27,6 +27,7 @@ export async function resolveAuthUser(email: string): Promise<AuthUser> {
       canOwnerVerify: false,
       hasStaffDesk: false,
       hasActiveStaffDesk: false,
+      hasProfitManagement: false,
       avatarUrl: null,
       role,
     };

@@ -10,8 +10,8 @@ import {
 } from "@/components/admin/admin-icons";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
+  ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL,
   adminSpaceRegularCount,
-  formatSpaceAddress,
   adminSpaceReservationCount,
   formatSpaceCreatedAt,
   formatSpacePurgeCountdownLabel,
@@ -38,7 +38,6 @@ type ActiveDialog =
 const COLUMNS: { key: AdminSpaceSortKey; label: string }[] = [
   { key: "name", label: "공간명칭" },
   { key: "createdAt", label: "생성일" },
-  { key: "address", label: "주소" },
   { key: "openDays", label: "영업요일" },
   { key: "reservationCount", label: "현재예약수" },
   { key: "regularCount", label: "단골수" },
@@ -49,6 +48,7 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
   const [spaces, setSpaces] = useState(initialSpaces);
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [saving, setSaving] = useState(false);
+  const [profitSavingId, setProfitSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<AdminSpaceSortKey>("createdAt");
   const [sortDir, setSortDir] = useState<AdminSpaceSortDir>("desc");
@@ -87,6 +87,61 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
       return;
     }
     setDialog({ kind: "confirm", space, nextActive });
+  }
+
+  async function toggleProfitManagement(space: AdminSpace) {
+    const nextEnabled = !space.profitManagementEnabled;
+    const previous = space.profitManagementEnabled;
+    setError(null);
+    setProfitSavingId(space.id);
+    setSpaces((current) =>
+      current.map((row) =>
+        row.id === space.id
+          ? { ...row, profitManagementEnabled: nextEnabled }
+          : row,
+      ),
+    );
+    try {
+      const response = await fetch(
+        `/api/admin/spaces/${space.id}/profit-management`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ profitManagementEnabled: nextEnabled }),
+        },
+      );
+      const data = (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        space?: AdminSpace;
+      };
+      if (!response.ok || !data.ok || !data.space) {
+        setSpaces((current) =>
+          current.map((row) =>
+            row.id === space.id
+              ? { ...row, profitManagementEnabled: previous }
+              : row,
+          ),
+        );
+        setError(data.error ?? "손익관리 상태 저장에 실패했습니다.");
+        return;
+      }
+      setSpaces((current) =>
+        current.map((row) => (row.id === data.space!.id ? data.space! : row)),
+      );
+    } catch {
+      setSpaces((current) =>
+        current.map((row) =>
+          row.id === space.id
+            ? { ...row, profitManagementEnabled: previous }
+            : row,
+        ),
+      );
+      setError("손익관리 상태 저장에 실패했습니다.");
+    } finally {
+      setProfitSavingId(null);
+    }
   }
 
   async function confirmToggle() {
@@ -191,11 +246,15 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                 );
               })}
               <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">설정</th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">
+                {ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL}
+              </th>
             </tr>
           </thead>
           <tbody>
             {visibleSpaces.map((space) => {
               const open = new Set(openWeekdays(space));
+              const profitOn = Boolean(space.profitManagementEnabled);
               return (
                 <tr
                   key={space.id}
@@ -206,12 +265,6 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                   </td>
                   <td className="px-2 py-2.5 md:px-4 md:py-3.5 whitespace-nowrap text-rsvd-text-muted">
                     {formatSpaceCreatedAt(space.createdAt)}
-                  </td>
-                  <td className="max-w-[6rem] md:max-w-[9rem] px-2 py-2.5 md:px-4 md:py-3.5 text-rsvd-text-muted">
-                    <span className="line-clamp-2">
-                      {formatSpaceAddress(space.address, space.addressDetail) ||
-                        "—"}
-                    </span>
                   </td>
                   <td className="px-2 py-2.5 md:px-4 md:py-3.5">
                     <div className="flex gap-1 md:gap-1.5 font-medium tracking-wide">
@@ -313,6 +366,27 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                         </>
                       )}
                     </div>
+                  </td>
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={profitOn}
+                      aria-label={`${space.name || "매장"} ${ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL}`}
+                      disabled={profitSavingId === space.id}
+                      onClick={() => {
+                        void toggleProfitManagement(space);
+                      }}
+                      className={`relative h-6 w-11 rounded-full transition ${
+                        profitOn ? "bg-rsvd-brand" : "bg-rsvd-border"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                          profitOn ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
                   </td>
                 </tr>
               );
