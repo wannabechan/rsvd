@@ -37,7 +37,7 @@ export const STORE_STAFF_DESK_INVITER_LABEL = "초대계정";
 export const STORE_STAFF_SEARCH_PLACEHOLDER = "이메일로 검색";
 
 export function storeStaffDeskSpaceLine(spaceName: string): string {
-  return `"${spaceName.trim() || "매장"}"`;
+  return spaceName.trim() || "매장";
 }
 
 export function storeStaffDeskInviterLine(ownerEmail: string): string {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
@@ -52,6 +52,7 @@ type ProfileCalendarPageProps = {
 
 export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { isReady, isLoggedIn, user } = useAuth();
   const { startChat } = useReservationChat();
   const [ownerRecords, setOwnerRecords] = useState<ReservationRequestRecord[]>(
@@ -77,13 +78,22 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [lastReservationDateKey, setLastReservationDateKey] = useState<
     string | null
   >(null);
-  /** Owner/staff store view: ON = store reservations, OFF = guest visits. Default ON. */
+  /** Owner/staff store view: ON = store reservations, OFF = guest visits. */
   const [ownerCalendarOn, setOwnerCalendarOn] = useState(true);
   useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
 
   const canToggleOwnerCalendar = Boolean(
     user?.ownerVerified || user?.hasActiveStaffDesk,
   );
+  /** Owner/staff always land in 사장님 달력 mode on page entry. */
+  useEffect(() => {
+    if (pathname !== routes.profileCalendar) {
+      return;
+    }
+    if (user?.ownerVerified || user?.hasActiveStaffDesk) {
+      setOwnerCalendarOn(true);
+    }
+  }, [pathname, user?.ownerVerified, user?.hasActiveStaffDesk]);
   const showOwnerStoreCalendar = canToggleOwnerCalendar && ownerCalendarOn;
   /** Staff-only viewers cannot open store chat from the day modal. */
   const storeDayShowMessenger = Boolean(user?.ownerVerified);
@@ -392,7 +402,7 @@ function OwnerCalendarToggle({
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       <span
-        className={`text-[0.6875rem] leading-none ${
+        className={`-translate-x-[1px] text-[0.6875rem] leading-none ${
           on ? "text-rsvd-text-muted" : "text-rsvd-text"
         }`}
       >
