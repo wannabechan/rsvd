@@ -32,7 +32,6 @@ export function OwnerComanagerPanel() {
   const [staff, setStaff] = useState<StoreStaffListItem[]>([]);
   const [query, setQuery] = useState("");
   const [hit, setHit] = useState<SearchHit | null>(null);
-  const [selected, setSelected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -87,7 +86,6 @@ export function OwnerComanagerPanel() {
   async function handleSearch() {
     setError(null);
     setHit(null);
-    setSelected(false);
     const email = normalizeEmail(query);
     if (!email || !spaceId) {
       setError(STORE_STAFF_NOT_FOUND_MESSAGE);
@@ -120,7 +118,7 @@ export function OwnerComanagerPanel() {
   }
 
   async function handleInvite() {
-    if (!hit || hit.unavailable || !selected || !spaceId) {
+    if (!hit || hit.unavailable || !spaceId) {
       return;
     }
     setInviting(true);
@@ -143,8 +141,7 @@ export function OwnerComanagerPanel() {
         return;
       }
       setStaff((current) => [data.membership!, ...current]);
-      setHit({ ...hit, unavailable: true });
-      setSelected(false);
+      setHit(null);
       setInviting(false);
     } catch {
       setError("네트워크 오류가 발생했습니다.");
@@ -202,7 +199,6 @@ export function OwnerComanagerPanel() {
           onFocus={() => {
             // Refocusing the field dismisses the candidate row; staff list stays.
             setHit(null);
-            setSelected(false);
             setError(null);
           }}
           className="auth-input min-w-0 flex-1 rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text"
@@ -227,55 +223,39 @@ export function OwnerComanagerPanel() {
       ) : null}
 
       {hit ? (
-        <div className="mt-4">
-          <button
-            type="button"
-            disabled={hit.unavailable}
-            onClick={() => {
-              if (!hit.unavailable) {
-                setSelected(true);
-              }
+        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3 py-3">
+          <UserAvatar
+            user={{
+              email: hit.email,
+              avatarUrl: hit.avatarUrl || null,
+              role: "member",
+              ownerVerified: false,
             }}
-            className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition ${
-              selected && !hit.unavailable
-                ? "border-rsvd-brand bg-rsvd-tint"
-                : "border-rsvd-border bg-rsvd-surface"
-            } ${hit.unavailable ? "opacity-60" : "hover:bg-rsvd-bg"}`}
-          >
-            <UserAvatar
-              user={{
-                email: hit.email,
-                avatarUrl: hit.avatarUrl || null,
-                role: "member",
-                ownerVerified: false,
-              }}
-              sizeClassName="h-11 w-11"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-rsvd-text">
-                {hit.nickname}
-              </p>
-              <p className="truncate text-xs text-rsvd-text-muted">{hit.email}</p>
-            </div>
-            {hit.unavailable ? (
-              <span className="shrink-0 text-xs font-medium text-rsvd-text-muted">
-                {STORE_STAFF_SELECT_UNAVAILABLE_LABEL}
-              </span>
-            ) : null}
-          </button>
-          <div className="mt-3 flex justify-end">
+            sizeClassName="h-11 w-11"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-rsvd-text">
+              {hit.nickname}
+            </p>
+            <p className="truncate text-xs text-rsvd-text-muted">{hit.email}</p>
+          </div>
+          {hit.unavailable ? (
+            <span className="shrink-0 text-xs font-medium text-rsvd-text-muted">
+              {STORE_STAFF_SELECT_UNAVAILABLE_LABEL}
+            </span>
+          ) : (
             <button
               type="button"
-              disabled={!selected || hit.unavailable || inviting}
+              disabled={inviting}
               aria-busy={inviting}
               onClick={() => {
                 void handleInvite();
               }}
-              className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand px-4 text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-rsvd-brand px-3 text-xs font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
             >
               {inviting ? <ButtonSpinner /> : STORE_STAFF_CONFIRM_INVITE_LABEL}
             </button>
-          </div>
+          )}
         </div>
       ) : null}
 
