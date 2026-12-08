@@ -1,19 +1,81 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
-import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
+import {
+  useChromeBodyNav,
+  useEndChromeBodyNavWhen,
+} from "@/components/layout/chrome-body-nav-context";
+import type { AdminSpace } from "@/domain/admin-space";
+import {
+  currentProfitCostPeriodYm,
+  formatProfitCostListFilterMonthLabel,
+  listProfitCostListFilterMonthOptions,
+  listProfitCostStoreOptions,
+  PROFIT_COST_DESK_BACK_LINK_LABEL,
+  PROFIT_COST_LIST_FILTER_ARIA_LABEL,
+  PROFIT_COST_LIST_FILTER_BASIS_LABEL,
+  PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_SIMPLE_PL_TITLE,
+  type ProfitCostStoreOption,
+} from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 
-/** 간이손익표 — empty shell until feature UI lands. */
+/** Matches cost-desk trailing combo width (cart + 결제완료 + toggle). */
+const PROFIT_PL_FILTER_WIDTH_CLASS = "w-[8.125rem]";
+
+const INPUT_CLASS_BASE =
+  "auth-input box-border w-full rounded-xl border border-rsvd-border px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text";
+
+function fieldInputClass(): string {
+  return `${INPUT_CLASS_BASE} placeholder:text-rsvd-text-muted bg-rsvd-surface`;
+}
+
+function ProfitPlComboChevron() {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-[0.75em] w-[0.75em] shrink-0 items-center justify-center"
+    >
+      <svg
+        viewBox="0 0 12 8"
+        className="absolute h-[0.75em] w-[0.75em] text-rsvd-text-muted"
+        aria-hidden="true"
+      >
+        <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
+      </svg>
+    </span>
+  );
+}
+
+/** 간이손익표 — store strip + month filter; results TBD. */
 export function ProfitSimplePlPage() {
   const router = useRouter();
+  const { beginChromeBodyNav } = useChromeBodyNav();
   const { isReady, isLoggedIn, user } = useAuth();
   const canAccess = Boolean(user?.hasProfitManagement);
+  const isOwnerDesk = Boolean(user?.ownerVerified);
+  const [loadingStores, setLoadingStores] = useState(false);
+  const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
+  const [selectedPeriodYm, setSelectedPeriodYm] = useState(
+    currentProfitCostPeriodYm,
+  );
+  const periodFilterListId = useId();
+  const periodFilterWrapRef = useRef<HTMLDivElement | null>(null);
 
-  useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && canAccess));
+  useEndChromeBodyNavWhen(
+    Boolean(
+      isReady &&
+        isLoggedIn &&
+        canAccess &&
+        (!isOwnerDesk || !loadingStores),
+    ),
+  );
 
   useEffect(() => {
     if (!isReady) {
@@ -28,6 +90,76 @@ export function ProfitSimplePlPage() {
     }
   }, [isReady, isLoggedIn, canAccess, router]);
 
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
+      return;
+    }
+    let cancelled = false;
+    async function load() {
+      setLoadingStores(true);
+      setError(null);
+      try {
+        const response = await fetch("/api/owner/spaces", {
+          credentials: "same-origin",
+        });
+        const data = (await response.json()) as {
+          ok: boolean;
+          spaces?: AdminSpace[];
+          error?: string;
+        };
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok || !data.ok || !data.spaces) {
+          setError(data.error ?? "매장 정보를 불러오지 못했습니다.");
+          setStores([]);
+          setLoadingStores(false);
+          return;
+        }
+        const next = listProfitCostStoreOptions(data.spaces);
+        setStores(next);
+        setSelectedSpaceId((current) =>
+          current && next.some((row) => row.id === current) ? current : null,
+        );
+        setLoadingStores(false);
+      } catch {
+        if (!cancelled) {
+          setError("매장 정보를 불러오지 못했습니다.");
+          setStores([]);
+          setLoadingStores(false);
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
+
+  useEffect(() => {
+    if (!periodFilterOpen) {
+      return;
+    }
+    function onPointerDown(event: MouseEvent | TouchEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) {
+        return;
+      }
+      if (
+        periodFilterWrapRef.current &&
+        !periodFilterWrapRef.current.contains(target)
+      ) {
+        setPeriodFilterOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+    };
+  }, [periodFilterOpen]);
+
   if (!isReady || !isLoggedIn || !canAccess) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -36,5 +168,168 @@ export function ProfitSimplePlPage() {
     );
   }
 
-  return <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface" />;
+  if (!isOwnerDesk) {
+    return <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface" />;
+  }
+
+  if (loadingStores) {
+    return (
+      <div className="flex flex-1 flex-col bg-rsvd-surface">
+        <ChromeBodyLoadingMessage />
+      </div>
+    );
+  }
+
+  const selectedPeriodLabel = (() => {
+    const match = /^(\d{4})-(\d{2})$/.exec(selectedPeriodYm);
+    if (!match) {
+      return selectedPeriodYm;
+    }
+    return formatProfitCostListFilterMonthLabel(
+      Number(match[1]),
+      Number(match[2]),
+    );
+  })();
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
+      <div className="px-4 pb-24 pt-4">
+        <div className="mt-[3px] flex items-center justify-between gap-3">
+          <h2 className="min-w-0 text-sm font-medium leading-5 text-rsvd-text">
+            {PROFIT_SIMPLE_PL_TITLE}
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              beginChromeBodyNav(routes.profileProfit);
+              router.push(routes.profileProfit);
+            }}
+            className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+          >
+            {PROFIT_COST_DESK_BACK_LINK_LABEL}
+          </button>
+        </div>
+
+        {error ? (
+          <p className="mt-[17px] text-sm text-rsvd-danger" role="alert">
+            {error}
+          </p>
+        ) : (
+          <div
+            className="mt-[17px] -mx-4 overflow-x-auto px-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            role="listbox"
+            aria-label="손익 관리 매장"
+            aria-orientation="horizontal"
+          >
+            {stores.length === 0 ? (
+              <p className="whitespace-nowrap text-sm text-rsvd-text-muted">
+                {PROFIT_COST_STORES_EMPTY_MESSAGE}
+              </p>
+            ) : (
+              <div className="flex w-max flex-nowrap items-center gap-2">
+                {stores.map((store) => {
+                  const selected = store.id === selectedSpaceId;
+                  return (
+                    <button
+                      key={store.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setSelectedSpaceId(store.id);
+                      }}
+                      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
+                        selected
+                          ? "border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                          : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
+                      }`}
+                    >
+                      {store.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-[17px] -mx-4">
+          <hr
+            className="m-0 w-full border-0 border-t border-rsvd-border"
+            aria-hidden="true"
+          />
+        </div>
+
+        <div className="mt-4 flex min-h-[2.375rem] items-center justify-end gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="text-[0.6875rem] leading-none text-rsvd-text">
+              {PROFIT_COST_LIST_FILTER_BASIS_LABEL}
+            </span>
+            <div
+              ref={periodFilterWrapRef}
+              className={`relative ${PROFIT_PL_FILTER_WIDTH_CLASS} shrink-0`}
+            >
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={periodFilterOpen}
+                aria-controls={periodFilterListId}
+                aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
+                onClick={() => {
+                  setPeriodFilterOpen((open) => !open);
+                }}
+                className={`${fieldInputClass()} flex h-[2.375rem] items-center justify-between gap-1 px-2.5 text-left text-xs`}
+              >
+                <span className="min-w-0 truncate tabular-nums text-rsvd-text">
+                  {selectedPeriodLabel}
+                </span>
+                <ProfitPlComboChevron />
+              </button>
+              {periodFilterOpen ? (
+                <ul
+                  id={periodFilterListId}
+                  role="listbox"
+                  aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
+                  className="absolute right-0 z-20 mt-1 max-h-[19.2rem] w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                >
+                  {listProfitCostListFilterMonthOptions().map((option) => {
+                    const selected = selectedPeriodYm === option.value;
+                    return (
+                      <li
+                        key={option.value}
+                        role="option"
+                        aria-selected={selected}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPeriodYm(option.value);
+                            setPeriodFilterOpen(false);
+                          }}
+                          className={`flex w-full px-3 py-2 text-left text-xs tabular-nums transition ${
+                            selected
+                              ? "bg-rsvd-tint text-rsvd-text"
+                              : "text-rsvd-text hover:bg-rsvd-bg"
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="-mx-4 mt-4 bg-gradient-to-b from-rsvd-bg to-transparent">
+          <hr
+            className="m-0 w-full border-0 border-t border-rsvd-border"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+    </div>
+  );
 }

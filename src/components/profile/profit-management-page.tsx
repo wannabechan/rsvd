@@ -1449,7 +1449,7 @@ export function ProfitManagementPage() {
                         id={listFilterListId}
                         role="listbox"
                         aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
-                        className="absolute right-0 z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                        className="absolute right-0 z-20 mt-1 max-h-[19.2rem] w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
                       >
                         {(
                           [

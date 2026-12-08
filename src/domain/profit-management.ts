@@ -3,11 +3,16 @@
  * Keep free of React/Next/DOM.
  */
 
-export const PROFIT_COST_REGISTER_TITLE =
-  "비용을 등록하고 손익을 관리하세요.";
+export const PROFIT_COST_REGISTER_TITLE = "비용을 등록하세요.";
 
 /** Text link beside the cost desk title → simple P&L (하위 페이지). */
-export const PROFIT_SIMPLE_PL_LINK_LABEL = "*간이손익표 →|";
+export const PROFIT_SIMPLE_PL_LINK_LABEL = "간이손익표 →|";
+
+/** Simple P&L desk title. */
+export const PROFIT_SIMPLE_PL_TITLE = "손익을 관리하세요";
+
+/** Text link beside the P&L title → cost desk. */
+export const PROFIT_COST_DESK_BACK_LINK_LABEL = "|← 비용관리";
 
 export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
@@ -680,6 +685,14 @@ export function formatProfitCostListFilterMonthLabel(
   month: number,
 ): string {
   return `${year}/${String(month).padStart(2, "0")}`;
+}
+
+/** Current calendar month as `YYYY-MM`. */
+export function currentProfitCostPeriodYm(now = new Date()): string {
+  return formatProfitCostPeriodValue(
+    now.getFullYear(),
+    now.getMonth() + 1,
+  );
 }
 
 /** Current month first, then 11 prior months (`yyyy/mm`). */
