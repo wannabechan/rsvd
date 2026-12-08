@@ -46,6 +46,8 @@ export const routes = {
   profileStaff: "/profile/staff",
   /** Profit / 손익관리 desk (owner or active staff of enabled stores). */
   profileProfit: "/profile/profit",
+  /** Simple P&L under the profit desk (비용 관리 is always the desk entry). */
+  profileProfitPl: "/profile/profit/pl",
   admin: "/admin",
   adminSettings: "/admin",
   adminSpaces: "/admin/spaces",

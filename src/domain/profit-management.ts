@@ -6,6 +6,9 @@
 export const PROFIT_COST_REGISTER_TITLE =
   "비용을 등록하고 손익을 관리하세요.";
 
+/** Text link beside the cost desk title → simple P&L (하위 페이지). */
+export const PROFIT_SIMPLE_PL_LINK_LABEL = "*간이손익표";
+
 export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
 export const PROFIT_COST_SELECT_STORE_MESSAGE = "비용 등록 매장을 선택하세요.";

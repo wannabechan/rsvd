@@ -60,6 +60,7 @@ import {
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
   PROFIT_COST_PERIOD_PLACEHOLDER,
   PROFIT_COST_REGISTER_TITLE,
+  PROFIT_SIMPLE_PL_LINK_LABEL,
   PROFIT_COST_REQUEST_PAYMENT_LABEL,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
@@ -294,7 +295,8 @@ function emptyDraft(
 export function ProfitManagementPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const { isChromeBodyLoading, pendingHref } = useChromeBodyNav();
+  const { isChromeBodyLoading, pendingHref, beginChromeBodyNav } =
+    useChromeBodyNav();
   const { isReady, isLoggedIn, user } = useAuth();
   const canAccess = Boolean(user?.hasProfitManagement);
   const isOwnerDesk = Boolean(user?.ownerVerified);
@@ -1334,9 +1336,21 @@ export function ProfitManagementPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
-        <h2 className="mt-[3px] text-sm font-medium leading-5 text-rsvd-text">
-          {PROFIT_COST_REGISTER_TITLE}
-        </h2>
+        <div className="mt-[3px] flex items-center justify-between gap-3">
+          <h2 className="min-w-0 text-sm font-medium leading-5 text-rsvd-text">
+            {PROFIT_COST_REGISTER_TITLE}
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              beginChromeBodyNav(routes.profileProfitPl);
+              router.push(routes.profileProfitPl);
+            }}
+            className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+          >
+            {PROFIT_SIMPLE_PL_LINK_LABEL}
+          </button>
+        </div>
         {error ? (
           <p className="mt-[17px] text-sm text-rsvd-danger" role="alert">
             {error}
@@ -1940,7 +1954,20 @@ export function ProfitManagementPage() {
                     }}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <span className="flex min-w-0 items-center gap-[7px] font-medium text-rsvd-text underline-offset-2 hover:underline">
+                    <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text underline-offset-2 hover:underline">
+                      <span className="min-w-0 truncate">{entry.name}</span>
+                      <span className="shrink-0 tabular-nums">
+                        ₩{formatProfitCostAmountDisplay(entry.amount)}
+                      </span>
+                      <span
+                        className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
+                          entry.taxType === "비과세" ? "line-through" : ""
+                        }`}
+                      >
+                        vat
+                      </span>
+                    </span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-rsvd-text-muted">
                       <span
                         className="inline-flex shrink-0"
                         aria-label={entry.authorNickname}
@@ -1955,30 +1982,19 @@ export function ProfitManagementPage() {
                           }
                         />
                       </span>
-                      <span className="min-w-0 truncate">{entry.name}</span>
-                      <span className="shrink-0 tabular-nums">
-                        ₩{formatProfitCostAmountDisplay(entry.amount)}
-                      </span>
-                      <span
-                        className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
-                          entry.taxType === "비과세" ? "line-through" : ""
-                        }`}
-                      >
-                        vat
-                      </span>
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-rsvd-text-muted">
-                      <span>
-                        {PROFIT_COST_APPLIED_PERIOD_PREFIX}
-                        <span className="tabular-nums">
-                          {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                      <span className="min-w-0 truncate">
+                        <span>
+                          {PROFIT_COST_APPLIED_PERIOD_PREFIX}
+                          <span className="tabular-nums">
+                            {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                          </span>
                         </span>
-                      </span>
-                      <span> | </span>
-                      <span>
-                        {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
-                        <span className="tabular-nums">
-                          {formatProfitCostPeriodYymm(entry.stampedAt)}
+                        <span> | </span>
+                        <span>
+                          {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
+                          <span className="tabular-nums">
+                            {formatProfitCostPeriodYymm(entry.stampedAt)}
+                          </span>
                         </span>
                       </span>
                     </span>

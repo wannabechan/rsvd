@@ -51,7 +51,10 @@ function profileModeForPath(pathname: string): ProfileHeaderMode {
   if (pathname === routes.profileStaff) {
     return "cowork";
   }
-  if (pathname === routes.profileProfit) {
+  if (
+    pathname === routes.profileProfit ||
+    pathname.startsWith(`${routes.profileProfit}/`)
+  ) {
     return "profit";
   }
   return DEFAULT_PROFILE_HEADER_MODE;
