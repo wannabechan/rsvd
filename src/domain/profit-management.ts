@@ -10,9 +10,13 @@ export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
 
+export const PROFIT_COST_REGISTERED_AT_LABEL = "등록일시";
+
 export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요";
 
 export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류";
+
+export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택";
 
 export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
 
@@ -65,6 +69,13 @@ export type ProfitCostStoreOption = {
   name: string;
 };
 
+export type ProfitCostPeriodOption = {
+  /** Canonical `YYYY-MM`. */
+  value: string;
+  /** Display `YYYY년 M월`. */
+  label: string;
+};
+
 export type ProfitCostEntry = {
   id: string;
   spaceId: string;
@@ -73,6 +84,8 @@ export type ProfitCostEntry = {
   stampedAt: string;
   name: string;
   account: string;
+  /** Applied cost period `YYYY-MM`. */
+  appliedPeriod: string;
   purchaseLink: string;
   paymentCompleted: boolean;
 };
@@ -106,6 +119,72 @@ export function formatProfitCostStamp(date: Date): string {
   const hh = String(date.getHours()).padStart(2, "0");
   const min = String(date.getMinutes()).padStart(2, "0");
   return `${yy}${mm}${dd} ${hh}:${min}`;
+}
+
+export function formatProfitCostPeriodValue(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+export function formatProfitCostPeriodLabel(year: number, month: number): string {
+  return `${year}년 ${month}월`;
+}
+
+export function labelForProfitCostPeriod(value: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  if (!match) {
+    return value;
+  }
+  return formatProfitCostPeriodLabel(Number(match[1]), Number(match[2]));
+}
+
+/** Year/month from `yymmdd hh:mm` stamp (yy → 2000+yy). */
+export function parseProfitCostStampYearMonth(
+  stampedAt: string,
+): { year: number; month: number } | null {
+  const match = /^(\d{2})(\d{2})\d{2}\s/.exec(stampedAt.trim());
+  if (!match) {
+    return null;
+  }
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) {
+    return null;
+  }
+  return { year: 2000 + Number(match[1]), month };
+}
+
+/** Cost-registration year-month (`YYYY-MM`) from stamp. */
+export function registrationPeriodFromStamp(stampedAt: string): string | null {
+  const parsed = parseProfitCostStampYearMonth(stampedAt);
+  if (!parsed) {
+    return null;
+  }
+  return formatProfitCostPeriodValue(parsed.year, parsed.month);
+}
+
+/**
+ * 등록연월 해당 년 1–12월 + 다음 해 3개월.
+ * Falls back to the current local year when the stamp cannot be parsed.
+ */
+export function listProfitCostPeriodOptions(
+  stampedAt: string,
+): ProfitCostPeriodOption[] {
+  const parsed = parseProfitCostStampYearMonth(stampedAt);
+  const year = parsed?.year ?? new Date().getFullYear();
+  const out: ProfitCostPeriodOption[] = [];
+  for (let month = 1; month <= 12; month += 1) {
+    out.push({
+      value: formatProfitCostPeriodValue(year, month),
+      label: formatProfitCostPeriodLabel(year, month),
+    });
+  }
+  const nextYear = year + 1;
+  for (let month = 1; month <= 3; month += 1) {
+    out.push({
+      value: formatProfitCostPeriodValue(nextYear, month),
+      label: formatProfitCostPeriodLabel(nextYear, month),
+    });
+  }
+  return out;
 }
 
 /**

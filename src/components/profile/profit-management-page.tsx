@@ -9,6 +9,8 @@ import type { AdminSpace } from "@/domain/admin-space";
 import {
   formatProfitCostStamp,
   isValidOptionalPurchaseLink,
+  labelForProfitCostPeriod,
+  listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   normalizePurchaseLink,
   PROFIT_COST_ACCOUNT_GROUPS,
@@ -21,9 +23,12 @@ import {
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_NAME_PLACEHOLDER,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
+  PROFIT_COST_PERIOD_PLACEHOLDER,
+  PROFIT_COST_REGISTERED_AT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
   PROFIT_COST_REQUEST_PAYMENT_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  registrationPeriodFromStamp,
   type ProfitCostEntry,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
@@ -33,7 +38,7 @@ import { routes } from "@/lib/routes";
 const INPUT_CLASS =
   "auth-input box-border w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text placeholder:text-rsvd-text-muted";
 
-/** Filled ▼ at 300% of the previous text chevron (~1em → 3em). */
+/** Filled ▼ at 150% of the original text chevron (~1em). */
 function ProfitCostComboChevron() {
   return (
     <span
@@ -42,7 +47,7 @@ function ProfitCostComboChevron() {
     >
       <svg
         viewBox="0 0 12 8"
-        className="absolute h-[3em] w-[3em] text-rsvd-text-muted"
+        className="absolute h-[1.5em] w-[1.5em] text-rsvd-text-muted"
       >
         <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
       </svg>
@@ -98,6 +103,7 @@ type DraftState = {
   storeName: string;
   name: string;
   account: string;
+  appliedPeriod: string;
   purchaseLink: string;
 };
 
@@ -108,6 +114,7 @@ function emptyDraft(storeName: string, now = new Date()): DraftState {
     storeName,
     name: "",
     account: "",
+    appliedPeriod: "",
     purchaseLink: "",
   };
 }
@@ -127,8 +134,11 @@ export function ProfitManagementPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [periodOpen, setPeriodOpen] = useState(false);
   const accountListId = useId();
+  const periodListId = useId();
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
+  const periodWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEndChromeBodyNavWhen(
     Boolean(isReady && isLoggedIn && canAccess && (!isOwnerDesk || !loadingStores)),
@@ -194,16 +204,27 @@ export function ProfitManagementPage() {
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
   useEffect(() => {
-    if (!accountOpen) {
+    if (!accountOpen && !periodOpen) {
       return;
     }
     function onPointerDown(event: MouseEvent | TouchEvent) {
-      const node = accountWrapRef.current;
-      if (!node) {
+      const target = event.target;
+      if (!(target instanceof Node)) {
         return;
       }
-      if (event.target instanceof Node && !node.contains(event.target)) {
+      if (
+        accountOpen &&
+        accountWrapRef.current &&
+        !accountWrapRef.current.contains(target)
+      ) {
         setAccountOpen(false);
+      }
+      if (
+        periodOpen &&
+        periodWrapRef.current &&
+        !periodWrapRef.current.contains(target)
+      ) {
+        setPeriodOpen(false);
       }
     }
     document.addEventListener("mousedown", onPointerDown);
@@ -212,7 +233,7 @@ export function ProfitManagementPage() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
     };
-  }, [accountOpen]);
+  }, [accountOpen, periodOpen]);
 
   const selectedStore =
     selectedSpaceId == null
@@ -231,6 +252,7 @@ export function ProfitManagementPage() {
     setFormOpen(true);
     setFormError(null);
     setAccountOpen(false);
+    setPeriodOpen(false);
     setDraft(emptyDraft(selectedStore.name));
   }
 
@@ -239,6 +261,7 @@ export function ProfitManagementPage() {
     setDraft(null);
     setFormError(null);
     setAccountOpen(false);
+    setPeriodOpen(false);
   }
 
   function selectStore(spaceId: string) {
@@ -249,11 +272,13 @@ export function ProfitManagementPage() {
         setDraft(null);
         setFormError(null);
         setAccountOpen(false);
+        setPeriodOpen(false);
       } else if (current !== next) {
         setFormOpen(false);
         setDraft(null);
         setFormError(null);
         setAccountOpen(false);
+        setPeriodOpen(false);
       }
       return next;
     });
@@ -263,14 +288,36 @@ export function ProfitManagementPage() {
     setFormOpen(true);
     setFormError(null);
     setAccountOpen(false);
+    setPeriodOpen(false);
     setDraft({
       editingId: entry.id,
       stampedAt: entry.stampedAt,
       storeName: entry.storeName,
       name: entry.name,
       account: entry.account,
+      appliedPeriod: entry.appliedPeriod,
       purchaseLink: entry.purchaseLink,
     });
+  }
+
+  function openPeriodCombo() {
+    setAccountOpen(false);
+    setFormError(null);
+    if (periodOpen) {
+      setPeriodOpen(false);
+      return;
+    }
+    setDraft((current) => {
+      if (!current) {
+        return current;
+      }
+      const registration = registrationPeriodFromStamp(current.stampedAt);
+      if (!registration) {
+        return current;
+      }
+      return { ...current, appliedPeriod: registration };
+    });
+    setPeriodOpen(true);
   }
 
   function submitDraft(paymentCompleted: boolean) {
@@ -282,7 +329,7 @@ export function ProfitManagementPage() {
       return;
     }
     const name = draft.name.trim();
-    if (!name || !draft.account) {
+    if (!name || !draft.account || !draft.appliedPeriod) {
       return;
     }
     setFormError(null);
@@ -295,6 +342,7 @@ export function ProfitManagementPage() {
                 ...row,
                 name,
                 account: draft.account,
+                appliedPeriod: draft.appliedPeriod,
                 purchaseLink: link,
                 paymentCompleted,
               }
@@ -309,6 +357,7 @@ export function ProfitManagementPage() {
         stampedAt: draft.stampedAt,
         name,
         account: draft.account,
+        appliedPeriod: draft.appliedPeriod,
         purchaseLink: link,
         paymentCompleted,
       };
@@ -316,6 +365,7 @@ export function ProfitManagementPage() {
     }
     setDraft(emptyDraft(selectedStore.name));
     setAccountOpen(false);
+    setPeriodOpen(false);
   }
 
   if (!isReady || !isLoggedIn || !canAccess) {
@@ -410,11 +460,18 @@ export function ProfitManagementPage() {
 
         {formOpen && draft ? (
           <div className="mt-4 flex flex-col gap-3">
-            <p className="text-sm text-rsvd-text">
-              <span>{draft.storeName}</span>
-              <span className="text-rsvd-text-muted"> - </span>
-              <span className="tabular-nums">{draft.stampedAt}</span>
-            </p>
+            <div className="flex items-baseline gap-3 text-sm text-rsvd-text">
+              <span className="min-w-0 flex-1 truncate text-left">
+                {draft.storeName}
+              </span>
+              <span className="shrink-0 text-right text-rsvd-text-muted">
+                {PROFIT_COST_REGISTERED_AT_LABEL}
+                <span> - </span>
+                <span className="tabular-nums text-rsvd-text">
+                  {draft.stampedAt}
+                </span>
+              </span>
+            </div>
 
             <label className="block">
               <span className="sr-only">{PROFIT_COST_NAME_PLACEHOLDER}</span>
@@ -441,6 +498,7 @@ export function ProfitManagementPage() {
                 aria-expanded={accountOpen}
                 aria-controls={accountListId}
                 onClick={() => {
+                  setPeriodOpen(false);
                   setAccountOpen((open) => !open);
                 }}
                 className={`${INPUT_CLASS} flex items-center justify-between gap-2 text-left ${
@@ -501,6 +559,65 @@ export function ProfitManagementPage() {
               ) : null}
             </div>
 
+            <div ref={periodWrapRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={periodOpen}
+                aria-controls={periodListId}
+                onClick={openPeriodCombo}
+                className={`${INPUT_CLASS} flex items-center justify-between gap-2 text-left ${
+                  draft.appliedPeriod ? "text-rsvd-text" : "text-rsvd-text-muted"
+                }`}
+              >
+                <span className="min-w-0 truncate">
+                  {draft.appliedPeriod
+                    ? labelForProfitCostPeriod(draft.appliedPeriod)
+                    : PROFIT_COST_PERIOD_PLACEHOLDER}
+                </span>
+                <ProfitCostComboChevron />
+              </button>
+              {periodOpen ? (
+                <ul
+                  id={periodListId}
+                  role="listbox"
+                  aria-label={PROFIT_COST_PERIOD_PLACEHOLDER}
+                  className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                >
+                  {listProfitCostPeriodOptions(draft.stampedAt).map((option) => {
+                    const selected = option.value === draft.appliedPeriod;
+                    return (
+                      <li
+                        key={option.value}
+                        role="option"
+                        aria-selected={selected}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormError(null);
+                            setDraft((current) =>
+                              current
+                                ? { ...current, appliedPeriod: option.value }
+                                : current,
+                            );
+                            setPeriodOpen(false);
+                          }}
+                          className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                            selected
+                              ? "bg-rsvd-tint text-rsvd-text"
+                              : "text-rsvd-text hover:bg-rsvd-bg"
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+
             <label className="block">
               <span className="sr-only">{PROFIT_COST_LINK_PLACEHOLDER}</span>
               <input
@@ -544,7 +661,7 @@ export function ProfitManagementPage() {
                 onClick={() => {
                   submitDraft(false);
                 }}
-                className={`${CANCEL_BTN_CLASS} col-span-4`}
+                className={`${CONFIRM_BTN_CLASS} col-span-4`}
               >
                 {PROFIT_COST_REQUEST_PAYMENT_LABEL}
               </button>
