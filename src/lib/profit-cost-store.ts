@@ -5,6 +5,7 @@
 import {
   createProfitCostId,
   normalizeProfitCostEntry,
+  normalizeProfitCostNameForStorage,
   sortProfitCostEntriesByRegisteredAtDesc,
   type ProfitCostEntry,
 } from "@/domain/profit-management";
@@ -147,4 +148,66 @@ export async function deleteProfitCostsForSpaceIds(
       return redis.del(keyForSpace(id));
     }),
   );
+}
+
+/** Unique stored cost names across spaces (first spelling wins per strip-key). */
+export async function listDistinctProfitCostNamesForSpaceIds(
+  spaceIds: readonly string[],
+): Promise<string[]> {
+  const byKey = new Map<string, string>();
+  for (const spaceId of spaceIds) {
+    const rows = await readSpace(spaceId);
+    for (const row of rows) {
+      const key = normalizeProfitCostNameForStorage(row.name);
+      if (!key || byKey.has(key)) {
+        continue;
+      }
+      byKey.set(key, row.name);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Rename every cost whose stripped name equals `fromName` across spaces.
+ * Returns updated rows (all spaces touched).
+ */
+export async function renameProfitCostNameAcrossSpaces(input: {
+  spaceIds: readonly string[];
+  fromName: string;
+  toName: string;
+}): Promise<ProfitCostEntry[]> {
+  const fromKey = normalizeProfitCostNameForStorage(input.fromName);
+  const toName = normalizeProfitCostNameForStorage(input.toName);
+  if (!fromKey || !toName || fromKey === toName) {
+    return [];
+  }
+  const updated: ProfitCostEntry[] = [];
+  for (const spaceId of input.spaceIds) {
+    const sid = spaceId.trim();
+    if (!sid) {
+      continue;
+    }
+    const rows = await readSpace(sid);
+    let changed = false;
+    const next = rows.map((row) => {
+      if (normalizeProfitCostNameForStorage(row.name) !== fromKey) {
+        return row;
+      }
+      const renamed = normalizeProfitCostEntry({
+        ...row,
+        name: toName,
+      });
+      if (!renamed) {
+        return row;
+      }
+      changed = true;
+      updated.push(renamed);
+      return renamed;
+    });
+    if (changed) {
+      await writeSpace(sid, next);
+    }
+  }
+  return updated;
 }

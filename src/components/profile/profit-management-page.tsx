@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
+import { ButtonSpinner } from "@/components/ui/button-spinner";
 import type { AdminSpace } from "@/domain/admin-space";
 import {
   formatProfitCostPeriodYymm,
@@ -13,6 +14,7 @@ import {
   labelForProfitCostPeriod,
   formatProfitCostAmountDisplay,
   formatProfitCostFormHeader,
+  formatProfitCostNameMatchMessage,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   missingProfitCostRequiredFields,
@@ -35,6 +37,9 @@ import {
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
+  PROFIT_COST_NAME_MATCH_DISTINCT_LABEL,
+  PROFIT_COST_NAME_MATCH_USE_EXISTING_LABEL,
+  PROFIT_COST_NAME_MATCH_USE_NEW_LABEL,
   PROFIT_COST_NAME_PLACEHOLDER,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
@@ -55,6 +60,14 @@ import {
   type ProfitCostTaxType,
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
+
+type NameMatchModalState = {
+  currentName: string;
+  matchedName: string;
+  paymentCompleted: boolean;
+};
+
+type CreateSubmitBusy = "request" | "confirm" | null;
 
 /** Match iOS 16px inputs; keep button/combo the same box as text fields. */
 const INPUT_CLASS_BASE =
@@ -202,6 +215,10 @@ export function ProfitManagementPage() {
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [createSubmitBusy, setCreateSubmitBusy] =
+    useState<CreateSubmitBusy>(null);
+  const [nameMatchModal, setNameMatchModal] =
+    useState<NameMatchModalState | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountChecking, setAccountChecking] = useState(false);
   const [taxOpen, setTaxOpen] = useState(false);
@@ -449,6 +466,23 @@ export function ProfitManagementPage() {
     setPeriodOpen(false);
     setAmountFocused(false);
     setDeleteConfirmOpen(false);
+    setNameMatchModal(null);
+    setCreateSubmitBusy(null);
+  }
+
+  function rememberNameMatchChoice(
+    costName: string,
+    matchedName: string,
+    same: boolean,
+  ) {
+    void fetch("/api/owner/profit-costs/suggest-name-match", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: costName, matchedName, same }),
+    }).catch(() => {
+      // Quiet: cache warm is best-effort.
+    });
   }
 
   function clearRequiredHint(field: ProfitCostRequiredField) {
@@ -690,6 +724,65 @@ export function ProfitManagementPage() {
     setPeriodOpen(true);
   }
 
+  function finishCostFormSuccess() {
+    setFormOpen(false);
+    setDraft(null);
+    setFormError(null);
+    setRequiredHints(emptyRequiredHints());
+    setAccountOpen(false);
+    setTaxOpen(false);
+    setPeriodOpen(false);
+    setAccountChecking(false);
+    setTaxChecking(false);
+    setDeleteConfirmOpen(false);
+    setNameMatchModal(null);
+    setCreateSubmitBusy(null);
+    setSaving(false);
+  }
+
+  async function createCostEntry(input: {
+    name: string;
+    paymentCompleted: boolean;
+  }): Promise<boolean> {
+    if (!selectedStore || !draft || !draft.taxType) {
+      return false;
+    }
+    const amount = parseProfitCostAmount(draft.amount);
+    if (amount == null) {
+      return false;
+    }
+    const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
+    const response = await fetch("/api/owner/profit-costs", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spaceId: selectedStore.id,
+        stampedAt: draft.stampedAt,
+        name: input.name,
+        amount,
+        taxType: draft.taxType,
+        account: draft.account,
+        appliedPeriod: draft.appliedPeriod,
+        purchaseLink: link,
+        paymentCompleted: input.paymentCompleted,
+      }),
+    });
+    const data = (await response.json()) as {
+      ok: boolean;
+      entry?: ProfitCostEntry;
+      error?: string;
+    };
+    if (!response.ok || !data.ok || !data.entry) {
+      setFormError(data.error ?? "비용 등록에 실패했습니다.");
+      return false;
+    }
+    setEntries((current) =>
+      sortProfitCostEntriesByRegisteredAtDesc([...current, data.entry!]),
+    );
+    return true;
+  }
+
   async function submitDraft(paymentCompleted?: boolean) {
     if (!selectedStore || !draft || saving) {
       return;
@@ -748,65 +841,153 @@ export function ProfitManagementPage() {
         setEntries((current) =>
           current.map((row) => (row.id === editingId ? data.entry! : row)),
         );
-        setFormOpen(false);
-        setDraft(null);
-        setFormError(null);
-        setRequiredHints(emptyRequiredHints());
-        setAccountOpen(false);
-        setTaxOpen(false);
-        setPeriodOpen(false);
-        setAccountChecking(false);
-        setTaxChecking(false);
-        setDeleteConfirmOpen(false);
-        setSaving(false);
+        finishCostFormSuccess();
         return;
       }
 
-      const response = await fetch("/api/owner/profit-costs", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          spaceId: selectedStore.id,
-          stampedAt: draft.stampedAt,
-          name,
-          amount,
-          taxType: draft.taxType,
-          account: draft.account,
-          appliedPeriod: draft.appliedPeriod,
-          purchaseLink: link,
+      const busy: CreateSubmitBusy =
+        paymentCompleted === true ? "confirm" : "request";
+      setCreateSubmitBusy(busy);
+      let matchedName: string | null = null;
+      try {
+        const matchResponse = await fetch(
+          "/api/owner/profit-costs/suggest-name-match",
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+          },
+        );
+        const matchData = (await matchResponse.json()) as {
+          ok?: boolean;
+          matchedName?: string | null;
+        };
+        const candidate =
+          typeof matchData.matchedName === "string"
+            ? matchData.matchedName.trim()
+            : "";
+        if (
+          candidate &&
+          normalizeProfitCostNameForStorage(candidate) !== name
+        ) {
+          matchedName = candidate;
+        }
+      } catch {
+        matchedName = null;
+      }
+
+      if (matchedName) {
+        setCreateSubmitBusy(null);
+        setSaving(false);
+        setNameMatchModal({
+          currentName: name,
+          matchedName,
           paymentCompleted: Boolean(paymentCompleted),
-        }),
+        });
+        return;
+      }
+
+      const created = await createCostEntry({
+        name,
+        paymentCompleted: Boolean(paymentCompleted),
       });
-      const data = (await response.json()) as {
-        ok: boolean;
-        entry?: ProfitCostEntry;
-        error?: string;
-      };
-      if (!response.ok || !data.ok || !data.entry) {
-        setFormError(data.error ?? "비용 등록에 실패했습니다.");
+      if (!created) {
+        setCreateSubmitBusy(null);
         setSaving(false);
         return;
       }
-      setEntries((current) =>
-        sortProfitCostEntriesByRegisteredAtDesc([...current, data.entry!]),
-      );
-      setFormOpen(false);
-      setDraft(null);
-      setFormError(null);
-      setRequiredHints(emptyRequiredHints());
-      setAccountOpen(false);
-      setTaxOpen(false);
-      setPeriodOpen(false);
-      setAccountChecking(false);
-      setTaxChecking(false);
-      setSaving(false);
+      finishCostFormSuccess();
     } catch {
       setFormError(
         draft.editingId
           ? "비용 수정에 실패했습니다."
           : "비용 등록에 실패했습니다.",
       );
+      setCreateSubmitBusy(null);
+      setSaving(false);
+    }
+  }
+
+  async function resolveNameMatch(
+    choice: "distinct" | "use-existing" | "use-new",
+  ) {
+    if (!nameMatchModal || !selectedStore || !draft || saving) {
+      return;
+    }
+    const { currentName, matchedName, paymentCompleted } = nameMatchModal;
+    setSaving(true);
+    setFormError(null);
+    try {
+      if (choice === "distinct") {
+        rememberNameMatchChoice(currentName, matchedName, false);
+        const created = await createCostEntry({
+          name: currentName,
+          paymentCompleted,
+        });
+        if (!created) {
+          setSaving(false);
+          return;
+        }
+        finishCostFormSuccess();
+        return;
+      }
+
+      if (choice === "use-existing") {
+        rememberNameMatchChoice(currentName, matchedName, true);
+        const created = await createCostEntry({
+          name: normalizeProfitCostNameForStorage(matchedName),
+          paymentCompleted,
+        });
+        if (!created) {
+          setSaving(false);
+          return;
+        }
+        finishCostFormSuccess();
+        return;
+      }
+
+      rememberNameMatchChoice(currentName, matchedName, true);
+      const renameResponse = await fetch(
+        "/api/owner/profit-costs/rename-name",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fromName: matchedName,
+            toName: currentName,
+          }),
+        },
+      );
+      const renameData = (await renameResponse.json()) as {
+        ok: boolean;
+        entries?: ProfitCostEntry[];
+        error?: string;
+      };
+      if (!renameResponse.ok || !renameData.ok) {
+        setFormError(renameData.error ?? "비용 명칭 통일에 실패했습니다.");
+        setSaving(false);
+        return;
+      }
+      const renamed = renameData.entries ?? [];
+      if (renamed.length > 0) {
+        const byId = new Map(renamed.map((row) => [row.id, row]));
+        setEntries((current) =>
+          current.map((row) => byId.get(row.id) ?? row),
+        );
+      }
+      const created = await createCostEntry({
+        name: currentName,
+        paymentCompleted,
+      });
+      if (!created) {
+        setSaving(false);
+        return;
+      }
+      finishCostFormSuccess();
+    } catch {
+      setFormError("비용 등록에 실패했습니다.");
       setSaving(false);
     }
   }
@@ -1343,29 +1524,40 @@ export function ProfitManagementPage() {
                   <button
                     type="button"
                     onClick={closeCostForm}
-                    className={`${CANCEL_BTN_CLASS} col-span-2`}
+                    disabled={saving}
+                    className={`${CANCEL_BTN_CLASS} col-span-2 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
                   >
                     {PROFIT_COST_CANCEL_LABEL}
                   </button>
                   <button
                     type="button"
                     disabled={saving}
+                    aria-busy={createSubmitBusy === "request"}
                     onClick={() => {
                       void submitDraft(false);
                     }}
                     className={`${CONFIRM_BTN_CLASS} col-span-4 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
                   >
-                    {PROFIT_COST_REQUEST_PAYMENT_LABEL}
+                    {createSubmitBusy === "request" ? (
+                      <ButtonSpinner tone="on-brand" />
+                    ) : (
+                      PROFIT_COST_REQUEST_PAYMENT_LABEL
+                    )}
                   </button>
                   <button
                     type="button"
                     disabled={saving}
+                    aria-busy={createSubmitBusy === "confirm"}
                     onClick={() => {
                       void submitDraft(true);
                     }}
                     className={`${CONFIRM_BTN_CLASS} col-span-4 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
                   >
-                    {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
+                    {createSubmitBusy === "confirm" ? (
+                      <ButtonSpinner tone="on-brand" />
+                    ) : (
+                      PROFIT_COST_CONFIRM_PAYMENT_LABEL
+                    )}
                   </button>
                 </div>
               )}
@@ -1521,6 +1713,61 @@ export function ProfitManagementPage() {
               >
                 {PROFIT_COST_DELETE_LABEL}
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {nameMatchModal ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profit-cost-name-match-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+            <p
+              id="profit-cost-name-match-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {formatProfitCostNameMatchMessage(
+                nameMatchModal.currentName,
+                nameMatchModal.matchedName,
+              )}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  void resolveNameMatch("distinct");
+                }}
+                className={`${CONFIRM_BTN_CLASS} w-full disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+              >
+                {PROFIT_COST_NAME_MATCH_DISTINCT_LABEL}
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    void resolveNameMatch("use-existing");
+                  }}
+                  className={`${CANCEL_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                >
+                  {PROFIT_COST_NAME_MATCH_USE_EXISTING_LABEL}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    void resolveNameMatch("use-new");
+                  }}
+                  className={`${CANCEL_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                >
+                  {PROFIT_COST_NAME_MATCH_USE_NEW_LABEL}
+                </button>
+              </div>
             </div>
           </div>
         </div>

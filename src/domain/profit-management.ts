@@ -16,7 +16,7 @@ export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록 ";
 
 export const PROFIT_COST_AUTHOR_PREFIX = "작성자 ";
 
-export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요 (필수)";
+export const PROFIT_COST_NAME_PLACEHOLDER = "결제 업체 이름 등록 (필수)";
 
 export const PROFIT_COST_AMOUNT_PLACEHOLDER = "총 결제금 (필수)";
 
@@ -38,6 +38,21 @@ export const PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS =
 
 export const PROFIT_COST_TAX_SUGGEST_CONFIDENCE_MIN =
   PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN;
+
+export const PROFIT_COST_NAME_MATCH_SUGGEST_TIMEOUT_MS =
+  PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS;
+
+export const PROFIT_COST_NAME_MATCH_SUGGEST_CONFIDENCE_MIN =
+  PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN;
+
+/** Local character-similarity floor before treating names as the same vendor. */
+export const PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN = 0.8;
+
+export const PROFIT_COST_NAME_MATCH_DISTINCT_LABEL = "별도 업체가 맞습니다";
+
+export const PROFIT_COST_NAME_MATCH_USE_EXISTING_LABEL = "기존 이름으로 통일";
+
+export const PROFIT_COST_NAME_MATCH_USE_NEW_LABEL = "새 이름으로 통일";
 
 export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필수)";
 
@@ -173,6 +188,101 @@ export function normalizeProfitCostNameForSuggest(name: string): string {
   return normalizeProfitCostNameForStorage(name);
 }
 
+/** Levenshtein edit distance for short cost-name strings. */
+export function profitCostNameEditDistance(a: string, b: string): number {
+  const left = a;
+  const right = b;
+  if (left === right) {
+    return 0;
+  }
+  if (!left.length) {
+    return right.length;
+  }
+  if (!right.length) {
+    return left.length;
+  }
+  const rows = left.length + 1;
+  const cols = right.length + 1;
+  const prev = new Array<number>(cols);
+  const curr = new Array<number>(cols);
+  for (let j = 0; j < cols; j += 1) {
+    prev[j] = j;
+  }
+  for (let i = 1; i < rows; i += 1) {
+    curr[0] = i;
+    const leftCh = left.charCodeAt(i - 1);
+    for (let j = 1; j < cols; j += 1) {
+      const cost = leftCh === right.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(
+        (prev[j] ?? 0) + 1,
+        (curr[j - 1] ?? 0) + 1,
+        (prev[j - 1] ?? 0) + cost,
+      );
+    }
+    for (let j = 0; j < cols; j += 1) {
+      prev[j] = curr[j] ?? 0;
+    }
+  }
+  return prev[right.length] ?? right.length;
+}
+
+/**
+ * Character similarity 0–1 after whitespace strip.
+ * Exact match → 1; containment of a short vendor stem boosts score.
+ */
+export function profitCostNameSimilarity(a: string, b: string): number {
+  const left = normalizeProfitCostNameForStorage(a);
+  const right = normalizeProfitCostNameForStorage(b);
+  if (!left || !right) {
+    return 0;
+  }
+  if (left === right) {
+    return 1;
+  }
+  const maxLen = Math.max(left.length, right.length);
+  const distance = profitCostNameEditDistance(left, right);
+  let score = 1 - distance / maxLen;
+  const shorter = left.length <= right.length ? left : right;
+  const longer = left.length <= right.length ? right : left;
+  if (shorter.length >= 2 && longer.includes(shorter)) {
+    score = Math.max(score, 0.85);
+  }
+  return Math.max(0, Math.min(1, score));
+}
+
+/**
+ * Best existing name that is similar but not identical (after strip).
+ * `existingNames` should be unique stored spellings.
+ */
+export function pickBestSimilarProfitCostName(
+  name: string,
+  existingNames: readonly string[],
+  minSimilarity = PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN,
+): { name: string; similarity: number } | null {
+  const normalized = normalizeProfitCostNameForStorage(name);
+  if (!normalized) {
+    return null;
+  }
+  let best: { name: string; similarity: number } | null = null;
+  const seen = new Set<string>();
+  for (const raw of existingNames) {
+    const candidate = raw.trim();
+    const key = normalizeProfitCostNameForStorage(candidate);
+    if (!candidate || !key || key === normalized || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    const similarity = profitCostNameSimilarity(normalized, key);
+    if (similarity < minSimilarity) {
+      continue;
+    }
+    if (!best || similarity > best.similarity) {
+      best = { name: candidate, similarity };
+    }
+  }
+  return best;
+}
+
 export type ProfitCostAccountSuggestResult = {
   account: string | null;
   confidence: number;
@@ -184,6 +294,21 @@ export type ProfitCostTaxSuggestResult = {
   confidence: number;
   source: "cache" | "llm" | "none";
 };
+
+export type ProfitCostNameMatchSuggestResult = {
+  /** Existing stored name guessed as the same vendor; null = treat as new. */
+  matchedName: string | null;
+  confidence: number;
+  source: "cache" | "local" | "llm" | "none";
+};
+
+/** Modal copy for create-time similar cost-name confirmation. */
+export function formatProfitCostNameMatchMessage(
+  currentName: string,
+  matchedName: string,
+): string {
+  return `새로 등록하신 "[${currentName}]"이 "[${matchedName}]"과 같은 항목입니까?`;
+}
 
 export function isKnownProfitCostTaxType(
   value: string,
