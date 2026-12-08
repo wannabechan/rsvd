@@ -144,6 +144,7 @@ type DraftState = {
   account: string;
   appliedPeriod: string;
   purchaseLink: string;
+  paymentCompleted: boolean;
 };
 
 function emptyDraft(storeName: string, now = new Date()): DraftState {
@@ -155,6 +156,7 @@ function emptyDraft(storeName: string, now = new Date()): DraftState {
     account: "",
     appliedPeriod: "",
     purchaseLink: "",
+    paymentCompleted: false,
   };
 }
 
@@ -526,6 +528,7 @@ export function ProfitManagementPage() {
       account: entry.account,
       appliedPeriod: entry.appliedPeriod,
       purchaseLink: entry.purchaseLink,
+      paymentCompleted: entry.paymentCompleted,
     });
   }
 
@@ -654,7 +657,7 @@ export function ProfitManagementPage() {
   }
 
   async function confirmDeleteDraft() {
-    if (!selectedStore || !draft?.editingId || saving) {
+    if (!selectedStore || !draft?.editingId || draft.paymentCompleted || saving) {
       return;
     }
     const editingId = draft.editingId;
@@ -1063,7 +1066,7 @@ export function ProfitManagementPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || draft.paymentCompleted}
                     onClick={() => {
                       setDeleteConfirmOpen(true);
                     }}

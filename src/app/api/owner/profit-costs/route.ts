@@ -259,11 +259,17 @@ export async function DELETE(request: Request) {
     if (!owned.ok) {
       return owned.response;
     }
-    const deleted = await deleteProfitCostEntry(owned.space.id, id);
-    if (!deleted) {
+    const result = await deleteProfitCostEntry(owned.space.id, id);
+    if (result === "missing") {
       return NextResponse.json(
         { ok: false, error: "비용 항목을 찾을 수 없습니다." },
         { status: 404 },
+      );
+    }
+    if (result === "paid") {
+      return NextResponse.json(
+        { ok: false, error: "결제완료된 비용은 삭제할 수 없습니다." },
+        { status: 409 },
       );
     }
     return NextResponse.json({ ok: true });
