@@ -1,19 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import type { AdminSpace } from "@/domain/admin-space";
 import {
+  formatProfitCostStamp,
+  isValidOptionalPurchaseLink,
   listProfitCostStoreOptions,
+  normalizePurchaseLink,
+  PROFIT_COST_ACCOUNT_GROUPS,
+  PROFIT_COST_ACCOUNT_PLACEHOLDER,
   PROFIT_COST_ADD_ARIA_LABEL,
+  PROFIT_COST_CART_ARIA_LABEL,
+  PROFIT_COST_CONFIRM_PAYMENT_LABEL,
+  PROFIT_COST_LINK_INVALID_MESSAGE,
+  PROFIT_COST_LINK_PLACEHOLDER,
+  PROFIT_COST_NAME_PLACEHOLDER,
+  PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_REGISTER_TITLE,
+  PROFIT_COST_REQUEST_PAYMENT_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  type ProfitCostEntry,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
+
+const INPUT_CLASS =
+  "auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted";
+
+const CANCEL_BTN_CLASS =
+  "inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg";
+
+const CONFIRM_BTN_CLASS =
+  "inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong";
 
 /** Same plus glyph as owner-home thumbnail +; sized to title line height. */
 function ProfitCostAddIcon() {
@@ -32,6 +54,45 @@ function ProfitCostAddIcon() {
   );
 }
 
+function ProfitCostCartIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3.5 5h1.6l1.4 11h11.2l1.6-8H7" />
+      <circle cx="9.5" cy="19" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="19" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+type DraftState = {
+  editingId: string | null;
+  stampedAt: string;
+  storeName: string;
+  name: string;
+  account: string;
+  purchaseLink: string;
+};
+
+function emptyDraft(storeName: string, now = new Date()): DraftState {
+  return {
+    editingId: null,
+    stampedAt: formatProfitCostStamp(now),
+    storeName,
+    name: "",
+    account: "",
+    purchaseLink: "",
+  };
+}
+
 /** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {
   const router = useRouter();
@@ -42,6 +103,13 @@ export function ProfitManagementPage() {
   const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountListId = useId();
+  const accountWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEndChromeBodyNavWhen(
     Boolean(isReady && isLoggedIn && canAccess && (!isOwnerDesk || !loadingStores)),
@@ -106,6 +174,124 @@ export function ProfitManagementPage() {
     };
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
+  useEffect(() => {
+    if (!accountOpen) {
+      return;
+    }
+    function onPointerDown(event: MouseEvent | TouchEvent) {
+      const node = accountWrapRef.current;
+      if (!node) {
+        return;
+      }
+      if (event.target instanceof Node && !node.contains(event.target)) {
+        setAccountOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+    };
+  }, [accountOpen]);
+
+  const selectedStore =
+    selectedSpaceId == null
+      ? null
+      : (stores.find((row) => row.id === selectedSpaceId) ?? null);
+
+  const visibleEntries =
+    selectedSpaceId == null
+      ? []
+      : entries.filter((row) => row.spaceId === selectedSpaceId);
+
+  function openNewCostForm() {
+    if (!selectedStore) {
+      return;
+    }
+    setFormOpen(true);
+    setFormError(null);
+    setAccountOpen(false);
+    setDraft(emptyDraft(selectedStore.name));
+  }
+
+  function selectStore(spaceId: string) {
+    setSelectedSpaceId((current) => {
+      const next = current === spaceId ? null : spaceId;
+      if (next == null) {
+        setFormOpen(false);
+        setDraft(null);
+        setFormError(null);
+        setAccountOpen(false);
+      } else if (current !== next) {
+        setFormOpen(false);
+        setDraft(null);
+        setFormError(null);
+        setAccountOpen(false);
+      }
+      return next;
+    });
+  }
+
+  function beginEdit(entry: ProfitCostEntry) {
+    setFormOpen(true);
+    setFormError(null);
+    setAccountOpen(false);
+    setDraft({
+      editingId: entry.id,
+      stampedAt: entry.stampedAt,
+      storeName: entry.storeName,
+      name: entry.name,
+      account: entry.account,
+      purchaseLink: entry.purchaseLink,
+    });
+  }
+
+  function submitDraft(paymentCompleted: boolean) {
+    if (!selectedStore || !draft) {
+      return;
+    }
+    if (!isValidOptionalPurchaseLink(draft.purchaseLink)) {
+      setFormError(PROFIT_COST_LINK_INVALID_MESSAGE);
+      return;
+    }
+    const name = draft.name.trim();
+    if (!name || !draft.account) {
+      return;
+    }
+    setFormError(null);
+    const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
+    if (draft.editingId) {
+      setEntries((current) =>
+        current.map((row) =>
+          row.id === draft.editingId
+            ? {
+                ...row,
+                name,
+                account: draft.account,
+                purchaseLink: link,
+                paymentCompleted,
+              }
+            : row,
+        ),
+      );
+    } else {
+      const entry: ProfitCostEntry = {
+        id: `cost-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        spaceId: selectedStore.id,
+        storeName: selectedStore.name,
+        stampedAt: draft.stampedAt,
+        name,
+        account: draft.account,
+        purchaseLink: link,
+        paymentCompleted,
+      };
+      setEntries((current) => [...current, entry]);
+    }
+    setDraft(emptyDraft(selectedStore.name));
+    setAccountOpen(false);
+  }
+
   if (!isReady || !isLoggedIn || !canAccess) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -130,18 +316,21 @@ export function ProfitManagementPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
-        <div className="flex min-h-5 items-center gap-2">
+        <div className="flex min-h-5 items-center">
           <h2 className="min-w-0 flex-1 text-sm font-medium leading-5 text-rsvd-text">
             {PROFIT_COST_REGISTER_TITLE}
           </h2>
           {selectedSpaceId ? (
-            <button
-              type="button"
-              aria-label={PROFIT_COST_ADD_ARIA_LABEL}
-              className="rsvd-status-blink inline-flex h-5 w-5 shrink-0 items-center justify-center text-rsvd-text"
-            >
-              <ProfitCostAddIcon />
-            </button>
+            <div className="flex w-10 shrink-0 items-center justify-center">
+              <button
+                type="button"
+                aria-label={PROFIT_COST_ADD_ARIA_LABEL}
+                onClick={openNewCostForm}
+                className="rsvd-status-blink inline-flex h-5 w-5 items-center justify-center text-rsvd-text"
+              >
+                <ProfitCostAddIcon />
+              </button>
+            </div>
           ) : null}
         </div>
         {error ? (
@@ -170,9 +359,7 @@ export function ProfitManagementPage() {
                       role="option"
                       aria-selected={selected}
                       onClick={() => {
-                        setSelectedSpaceId((current) =>
-                          current === store.id ? null : store.id,
-                        );
+                        selectStore(store.id);
                       }}
                       className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
                         selected
@@ -194,6 +381,244 @@ export function ProfitManagementPage() {
             aria-hidden="true"
           />
         </div>
+
+        {formOpen && draft ? (
+          <div className="mt-4 flex flex-col gap-3">
+            <p className="text-sm text-rsvd-text">
+              <span className="tabular-nums">{draft.stampedAt}</span>
+              <span className="text-rsvd-text-muted"> | </span>
+              <span>{draft.storeName}</span>
+            </p>
+
+            <label className="block">
+              <span className="sr-only">{PROFIT_COST_NAME_PLACEHOLDER}</span>
+              <input
+                type="text"
+                value={draft.name}
+                onChange={(event) => {
+                  setFormError(null);
+                  setDraft((current) =>
+                    current
+                      ? { ...current, name: event.target.value }
+                      : current,
+                  );
+                }}
+                placeholder={PROFIT_COST_NAME_PLACEHOLDER}
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            <div ref={accountWrapRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={accountOpen}
+                aria-controls={accountListId}
+                onClick={() => {
+                  setAccountOpen((open) => !open);
+                }}
+                className={`${INPUT_CLASS} flex items-center justify-between gap-2 text-left ${
+                  draft.account ? "text-rsvd-text" : "text-rsvd-text-muted"
+                }`}
+              >
+                <span className="min-w-0 truncate">
+                  {draft.account || PROFIT_COST_ACCOUNT_PLACEHOLDER}
+                </span>
+                <span aria-hidden="true" className="text-rsvd-text-muted">
+                  ▾
+                </span>
+              </button>
+              {accountOpen ? (
+                <ul
+                  id={accountListId}
+                  role="listbox"
+                  aria-label={PROFIT_COST_ACCOUNT_PLACEHOLDER}
+                  className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                >
+                  {PROFIT_COST_ACCOUNT_GROUPS.map((group, groupIndex) => (
+                    <li key={`group-${groupIndex}`}>
+                      {groupIndex > 0 ? (
+                        <hr
+                          className="mx-3 my-1 border-0 border-t border-rsvd-border"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <ul>
+                        {group.items.map((item) => {
+                          const selected = item === draft.account;
+                          return (
+                            <li key={item} role="option" aria-selected={selected}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormError(null);
+                                  setDraft((current) =>
+                                    current
+                                      ? { ...current, account: item }
+                                      : current,
+                                  );
+                                  setAccountOpen(false);
+                                }}
+                                className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                                  selected
+                                    ? "bg-rsvd-tint text-rsvd-text"
+                                    : "text-rsvd-text hover:bg-rsvd-bg"
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+
+            <label className="block">
+              <span className="sr-only">{PROFIT_COST_LINK_PLACEHOLDER}</span>
+              <input
+                type="url"
+                inputMode="url"
+                value={draft.purchaseLink}
+                onChange={(event) => {
+                  setFormError(null);
+                  setDraft((current) =>
+                    current
+                      ? { ...current, purchaseLink: event.target.value }
+                      : current,
+                  );
+                }}
+                placeholder={PROFIT_COST_LINK_PLACEHOLDER}
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            {formError ? (
+              <p className="text-sm text-rsvd-danger" role="alert">
+                {formError}
+              </p>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  submitDraft(false);
+                }}
+                className={CANCEL_BTN_CLASS}
+              >
+                {PROFIT_COST_REQUEST_PAYMENT_LABEL}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  submitDraft(true);
+                }}
+                className={CONFIRM_BTN_CLASS}
+              >
+                {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {visibleEntries.length > 0 ? (
+          <ul
+            className={`flex flex-col gap-3 ${formOpen ? "mt-5" : "mt-4"}`}
+            aria-label="저장된 비용"
+          >
+            {visibleEntries.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="tabular-nums">{entry.stampedAt}</span>
+                  <span className="text-rsvd-text-muted"> | </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      beginEdit(entry);
+                    }}
+                    className="font-medium text-rsvd-text underline-offset-2 hover:underline"
+                  >
+                    {entry.name}
+                  </button>
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span
+                    className={`text-[0.6875rem] leading-none ${
+                      entry.paymentCompleted
+                        ? "text-rsvd-text-muted"
+                        : "text-rsvd-text"
+                    }`}
+                  >
+                    Off
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={entry.paymentCompleted}
+                    aria-label={PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL}
+                    onClick={() => {
+                      setEntries((current) =>
+                        current.map((row) =>
+                          row.id === entry.id
+                            ? {
+                                ...row,
+                                paymentCompleted: !row.paymentCompleted,
+                              }
+                            : row,
+                        ),
+                      );
+                    }}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                      entry.paymentCompleted ? "bg-rsvd-brand" : "bg-rsvd-border"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                        entry.paymentCompleted
+                          ? "translate-x-5"
+                          : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                  <span
+                    className={`text-[0.6875rem] leading-none ${
+                      entry.paymentCompleted
+                        ? "text-rsvd-text"
+                        : "text-rsvd-text-muted"
+                    }`}
+                  >
+                    On
+                  </span>
+                </div>
+                {entry.purchaseLink ? (
+                  <a
+                    href={entry.purchaseLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={PROFIT_COST_CART_ARIA_LABEL}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-rsvd-text"
+                  >
+                    <ProfitCostCartIcon />
+                  </a>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-rsvd-disabled-text"
+                  >
+                    <ProfitCostCartIcon />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
     </div>
   );

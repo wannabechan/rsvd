@@ -10,9 +10,69 @@ export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
 
+export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요";
+
+export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류";
+
+export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
+
+export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
+
+export const PROFIT_COST_CONFIRM_PAYMENT_LABEL = "결제 확정";
+
+export const PROFIT_COST_REQUEST_PAYMENT_LABEL = "결제 요청";
+
+export const PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL = "결제완료";
+
+export const PROFIT_COST_CART_ARIA_LABEL = "구매 링크 열기";
+
+/** Cost account groups — items sorted 가나다 within each group. */
+export const PROFIT_COST_ACCOUNT_GROUPS: ReadonlyArray<{
+  readonly items: readonly string[];
+}> = [
+  {
+    items: sortKo(["식자재", "음료", "주류", "부자재"]),
+  },
+  {
+    items: sortKo(["인건비", "복리후생비", "외주용역비"]),
+  },
+  {
+    items: sortKo([
+      "소모품",
+      "주방기물",
+      "홀기물",
+      "매장유지비",
+      "수선비",
+      "위생방역비",
+      "사무비",
+    ]),
+  },
+  {
+    items: sortKo(["임관리비", "수도광열비", "통신비", "보험료"]),
+  },
+  {
+    items: sortKo(["지급수수료", "광고선전비", "운송비", "교통비", "접대비"]),
+  },
+  {
+    items: sortKo(["세무기장료", "세금공과금", "이자비용", "기타"]),
+  },
+];
+
 export type ProfitCostStoreOption = {
   id: string;
   name: string;
+};
+
+export type ProfitCostEntry = {
+  id: string;
+  spaceId: string;
+  storeName: string;
+  /** Display stamp: `yymmdd hh:mm`. */
+  stampedAt: string;
+  name: string;
+  account: string;
+  purchaseLink: string;
+  paymentCompleted: boolean;
 };
 
 /** Owner-owned stores eligible for 비용 등록 (손익관리 on). */
@@ -34,4 +94,55 @@ export function listProfitCostStoreOptions(
     });
   }
   return out;
+}
+
+/** `yymmdd hh:mm` in local time. */
+export function formatProfitCostStamp(date: Date): string {
+  const yy = String(date.getFullYear()).slice(-2);
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const min = String(date.getMinutes()).padStart(2, "0");
+  return `${yy}${mm}${dd} ${hh}:${min}`;
+}
+
+/**
+ * Optional purchase link: empty is valid; otherwise http(s) URL
+ * (bare host gets `https://` for the check).
+ */
+export function isValidOptionalPurchaseLink(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return true;
+  }
+  return normalizePurchaseLink(trimmed) !== null;
+}
+
+/** Returns a canonical http(s) URL, or null if invalid / empty. */
+export function normalizePurchaseLink(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const candidates =
+    /^https?:\/\//i.test(trimmed) ? [trimmed] : [`https://${trimmed}`, trimmed];
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol !== "http:" && url.protocol !== "https:") {
+        continue;
+      }
+      if (!url.hostname) {
+        continue;
+      }
+      return url.toString();
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
+
+function sortKo(items: readonly string[]): string[] {
+  return [...items].sort((a, b) => a.localeCompare(b, "ko"));
 }
