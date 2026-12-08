@@ -7,6 +7,7 @@ import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loadin
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import type { AdminSpace } from "@/domain/admin-space";
 import {
+  formatProfitCostPeriodYymm,
   formatProfitCostStamp,
   isValidOptionalPurchaseLink,
   labelForProfitCostPeriod,
@@ -19,10 +20,13 @@ import {
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
   PROFIT_COST_CONFIRM_PAYMENT_LABEL,
+  PROFIT_COST_EDIT_DONE_LABEL,
+  PROFIT_COST_EDIT_MODE_LABEL,
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_NAME_PLACEHOLDER,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
+  PROFIT_COST_PAYMENT_TOGGLE_LABEL,
   PROFIT_COST_PERIOD_PLACEHOLDER,
   PROFIT_COST_REGISTERED_AT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
@@ -35,8 +39,12 @@ import {
 import { routes } from "@/lib/routes";
 
 /** Match iOS 16px inputs; keep button/combo the same box as text fields. */
-const INPUT_CLASS =
-  "auth-input box-border w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text placeholder:text-rsvd-text-muted";
+const INPUT_CLASS_BASE =
+  "auth-input box-border w-full rounded-xl border border-rsvd-border px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text placeholder:text-rsvd-text-muted";
+
+function fieldInputClass(editing: boolean): string {
+  return `${INPUT_CLASS_BASE} ${editing ? "bg-rsvd-bg" : "bg-rsvd-surface"}`;
+}
 
 /** Filled ▼ — half the previous 1.5em size. */
 function ProfitCostComboChevron() {
@@ -320,7 +328,7 @@ export function ProfitManagementPage() {
     setPeriodOpen(true);
   }
 
-  function submitDraft(paymentCompleted: boolean) {
+  function submitDraft(paymentCompleted?: boolean) {
     if (!selectedStore || !draft) {
       return;
     }
@@ -335,34 +343,43 @@ export function ProfitManagementPage() {
     setFormError(null);
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
     if (draft.editingId) {
+      const editingId = draft.editingId;
       setEntries((current) =>
         current.map((row) =>
-          row.id === draft.editingId
+          row.id === editingId
             ? {
                 ...row,
                 name,
                 account: draft.account,
                 appliedPeriod: draft.appliedPeriod,
                 purchaseLink: link,
-                paymentCompleted,
+                paymentCompleted:
+                  paymentCompleted === undefined
+                    ? row.paymentCompleted
+                    : paymentCompleted,
               }
             : row,
         ),
       );
-    } else {
-      const entry: ProfitCostEntry = {
-        id: `cost-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        spaceId: selectedStore.id,
-        storeName: selectedStore.name,
-        stampedAt: draft.stampedAt,
-        name,
-        account: draft.account,
-        appliedPeriod: draft.appliedPeriod,
-        purchaseLink: link,
-        paymentCompleted,
-      };
-      setEntries((current) => [...current, entry]);
+      setFormOpen(false);
+      setDraft(null);
+      setFormError(null);
+      setAccountOpen(false);
+      setPeriodOpen(false);
+      return;
     }
+    const entry: ProfitCostEntry = {
+      id: `cost-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      spaceId: selectedStore.id,
+      storeName: selectedStore.name,
+      stampedAt: draft.stampedAt,
+      name,
+      account: draft.account,
+      appliedPeriod: draft.appliedPeriod,
+      purchaseLink: link,
+      paymentCompleted: Boolean(paymentCompleted),
+    };
+    setEntries((current) => [...current, entry]);
     setDraft(emptyDraft(selectedStore.name));
     setAccountOpen(false);
     setPeriodOpen(false);
@@ -463,6 +480,12 @@ export function ProfitManagementPage() {
             <div className="flex items-baseline gap-3 text-sm text-rsvd-text">
               <span className="min-w-0 flex-1 truncate text-left">
                 {draft.storeName}
+                {draft.editingId ? (
+                  <span className="text-rsvd-text-muted">
+                    {" "}
+                    - {PROFIT_COST_EDIT_MODE_LABEL}
+                  </span>
+                ) : null}
               </span>
               <span className="shrink-0 text-right text-rsvd-text-muted">
                 {PROFIT_COST_REGISTERED_AT_LABEL}
@@ -487,7 +510,7 @@ export function ProfitManagementPage() {
                   );
                 }}
                 placeholder={PROFIT_COST_NAME_PLACEHOLDER}
-                className={INPUT_CLASS}
+                className={fieldInputClass(Boolean(draft.editingId))}
               />
             </label>
 
@@ -501,7 +524,7 @@ export function ProfitManagementPage() {
                   setPeriodOpen(false);
                   setAccountOpen((open) => !open);
                 }}
-                className={`${INPUT_CLASS} flex items-center justify-between gap-2 text-left ${
+                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left ${
                   draft.account ? "text-rsvd-text" : "text-rsvd-text-muted"
                 }`}
               >
@@ -566,7 +589,7 @@ export function ProfitManagementPage() {
                 aria-expanded={periodOpen}
                 aria-controls={periodListId}
                 onClick={openPeriodCombo}
-                className={`${INPUT_CLASS} flex items-center justify-between gap-2 text-left ${
+                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left ${
                   draft.appliedPeriod ? "text-rsvd-text" : "text-rsvd-text-muted"
                 }`}
               >
@@ -633,7 +656,7 @@ export function ProfitManagementPage() {
                   );
                 }}
                 placeholder={PROFIT_COST_LINK_PLACEHOLDER}
-                className={INPUT_CLASS}
+                className={fieldInputClass(Boolean(draft.editingId))}
               />
             </label>
 
@@ -648,48 +671,82 @@ export function ProfitManagementPage() {
               aria-hidden="true"
             />
 
-            <div className="grid grid-cols-10 gap-2">
-              <button
-                type="button"
-                onClick={closeCostForm}
-                className={`${CANCEL_BTN_CLASS} col-span-2`}
-              >
-                {PROFIT_COST_CANCEL_LABEL}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  submitDraft(false);
-                }}
-                className={`${CONFIRM_BTN_CLASS} col-span-4`}
-              >
-                {PROFIT_COST_REQUEST_PAYMENT_LABEL}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  submitDraft(true);
-                }}
-                className={`${CONFIRM_BTN_CLASS} col-span-4`}
-              >
-                {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
-              </button>
-            </div>
+            {draft.editingId ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={closeCostForm}
+                  className={CANCEL_BTN_CLASS}
+                >
+                  {PROFIT_COST_CANCEL_LABEL}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    submitDraft();
+                  }}
+                  className={CONFIRM_BTN_CLASS}
+                >
+                  {PROFIT_COST_EDIT_DONE_LABEL}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-10 gap-2">
+                <button
+                  type="button"
+                  onClick={closeCostForm}
+                  className={`${CANCEL_BTN_CLASS} col-span-2`}
+                >
+                  {PROFIT_COST_CANCEL_LABEL}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    submitDraft(false);
+                  }}
+                  className={`${CONFIRM_BTN_CLASS} col-span-4`}
+                >
+                  {PROFIT_COST_REQUEST_PAYMENT_LABEL}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    submitDraft(true);
+                  }}
+                  className={`${CONFIRM_BTN_CLASS} col-span-4`}
+                >
+                  {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
+                </button>
+              </div>
+            )}
           </div>
         ) : null}
 
         {visibleEntries.length > 0 ? (
-          <ul
-            className={`flex flex-col gap-3 ${formOpen ? "mt-5" : "mt-4"}`}
-            aria-label="저장된 비용"
-          >
+          <>
+            <div className={`-mx-4 ${formOpen ? "mt-5" : "mt-4"}`}>
+              <hr
+                className="m-0 w-full border-0 border-t border-rsvd-border"
+                aria-hidden="true"
+              />
+            </div>
+            <ul
+              className="mt-4 flex flex-col gap-3"
+              aria-label="저장된 비용"
+            >
             {visibleEntries.map((entry) => (
               <li
                 key={entry.id}
                 className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
               >
                 <span className="min-w-0 flex-1 truncate">
-                  <span className="tabular-nums">{entry.stampedAt}</span>
+                  <span className="tabular-nums">
+                    {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                  </span>
+                  <span className="text-rsvd-text-muted"> | </span>
+                  <span className="tabular-nums">
+                    {formatProfitCostPeriodYymm(entry.stampedAt)}
+                  </span>
                   <span className="text-rsvd-text-muted"> | </span>
                   <button
                     type="button"
@@ -702,14 +759,8 @@ export function ProfitManagementPage() {
                   </button>
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span
-                    className={`text-[0.6875rem] leading-none ${
-                      entry.paymentCompleted
-                        ? "text-rsvd-text-muted"
-                        : "text-rsvd-text"
-                    }`}
-                  >
-                    Off
+                  <span className="text-[0.6875rem] leading-none text-rsvd-text">
+                    {PROFIT_COST_PAYMENT_TOGGLE_LABEL}
                   </span>
                   <button
                     type="button"
@@ -733,22 +784,15 @@ export function ProfitManagementPage() {
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                      className={`absolute top-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rsvd-surface text-[0.625rem] font-medium leading-none transition ${
                         entry.paymentCompleted
-                          ? "translate-x-5"
-                          : "translate-x-0"
+                          ? "translate-x-5 text-rsvd-brand"
+                          : "translate-x-0 text-rsvd-text-muted"
                       }`}
-                    />
+                    >
+                      {entry.paymentCompleted ? "o" : "x"}
+                    </span>
                   </button>
-                  <span
-                    className={`text-[0.6875rem] leading-none ${
-                      entry.paymentCompleted
-                        ? "text-rsvd-text"
-                        : "text-rsvd-text-muted"
-                    }`}
-                  >
-                    On
-                  </span>
                 </div>
                 {entry.purchaseLink ? (
                   <a
@@ -761,16 +805,20 @@ export function ProfitManagementPage() {
                     <ProfitCostCartIcon />
                   </a>
                 ) : (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-rsvd-disabled-text"
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    aria-label={PROFIT_COST_CART_ARIA_LABEL}
+                    className="inline-flex h-8 w-8 shrink-0 cursor-default items-center justify-center text-rsvd-border"
                   >
                     <ProfitCostCartIcon />
-                  </span>
+                  </button>
                 )}
               </li>
             ))}
           </ul>
+          </>
         ) : null}
       </div>
     </div>

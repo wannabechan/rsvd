@@ -12,11 +12,11 @@ export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습�
 
 export const PROFIT_COST_REGISTERED_AT_LABEL = "등록일시";
 
-export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요";
+export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요 (필수)";
 
-export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류";
+export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류 (필수)";
 
-export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택";
+export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필수)";
 
 export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
 
@@ -24,9 +24,15 @@ export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니�
 
 export const PROFIT_COST_CANCEL_LABEL = "취소";
 
+export const PROFIT_COST_EDIT_MODE_LABEL = "수정모드";
+
+export const PROFIT_COST_EDIT_DONE_LABEL = "수정완료";
+
 export const PROFIT_COST_REQUEST_PAYMENT_LABEL = "결제요청";
 
 export const PROFIT_COST_CONFIRM_PAYMENT_LABEL = "결제완료";
+
+export const PROFIT_COST_PAYMENT_TOGGLE_LABEL = "결제완료";
 
 export const PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL = "결제완료";
 
@@ -123,6 +129,19 @@ export function formatProfitCostStamp(date: Date): string {
 
 export function formatProfitCostPeriodValue(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/** `yymm` from `YYYY-MM` or stamp `yymmdd hh:mm`. */
+export function formatProfitCostPeriodYymm(value: string): string {
+  const period = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  if (period) {
+    return `${period[1].slice(-2)}${period[2]}`;
+  }
+  const stamp = parseProfitCostStampYearMonth(value);
+  if (stamp) {
+    return `${String(stamp.year).slice(-2)}${String(stamp.month).padStart(2, "0")}`;
+  }
+  return value.trim();
 }
 
 export function formatProfitCostPeriodLabel(year: number, month: number): string {
