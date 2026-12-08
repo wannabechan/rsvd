@@ -2,6 +2,7 @@
  * Redis store for owner 손익관리 cost entries (per space).
  */
 
+import { normalizeEmail } from "@/domain/auth";
 import {
   createProfitCostId,
   normalizeProfitCostEntry,
@@ -46,6 +47,41 @@ export async function listProfitCostsForSpace(
   return readSpace(spaceId);
 }
 
+/**
+ * Persist missing `authorEmail` on legacy rows.
+ * Cost desk create was owner-only, so the space admin email is the registrant.
+ */
+export async function ensureProfitCostAuthorEmailsForSpace(
+  spaceId: string,
+  storeAdminEmail: string,
+): Promise<ProfitCostEntry[]> {
+  const sid = spaceId.trim();
+  const email = normalizeEmail(storeAdminEmail);
+  if (!sid || !email.includes("@") || !isRedisConfigured()) {
+    return listProfitCostsForSpace(sid);
+  }
+  const rows = await readSpace(sid);
+  let changed = false;
+  const next = rows.map((row) => {
+    if (row.authorEmail) {
+      return row;
+    }
+    const filled = normalizeProfitCostEntry({
+      ...row,
+      authorEmail: email,
+    });
+    if (!filled) {
+      return row;
+    }
+    changed = true;
+    return filled;
+  });
+  if (changed) {
+    await writeSpace(sid, next);
+  }
+  return next;
+}
+
 export async function createProfitCostEntry(
   input: Omit<ProfitCostEntry, "id"> & { id?: string },
 ): Promise<ProfitCostEntry | null> {
@@ -83,6 +119,7 @@ export async function updateProfitCostEntry(
       | "storeName"
       | "stampedAt"
       | "authorNickname"
+      | "authorEmail"
     >
   >,
 ): Promise<ProfitCostEntry | null> {

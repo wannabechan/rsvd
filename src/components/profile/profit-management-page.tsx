@@ -3,13 +3,16 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
+import { UserAvatar } from "@/components/auth/user-avatar";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import {
   useChromeBodyNav,
   useEndChromeBodyNavWhen,
 } from "@/components/layout/chrome-body-nav-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
+import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import type { AdminSpace } from "@/domain/admin-space";
+import { avatarToneForEmail, normalizeEmail } from "@/domain/auth";
 import {
   formatProfitCostPeriodYymm,
   formatProfitCostStamp,
@@ -45,6 +48,7 @@ import {
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
+  PROFIT_COST_LIST_FILTER_BASIS_LABEL,
   PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
   PROFIT_COST_LIST_FILTER_FROM_3M_LABEL,
   PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT,
@@ -214,6 +218,44 @@ function ProfitCostCartIcon() {
   );
 }
 
+/** Circular registrant mark ahead of the cost name (no privilege ring). */
+function ProfitCostAuthorAvatar({
+  email,
+  nickname,
+  avatarUrl,
+}: {
+  email: string;
+  nickname: string;
+  avatarUrl: string | null;
+}) {
+  const normalized = normalizeEmail(email);
+  if (normalized.includes("@")) {
+    return (
+      <UserAvatar
+        user={{
+          email: normalized,
+          avatarUrl,
+          role: "member",
+          ownerVerified: false,
+        }}
+        sizeClassName="h-5 w-5"
+        textClassName="text-[0.625rem]"
+      />
+    );
+  }
+  const initial = (nickname.trim().charAt(0) || "?").toUpperCase();
+  const tone = avatarToneForEmail(nickname.trim() || "member");
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-medium leading-none"
+      style={{ backgroundColor: tone.background, color: tone.foreground }}
+    >
+      {initial}
+    </span>
+  );
+}
+
 type DraftState = {
   editingId: string | null;
   stampedAt: string;
@@ -265,6 +307,9 @@ export function ProfitManagementPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [requiredHints, setRequiredHints] = useState(emptyRequiredHints);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [authorAvatarUrls, setAuthorAvatarUrls] = useState<
+    Record<string, string>
+  >({});
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [saving, setSaving] = useState(false);
   const [createSubmitBusy, setCreateSubmitBusy] =
@@ -493,6 +538,29 @@ export function ProfitManagementPage() {
     selectedSpaceId,
     entriesReloadToken,
   ]);
+
+  useEffect(() => {
+    const emails = [
+      ...new Set(
+        entries
+          .map((row) => normalizeEmail(row.authorEmail))
+          .filter((email) => email.includes("@")),
+      ),
+    ];
+    if (emails.length === 0) {
+      setAuthorAvatarUrls({});
+      return;
+    }
+    let cancelled = false;
+    void fetchProfileAvatarUrls(emails).then((urls) => {
+      if (!cancelled) {
+        setAuthorAvatarUrls(urls);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [entries]);
 
   useEffect(() => {
     if (!accountOpen && !taxOpen && !periodOpen && !listFilterOpen) {
@@ -1338,103 +1406,108 @@ export function ProfitManagementPage() {
                 >
                   <ProfitCostAddIcon />
                 </button>
-                <div
-                  ref={listFilterWrapRef}
-                  className={`relative ${PROFIT_COST_LIST_TRAILING_WIDTH_CLASS} shrink-0`}
-                >
-                  <button
-                    type="button"
-                    aria-haspopup="listbox"
-                    aria-expanded={listFilterOpen}
-                    aria-controls={listFilterListId}
-                    aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
-                    onClick={() => {
-                      setListFilterOpen((open) => !open);
-                    }}
-                    className={`${fieldInputClass(false)} flex h-[2.375rem] items-center justify-between gap-1 px-2.5 text-left text-xs`}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-[0.6875rem] leading-none text-rsvd-text">
+                    {PROFIT_COST_LIST_FILTER_BASIS_LABEL}
+                  </span>
+                  <div
+                    ref={listFilterWrapRef}
+                    className={`relative ${PROFIT_COST_LIST_TRAILING_WIDTH_CLASS} shrink-0`}
                   >
-                    <span className="min-w-0 truncate text-rsvd-text">
-                      {labelForProfitCostListPeriodFilter(listPeriodFilter)}
-                    </span>
-                    <ProfitCostComboChevron />
-                  </button>
-                  {listFilterOpen ? (
-                    <ul
-                      id={listFilterListId}
-                      role="listbox"
+                    <button
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded={listFilterOpen}
+                      aria-controls={listFilterListId}
                       aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
-                      className="absolute right-0 z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                      onClick={() => {
+                        setListFilterOpen((open) => !open);
+                      }}
+                      className={`${fieldInputClass(false)} flex h-[2.375rem] items-center justify-between gap-1 px-2.5 text-left text-xs`}
                     >
-                      {(
-                        [
-                          {
-                            value: "from-3m" as const,
-                            label: PROFIT_COST_LIST_FILTER_FROM_3M_LABEL,
-                          },
-                          {
-                            value: "from-1y" as const,
-                            label: PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
-                          },
-                        ] as const
-                      ).map((option) => {
-                        const selected = listPeriodFilter === option.value;
-                        return (
-                          <li
-                            key={option.value}
-                            role="option"
-                            aria-selected={selected}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setListPeriodFilter(option.value);
-                                setListFilterOpen(false);
-                              }}
-                              className={`flex w-full px-3 py-2 text-left text-xs transition ${
-                                selected
-                                  ? "bg-rsvd-tint text-rsvd-text"
-                                  : "text-rsvd-text hover:bg-rsvd-bg"
-                              }`}
+                      <span className="min-w-0 truncate text-rsvd-text">
+                        {labelForProfitCostListPeriodFilter(listPeriodFilter)}
+                      </span>
+                      <ProfitCostComboChevron />
+                    </button>
+                    {listFilterOpen ? (
+                      <ul
+                        id={listFilterListId}
+                        role="listbox"
+                        aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
+                        className="absolute right-0 z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                      >
+                        {(
+                          [
+                            {
+                              value: "from-3m" as const,
+                              label: PROFIT_COST_LIST_FILTER_FROM_3M_LABEL,
+                            },
+                            {
+                              value: "from-1y" as const,
+                              label: PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
+                            },
+                          ] as const
+                        ).map((option) => {
+                          const selected = listPeriodFilter === option.value;
+                          return (
+                            <li
+                              key={option.value}
+                              role="option"
+                              aria-selected={selected}
                             >
-                              {option.label}
-                            </button>
-                          </li>
-                        );
-                      })}
-                      <li
-                        role="separator"
-                        aria-hidden="true"
-                        className="my-1 border-0 border-t border-rsvd-border"
-                      />
-                      {listProfitCostListFilterMonthOptions().map((option) => {
-                        const value =
-                          `month:${option.value}` as ProfitCostListPeriodFilter;
-                        const selected = listPeriodFilter === value;
-                        return (
-                          <li
-                            key={option.value}
-                            role="option"
-                            aria-selected={selected}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setListPeriodFilter(value);
-                                setListFilterOpen(false);
-                              }}
-                              className={`flex w-full px-3 py-2 text-left text-xs tabular-nums transition ${
-                                selected
-                                  ? "bg-rsvd-tint text-rsvd-text"
-                                  : "text-rsvd-text hover:bg-rsvd-bg"
-                              }`}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setListPeriodFilter(option.value);
+                                  setListFilterOpen(false);
+                                }}
+                                className={`flex w-full px-3 py-2 text-left text-xs transition ${
+                                  selected
+                                    ? "bg-rsvd-tint text-rsvd-text"
+                                    : "text-rsvd-text hover:bg-rsvd-bg"
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            </li>
+                          );
+                        })}
+                        <li
+                          role="separator"
+                          aria-hidden="true"
+                          className="my-1 border-0 border-t border-rsvd-border"
+                        />
+                        {listProfitCostListFilterMonthOptions().map((option) => {
+                          const value =
+                            `month:${option.value}` as ProfitCostListPeriodFilter;
+                          const selected = listPeriodFilter === value;
+                          return (
+                            <li
+                              key={option.value}
+                              role="option"
+                              aria-selected={selected}
                             >
-                              {option.label}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setListPeriodFilter(value);
+                                  setListFilterOpen(false);
+                                }}
+                                className={`flex w-full px-3 py-2 text-left text-xs tabular-nums transition ${
+                                  selected
+                                    ? "bg-rsvd-tint text-rsvd-text"
+                                    : "text-rsvd-text hover:bg-rsvd-bg"
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </div>
                 </div>
               </>
             )}
@@ -1841,121 +1914,135 @@ export function ProfitManagementPage() {
           </div>
         ) : null}
 
-        {visibleEntries.length > 0 ? (
-          <div
-            className={`-mx-4 bg-gradient-to-b from-rsvd-bg to-transparent ${
-              formOpen ? "mt-5" : "mt-4"
-            }`}
-          >
-            <hr
-              className="m-0 w-full border-0 border-t border-rsvd-border"
-              aria-hidden="true"
-            />
+        <div
+          className={`-mx-4 bg-gradient-to-b from-rsvd-bg to-transparent ${
+            formOpen ? "mt-5" : "mt-4"
+          }`}
+        >
+          <hr
+            className="m-0 w-full border-0 border-t border-rsvd-border"
+            aria-hidden="true"
+          />
+          {visibleEntries.length > 0 ? (
             <ul
               className="mt-4 flex flex-col gap-3 px-4"
               aria-label="저장된 비용"
             >
-            {visibleEntries.map((entry) => (
-              <li
-                key={entry.id}
-                className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    beginEdit(entry);
-                  }}
-                  className="min-w-0 flex-1 text-left"
+              {visibleEntries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
                 >
-                  <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text underline-offset-2 hover:underline">
-                    <span className="min-w-0 truncate">{entry.name}</span>
-                    <span className="shrink-0 tabular-nums">
-                      ₩{formatProfitCostAmountDisplay(entry.amount)}
-                    </span>
-                    <span
-                      className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
-                        entry.taxType === "비과세" ? "line-through" : ""
-                      }`}
-                    >
-                      vat
-                    </span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-rsvd-text-muted">
-                    <span>
-                      {PROFIT_COST_APPLIED_PERIOD_PREFIX}
-                      <span className="tabular-nums">
-                        {formatProfitCostPeriodYymm(entry.appliedPeriod)}
-                      </span>
-                    </span>
-                    <span> | </span>
-                    <span>
-                      {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
-                      <span className="tabular-nums">
-                        {formatProfitCostPeriodYymm(entry.stampedAt)}
-                      </span>
-                    </span>
-                  </span>
-                </button>
-                <div
-                  className={`flex ${PROFIT_COST_LIST_TRAILING_WIDTH_CLASS} shrink-0 items-center justify-end gap-2`}
-                >
-                  {entry.purchaseLink ? (
-                    <a
-                      href={entry.purchaseLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={PROFIT_COST_CART_ARIA_LABEL}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-rsvd-text"
-                    >
-                      <ProfitCostCartIcon />
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      aria-label={PROFIT_COST_CART_ARIA_LABEL}
-                      className="inline-flex h-8 w-8 shrink-0 cursor-default items-center justify-center text-rsvd-border"
-                    >
-                      <ProfitCostCartIcon />
-                    </button>
-                  )}
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="text-[0.6875rem] leading-none text-rsvd-text">
-                      {PROFIT_COST_PAYMENT_TOGGLE_LABEL}
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={entry.paymentCompleted}
-                      aria-label={PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL}
-                      disabled={saving}
-                      onClick={() => {
-                        void togglePaymentCompleted(entry);
-                      }}
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60 ${
-                        entry.paymentCompleted
-                          ? "bg-rsvd-brand"
-                          : "bg-rsvd-border"
-                      }`}
-                    >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      beginEdit(entry);
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="flex min-w-0 items-center gap-[7px] font-medium text-rsvd-text underline-offset-2 hover:underline">
                       <span
-                        className={`absolute top-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rsvd-surface text-[0.625rem] font-medium leading-none transition ${
-                          entry.paymentCompleted
-                            ? "translate-x-5 text-rsvd-brand"
-                            : "translate-x-0 text-rsvd-text-muted"
+                        className="inline-flex shrink-0"
+                        aria-label={entry.authorNickname}
+                      >
+                        <ProfitCostAuthorAvatar
+                          email={entry.authorEmail}
+                          nickname={entry.authorNickname}
+                          avatarUrl={
+                            authorAvatarUrls[
+                              normalizeEmail(entry.authorEmail)
+                            ] || null
+                          }
+                        />
+                      </span>
+                      <span className="min-w-0 truncate">{entry.name}</span>
+                      <span className="shrink-0 tabular-nums">
+                        ₩{formatProfitCostAmountDisplay(entry.amount)}
+                      </span>
+                      <span
+                        className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
+                          entry.taxType === "비과세" ? "line-through" : ""
                         }`}
                       >
-                        {entry.paymentCompleted ? "o" : "x"}
+                        vat
                       </span>
-                    </button>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-rsvd-text-muted">
+                      <span>
+                        {PROFIT_COST_APPLIED_PERIOD_PREFIX}
+                        <span className="tabular-nums">
+                          {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                        </span>
+                      </span>
+                      <span> | </span>
+                      <span>
+                        {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
+                        <span className="tabular-nums">
+                          {formatProfitCostPeriodYymm(entry.stampedAt)}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                  <div
+                    className={`flex ${PROFIT_COST_LIST_TRAILING_WIDTH_CLASS} shrink-0 items-center justify-end gap-2`}
+                  >
+                    {entry.purchaseLink ? (
+                      <a
+                        href={entry.purchaseLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={PROFIT_COST_CART_ARIA_LABEL}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-rsvd-text"
+                      >
+                        <ProfitCostCartIcon />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        aria-label={PROFIT_COST_CART_ARIA_LABEL}
+                        className="inline-flex h-8 w-8 shrink-0 cursor-default items-center justify-center text-rsvd-border"
+                      >
+                        <ProfitCostCartIcon />
+                      </button>
+                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-[0.6875rem] leading-none text-rsvd-text">
+                        {PROFIT_COST_PAYMENT_TOGGLE_LABEL}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={entry.paymentCompleted}
+                        aria-label={PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL}
+                        disabled={saving}
+                        onClick={() => {
+                          void togglePaymentCompleted(entry);
+                        }}
+                        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60 ${
+                          entry.paymentCompleted
+                            ? "bg-rsvd-brand"
+                            : "bg-rsvd-border"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rsvd-surface text-[0.625rem] font-medium leading-none transition ${
+                            entry.paymentCompleted
+                              ? "translate-x-5 text-rsvd-brand"
+                              : "translate-x-0 text-rsvd-text-muted"
+                          }`}
+                        >
+                          {entry.paymentCompleted ? "o" : "x"}
+                        </span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          </div>
-        ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       </div>
 
       {deleteConfirmOpen ? (

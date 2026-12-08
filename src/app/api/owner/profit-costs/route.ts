@@ -12,7 +12,7 @@ import { getOwnedCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   createProfitCostEntry,
   deleteProfitCostEntry,
-  listProfitCostsForSpace,
+  ensureProfitCostAuthorEmailsForSpace,
   updateProfitCostEntry,
 } from "@/lib/profit-cost-store";
 import { requireOwnerSession } from "@/lib/session";
@@ -66,7 +66,10 @@ export async function GET(request: Request) {
     if (!owned.ok) {
       return owned.response;
     }
-    const entries = await listProfitCostsForSpace(owned.space.id);
+    const entries = await ensureProfitCostAuthorEmailsForSpace(
+      owned.space.id,
+      owned.space.adminEmail,
+    );
     return NextResponse.json({ ok: true, entries });
   } catch (error) {
     console.error("owner profit-costs GET failed", error);
@@ -149,6 +152,7 @@ export async function POST(request: Request) {
       storeName: owned.space.name.trim() || "매장",
       stampedAt,
       authorNickname: profile.nickname,
+      authorEmail: auth.email,
       name,
       amount,
       taxType: taxTypeRaw,

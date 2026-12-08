@@ -86,6 +86,8 @@ export const PROFIT_COST_LIST_FILTER_FROM_3M_LABEL = "3개월전부터";
 
 export const PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL = "1년전부터";
 
+export const PROFIT_COST_LIST_FILTER_BASIS_LABEL = "적용연월 기준";
+
 export const PROFIT_COST_LIST_FILTER_ARIA_LABEL = "적용연월 필터";
 
 /** Default list filter — resets on desk re-entry. */
@@ -183,6 +185,8 @@ export type ProfitCostEntry = {
   stampedAt: string;
   /** Nickname of the owner who created the entry. */
   authorNickname: string;
+  /** Normalized email of the creator (empty on legacy rows). */
+  authorEmail: string;
   name: string;
   /** Total payment amount in KRW (integer >= 0). */
   amount: number;
@@ -518,6 +522,11 @@ export function normalizeProfitCostEntry(
     typeof raw.authorNickname === "string"
       ? raw.authorNickname.trim() || "회원"
       : "회원";
+  const authorEmailRaw =
+    typeof raw.authorEmail === "string" ? raw.authorEmail.trim() : "";
+  const authorEmail = authorEmailRaw.includes("@")
+    ? authorEmailRaw.toLowerCase()
+    : "";
   const name =
     typeof raw.name === "string"
       ? normalizeProfitCostNameForStorage(raw.name)
@@ -561,6 +570,7 @@ export function normalizeProfitCostEntry(
     storeName,
     stampedAt,
     authorNickname,
+    authorEmail,
     name,
     amount: amountParsed,
     taxType,
@@ -661,7 +671,15 @@ export function profitCostListFilterFromCutoffYm(
   return formatProfitCostPeriodValue(shifted.year, shifted.month);
 }
 
-/** Current month first, then 11 prior months (`yyyy년 m월`). */
+/** List-filter month label: `yyyy/mm`. */
+export function formatProfitCostListFilterMonthLabel(
+  year: number,
+  month: number,
+): string {
+  return `${year}/${String(month).padStart(2, "0")}`;
+}
+
+/** Current month first, then 11 prior months (`yyyy/mm`). */
 export function listProfitCostListFilterMonthOptions(
   now = new Date(),
 ): ProfitCostPeriodOption[] {
@@ -674,7 +692,7 @@ export function listProfitCostListFilterMonthOptions(
     );
     out.push({
       value: formatProfitCostPeriodValue(shifted.year, shifted.month),
-      label: formatProfitCostPeriodLabel(shifted.year, shifted.month),
+      label: formatProfitCostListFilterMonthLabel(shifted.year, shifted.month),
     });
   }
   return out;
@@ -690,7 +708,16 @@ export function labelForProfitCostListPeriodFilter(
     return PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL;
   }
   if (filter.startsWith("month:")) {
-    return labelForProfitCostPeriod(filter.slice("month:".length));
+    const match = /^(\d{4})-(\d{2})$/.exec(
+      filter.slice("month:".length).trim(),
+    );
+    if (!match) {
+      return filter.slice("month:".length);
+    }
+    return formatProfitCostListFilterMonthLabel(
+      Number(match[1]),
+      Number(match[2]),
+    );
   }
   return PROFIT_COST_LIST_FILTER_FROM_3M_LABEL;
 }
