@@ -1,0 +1,124 @@
+/**
+ * Redis store for owner 손익관리 cost entries (per space).
+ */
+
+import {
+  createProfitCostId,
+  normalizeProfitCostEntry,
+  type ProfitCostEntry,
+} from "@/domain/profit-management";
+import { getRedis, isRedisConfigured } from "@/lib/redis";
+
+const KEY_PREFIX = "rsvd:profit:costs:v1:";
+
+function keyForSpace(spaceId: string): string {
+  return `${KEY_PREFIX}${spaceId.trim()}`;
+}
+
+async function readSpace(spaceId: string): Promise<ProfitCostEntry[]> {
+  if (!isRedisConfigured()) {
+    return [];
+  }
+  const id = spaceId.trim();
+  if (!id) {
+    return [];
+  }
+  const rows =
+    (await getRedis().get<Array<Partial<ProfitCostEntry>>>(keyForSpace(id))) ??
+    [];
+  return rows
+    .map((row) => normalizeProfitCostEntry(row))
+    .filter((row): row is ProfitCostEntry => Boolean(row));
+}
+
+async function writeSpace(
+  spaceId: string,
+  rows: readonly ProfitCostEntry[],
+): Promise<void> {
+  await getRedis().set(keyForSpace(spaceId), [...rows]);
+}
+
+export async function listProfitCostsForSpace(
+  spaceId: string,
+): Promise<ProfitCostEntry[]> {
+  return readSpace(spaceId);
+}
+
+export async function createProfitCostEntry(
+  input: Omit<ProfitCostEntry, "id"> & { id?: string },
+): Promise<ProfitCostEntry | null> {
+  const spaceId = input.spaceId.trim();
+  if (!spaceId) {
+    return null;
+  }
+  const entry = normalizeProfitCostEntry({
+    ...input,
+    id: input.id?.trim() || createProfitCostId(),
+    spaceId,
+  });
+  if (!entry) {
+    return null;
+  }
+  const rows = await readSpace(spaceId);
+  rows.push(entry);
+  await writeSpace(spaceId, rows);
+  return entry;
+}
+
+export async function updateProfitCostEntry(
+  spaceId: string,
+  entryId: string,
+  patch: Partial<
+    Pick<
+      ProfitCostEntry,
+      | "name"
+      | "account"
+      | "appliedPeriod"
+      | "purchaseLink"
+      | "paymentCompleted"
+      | "storeName"
+      | "stampedAt"
+    >
+  >,
+): Promise<ProfitCostEntry | null> {
+  const id = entryId.trim();
+  const sid = spaceId.trim();
+  if (!id || !sid) {
+    return null;
+  }
+  const rows = await readSpace(sid);
+  const index = rows.findIndex((row) => row.id === id);
+  if (index < 0) {
+    return null;
+  }
+  const next = normalizeProfitCostEntry({
+    ...rows[index],
+    ...patch,
+    id,
+    spaceId: sid,
+  });
+  if (!next) {
+    return null;
+  }
+  rows[index] = next;
+  await writeSpace(sid, rows);
+  return next;
+}
+
+export async function deleteProfitCostsForSpaceIds(
+  spaceIds: readonly string[],
+): Promise<void> {
+  if (!isRedisConfigured() || spaceIds.length === 0) {
+    return;
+  }
+  const redis = getRedis();
+  await Promise.all(
+    spaceIds.map((spaceId) => {
+      const id = spaceId.trim();
+      if (!id) {
+        return Promise.resolve();
+      }
+      return redis.del(keyForSpace(id));
+    }),
+  );
+}

@@ -14,14 +14,18 @@ import {
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   normalizePurchaseLink,
+  PROFIT_COST_ACCOUNT_CHECKING_LABEL,
   PROFIT_COST_ACCOUNT_GROUPS,
   PROFIT_COST_ACCOUNT_PLACEHOLDER,
+  PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS,
   PROFIT_COST_ADD_ARIA_LABEL,
+  PROFIT_COST_APPLIED_PERIOD_PREFIX,
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
   PROFIT_COST_CONFIRM_PAYMENT_LABEL,
   PROFIT_COST_EDIT_DONE_LABEL,
   PROFIT_COST_EDIT_MODE_LABEL,
+  PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_NAME_PLACEHOLDER,
@@ -69,16 +73,16 @@ const CANCEL_BTN_CLASS =
 const CONFIRM_BTN_CLASS =
   "inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong";
 
-/** Same plus glyph as owner-home thumbnail +; sized to title line height. */
+/** Same plus glyph/size as owner-home thumbnail +. */
 function ProfitCostAddIcon() {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="h-5 w-5"
+      className="h-[2.375rem] w-[2.375rem]"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.25"
+      strokeWidth="1"
       strokeLinecap="round"
     >
       <path d="M12 5.5v13M5.5 12h13" />
@@ -141,15 +145,24 @@ export function ProfitManagementPage() {
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [loadingEntries, setLoadingEntries] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountChecking, setAccountChecking] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const accountListId = useId();
   const periodListId = useId();
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
   const periodWrapRef = useRef<HTMLDivElement | null>(null);
+  const accountSuggestAbortRef = useRef<AbortController | null>(null);
 
   useEndChromeBodyNavWhen(
-    Boolean(isReady && isLoggedIn && canAccess && (!isOwnerDesk || !loadingStores)),
+    Boolean(
+      isReady &&
+        isLoggedIn &&
+        canAccess &&
+        (!isOwnerDesk || (!loadingStores && !loadingEntries)),
+    ),
   );
 
   useEffect(() => {
@@ -212,6 +225,52 @@ export function ProfitManagementPage() {
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
   useEffect(() => {
+    if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk || !selectedSpaceId) {
+      setLoadingEntries(false);
+      return;
+    }
+    const spaceId = selectedSpaceId;
+    let cancelled = false;
+    async function loadEntries() {
+      setLoadingEntries(true);
+      try {
+        const response = await fetch(
+          `/api/owner/profit-costs?spaceId=${encodeURIComponent(spaceId)}`,
+          { credentials: "same-origin" },
+        );
+        const data = (await response.json()) as {
+          ok: boolean;
+          entries?: ProfitCostEntry[];
+          error?: string;
+        };
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok || !data.ok || !data.entries) {
+          setError(data.error ?? "비용 목록을 불러오지 못했습니다.");
+          setLoadingEntries(false);
+          return;
+        }
+        setError(null);
+        setEntries((current) => [
+          ...current.filter((row) => row.spaceId !== spaceId),
+          ...data.entries!,
+        ]);
+        setLoadingEntries(false);
+      } catch {
+        if (!cancelled) {
+          setError("비용 목록을 불러오지 못했습니다.");
+          setLoadingEntries(false);
+        }
+      }
+    }
+    void loadEntries();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, isLoggedIn, canAccess, isOwnerDesk, selectedSpaceId]);
+
+  useEffect(() => {
     if (!accountOpen && !periodOpen) {
       return;
     }
@@ -265,6 +324,9 @@ export function ProfitManagementPage() {
   }
 
   function closeCostForm() {
+    accountSuggestAbortRef.current?.abort();
+    accountSuggestAbortRef.current = null;
+    setAccountChecking(false);
     setFormOpen(false);
     setDraft(null);
     setFormError(null);
@@ -272,16 +334,90 @@ export function ProfitManagementPage() {
     setPeriodOpen(false);
   }
 
+  function rememberAccountChoice(costName: string, account: string) {
+    const name = costName.trim();
+    if (!name || !account) {
+      return;
+    }
+    void fetch("/api/owner/profit-costs/suggest-account", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, account }),
+    }).catch(() => {
+      // Quiet: cache warm is best-effort.
+    });
+  }
+
+  async function openAccountCombo() {
+    setPeriodOpen(false);
+    if (accountOpen || accountChecking) {
+      if (accountOpen) {
+        setAccountOpen(false);
+      }
+      return;
+    }
+    if (!draft) {
+      return;
+    }
+    if (draft.account.trim()) {
+      setAccountOpen(true);
+      return;
+    }
+    const costName = draft.name.trim();
+    if (!costName) {
+      setAccountOpen(true);
+      return;
+    }
+
+    setAccountChecking(true);
+    const controller = new AbortController();
+    accountSuggestAbortRef.current?.abort();
+    accountSuggestAbortRef.current = controller;
+    const timer = window.setTimeout(() => {
+      controller.abort();
+    }, PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS);
+
+    try {
+      const response = await fetch("/api/owner/profit-costs/suggest-account", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: costName }),
+        signal: controller.signal,
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        account?: string | null;
+      };
+      const suggested =
+        typeof data.account === "string" ? data.account.trim() : "";
+      if (suggested) {
+        setDraft((current) =>
+          current && !current.account.trim()
+            ? { ...current, account: suggested }
+            : current,
+        );
+      }
+    } catch {
+      // Timeout / network: open without selection.
+    } finally {
+      window.clearTimeout(timer);
+      if (accountSuggestAbortRef.current === controller) {
+        accountSuggestAbortRef.current = null;
+      }
+      setAccountChecking(false);
+      setAccountOpen(true);
+    }
+  }
+
   function selectStore(spaceId: string) {
     setSelectedSpaceId((current) => {
       const next = current === spaceId ? null : spaceId;
-      if (next == null) {
-        setFormOpen(false);
-        setDraft(null);
-        setFormError(null);
-        setAccountOpen(false);
-        setPeriodOpen(false);
-      } else if (current !== next) {
+      if (next == null || current !== next) {
+        accountSuggestAbortRef.current?.abort();
+        accountSuggestAbortRef.current = null;
+        setAccountChecking(false);
         setFormOpen(false);
         setDraft(null);
         setFormError(null);
@@ -328,8 +464,8 @@ export function ProfitManagementPage() {
     setPeriodOpen(true);
   }
 
-  function submitDraft(paymentCompleted?: boolean) {
-    if (!selectedStore || !draft) {
+  async function submitDraft(paymentCompleted?: boolean) {
+    if (!selectedStore || !draft || saving) {
       return;
     }
     if (!isValidOptionalPurchaseLink(draft.purchaseLink)) {
@@ -341,48 +477,127 @@ export function ProfitManagementPage() {
       return;
     }
     setFormError(null);
+    setSaving(true);
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
-    if (draft.editingId) {
-      const editingId = draft.editingId;
-      setEntries((current) =>
-        current.map((row) =>
-          row.id === editingId
-            ? {
-                ...row,
-                name,
-                account: draft.account,
-                appliedPeriod: draft.appliedPeriod,
-                purchaseLink: link,
-                paymentCompleted:
-                  paymentCompleted === undefined
-                    ? row.paymentCompleted
-                    : paymentCompleted,
-              }
-            : row,
-        ),
-      );
+    try {
+      if (draft.editingId) {
+        const editingId = draft.editingId;
+        const body: Record<string, unknown> = {
+          id: editingId,
+          spaceId: selectedStore.id,
+          name,
+          account: draft.account,
+          appliedPeriod: draft.appliedPeriod,
+          purchaseLink: link,
+        };
+        if (paymentCompleted !== undefined) {
+          body.paymentCompleted = paymentCompleted;
+        }
+        const response = await fetch("/api/owner/profit-costs", {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = (await response.json()) as {
+          ok: boolean;
+          entry?: ProfitCostEntry;
+          error?: string;
+        };
+        if (!response.ok || !data.ok || !data.entry) {
+          setFormError(data.error ?? "비용 수정에 실패했습니다.");
+          setSaving(false);
+          return;
+        }
+        setEntries((current) =>
+          current.map((row) => (row.id === editingId ? data.entry! : row)),
+        );
+        setFormOpen(false);
+        setDraft(null);
+        setFormError(null);
+        setAccountOpen(false);
+        setPeriodOpen(false);
+        setAccountChecking(false);
+        setSaving(false);
+        return;
+      }
+
+      const response = await fetch("/api/owner/profit-costs", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spaceId: selectedStore.id,
+          stampedAt: draft.stampedAt,
+          name,
+          account: draft.account,
+          appliedPeriod: draft.appliedPeriod,
+          purchaseLink: link,
+          paymentCompleted: Boolean(paymentCompleted),
+        }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        entry?: ProfitCostEntry;
+        error?: string;
+      };
+      if (!response.ok || !data.ok || !data.entry) {
+        setFormError(data.error ?? "비용 등록에 실패했습니다.");
+        setSaving(false);
+        return;
+      }
+      setEntries((current) => [...current, data.entry!]);
       setFormOpen(false);
       setDraft(null);
       setFormError(null);
       setAccountOpen(false);
       setPeriodOpen(false);
+      setAccountChecking(false);
+      setSaving(false);
+    } catch {
+      setFormError(
+        draft.editingId
+          ? "비용 수정에 실패했습니다."
+          : "비용 등록에 실패했습니다.",
+      );
+      setSaving(false);
+    }
+  }
+
+  async function togglePaymentCompleted(entry: ProfitCostEntry) {
+    if (saving) {
       return;
     }
-    const entry: ProfitCostEntry = {
-      id: `cost-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      spaceId: selectedStore.id,
-      storeName: selectedStore.name,
-      stampedAt: draft.stampedAt,
-      name,
-      account: draft.account,
-      appliedPeriod: draft.appliedPeriod,
-      purchaseLink: link,
-      paymentCompleted: Boolean(paymentCompleted),
-    };
-    setEntries((current) => [...current, entry]);
-    setDraft(emptyDraft(selectedStore.name));
-    setAccountOpen(false);
-    setPeriodOpen(false);
+    setSaving(true);
+    try {
+      const response = await fetch("/api/owner/profit-costs", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: entry.id,
+          spaceId: entry.spaceId,
+          paymentCompleted: !entry.paymentCompleted,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        entry?: ProfitCostEntry;
+        error?: string;
+      };
+      if (!response.ok || !data.ok || !data.entry) {
+        setFormError(data.error ?? "결제완료 상태 저장에 실패했습니다.");
+        setSaving(false);
+        return;
+      }
+      setEntries((current) =>
+        current.map((row) => (row.id === entry.id ? data.entry! : row)),
+      );
+      setSaving(false);
+    } catch {
+      setFormError("결제완료 상태 저장에 실패했습니다.");
+      setSaving(false);
+    }
   }
 
   if (!isReady || !isLoggedIn || !canAccess) {
@@ -409,23 +624,9 @@ export function ProfitManagementPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
-        <div className="flex min-h-5 items-center">
-          <h2 className="min-w-0 flex-1 text-sm font-medium leading-5 text-rsvd-text">
-            {PROFIT_COST_REGISTER_TITLE}
-          </h2>
-          {selectedSpaceId ? (
-            <div className="flex w-10 shrink-0 items-center justify-center">
-              <button
-                type="button"
-                aria-label={PROFIT_COST_ADD_ARIA_LABEL}
-                onClick={openNewCostForm}
-                className="rsvd-status-blink inline-flex h-5 w-5 items-center justify-center text-rsvd-text"
-              >
-                <ProfitCostAddIcon />
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <h2 className="mt-[3px] text-sm font-medium leading-5 text-rsvd-text">
+          {PROFIT_COST_REGISTER_TITLE}
+        </h2>
         {error ? (
           <p className="mt-[17px] text-sm text-rsvd-danger" role="alert">
             {error}
@@ -475,6 +676,19 @@ export function ProfitManagementPage() {
           />
         </div>
 
+        {selectedSpaceId && !formOpen ? (
+          <div className="mt-4 flex items-center justify-start">
+            <button
+              type="button"
+              aria-label={PROFIT_COST_ADD_ARIA_LABEL}
+              onClick={openNewCostForm}
+              className="rsvd-status-blink inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-text"
+            >
+              <ProfitCostAddIcon />
+            </button>
+          </div>
+        ) : null}
+
         {formOpen && draft ? (
           <div className="mt-4 flex flex-col gap-3">
             <div className="flex items-baseline gap-3 text-sm text-rsvd-text">
@@ -520,16 +734,26 @@ export function ProfitManagementPage() {
                 aria-haspopup="listbox"
                 aria-expanded={accountOpen}
                 aria-controls={accountListId}
+                aria-busy={accountChecking}
+                disabled={accountChecking}
                 onClick={() => {
-                  setPeriodOpen(false);
-                  setAccountOpen((open) => !open);
+                  void openAccountCombo();
                 }}
-                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left ${
-                  draft.account ? "text-rsvd-text" : "text-rsvd-text-muted"
+                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100 ${
+                  draft.account || accountChecking
+                    ? "text-rsvd-text"
+                    : "text-rsvd-text-muted"
                 }`}
               >
                 <span className="min-w-0 truncate">
-                  {draft.account || PROFIT_COST_ACCOUNT_PLACEHOLDER}
+                  {accountChecking ? (
+                    <span aria-live="polite">
+                      {PROFIT_COST_ACCOUNT_CHECKING_LABEL}
+                      <span className="rsvd-loading-dots" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    draft.account || PROFIT_COST_ACCOUNT_PLACEHOLDER
+                  )}
                 </span>
                 <ProfitCostComboChevron />
               </button>
@@ -563,6 +787,7 @@ export function ProfitManagementPage() {
                                       : current,
                                   );
                                   setAccountOpen(false);
+                                  rememberAccountChoice(draft.name, item);
                                 }}
                                 className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
                                   selected
@@ -666,72 +891,79 @@ export function ProfitManagementPage() {
               </p>
             ) : null}
 
-            <hr
-              className="m-0 w-full border-0 border-t border-rsvd-border"
-              aria-hidden="true"
-            />
+            <div className="-mt-3">
+              <hr
+                className="my-[2px] w-full border-0 border-t border-rsvd-border"
+                aria-hidden="true"
+              />
 
-            {draft.editingId ? (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={closeCostForm}
-                  className={CANCEL_BTN_CLASS}
-                >
-                  {PROFIT_COST_CANCEL_LABEL}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    submitDraft();
-                  }}
-                  className={CONFIRM_BTN_CLASS}
-                >
-                  {PROFIT_COST_EDIT_DONE_LABEL}
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-10 gap-2">
-                <button
-                  type="button"
-                  onClick={closeCostForm}
-                  className={`${CANCEL_BTN_CLASS} col-span-2`}
-                >
-                  {PROFIT_COST_CANCEL_LABEL}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    submitDraft(false);
-                  }}
-                  className={`${CONFIRM_BTN_CLASS} col-span-4`}
-                >
-                  {PROFIT_COST_REQUEST_PAYMENT_LABEL}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    submitDraft(true);
-                  }}
-                  className={`${CONFIRM_BTN_CLASS} col-span-4`}
-                >
-                  {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
-                </button>
-              </div>
-            )}
+              {draft.editingId ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={closeCostForm}
+                    className={CANCEL_BTN_CLASS}
+                  >
+                    {PROFIT_COST_CANCEL_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      void submitDraft();
+                    }}
+                    className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                  >
+                    {PROFIT_COST_EDIT_DONE_LABEL}
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-10 gap-2">
+                  <button
+                    type="button"
+                    onClick={closeCostForm}
+                    className={`${CANCEL_BTN_CLASS} col-span-2`}
+                  >
+                    {PROFIT_COST_CANCEL_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      void submitDraft(false);
+                    }}
+                    className={`${CONFIRM_BTN_CLASS} col-span-4 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                  >
+                    {PROFIT_COST_REQUEST_PAYMENT_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      void submitDraft(true);
+                    }}
+                    className={`${CONFIRM_BTN_CLASS} col-span-4 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                  >
+                    {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         ) : null}
 
         {visibleEntries.length > 0 ? (
-          <>
-            <div className={`-mx-4 ${formOpen ? "mt-5" : "mt-4"}`}>
-              <hr
-                className="m-0 w-full border-0 border-t border-rsvd-border"
-                aria-hidden="true"
-              />
-            </div>
+          <div
+            className={`-mx-4 bg-gradient-to-b from-rsvd-bg to-transparent ${
+              formOpen ? "mt-5" : "mt-4"
+            }`}
+          >
+            <hr
+              className="m-0 w-full border-0 border-t border-rsvd-border"
+              aria-hidden="true"
+            />
             <ul
-              className="mt-4 flex flex-col gap-3"
+              className="mt-4 flex flex-col gap-3 px-4"
               aria-label="저장된 비용"
             >
             {visibleEntries.map((entry) => (
@@ -740,12 +972,18 @@ export function ProfitManagementPage() {
                 className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
               >
                 <span className="min-w-0 flex-1 truncate">
-                  <span className="tabular-nums">
-                    {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                  <span>
+                    {PROFIT_COST_APPLIED_PERIOD_PREFIX}
+                    <span className="tabular-nums">
+                      {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                    </span>
                   </span>
                   <span className="text-rsvd-text-muted"> | </span>
-                  <span className="tabular-nums">
-                    {formatProfitCostPeriodYymm(entry.stampedAt)}
+                  <span>
+                    {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
+                    <span className="tabular-nums">
+                      {formatProfitCostPeriodYymm(entry.stampedAt)}
+                    </span>
                   </span>
                   <span className="text-rsvd-text-muted"> | </span>
                   <button
@@ -767,19 +1005,11 @@ export function ProfitManagementPage() {
                     role="switch"
                     aria-checked={entry.paymentCompleted}
                     aria-label={PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL}
+                    disabled={saving}
                     onClick={() => {
-                      setEntries((current) =>
-                        current.map((row) =>
-                          row.id === entry.id
-                            ? {
-                                ...row,
-                                paymentCompleted: !row.paymentCompleted,
-                              }
-                            : row,
-                        ),
-                      );
+                      void togglePaymentCompleted(entry);
                     }}
-                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60 ${
                       entry.paymentCompleted ? "bg-rsvd-brand" : "bg-rsvd-border"
                     }`}
                   >
@@ -818,7 +1048,7 @@ export function ProfitManagementPage() {
               </li>
             ))}
           </ul>
-          </>
+          </div>
         ) : null}
       </div>
     </div>

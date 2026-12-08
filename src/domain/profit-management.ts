@@ -16,6 +16,15 @@ export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요 (필�
 
 export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류 (필수)";
 
+/** Shown on the account combo trigger while suggest is in flight. */
+export const PROFIT_COST_ACCOUNT_CHECKING_LABEL = "Checking";
+
+/** Client/server abort budget for account suggest (ms). */
+export const PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS = 2500;
+
+/** Min LLM/cache confidence to auto-select and persist. */
+export const PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN = 0.8;
+
 export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필수)";
 
 export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
@@ -35,6 +44,10 @@ export const PROFIT_COST_CONFIRM_PAYMENT_LABEL = "결제완료";
 export const PROFIT_COST_PAYMENT_TOGGLE_LABEL = "결제완료";
 
 export const PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL = "결제완료";
+
+export const PROFIT_COST_APPLIED_PERIOD_PREFIX = "적용 ";
+
+export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록 ";
 
 export const PROFIT_COST_CART_ARIA_LABEL = "구매 링크 열기";
 
@@ -95,6 +108,87 @@ export type ProfitCostEntry = {
   purchaseLink: string;
   paymentCompleted: boolean;
 };
+
+export function createProfitCostId(): string {
+  return `cost-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function isKnownProfitCostAccount(account: string): boolean {
+  const trimmed = account.trim();
+  for (const group of PROFIT_COST_ACCOUNT_GROUPS) {
+    if (group.items.includes(trimmed)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Flat list of allowed cost accounts (combo options, unchanged order by group). */
+export function listProfitCostAccounts(): string[] {
+  const out: string[] = [];
+  for (const group of PROFIT_COST_ACCOUNT_GROUPS) {
+    for (const item of group.items) {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+/** Cache / suggest key: trim + collapse whitespace. */
+export function normalizeProfitCostNameForSuggest(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+export type ProfitCostAccountSuggestResult = {
+  account: string | null;
+  confidence: number;
+  source: "cache" | "llm" | "none";
+};
+
+export function normalizeProfitCostEntry(
+  raw: Partial<ProfitCostEntry> | null | undefined,
+): ProfitCostEntry | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const spaceId = typeof raw.spaceId === "string" ? raw.spaceId.trim() : "";
+  const storeName =
+    typeof raw.storeName === "string" ? raw.storeName.trim() || "매장" : "매장";
+  const stampedAt =
+    typeof raw.stampedAt === "string" ? raw.stampedAt.trim() : "";
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const account = typeof raw.account === "string" ? raw.account.trim() : "";
+  const appliedPeriod =
+    typeof raw.appliedPeriod === "string" ? raw.appliedPeriod.trim() : "";
+  const purchaseLink =
+    typeof raw.purchaseLink === "string" ? raw.purchaseLink.trim() : "";
+  if (
+    !id ||
+    !spaceId ||
+    !stampedAt ||
+    !name ||
+    !account ||
+    !appliedPeriod ||
+    !/^(\d{4})-(\d{2})$/.test(appliedPeriod)
+  ) {
+    return null;
+  }
+  if (!isValidOptionalPurchaseLink(purchaseLink)) {
+    return null;
+  }
+  return {
+    id,
+    spaceId,
+    storeName,
+    stampedAt,
+    name,
+    account,
+    appliedPeriod,
+    purchaseLink: normalizePurchaseLink(purchaseLink) ?? "",
+    paymentCompleted: Boolean(raw.paymentCompleted),
+  };
+}
 
 /** Owner-owned stores eligible for 비용 등록 (손익관리 on). */
 export function listProfitCostStoreOptions(
