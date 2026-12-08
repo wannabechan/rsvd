@@ -11,7 +11,7 @@ import {
   formatProfitCostStamp,
   isValidOptionalPurchaseLink,
   labelForProfitCostPeriod,
-  formatProfitCostRegisterMeta,
+  formatProfitCostFormHeader,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   missingProfitCostRequiredFields,
@@ -30,7 +30,6 @@ import {
   PROFIT_COST_DELETE_CONFIRM_MESSAGE,
   PROFIT_COST_DELETE_LABEL,
   PROFIT_COST_EDIT_DONE_LABEL,
-  PROFIT_COST_EDIT_MODE_LABEL,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
@@ -980,23 +979,13 @@ export function ProfitManagementPage() {
             ref={formSectionRef}
             className="mt-4 flex scroll-mt-3 flex-col gap-3"
           >
-            <div className="flex items-baseline gap-3 text-sm text-rsvd-text">
-              <span className="min-w-0 flex-1 truncate text-left">
-                {draft.storeName}
-                {draft.editingId ? (
-                  <span className="text-rsvd-text-muted">
-                    {" "}
-                    - {PROFIT_COST_EDIT_MODE_LABEL}
-                  </span>
-                ) : null}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-right text-rsvd-text-muted tabular-nums">
-                {formatProfitCostRegisterMeta(
-                  draft.stampedAt,
-                  draft.authorNickname,
-                )}
-              </span>
-            </div>
+            <p className="truncate text-left text-sm text-rsvd-text tabular-nums">
+              {formatProfitCostFormHeader({
+                storeName: draft.storeName,
+                stampedAt: draft.stampedAt,
+                authorNickname: draft.authorNickname,
+              })}
+            </p>
 
             <label className="block">
               <span className="sr-only">{PROFIT_COST_NAME_PLACEHOLDER}</span>

@@ -224,6 +224,16 @@ export function formatProfitCostRegisterMeta(
   return `${PROFIT_COST_REGISTER_STAMP_PREFIX}${stamp} | ${PROFIT_COST_AUTHOR_PREFIX}${nick}`;
 }
 
+/** Form header: `{매장} - 등록 yymmdd hh:mm | 작성자 {닉네임}`. */
+export function formatProfitCostFormHeader(input: {
+  storeName: string;
+  stampedAt: string;
+  authorNickname: string;
+}): string {
+  const store = input.storeName.trim() || "매장";
+  return `${store} - ${formatProfitCostRegisterMeta(input.stampedAt, input.authorNickname)}`;
+}
+
 export function normalizeProfitCostEntry(
   raw: Partial<ProfitCostEntry> | null | undefined,
 ): ProfitCostEntry | null {
