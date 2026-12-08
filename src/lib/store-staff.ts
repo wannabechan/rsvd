@@ -4,7 +4,7 @@
 
 import { normalizePlatformUserGrade } from "@/domain/admin-user";
 import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
-import { normalizeEmail } from "@/domain/auth";
+import { avatarPublicPath, normalizeEmail } from "@/domain/auth";
 import {
   gradeChangeOnStaffAccept,
   isStoreStaffInviteExcludedGrade,
@@ -25,7 +25,6 @@ import {
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 import {
   findStoredUserProfile,
-  getProfileAvatarPublicUrl,
   getUserProfile,
 } from "@/lib/user-store";
 
@@ -94,8 +93,27 @@ export async function listActiveStoreStaffSpaceIds(
 export async function hasAnyActiveStoreStaffDesk(
   staffEmail: string,
 ): Promise<boolean> {
-  const ids = await listActiveStoreStaffSpaceIds(staffEmail);
-  return ids.length > 0;
+  const rows = await listStoreStaffForStaffEmail(staffEmail);
+  return rows.some((row) => row.status === "active");
+}
+
+/** Drop all memberships for spaces (owner demotion / purge). */
+export async function deleteStoreStaffForSpaceIds(
+  spaceIds: readonly string[],
+): Promise<number> {
+  const ids = new Set(
+    spaceIds.map((id) => id.trim()).filter((id) => Boolean(id)),
+  );
+  if (ids.size === 0 || !isRedisConfigured()) {
+    return 0;
+  }
+  const all = await readAll();
+  const next = all.filter((row) => !ids.has(row.spaceId));
+  const removed = all.length - next.length;
+  if (removed > 0) {
+    await writeAll(next);
+  }
+  return removed;
 }
 
 export async function findStoreStaffMembership(
@@ -191,7 +209,9 @@ export async function searchStoreStaffCandidate(input: {
     email,
   );
   const profile = storedProfile ?? (await getUserProfile(email));
-  const avatarUrl = await getProfileAvatarPublicUrl(email);
+  const avatarUrl = profile.hasAvatar
+    ? avatarPublicPath(email, profile.avatarVersion)
+    : "";
   return {
     ok: true,
     user: {
@@ -339,11 +359,12 @@ export async function enrichOwnerStaffList(
   const out: StoreStaffListItem[] = [];
   for (const row of rows) {
     const profile = await getUserProfile(row.staffEmail);
-    const avatarUrl = await getProfileAvatarPublicUrl(row.staffEmail);
     out.push({
       ...row,
       nickname: profile.nickname || row.staffEmail,
-      avatarUrl,
+      avatarUrl: profile.hasAvatar
+        ? avatarPublicPath(row.staffEmail, profile.avatarVersion)
+        : "",
     });
   }
   return out;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -435,7 +435,7 @@ function OwnerCalendarToggle({
   );
 }
 
-function ProfileMonthCalendar({
+const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
   monthStart,
   todayKey,
   reservedDateKeys,
@@ -563,4 +563,4 @@ function ProfileMonthCalendar({
       </div>
     </div>
   );
-}
+});

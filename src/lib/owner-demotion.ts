@@ -111,6 +111,12 @@ export async function applyOwnerDemotion(input: {
     // Belt-and-suspenders if inbox list missed a thread key.
     await purgeReservationChatsForSpace(space.id);
   }
+  try {
+    const { deleteStoreStaffForSpaceIds } = await import("@/lib/store-staff");
+    await deleteStoreStaffForSpaceIds(deactivated.map((space) => space.id));
+  } catch (error) {
+    console.error("owner demotion staff cleanup failed", error);
+  }
 
   await deleteSpaceCandidatesByMatchedEmail(email);
   await clearOwnerVerified(email);

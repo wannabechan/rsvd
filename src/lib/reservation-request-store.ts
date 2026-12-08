@@ -91,7 +91,10 @@ import {
   listLoyaltyIndexEventsFromRecord,
   LOYALTY_INDEX_BASE,
 } from "@/domain/loyalty-index";
-import type { AdminSpace } from "@/domain/admin-space";
+import {
+  isOwnerDemotionDeactivated,
+  type AdminSpace,
+} from "@/domain/admin-space";
 import type { SpaceRegularMember } from "@/domain/space";
 import {
   getCatalogSpaceById,
@@ -748,8 +751,8 @@ export async function listOwnerReservationRequests(
 }
 
 /**
- * Active comanager: store-side reservation threads for accepted staff spaces
- * only (read-only calendar / desk views).
+ * Active comanager: calendar-safe holds for accepted staff spaces only.
+ * Omits chat messages and guest phone; skips demotion-deactivated stores.
  */
 export async function listStaffManagedReservationRequests(
   staffEmail: string,
@@ -762,22 +765,31 @@ export async function listStaffManagedReservationRequests(
   await ensureReservationRequestBackfills();
   const spaces = await listCatalogSpaces();
   const ownerEmails = new Set<string>();
+  const liveManagedIds = new Set<string>();
   for (const space of spaces) {
-    if (!spaceIds.has(space.id)) {
+    if (!spaceIds.has(space.id) || isOwnerDemotionDeactivated(space)) {
       continue;
     }
+    liveManagedIds.add(space.id);
     const owner = normalizeEmail(space.adminEmail);
     if (owner) {
       ownerEmails.add(owner);
     }
   }
+  if (liveManagedIds.size === 0) {
+    return [];
+  }
   const byId = new Map<string, ReservationRequestRecord>();
   for (const owner of ownerEmails) {
-    const records = await listOwnerReservationRequests(owner);
+    const records = await listInboxRecords(owner);
     for (const record of records) {
-      if (spaceIds.has(record.spaceId)) {
-        byId.set(record.id, record);
+      if (!liveManagedIds.has(record.spaceId)) {
+        continue;
       }
+      if (normalizeEmail(record.guestEmail) === owner) {
+        continue;
+      }
+      byId.set(record.id, presentReservationRequestForStaffCalendar(record));
     }
   }
   return [...byId.values()].sort((a, b) => {
@@ -923,6 +935,21 @@ export function presentReservationRequestForViewer(
     thread: {
       ...record.thread,
       messages: filtered,
+    },
+  };
+}
+
+/** Staff calendar payload: slot fields only — no chat history or phone. */
+export function presentReservationRequestForStaffCalendar(
+  record: ReservationRequestRecord,
+): ReservationRequestRecord {
+  return {
+    ...record,
+    thread: {
+      ...record.thread,
+      messages: [],
+      contactPhone: "",
+      contactConfirmed: false,
     },
   };
 }

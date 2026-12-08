@@ -900,19 +900,23 @@ export async function listCatalogSpacesByAdminEmail(
 }
 
 /**
- * True when the user owns or actively staffs any store with
+ * True when the user owns or actively staffs any live store with
  * admin 손익관리 enabled (profile header profit symbol).
+ * Demotion-deactivated stores do not count.
  */
 export async function userHasProfitManagementAccess(
   email: string,
+  options?: { activeStaffSpaceIds?: readonly string[] },
 ): Promise<boolean> {
   const normalized = normalizeEmail(email);
   if (!normalized) {
     return false;
   }
   const spaces = await listCatalogSpaces();
-  const profitSpaces = spaces.filter((space) =>
-    Boolean(space.profitManagementEnabled),
+  const profitSpaces = spaces.filter(
+    (space) =>
+      Boolean(space.profitManagementEnabled) &&
+      !isOwnerDemotionDeactivated(space),
   );
   if (profitSpaces.length === 0) {
     return false;
@@ -924,10 +928,13 @@ export async function userHasProfitManagementAccess(
   ) {
     return true;
   }
-  const { listActiveStoreStaffSpaceIds } = await import("@/lib/store-staff");
-  const staffSpaceIds = new Set(
-    await listActiveStoreStaffSpaceIds(normalized),
-  );
+  let staffSpaceIds: Set<string>;
+  if (options?.activeStaffSpaceIds) {
+    staffSpaceIds = new Set(options.activeStaffSpaceIds);
+  } else {
+    const { listActiveStoreStaffSpaceIds } = await import("@/lib/store-staff");
+    staffSpaceIds = new Set(await listActiveStoreStaffSpaceIds(normalized));
+  }
   if (staffSpaceIds.size === 0) {
     return false;
   }
@@ -1246,10 +1253,14 @@ export async function updateCatalogSpaceProfitManagement(
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
-  const next = syncAdminSpaceStats({
+  const nextEnabled = Boolean(profitManagementEnabled);
+  if (Boolean(current.profitManagementEnabled) === nextEnabled) {
+    return { ok: true, space: current };
+  }
+  const next = {
     ...current,
-    profitManagementEnabled,
-  });
+    profitManagementEnabled: nextEnabled,
+  };
   const updated = [...spaces];
   updated[index] = next;
   await redis.set(SPACES_KEY, updated);
@@ -1904,6 +1915,12 @@ export async function purgeExpiredDeactivatedSpaces(
   }
   if (purgedIds.length > 0) {
     await redis.set(SPACES_KEY, keep);
+    try {
+      const { deleteStoreStaffForSpaceIds } = await import("@/lib/store-staff");
+      await deleteStoreStaffForSpaceIds(purgedIds);
+    } catch (error) {
+      console.error("purge deactivated spaces staff cleanup failed", error);
+    }
   }
   return { purgedIds };
 }
