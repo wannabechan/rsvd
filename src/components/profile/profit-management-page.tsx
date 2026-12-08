@@ -8,11 +8,29 @@ import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-con
 import type { AdminSpace } from "@/domain/admin-space";
 import {
   listProfitCostStoreOptions,
+  PROFIT_COST_ADD_ARIA_LABEL,
   PROFIT_COST_REGISTER_TITLE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
+
+/** Same plus glyph as owner-home thumbnail +; tone follows page title text. */
+function ProfitCostAddIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-[2.375rem] w-[2.375rem]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      strokeLinecap="round"
+    >
+      <path d="M12 5.5v13M5.5 12h13" />
+    </svg>
+  );
+}
 
 /** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {
@@ -112,16 +130,27 @@ export function ProfitManagementPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
-        <h2 className="mt-[3px] text-sm font-medium text-rsvd-text">
-          {PROFIT_COST_REGISTER_TITLE}
-        </h2>
+        <div className="flex items-center gap-3">
+          <h2 className="mt-[3px] min-w-0 flex-1 text-sm font-medium text-rsvd-text">
+            {PROFIT_COST_REGISTER_TITLE}
+          </h2>
+          {selectedSpaceId ? (
+            <button
+              type="button"
+              aria-label={PROFIT_COST_ADD_ARIA_LABEL}
+              className="inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center text-rsvd-text"
+            >
+              <ProfitCostAddIcon />
+            </button>
+          ) : null}
+        </div>
         {error ? (
           <p className="mt-[17px] text-sm text-rsvd-danger" role="alert">
             {error}
           </p>
         ) : (
           <div
-            className="mt-[17px] -mx-4 overflow-x-auto px-4"
+            className="mt-[17px] -mx-4 overflow-x-auto px-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
             role="listbox"
             aria-label="비용 관리 매장"
             aria-orientation="horizontal"
@@ -159,6 +188,12 @@ export function ProfitManagementPage() {
             )}
           </div>
         )}
+        <div className="mt-[17px] -mx-4">
+          <hr
+            className="m-0 w-full border-0 border-t border-rsvd-border"
+            aria-hidden="true"
+          />
+        </div>
       </div>
     </div>
   );

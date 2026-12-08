@@ -3,7 +3,10 @@
  * Keep free of React/Next/DOM.
  */
 
-export const PROFIT_COST_REGISTER_TITLE = "비용 등록";
+export const PROFIT_COST_REGISTER_TITLE =
+  "비용을 등록하고 손익을 관리하세요.";
+
+export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
 
