@@ -1,18 +1,33 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
+import type { AdminSpace } from "@/domain/admin-space";
+import {
+  listProfitCostStoreOptions,
+  PROFIT_COST_REGISTER_TITLE,
+  PROFIT_COST_STORES_EMPTY_MESSAGE,
+  type ProfitCostStoreOption,
+} from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 
-/** Empty 손익관리 desk — owner/staff of profit-enabled stores. */
+/** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {
   const router = useRouter();
   const { isReady, isLoggedIn, user } = useAuth();
   const canAccess = Boolean(user?.hasProfitManagement);
-  useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && canAccess));
+  const isOwnerDesk = Boolean(user?.ownerVerified);
+  const [loadingStores, setLoadingStores] = useState(false);
+  const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEndChromeBodyNavWhen(
+    Boolean(isReady && isLoggedIn && canAccess && (!isOwnerDesk || !loadingStores)),
+  );
 
   useEffect(() => {
     if (!isReady) {
@@ -27,6 +42,52 @@ export function ProfitManagementPage() {
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, router]);
 
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
+      return;
+    }
+    let cancelled = false;
+    async function load() {
+      setLoadingStores(true);
+      setError(null);
+      try {
+        const response = await fetch("/api/owner/spaces", {
+          credentials: "same-origin",
+        });
+        const data = (await response.json()) as {
+          ok: boolean;
+          spaces?: AdminSpace[];
+          error?: string;
+        };
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok || !data.ok || !data.spaces) {
+          setError(data.error ?? "매장 정보를 불러오지 못했습니다.");
+          setStores([]);
+          setLoadingStores(false);
+          return;
+        }
+        const next = listProfitCostStoreOptions(data.spaces);
+        setStores(next);
+        setSelectedSpaceId((current) =>
+          current && next.some((row) => row.id === current) ? current : null,
+        );
+        setLoadingStores(false);
+      } catch {
+        if (!cancelled) {
+          setError("매장 정보를 불러오지 못했습니다.");
+          setStores([]);
+          setLoadingStores(false);
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
+
   if (!isReady || !isLoggedIn || !canAccess) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -35,5 +96,70 @@ export function ProfitManagementPage() {
     );
   }
 
-  return <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface" />;
+  // Staff (or profit access without owner verify): empty shell for now.
+  if (!isOwnerDesk) {
+    return <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface" />;
+  }
+
+  if (loadingStores) {
+    return (
+      <div className="flex flex-1 flex-col bg-rsvd-surface">
+        <ChromeBodyLoadingMessage />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
+      <div className="px-4 pb-24 pt-4">
+        <h2 className="mt-[3px] text-sm font-medium text-rsvd-text">
+          {PROFIT_COST_REGISTER_TITLE}
+        </h2>
+        {error ? (
+          <p className="mt-[17px] text-sm text-rsvd-danger" role="alert">
+            {error}
+          </p>
+        ) : (
+          <div
+            className="mt-[17px] -mx-4 overflow-x-auto px-4"
+            role="listbox"
+            aria-label="비용 관리 매장"
+            aria-orientation="horizontal"
+          >
+            {stores.length === 0 ? (
+              <p className="whitespace-nowrap text-sm text-rsvd-text-muted">
+                {PROFIT_COST_STORES_EMPTY_MESSAGE}
+              </p>
+            ) : (
+              <div className="flex w-max flex-nowrap items-center gap-2">
+                {stores.map((store) => {
+                  const selected = store.id === selectedSpaceId;
+                  return (
+                    <button
+                      key={store.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setSelectedSpaceId((current) =>
+                          current === store.id ? null : store.id,
+                        );
+                      }}
+                      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
+                        selected
+                          ? "border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                          : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
+                      }`}
+                    >
+                      {store.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
