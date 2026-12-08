@@ -38,16 +38,16 @@ import { routes } from "@/lib/routes";
 const INPUT_CLASS =
   "auth-input box-border w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text placeholder:text-rsvd-text-muted";
 
-/** Filled ▼ at 150% of the original text chevron (~1em). */
+/** Filled ▼ — half the previous 1.5em size. */
 function ProfitCostComboChevron() {
   return (
     <span
       aria-hidden="true"
-      className="relative inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
+      className="relative inline-flex h-[0.75em] w-[0.75em] shrink-0 items-center justify-center"
     >
       <svg
         viewBox="0 0 12 8"
-        className="absolute h-[1.5em] w-[1.5em] text-rsvd-text-muted"
+        className="absolute h-[0.75em] w-[0.75em] text-rsvd-text-muted"
       >
         <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
       </svg>
