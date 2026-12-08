@@ -64,6 +64,7 @@ import {
   PROFIT_COST_REQUEST_PAYMENT_LABEL,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_RESULT_EMPTY_MESSAGE,
   PROFIT_COST_TAX_OPTIONS,
   PROFIT_COST_TAX_PLACEHOLDER,
   PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS,
@@ -1929,7 +1930,7 @@ export function ProfitManagementPage() {
         ) : null}
 
         <div
-          className={`-mx-4 bg-gradient-to-b from-rsvd-bg to-transparent ${
+          className={`-mx-4 min-h-32 bg-gradient-to-b from-rsvd-bg to-transparent ${
             formOpen ? "mt-5" : "mt-4"
           }`}
         >
@@ -1937,7 +1938,15 @@ export function ProfitManagementPage() {
             className="m-0 w-full border-0 border-t border-rsvd-border"
             aria-hidden="true"
           />
-          {visibleEntries.length > 0 ? (
+          {visibleEntries.length === 0 ? (
+            <p
+              className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
+              role="status"
+              aria-live="polite"
+            >
+              {PROFIT_RESULT_EMPTY_MESSAGE}
+            </p>
+          ) : (
             <ul
               className="mt-4 flex flex-col gap-3 px-4"
               aria-label="저장된 비용"
@@ -2057,7 +2066,7 @@ export function ProfitManagementPage() {
                 </li>
               ))}
             </ul>
-          ) : null}
+          )}
         </div>
       </div>
 

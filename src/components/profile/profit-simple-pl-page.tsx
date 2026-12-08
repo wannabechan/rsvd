@@ -18,6 +18,7 @@ import {
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
   PROFIT_COST_LIST_FILTER_BASIS_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_RESULT_EMPTY_MESSAGE,
   PROFIT_SIMPLE_PL_TITLE,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
@@ -323,11 +324,18 @@ export function ProfitSimplePlPage() {
           </div>
         </div>
 
-        <div className="-mx-4 mt-4 bg-gradient-to-b from-rsvd-bg to-transparent">
+        <div className="-mx-4 mt-4 min-h-32 bg-gradient-to-b from-rsvd-bg to-transparent">
           <hr
             className="m-0 w-full border-0 border-t border-rsvd-border"
             aria-hidden="true"
           />
+          <p
+            className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
+            role="status"
+            aria-live="polite"
+          >
+            {PROFIT_RESULT_EMPTY_MESSAGE}
+          </p>
         </div>
       </div>
     </div>

@@ -20,6 +20,9 @@ export const PROFIT_COST_SELECT_STORE_MESSAGE = "비용 등록 매장을 선택�
 
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
 
+/** Empty filtered result region (cost desk / simple P&L). */
+export const PROFIT_RESULT_EMPTY_MESSAGE = "표시할 항목이 없습니다.";
+
 export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록 ";
 
 export const PROFIT_COST_AUTHOR_PREFIX = "작성자 ";
