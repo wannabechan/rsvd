@@ -350,7 +350,7 @@ export function OwnerHome() {
   }, [isReady, isLoggedIn, user?.email, user?.ownerVerified]);
 
   if (!isReady || loading) {
-    return <ChromeBodyLoadingMessage className="px-0 pt-6" />;
+    return <ChromeBodyLoadingMessage className="px-0 pt-4" />;
   }
 
   const view = views[Math.min(selectedIndex, views.length - 1)] ?? null;

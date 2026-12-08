@@ -12,7 +12,7 @@ export default function AdminSpaceExceptionNewPage({
   params,
 }: NewExceptionPageProps) {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <NewExceptionContent params={params} />
     </Suspense>
   );

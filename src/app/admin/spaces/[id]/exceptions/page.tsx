@@ -10,7 +10,7 @@ type ExceptionsPageProps = {
 
 export default function AdminSpaceExceptionsPage({ params }: ExceptionsPageProps) {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <ExceptionsContent params={params} />
     </Suspense>
   );

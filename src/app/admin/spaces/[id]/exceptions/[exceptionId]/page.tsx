@@ -12,7 +12,7 @@ export default function AdminSpaceExceptionEditPage({
   params,
 }: EditExceptionPageProps) {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <EditExceptionContent params={params} />
     </Suspense>
   );

@@ -8,7 +8,7 @@ import { purgeReservationChatsForSpace } from "@/lib/reservation-request-store";
 
 export default function AdminSpacesPage() {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <AdminSpacesContent />
     </Suspense>
   );

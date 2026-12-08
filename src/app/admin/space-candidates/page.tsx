@@ -7,7 +7,7 @@ import { listSpaceCandidates } from "@/lib/admin-space-candidates";
 
 export default function AdminSpaceCandidatesPage() {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <AdminSpaceCandidatesContent />
     </Suspense>
   );

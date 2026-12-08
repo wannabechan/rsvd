@@ -9,7 +9,7 @@ export default function ProfileCalendarRoute() {
   return (
     <Suspense
       fallback={
-        <ChromeBodyLoadingMessage className="bg-rsvd-surface px-4 py-10" />
+        <ChromeBodyLoadingMessage className="bg-rsvd-surface px-4 pt-4" />
       }
     >
       <ProfileCalendarRouteContent />

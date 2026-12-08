@@ -18,7 +18,7 @@ export function ProfileBlankPage() {
 
   if (!isReady || !isLoggedIn) {
     return (
-      <ChromeBodyLoadingMessage className="flex flex-1 flex-col px-4 py-10" />
+      <ChromeBodyLoadingMessage className="flex flex-1 flex-col px-4 pt-4" />
     );
   }
 

@@ -10,7 +10,7 @@ type EditPageProps = {
 
 export default function AdminSpaceEditPage({ params }: EditPageProps) {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <EditContent params={params} />
     </Suspense>
   );

@@ -10,7 +10,7 @@ type HoursPageProps = {
 
 export default function AdminSpaceHoursPage({ params }: HoursPageProps) {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <HoursContent params={params} />
     </Suspense>
   );

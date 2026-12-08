@@ -112,7 +112,7 @@ export function ProfileBookmarkPage({
   if (!isReady || !isLoggedIn || records === null || ranks === null) {
     return (
       <ChromeBodyLoadingMessage
-        className={embedded ? "px-0 py-6" : "px-4 py-10"}
+        className={embedded ? "px-0 pt-4" : "px-4 pt-4"}
       />
     );
   }

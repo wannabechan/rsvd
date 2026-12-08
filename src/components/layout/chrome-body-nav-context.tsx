@@ -184,7 +184,7 @@ export function ChromeBodyNavOverlay() {
   if (adminTransition) {
     return (
       <div className="fixed inset-0 z-[200] bg-rsvd-bg">
-        <ChromeBodyLoadingMessage className="flex min-h-dvh items-center justify-center px-6" />
+        <ChromeBodyLoadingMessage className="px-6 pt-4" />
       </div>
     );
   }

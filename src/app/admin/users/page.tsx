@@ -6,7 +6,7 @@ import { listCatalogUsers } from "@/lib/admin-catalog";
 
 export default function AdminUsersPage() {
   return (
-    <Suspense fallback={<ChromeBodyLoadingMessage className="" />}>
+    <Suspense fallback={<ChromeBodyLoadingMessage />}>
       <AdminUsersContent />
     </Suspense>
   );
