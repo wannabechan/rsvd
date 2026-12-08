@@ -15,16 +15,16 @@ import {
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 
-/** Same plus glyph as owner-home thumbnail +; tone follows page title text. */
+/** Same plus glyph as owner-home thumbnail +; sized to title line height. */
 function ProfitCostAddIcon() {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="h-[2.375rem] w-[2.375rem]"
+      className="h-5 w-5"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1"
+      strokeWidth="1.25"
       strokeLinecap="round"
     >
       <path d="M12 5.5v13M5.5 12h13" />
@@ -130,15 +130,15 @@ export function ProfitManagementPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
-        <div className="flex items-center gap-3">
-          <h2 className="mt-[3px] min-w-0 flex-1 text-sm font-medium text-rsvd-text">
+        <div className="flex min-h-5 items-center gap-2">
+          <h2 className="min-w-0 flex-1 text-sm font-medium leading-5 text-rsvd-text">
             {PROFIT_COST_REGISTER_TITLE}
           </h2>
           {selectedSpaceId ? (
             <button
               type="button"
               aria-label={PROFIT_COST_ADD_ARIA_LABEL}
-              className="inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center text-rsvd-text"
+              className="rsvd-status-blink inline-flex h-5 w-5 shrink-0 items-center justify-center text-rsvd-text"
             >
               <ProfitCostAddIcon />
             </button>
