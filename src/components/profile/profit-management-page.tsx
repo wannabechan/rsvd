@@ -14,6 +14,7 @@ import {
   PROFIT_COST_ACCOUNT_GROUPS,
   PROFIT_COST_ACCOUNT_PLACEHOLDER,
   PROFIT_COST_ADD_ARIA_LABEL,
+  PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
   PROFIT_COST_CONFIRM_PAYMENT_LABEL,
   PROFIT_COST_LINK_INVALID_MESSAGE,
@@ -28,8 +29,26 @@ import {
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 
+/** Match iOS 16px inputs; keep button/combo the same box as text fields. */
 const INPUT_CLASS =
-  "auth-input w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted";
+  "auth-input box-border w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text placeholder:text-rsvd-text-muted";
+
+/** Filled ▼ at 300% of the previous text chevron (~1em → 3em). */
+function ProfitCostComboChevron() {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
+    >
+      <svg
+        viewBox="0 0 12 8"
+        className="absolute h-[3em] w-[3em] text-rsvd-text-muted"
+      >
+        <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
+      </svg>
+    </span>
+  );
+}
 
 const CANCEL_BTN_CLASS =
   "inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg";
@@ -215,6 +234,13 @@ export function ProfitManagementPage() {
     setDraft(emptyDraft(selectedStore.name));
   }
 
+  function closeCostForm() {
+    setFormOpen(false);
+    setDraft(null);
+    setFormError(null);
+    setAccountOpen(false);
+  }
+
   function selectStore(spaceId: string) {
     setSelectedSpaceId((current) => {
       const next = current === spaceId ? null : spaceId;
@@ -385,9 +411,9 @@ export function ProfitManagementPage() {
         {formOpen && draft ? (
           <div className="mt-4 flex flex-col gap-3">
             <p className="text-sm text-rsvd-text">
-              <span className="tabular-nums">{draft.stampedAt}</span>
-              <span className="text-rsvd-text-muted"> | </span>
               <span>{draft.storeName}</span>
+              <span className="text-rsvd-text-muted"> - </span>
+              <span className="tabular-nums">{draft.stampedAt}</span>
             </p>
 
             <label className="block">
@@ -424,9 +450,7 @@ export function ProfitManagementPage() {
                 <span className="min-w-0 truncate">
                   {draft.account || PROFIT_COST_ACCOUNT_PLACEHOLDER}
                 </span>
-                <span aria-hidden="true" className="text-rsvd-text-muted">
-                  ▾
-                </span>
+                <ProfitCostComboChevron />
               </button>
               {accountOpen ? (
                 <ul
@@ -502,13 +526,25 @@ export function ProfitManagementPage() {
               </p>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-2">
+            <hr
+              className="m-0 -mx-4 w-[calc(100%+2rem)] border-0 border-t border-rsvd-border"
+              aria-hidden="true"
+            />
+
+            <div className="grid grid-cols-10 gap-2">
+              <button
+                type="button"
+                onClick={closeCostForm}
+                className={`${CANCEL_BTN_CLASS} col-span-2`}
+              >
+                {PROFIT_COST_CANCEL_LABEL}
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   submitDraft(false);
                 }}
-                className={CANCEL_BTN_CLASS}
+                className={`${CANCEL_BTN_CLASS} col-span-4`}
               >
                 {PROFIT_COST_REQUEST_PAYMENT_LABEL}
               </button>
@@ -517,7 +553,7 @@ export function ProfitManagementPage() {
                 onClick={() => {
                   submitDraft(true);
                 }}
-                className={CONFIRM_BTN_CLASS}
+                className={`${CONFIRM_BTN_CLASS} col-span-4`}
               >
                 {PROFIT_COST_CONFIRM_PAYMENT_LABEL}
               </button>

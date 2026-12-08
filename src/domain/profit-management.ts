@@ -18,9 +18,11 @@ export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
 
 export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
 
-export const PROFIT_COST_CONFIRM_PAYMENT_LABEL = "결제 확정";
+export const PROFIT_COST_CANCEL_LABEL = "취소";
 
-export const PROFIT_COST_REQUEST_PAYMENT_LABEL = "결제 요청";
+export const PROFIT_COST_REQUEST_PAYMENT_LABEL = "결제요청";
+
+export const PROFIT_COST_CONFIRM_PAYMENT_LABEL = "결제완료";
 
 export const PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL = "결제완료";
 
