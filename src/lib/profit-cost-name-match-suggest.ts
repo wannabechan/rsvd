@@ -16,7 +16,6 @@ import {
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const CACHE_KEY_PREFIX = "rsvd:profit:name-match:v1:";
-const CACHE_DISTINCT = "__distinct__";
 
 function cacheKey(ownerEmail: string, normalizedName: string): string {
   return `${CACHE_KEY_PREFIX}${normalizeEmail(ownerEmail)}:${normalizedName}`;
@@ -28,8 +27,31 @@ function resolveModel(): string {
 }
 
 type CachePayload = {
-  matchedName: string | null;
+  /** Confirmed same-vendor canonical name (stripped). */
+  matchedName?: string | null;
+  /** Stripped names the owner said are a different vendor. */
+  distinctFrom?: string[];
 };
+
+function normalizeDistinctFrom(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string") {
+      continue;
+    }
+    const key = normalizeProfitCostNameForStorage(item);
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
 
 async function readCache(
   ownerEmail: string,
@@ -45,18 +67,34 @@ async function readCache(
     return null;
   }
   if (typeof raw === "string") {
-    if (raw === CACHE_DISTINCT) {
-      return { matchedName: null };
-    }
     const name = raw.trim();
-    return name ? { matchedName: name } : { matchedName: null };
+    if (!name || name === "__distinct__") {
+      return { matchedName: null, distinctFrom: [] };
+    }
+    return { matchedName: name, distinctFrom: [] };
   }
-  if (typeof raw === "object" && raw !== null && "matchedName" in raw) {
-    const name =
-      typeof raw.matchedName === "string" ? raw.matchedName.trim() : "";
-    return { matchedName: name || null };
+  if (typeof raw !== "object" || raw === null) {
+    return null;
   }
-  return null;
+  const matched =
+    typeof raw.matchedName === "string"
+      ? normalizeProfitCostNameForStorage(raw.matchedName)
+      : null;
+  return {
+    matchedName: matched || null,
+    distinctFrom: normalizeDistinctFrom(raw.distinctFrom),
+  };
+}
+
+async function writeCache(
+  ownerEmail: string,
+  normalizedName: string,
+  payload: CachePayload,
+): Promise<void> {
+  if (!isRedisConfigured() || !normalizedName) {
+    return;
+  }
+  await getRedis().set(cacheKey(ownerEmail, normalizedName), payload);
 }
 
 export async function rememberProfitCostNameMatch(
@@ -64,17 +102,19 @@ export async function rememberProfitCostNameMatch(
   costName: string,
   matchedName: string,
 ): Promise<void> {
-  if (!isRedisConfigured()) {
-    return;
-  }
   const normalized = normalizeProfitCostNameForSuggest(costName);
   const matched = normalizeProfitCostNameForStorage(matchedName);
   if (!normalized || !matched || normalized === matched) {
     return;
   }
-  await getRedis().set(cacheKey(ownerEmail, normalized), {
+  const previous = (await readCache(ownerEmail, normalized)) ?? {};
+  const distinctFrom = (previous.distinctFrom ?? []).filter(
+    (row) => row !== matched,
+  );
+  await writeCache(ownerEmail, normalized, {
     matchedName: matched,
-  } satisfies CachePayload);
+    distinctFrom,
+  });
 }
 
 export async function rememberProfitCostNameDistinct(
@@ -82,19 +122,23 @@ export async function rememberProfitCostNameDistinct(
   costName: string,
   comparedName: string,
 ): Promise<void> {
-  if (!isRedisConfigured()) {
-    return;
-  }
   const normalized = normalizeProfitCostNameForSuggest(costName);
   const compared = normalizeProfitCostNameForStorage(comparedName);
   if (!normalized || !compared || normalized === compared) {
     return;
   }
-  // Cache under the typed name so the same pair is not re-prompted.
-  await getRedis().set(cacheKey(ownerEmail, normalized), {
-    matchedName: null,
-  } satisfies CachePayload);
-  void compared;
+  const previous = (await readCache(ownerEmail, normalized)) ?? {};
+  const distinctFrom = normalizeDistinctFrom([
+    ...(previous.distinctFrom ?? []),
+    compared,
+  ]);
+  await writeCache(ownerEmail, normalized, {
+    matchedName:
+      previous.matchedName && previous.matchedName !== compared
+        ? previous.matchedName
+        : null,
+    distinctFrom,
+  });
 }
 
 type LlmMatchJson = {
@@ -118,6 +162,7 @@ async function suggestWithOpenAi(
     "confidence is 0 to 1.",
     "matchedName must be copied exactly from the existing names list, or null.",
     "Treat spelling variants, missing spaces, abbreviations, and minor typos of the same vendor as a match.",
+    "For short Korean names, 1–2 character substitutions that keep the same stem (e.g. 항제스산 vs 황제수산) are usually the same vendor — prefer a match with confidence >= 0.85.",
     "If it is clearly a different vendor, or you are unsure, set matchedName to null and confidence below 0.5.",
     "Never invent a name outside the existing list.",
   ].join(" ");
@@ -184,7 +229,8 @@ async function suggestWithOpenAi(
 
 /**
  * Exact existing name → no match prompt.
- * Cache (same / distinct) → return immediately.
+ * Cache same-vendor hit → return immediately.
+ * Skip only names previously marked distinct for this typed name.
  * Else local character similarity, then LLM within timeout.
  */
 export async function suggestProfitCostNameMatch(
@@ -218,15 +264,13 @@ export async function suggestProfitCostNameMatch(
   }
 
   const cached = await readCache(ownerEmail, normalized);
-  if (cached) {
-    if (!cached.matchedName) {
-      return { matchedName: null, confidence: 1, source: "cache" };
-    }
+  const distinctFrom = new Set(cached?.distinctFrom ?? []);
+  if (cached?.matchedName) {
     const cachedKey = normalizeProfitCostNameForStorage(cached.matchedName);
     const stillExists = unique.find(
       (row) => normalizeProfitCostNameForStorage(row) === cachedKey,
     );
-    if (stillExists) {
+    if (stillExists && !distinctFrom.has(cachedKey)) {
       return {
         matchedName: stillExists,
         confidence: 1,
@@ -235,9 +279,16 @@ export async function suggestProfitCostNameMatch(
     }
   }
 
+  const candidates = unique.filter(
+    (row) => !distinctFrom.has(normalizeProfitCostNameForStorage(row)),
+  );
+  if (candidates.length === 0) {
+    return { matchedName: null, confidence: 1, source: "cache" };
+  }
+
   const local = pickBestSimilarProfitCostName(
     normalized,
-    unique,
+    candidates,
     PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN,
   );
   if (local) {
@@ -255,7 +306,11 @@ export async function suggestProfitCostNameMatch(
   }, PROFIT_COST_NAME_MATCH_SUGGEST_TIMEOUT_MS);
 
   try {
-    const llm = await suggestWithOpenAi(normalized, unique, controller.signal);
+    const llm = await suggestWithOpenAi(
+      normalized,
+      candidates,
+      controller.signal,
+    );
     if (
       llm.matchedName &&
       llm.confidence >= PROFIT_COST_NAME_MATCH_SUGGEST_CONFIDENCE_MIN

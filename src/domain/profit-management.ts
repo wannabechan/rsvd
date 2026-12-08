@@ -27,8 +27,8 @@ export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류 (필수)";
 /** Shown on account/tax combo triggers while suggest is in flight. */
 export const PROFIT_COST_ACCOUNT_CHECKING_LABEL = "Checking";
 
-/** Client/server abort budget for account / tax suggest (ms). */
-export const PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS = 2500;
+/** Client/server abort budget for account / tax / name-match suggest (ms). */
+export const PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS = 4000;
 
 /** Min LLM/cache confidence to auto-select and persist. */
 export const PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN = 0.8;
@@ -47,6 +47,12 @@ export const PROFIT_COST_NAME_MATCH_SUGGEST_CONFIDENCE_MIN =
 
 /** Local character-similarity floor before treating names as the same vendor. */
 export const PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN = 0.8;
+
+/**
+ * Short Hangul vendor names: allow up to this many edits when lengths are close.
+ * Ratio-only (≥0.8) misses 4글자 중 2글자 오탈자 (e.g. 항제스산 ↔ 황제수산 = 0.5).
+ */
+export const PROFIT_COST_NAME_MATCH_LOCAL_MAX_EDIT_DISTANCE = 2;
 
 export const PROFIT_COST_NAME_MATCH_DISTINCT_LABEL = "별도 업체가 맞습니다";
 
@@ -228,7 +234,7 @@ export function profitCostNameEditDistance(a: string, b: string): number {
 
 /**
  * Character similarity 0–1 after whitespace strip.
- * Exact match → 1; containment of a short vendor stem boosts score.
+ * Exact match → 1; short near-misses and containment boost the score.
  */
 export function profitCostNameSimilarity(a: string, b: string): number {
   const left = normalizeProfitCostNameForStorage(a);
@@ -240,12 +246,22 @@ export function profitCostNameSimilarity(a: string, b: string): number {
     return 1;
   }
   const maxLen = Math.max(left.length, right.length);
+  const minLen = Math.min(left.length, right.length);
   const distance = profitCostNameEditDistance(left, right);
   let score = 1 - distance / maxLen;
   const shorter = left.length <= right.length ? left : right;
   const longer = left.length <= right.length ? right : left;
   if (shorter.length >= 2 && longer.includes(shorter)) {
     score = Math.max(score, 0.85);
+  }
+  // Short Korean vendor stems: 1–2 edits with similar length → likely same.
+  if (
+    minLen >= 3 &&
+    Math.abs(left.length - right.length) <= 1 &&
+    distance > 0 &&
+    distance <= PROFIT_COST_NAME_MATCH_LOCAL_MAX_EDIT_DISTANCE
+  ) {
+    score = Math.max(score, PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN);
   }
   return Math.max(0, Math.min(1, score));
 }
