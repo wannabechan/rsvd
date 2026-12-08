@@ -44,7 +44,7 @@ async function writeSpace(
 export async function listProfitCostsForSpace(
   spaceId: string,
 ): Promise<ProfitCostEntry[]> {
-  return readSpace(spaceId);
+  return sortProfitCostEntriesByRegisteredAtDesc(await readSpace(spaceId));
 }
 
 /**

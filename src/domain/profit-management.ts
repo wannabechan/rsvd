@@ -30,9 +30,7 @@ export const PROFIT_COST_NOT_OWN_ENTRY_MESSAGE =
 /** How long to flash {@link PROFIT_COST_NOT_OWN_ENTRY_MESSAGE}. */
 export const PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS = 2000;
 
-export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록 ";
-
-export const PROFIT_COST_AUTHOR_PREFIX = "작성자 ";
+export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록일시 ";
 
 export const PROFIT_COST_NAME_PLACEHOLDER = "결제 업체 이름 등록 (필수)";
 
@@ -171,9 +169,9 @@ export function matchesOwnerEmailConfirmation(
   );
 }
 
-export const PROFIT_COST_APPLIED_PERIOD_PREFIX = "적용연월 ";
+export const PROFIT_COST_APPLIED_PERIOD_PREFIX = "적용 ";
 
-export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록연월 ";
+export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록 ";
 
 export const PROFIT_COST_CART_ARIA_LABEL = "구매 링크 열기";
 
@@ -531,23 +529,24 @@ export function formatProfitCostAmountDisplay(raw: string | number): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-export function formatProfitCostRegisterMeta(
-  stampedAt: string,
-  authorNickname: string,
-): string {
-  const stamp = stampedAt.trim();
-  const nick = authorNickname.trim() || "회원";
-  return `${PROFIT_COST_REGISTER_STAMP_PREFIX}${stamp} | ${PROFIT_COST_AUTHOR_PREFIX}${nick}`;
+/** Registration stamp `yymmdd hh:mm` → `yy/mm/dd hh:mm`. */
+export function formatProfitCostRegisteredDateTime(stampedAt: string): string {
+  const match = /^(\d{2})(\d{2})(\d{2})\s+(\d{2}:\d{2})$/.exec(
+    stampedAt.trim(),
+  );
+  if (!match) {
+    return stampedAt.trim();
+  }
+  return `${match[1]}/${match[2]}/${match[3]} ${match[4]}`;
 }
 
-/** Form header: `{매장} - 등록 yymmdd hh:mm | 작성자 {닉네임}`. */
+/** Form header: `{매장명칭} - 등록일시 yy/mm/dd hh:mm`. */
 export function formatProfitCostFormHeader(input: {
   storeName: string;
   stampedAt: string;
-  authorNickname: string;
 }): string {
   const store = input.storeName.trim() || "매장";
-  return `${store} - ${formatProfitCostRegisterMeta(input.stampedAt, input.authorNickname)}`;
+  return `${store} - ${PROFIT_COST_REGISTER_STAMP_PREFIX}${formatProfitCostRegisteredDateTime(input.stampedAt)}`;
 }
 
 /** Newest first by initial `stampedAt` (`yymmdd hh:mm`); id as tie-break. */
@@ -673,17 +672,22 @@ export function formatProfitCostPeriodValue(year: number, month: number): string
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
-/** `yymm` from `YYYY-MM` or stamp `yymmdd hh:mm`. */
-export function formatProfitCostPeriodYymm(value: string): string {
-  const period = /^(\d{4})-(\d{2})$/.exec(value.trim());
-  if (period) {
-    return `${period[1].slice(-2)}${period[2]}`;
+/** List meta: applied period `YYYY-MM` → `yy/mm`. */
+export function formatProfitCostAppliedYyMm(appliedPeriod: string): string {
+  const period = /^(\d{4})-(\d{2})$/.exec(appliedPeriod.trim());
+  if (!period) {
+    return appliedPeriod.trim();
   }
-  const stamp = parseProfitCostStampYearMonth(value);
-  if (stamp) {
-    return `${String(stamp.year).slice(-2)}${String(stamp.month).padStart(2, "0")}`;
+  return `${period[1].slice(-2)}/${period[2]}`;
+}
+
+/** List meta: registration stamp `yymmdd hh:mm` → `yy/mm/dd`. */
+export function formatProfitCostRegisteredYyMmDd(stampedAt: string): string {
+  const match = /^(\d{2})(\d{2})(\d{2})\s/.exec(stampedAt.trim());
+  if (!match) {
+    return stampedAt.trim();
   }
-  return value.trim();
+  return `${match[1]}/${match[2]}/${match[3]}`;
 }
 
 export function formatProfitCostPeriodLabel(year: number, month: number): string {

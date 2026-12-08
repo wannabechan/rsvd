@@ -14,7 +14,8 @@ import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import type { AdminSpace } from "@/domain/admin-space";
 import { avatarToneForEmail, normalizeEmail } from "@/domain/auth";
 import {
-  formatProfitCostPeriodYymm,
+  formatProfitCostAppliedYyMm,
+  formatProfitCostRegisteredYyMmDd,
   formatProfitCostStamp,
   isValidOptionalPurchaseLink,
   labelForProfitCostPeriod,
@@ -1701,7 +1702,6 @@ export function ProfitManagementPage() {
               {formatProfitCostFormHeader({
                 storeName: draft.storeName,
                 stampedAt: draft.stampedAt,
-                authorNickname: draft.authorNickname,
               })}
             </p>
 
@@ -2208,14 +2208,14 @@ export function ProfitManagementPage() {
                         <span>
                           {PROFIT_COST_APPLIED_PERIOD_PREFIX}
                           <span className="tabular-nums">
-                            {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                            {formatProfitCostAppliedYyMm(entry.appliedPeriod)}
                           </span>
                         </span>
                         <span> | </span>
                         <span>
                           {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
                           <span className="tabular-nums">
-                            {formatProfitCostPeriodYymm(entry.stampedAt)}
+                            {formatProfitCostRegisteredYyMmDd(entry.stampedAt)}
                           </span>
                         </span>
                       </span>
