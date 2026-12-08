@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { normalizeProfitCostNameForStorage } from "@/domain/profit-management";
-import { listOwnedProfitEnabledSpaceIds } from "@/lib/admin-catalog";
+import { listProfitCostNameMatchSpaceIds } from "@/lib/profit-cost-access";
 import { rememberProfitCostNameMatch } from "@/lib/profit-cost-name-match-suggest";
 import { renameProfitCostNameAcrossSpaces } from "@/lib/profit-cost-store";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 /**
- * POST — rename all owner cost rows whose stripped name equals fromName.
+ * POST — rename accessible cost rows whose stripped name equals fromName.
  * Body: { fromName, toName }
  */
 export async function POST(request: Request) {
@@ -18,9 +18,15 @@ export async function POST(request: Request) {
         { status: 503 },
       );
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json(
+        { ok: false, error: "권한이 없습니다." },
+        { status: 403 },
+      );
     }
 
     const body = (await request.json()) as {
@@ -45,7 +51,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, entries: [] });
     }
 
-    const spaceIds = await listOwnedProfitEnabledSpaceIds(auth.email);
+    const spaceIds = await listProfitCostNameMatchSpaceIds(
+      auth.email,
+      auth.user.ownerVerified,
+    );
     const entries = await renameProfitCostNameAcrossSpaces({
       spaceIds,
       fromName,

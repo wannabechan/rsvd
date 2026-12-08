@@ -23,6 +23,13 @@ export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습�
 /** Empty filtered result region (cost desk / simple P&L). */
 export const PROFIT_RESULT_EMPTY_MESSAGE = "표시할 항목이 없습니다.";
 
+/** Staff tapped a cost row they did not create (flashed ~2s on name/amount/vat). */
+export const PROFIT_COST_NOT_OWN_ENTRY_MESSAGE =
+  "직접 등록 항목이 아닙니다.";
+
+/** How long to flash {@link PROFIT_COST_NOT_OWN_ENTRY_MESSAGE}. */
+export const PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS = 2000;
+
 export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록 ";
 
 export const PROFIT_COST_AUTHOR_PREFIX = "작성자 ";
@@ -208,6 +215,19 @@ export type ProfitCostEntry = {
   purchaseLink: string;
   paymentCompleted: boolean;
 };
+
+/**
+ * True when this cost was created by `email`.
+ * Legacy rows without `authorEmail` are never treated as owned.
+ */
+export function isProfitCostEntryOwnedByEmail(
+  entry: Pick<ProfitCostEntry, "authorEmail">,
+  email: string,
+): boolean {
+  const author = entry.authorEmail.trim().toLowerCase();
+  const self = email.trim().toLowerCase();
+  return Boolean(author.includes("@") && self.includes("@") && author === self);
+}
 
 export function createProfitCostId(): string {
   return `cost-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

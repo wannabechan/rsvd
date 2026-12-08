@@ -2,46 +2,39 @@ import { NextResponse } from "next/server";
 import {
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
+  isProfitCostEntryOwnedByEmail,
   isValidOptionalPurchaseLink,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
   type ProfitCostEntry,
 } from "@/domain/profit-management";
-import { getOwnedCatalogSpaceById } from "@/lib/admin-catalog";
+import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
 import {
   createProfitCostEntry,
   deleteProfitCostEntry,
   ensureProfitCostAuthorEmailsForSpace,
+  listProfitCostsForSpace,
   updateProfitCostEntry,
 } from "@/lib/profit-cost-store";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 import { getUserProfile, isUserStoreConfigured } from "@/lib/user-store";
 
-async function requireProfitSpace(ownerEmail: string, spaceId: string) {
-  const space = await getOwnedCatalogSpaceById(ownerEmail, spaceId);
-  if (!space) {
+async function requireProfitAccess(email: string, spaceId: string) {
+  const access = await resolveProfitCostSpaceAccess(email, spaceId);
+  if (!access.ok) {
     return {
       ok: false as const,
       response: NextResponse.json(
-        { ok: false, error: "매장을 찾을 수 없습니다." },
-        { status: 404 },
+        { ok: false, error: access.error },
+        { status: access.status },
       ),
     };
   }
-  if (!space.profitManagementEnabled) {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { ok: false, error: "손익관리가 켜진 매장이 아닙니다." },
-        { status: 403 },
-      ),
-    };
-  }
-  return { ok: true as const, space };
+  return { ok: true as const, space: access.space, role: access.role };
 }
 
-/** GET ?spaceId= — saved costs for one owned profit-enabled store. */
+/** GET ?spaceId= — saved costs for one accessible profit-enabled store. */
 export async function GET(request: Request) {
   try {
     if (!isUserStoreConfigured()) {
@@ -50,9 +43,15 @@ export async function GET(request: Request) {
         { status: 503 },
       );
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json(
+        { ok: false, error: "권한이 없습니다." },
+        { status: 403 },
+      );
     }
     const spaceId =
       new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
@@ -62,13 +61,13 @@ export async function GET(request: Request) {
         { status: 400 },
       );
     }
-    const owned = await requireProfitSpace(auth.email, spaceId);
-    if (!owned.ok) {
-      return owned.response;
+    const access = await requireProfitAccess(auth.email, spaceId);
+    if (!access.ok) {
+      return access.response;
     }
     const entries = await ensureProfitCostAuthorEmailsForSpace(
-      owned.space.id,
-      owned.space.adminEmail,
+      access.space.id,
+      access.space.adminEmail,
     );
     return NextResponse.json({ ok: true, entries });
   } catch (error) {
@@ -89,9 +88,15 @@ export async function POST(request: Request) {
         { status: 503 },
       );
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json(
+        { ok: false, error: "권한이 없습니다." },
+        { status: 403 },
+      );
     }
     const body = (await request.json()) as Partial<ProfitCostEntry>;
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
@@ -101,9 +106,9 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    const owned = await requireProfitSpace(auth.email, spaceId);
-    if (!owned.ok) {
-      return owned.response;
+    const access = await requireProfitAccess(auth.email, spaceId);
+    if (!access.ok) {
+      return access.response;
     }
     const name =
       typeof body.name === "string"
@@ -147,9 +152,11 @@ export async function POST(request: Request) {
       );
     }
     const profile = await getUserProfile(auth.email);
+    const paymentCompleted =
+      access.role === "staff" ? false : Boolean(body.paymentCompleted);
     const entry = await createProfitCostEntry({
-      spaceId: owned.space.id,
-      storeName: owned.space.name.trim() || "매장",
+      spaceId: access.space.id,
+      storeName: access.space.name.trim() || "매장",
       stampedAt,
       authorNickname: profile.nickname,
       authorEmail: auth.email,
@@ -159,7 +166,7 @@ export async function POST(request: Request) {
       account,
       appliedPeriod,
       purchaseLink: normalizePurchaseLink(purchaseLinkRaw) ?? "",
-      paymentCompleted: Boolean(body.paymentCompleted),
+      paymentCompleted,
     });
     if (!entry) {
       return NextResponse.json(
@@ -186,9 +193,15 @@ export async function PATCH(request: Request) {
         { status: 503 },
       );
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json(
+        { ok: false, error: "권한이 없습니다." },
+        { status: 403 },
+      );
     }
     const body = (await request.json()) as Partial<ProfitCostEntry> & {
       id?: string;
@@ -201,9 +214,34 @@ export async function PATCH(request: Request) {
         { status: 400 },
       );
     }
-    const owned = await requireProfitSpace(auth.email, spaceId);
-    if (!owned.ok) {
-      return owned.response;
+    const access = await requireProfitAccess(auth.email, spaceId);
+    if (!access.ok) {
+      return access.response;
+    }
+
+    const existing = (await listProfitCostsForSpace(access.space.id)).find(
+      (row) => row.id === id,
+    );
+    if (!existing) {
+      return NextResponse.json(
+        { ok: false, error: "비용 항목을 찾을 수 없습니다." },
+        { status: 404 },
+      );
+    }
+
+    if (access.role === "staff") {
+      if (!isProfitCostEntryOwnedByEmail(existing, auth.email)) {
+        return NextResponse.json(
+          { ok: false, error: "직접 등록 항목이 아닙니다." },
+          { status: 403 },
+        );
+      }
+      if (typeof body.paymentCompleted === "boolean") {
+        return NextResponse.json(
+          { ok: false, error: "권한이 없습니다." },
+          { status: 403 },
+        );
+      }
     }
 
     const patch: Parameters<typeof updateProfitCostEntry>[2] = {};
@@ -271,7 +309,20 @@ export async function PATCH(request: Request) {
       patch.stampedAt = body.stampedAt.trim();
     }
 
-    const entry = await updateProfitCostEntry(owned.space.id, id, patch);
+    // Paid rows are view-only except owner paymentCompleted toggle.
+    if (existing.paymentCompleted) {
+      const fieldKeys = Object.keys(patch).filter(
+        (key) => key !== "paymentCompleted",
+      );
+      if (fieldKeys.length > 0 || access.role === "staff") {
+        return NextResponse.json(
+          { ok: false, error: "결제완료된 비용은 수정할 수 없습니다." },
+          { status: 409 },
+        );
+      }
+    }
+
+    const entry = await updateProfitCostEntry(access.space.id, id, patch);
     if (!entry) {
       return NextResponse.json(
         { ok: false, error: "비용 항목을 찾을 수 없습니다." },
@@ -297,9 +348,15 @@ export async function DELETE(request: Request) {
         { status: 503 },
       );
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json(
+        { ok: false, error: "권한이 없습니다." },
+        { status: 403 },
+      );
     }
     const params = new URL(request.url).searchParams;
     const spaceId = params.get("spaceId")?.trim() ?? "";
@@ -310,11 +367,28 @@ export async function DELETE(request: Request) {
         { status: 400 },
       );
     }
-    const owned = await requireProfitSpace(auth.email, spaceId);
-    if (!owned.ok) {
-      return owned.response;
+    const access = await requireProfitAccess(auth.email, spaceId);
+    if (!access.ok) {
+      return access.response;
     }
-    const result = await deleteProfitCostEntry(owned.space.id, id);
+    if (access.role === "staff") {
+      const existing = (await listProfitCostsForSpace(access.space.id)).find(
+        (row) => row.id === id,
+      );
+      if (!existing) {
+        return NextResponse.json(
+          { ok: false, error: "비용 항목을 찾을 수 없습니다." },
+          { status: 404 },
+        );
+      }
+      if (!isProfitCostEntryOwnedByEmail(existing, auth.email)) {
+        return NextResponse.json(
+          { ok: false, error: "직접 등록 항목이 아닙니다." },
+          { status: 403 },
+        );
+      }
+    }
+    const result = await deleteProfitCostEntry(access.space.id, id);
     if (result === "missing") {
       return NextResponse.json(
         { ok: false, error: "비용 항목을 찾을 수 없습니다." },

@@ -55,6 +55,9 @@ import {
   PROFIT_COST_NAME_MATCH_DISTINCT_LABEL,
   PROFIT_COST_NAME_MAX_LENGTH,
   PROFIT_COST_NAME_PLACEHOLDER,
+  PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS,
+  PROFIT_COST_NOT_OWN_ENTRY_MESSAGE,
+  isProfitCostEntryOwnedByEmail,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
@@ -301,6 +304,7 @@ export function ProfitManagementPage() {
   const { isReady, isLoggedIn, user } = useAuth();
   const canAccess = Boolean(user?.hasProfitManagement);
   const isOwnerDesk = Boolean(user?.ownerVerified);
+  const isStaffDesk = canAccess && !isOwnerDesk;
   const [loadingStores, setLoadingStores] = useState(false);
   const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
@@ -329,6 +333,9 @@ export function ProfitManagementPage() {
   const [listPeriodFilter, setListPeriodFilter] =
     useState<ProfitCostListPeriodFilter>(PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT);
   const [selectStoreHint, setSelectStoreHint] = useState(false);
+  const [notOwnFlashEntryId, setNotOwnFlashEntryId] = useState<string | null>(
+    null,
+  );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const accountListId = useId();
   const taxListId = useId();
@@ -344,15 +351,13 @@ export function ProfitManagementPage() {
   const nameMatchAbortRef = useRef<AbortController | null>(null);
   const submitAbortRef = useRef<AbortController | null>(null);
   const selectStoreHintTimerRef = useRef<number | null>(null);
+  const notOwnFlashTimerRef = useRef<number | null>(null);
   const shouldRevealFormRef = useRef(false);
   const [entriesReloadToken, setEntriesReloadToken] = useState(0);
 
   useEndChromeBodyNavWhen(
     Boolean(
-      isReady &&
-        isLoggedIn &&
-        canAccess &&
-        (!isOwnerDesk || (!loadingStores && !loadingEntries)),
+      isReady && isLoggedIn && canAccess && !loadingStores && !loadingEntries,
     ),
   );
 
@@ -360,6 +365,13 @@ export function ProfitManagementPage() {
     if (selectStoreHintTimerRef.current != null) {
       window.clearTimeout(selectStoreHintTimerRef.current);
       selectStoreHintTimerRef.current = null;
+    }
+  }
+
+  function clearNotOwnFlashTimer() {
+    if (notOwnFlashTimerRef.current != null) {
+      window.clearTimeout(notOwnFlashTimerRef.current);
+      notOwnFlashTimerRef.current = null;
     }
   }
 
@@ -390,6 +402,8 @@ export function ProfitManagementPage() {
     setCreateSubmitBusy(null);
     setSaving(false);
     setSelectStoreHint(false);
+    clearNotOwnFlashTimer();
+    setNotOwnFlashEntryId(null);
     if (options?.reloadEntries) {
       setEntriesReloadToken((token) => token + 1);
     }
@@ -443,7 +457,7 @@ export function ProfitManagementPage() {
   }, []);
 
   useEffect(() => {
-    if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
+    if (!isReady || !isLoggedIn || !canAccess) {
       return;
     }
     let cancelled = false;
@@ -451,12 +465,38 @@ export function ProfitManagementPage() {
       setLoadingStores(true);
       setError(null);
       try {
-        const response = await fetch("/api/owner/spaces", {
+        if (isOwnerDesk) {
+          const response = await fetch("/api/owner/spaces", {
+            credentials: "same-origin",
+          });
+          const data = (await response.json()) as {
+            ok: boolean;
+            spaces?: AdminSpace[];
+            error?: string;
+          };
+          if (cancelled) {
+            return;
+          }
+          if (!response.ok || !data.ok || !data.spaces) {
+            setError(data.error ?? "매장 정보를 불러오지 못했습니다.");
+            setStores([]);
+            setLoadingStores(false);
+            return;
+          }
+          const next = listProfitCostStoreOptions(data.spaces);
+          setStores(next);
+          setSelectedSpaceId((current) =>
+            current && next.some((row) => row.id === current) ? current : null,
+          );
+          setLoadingStores(false);
+          return;
+        }
+        const response = await fetch("/api/staff/profit-spaces", {
           credentials: "same-origin",
         });
         const data = (await response.json()) as {
           ok: boolean;
-          spaces?: AdminSpace[];
+          spaces?: ProfitCostStoreOption[];
           error?: string;
         };
         if (cancelled) {
@@ -468,7 +508,7 @@ export function ProfitManagementPage() {
           setLoadingStores(false);
           return;
         }
-        const next = listProfitCostStoreOptions(data.spaces);
+        const next = data.spaces;
         setStores(next);
         setSelectedSpaceId((current) =>
           current && next.some((row) => row.id === current) ? current : null,
@@ -489,7 +529,7 @@ export function ProfitManagementPage() {
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
   useEffect(() => {
-    if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk || !selectedSpaceId) {
+    if (!isReady || !isLoggedIn || !canAccess || !selectedSpaceId) {
       setLoadingEntries(false);
       return;
     }
@@ -537,10 +577,15 @@ export function ProfitManagementPage() {
     isReady,
     isLoggedIn,
     canAccess,
-    isOwnerDesk,
     selectedSpaceId,
     entriesReloadToken,
   ]);
+
+  useEffect(() => {
+    return () => {
+      clearNotOwnFlashTimer();
+    };
+  }, []);
 
   useEffect(() => {
     const emails = [
@@ -641,6 +686,11 @@ export function ProfitManagementPage() {
           ),
         );
 
+  /** Paid entries: view-only edit mode (owner + staff). */
+  function areFormFieldsLocked(): boolean {
+    return Boolean(draft?.editingId && draft.paymentCompleted);
+  }
+
   function openNewCostForm() {
     if (!selectedStore) {
       clearSelectStoreHintTimer();
@@ -719,6 +769,9 @@ export function ProfitManagementPage() {
   }
 
   async function openAccountCombo() {
+    if (areFormFieldsLocked()) {
+      return;
+    }
     setPeriodOpen(false);
     setTaxOpen(false);
     if (accountOpen || accountChecking) {
@@ -783,6 +836,9 @@ export function ProfitManagementPage() {
   }
 
   async function openTaxCombo() {
+    if (areFormFieldsLocked()) {
+      return;
+    }
     setPeriodOpen(false);
     setAccountOpen(false);
     if (taxOpen || taxChecking) {
@@ -854,13 +910,31 @@ export function ProfitManagementPage() {
     setSelectedSpaceId(next);
   }
 
+  function flashNotOwnEntry(entryId: string) {
+    clearNotOwnFlashTimer();
+    setNotOwnFlashEntryId(entryId);
+    notOwnFlashTimerRef.current = window.setTimeout(() => {
+      setNotOwnFlashEntryId(null);
+      notOwnFlashTimerRef.current = null;
+    }, PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS);
+  }
+
   function beginEdit(entry: ProfitCostEntry) {
+    if (
+      isStaffDesk &&
+      !isProfitCostEntryOwnedByEmail(entry, user?.email ?? "")
+    ) {
+      flashNotOwnEntry(entry.id);
+      return;
+    }
     accountSuggestAbortRef.current?.abort();
     accountSuggestAbortRef.current = null;
     taxSuggestAbortRef.current?.abort();
     taxSuggestAbortRef.current = null;
     setAccountChecking(false);
     setTaxChecking(false);
+    clearNotOwnFlashTimer();
+    setNotOwnFlashEntryId(null);
     shouldRevealFormRef.current = true;
     setFormOpen(true);
     setFormError(null);
@@ -886,6 +960,9 @@ export function ProfitManagementPage() {
   }
 
   function openPeriodCombo() {
+    if (areFormFieldsLocked()) {
+      return;
+    }
     setAccountOpen(false);
     setTaxOpen(false);
     setFormError(null);
@@ -982,6 +1059,9 @@ export function ProfitManagementPage() {
 
   async function submitDraft(paymentCompleted?: boolean) {
     if (!selectedStore || !draft || saving) {
+      return;
+    }
+    if (areFormFieldsLocked()) {
       return;
     }
     const missing = missingProfitCostRequiredFields(draft);
@@ -1267,7 +1347,7 @@ export function ProfitManagementPage() {
   }
 
   async function togglePaymentCompleted(entry: ProfitCostEntry) {
-    if (saving) {
+    if (isStaffDesk || saving) {
       return;
     }
     setSaving(true);
@@ -1321,11 +1401,6 @@ export function ProfitManagementPage() {
     );
   }
 
-  // Staff (or profit access without owner verify): empty shell for now.
-  if (!isOwnerDesk) {
-    return <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface" />;
-  }
-
   if (loadingStores) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -1334,6 +1409,8 @@ export function ProfitManagementPage() {
     );
   }
 
+  const formFieldsLocked = areFormFieldsLocked();
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
@@ -1341,16 +1418,18 @@ export function ProfitManagementPage() {
           <h2 className="min-w-0 text-sm font-medium leading-5 text-rsvd-text">
             {PROFIT_COST_REGISTER_TITLE}
           </h2>
-          <button
-            type="button"
-            onClick={() => {
-              beginChromeBodyNav(routes.profileProfitPl);
-              router.push(routes.profileProfitPl);
-            }}
-            className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
-          >
-            {PROFIT_SIMPLE_PL_LINK_LABEL}
-          </button>
+          {isOwnerDesk ? (
+            <button
+              type="button"
+              onClick={() => {
+                beginChromeBodyNav(routes.profileProfitPl);
+                router.push(routes.profileProfitPl);
+              }}
+              className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+            >
+              {PROFIT_SIMPLE_PL_LINK_LABEL}
+            </button>
+          ) : null}
         </div>
         {error ? (
           <p className="mt-[17px] text-sm text-rsvd-danger" role="alert">
@@ -1364,9 +1443,21 @@ export function ProfitManagementPage() {
             aria-orientation="horizontal"
           >
             {stores.length === 0 ? (
-              <p className="whitespace-nowrap text-sm text-rsvd-text-muted">
-                {PROFIT_COST_STORES_EMPTY_MESSAGE}
-              </p>
+              isStaffDesk ? (
+                <div className="flex w-max flex-nowrap items-center gap-2">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected="true"
+                    aria-label="매장 없음"
+                    className="inline-flex h-9 w-[2em] shrink-0 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand"
+                  />
+                </div>
+              ) : (
+                <p className="whitespace-nowrap text-sm text-rsvd-text-muted">
+                  {PROFIT_COST_STORES_EMPTY_MESSAGE}
+                </p>
+              )
             ) : (
               <div className="flex w-max flex-nowrap items-center gap-2">
                 {stores.map((store) => {
@@ -1548,7 +1639,11 @@ export function ProfitManagementPage() {
                 type="text"
                 value={draft.name}
                 maxLength={PROFIT_COST_NAME_MAX_LENGTH}
+                disabled={formFieldsLocked}
                 onChange={(event) => {
+                  if (formFieldsLocked) {
+                    return;
+                  }
                   setFormError(null);
                   clearRequiredHint("name");
                   setDraft((current) =>
@@ -1558,9 +1653,9 @@ export function ProfitManagementPage() {
                   );
                 }}
                 placeholder={PROFIT_COST_NAME_PLACEHOLDER}
-                className={fieldInputClass(Boolean(draft.editingId), {
+                className={`${fieldInputClass(Boolean(draft.editingId), {
                   placeholderDanger: requiredHints.name,
-                })}
+                })} disabled:opacity-100`}
               />
             </label>
 
@@ -1570,18 +1665,25 @@ export function ProfitManagementPage() {
                 <input
                   type="text"
                   inputMode="numeric"
+                  disabled={formFieldsLocked}
                   value={
                     amountFocused
                       ? draft.amount
                       : formatProfitCostAmountDisplay(draft.amount)
                   }
                   onFocus={() => {
+                    if (formFieldsLocked) {
+                      return;
+                    }
                     setAmountFocused(true);
                   }}
                   onBlur={() => {
                     setAmountFocused(false);
                   }}
                   onChange={(event) => {
+                    if (formFieldsLocked) {
+                      return;
+                    }
                     setFormError(null);
                     clearRequiredHint("amount");
                     const amount = sanitizeProfitCostAmountInput(
@@ -1594,7 +1696,7 @@ export function ProfitManagementPage() {
                   placeholder={PROFIT_COST_AMOUNT_PLACEHOLDER}
                   className={`${fieldInputClass(Boolean(draft.editingId), {
                     placeholderDanger: requiredHints.amount,
-                  })} tabular-nums`}
+                  })} tabular-nums disabled:opacity-100`}
                 />
               </label>
 
@@ -1605,7 +1707,7 @@ export function ProfitManagementPage() {
                   aria-expanded={taxOpen}
                   aria-controls={taxListId}
                   aria-busy={taxChecking}
-                  disabled={taxChecking}
+                  disabled={taxChecking || formFieldsLocked}
                   onClick={() => {
                     void openTaxCombo();
                   }}
@@ -1678,7 +1780,7 @@ export function ProfitManagementPage() {
                 aria-expanded={accountOpen}
                 aria-controls={accountListId}
                 aria-busy={accountChecking}
-                disabled={accountChecking}
+                disabled={accountChecking || formFieldsLocked}
                 onClick={() => {
                   void openAccountCombo();
                 }}
@@ -1761,8 +1863,9 @@ export function ProfitManagementPage() {
                 aria-haspopup="listbox"
                 aria-expanded={periodOpen}
                 aria-controls={periodListId}
+                disabled={formFieldsLocked}
                 onClick={openPeriodCombo}
-                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left`}
+                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
               >
                 <span
                   className={`min-w-0 truncate ${
@@ -1828,7 +1931,11 @@ export function ProfitManagementPage() {
                 inputMode="url"
                 value={draft.purchaseLink}
                 maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
+                disabled={formFieldsLocked}
                 onChange={(event) => {
+                  if (formFieldsLocked) {
+                    return;
+                  }
                   setFormError(null);
                   setDraft((current) =>
                     current
@@ -1837,7 +1944,7 @@ export function ProfitManagementPage() {
                   );
                 }}
                 placeholder={PROFIT_COST_LINK_PLACEHOLDER}
-                className={fieldInputClass(Boolean(draft.editingId))}
+                className={`${fieldInputClass(Boolean(draft.editingId))} disabled:opacity-100`}
               />
             </label>
 
@@ -1874,13 +1981,39 @@ export function ProfitManagementPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || formFieldsLocked}
                     onClick={() => {
                       void submitDraft();
                     }}
                     className={`${CONFIRM_BTN_CLASS} col-span-2 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
                   >
                     {PROFIT_COST_EDIT_DONE_LABEL}
+                  </button>
+                </div>
+              ) : isStaffDesk ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={closeCostForm}
+                    disabled={saving}
+                    className={`${CANCEL_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                  >
+                    {PROFIT_COST_CANCEL_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    aria-busy={createSubmitBusy === "request"}
+                    onClick={() => {
+                      void submitDraft(false);
+                    }}
+                    className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                  >
+                    {createSubmitBusy === "request" ? (
+                      <ButtonSpinner tone="on-brand" />
+                    ) : (
+                      PROFIT_COST_REQUEST_PAYMENT_LABEL
+                    )}
                   </button>
                 </div>
               ) : (
@@ -1964,17 +2097,25 @@ export function ProfitManagementPage() {
                     className="min-w-0 flex-1 text-left"
                   >
                     <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text underline-offset-2 hover:underline">
-                      <span className="min-w-0 truncate">{entry.name}</span>
-                      <span className="shrink-0 tabular-nums">
-                        ₩{formatProfitCostAmountDisplay(entry.amount)}
-                      </span>
-                      <span
-                        className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
-                          entry.taxType === "비과세" ? "line-through" : ""
-                        }`}
-                      >
-                        vat
-                      </span>
+                      {notOwnFlashEntryId === entry.id ? (
+                        <span className="min-w-0 truncate font-normal text-rsvd-text-muted">
+                          {PROFIT_COST_NOT_OWN_ENTRY_MESSAGE}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="min-w-0 truncate">{entry.name}</span>
+                          <span className="shrink-0 tabular-nums">
+                            ₩{formatProfitCostAmountDisplay(entry.amount)}
+                          </span>
+                          <span
+                            className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
+                              entry.taxType === "비과세" ? "line-through" : ""
+                            }`}
+                          >
+                            vat
+                          </span>
+                        </>
+                      )}
                     </span>
                     <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-rsvd-text-muted">
                       <span
@@ -2041,11 +2182,15 @@ export function ProfitManagementPage() {
                         role="switch"
                         aria-checked={entry.paymentCompleted}
                         aria-label={PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL}
-                        disabled={saving}
+                        disabled={saving || isStaffDesk}
                         onClick={() => {
                           void togglePaymentCompleted(entry);
                         }}
-                        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60 ${
+                        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                          isStaffDesk
+                            ? "cursor-default opacity-100"
+                            : "disabled:opacity-60"
+                        } ${
                           entry.paymentCompleted
                             ? "bg-rsvd-brand"
                             : "bg-rsvd-border"

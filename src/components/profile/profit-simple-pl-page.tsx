@@ -51,7 +51,7 @@ function ProfitPlComboChevron() {
   );
 }
 
-/** 간이손익표 — store strip + month filter; results TBD. */
+/** 간이손익표 — store strip + month filter; results TBD. Owner only. */
 export function ProfitSimplePlPage() {
   const router = useRouter();
   const { beginChromeBodyNav } = useChromeBodyNav();
@@ -74,7 +74,8 @@ export function ProfitSimplePlPage() {
       isReady &&
         isLoggedIn &&
         canAccess &&
-        (!isOwnerDesk || !loadingStores),
+        isOwnerDesk &&
+        !loadingStores,
     ),
   );
 
@@ -88,8 +89,21 @@ export function ProfitSimplePlPage() {
     }
     if (!canAccess) {
       router.replace(routes.profileSymbol);
+      return;
     }
-  }, [isReady, isLoggedIn, canAccess, router]);
+    // Staff: no P&L desk — always land on cost management.
+    if (!isOwnerDesk) {
+      beginChromeBodyNav(routes.profileProfit);
+      router.replace(routes.profileProfit);
+    }
+  }, [
+    isReady,
+    isLoggedIn,
+    canAccess,
+    isOwnerDesk,
+    router,
+    beginChromeBodyNav,
+  ]);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
@@ -161,16 +175,12 @@ export function ProfitSimplePlPage() {
     };
   }, [periodFilterOpen]);
 
-  if (!isReady || !isLoggedIn || !canAccess) {
+  if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
         <ChromeBodyLoadingMessage />
       </div>
     );
-  }
-
-  if (!isOwnerDesk) {
-    return <div className="flex min-h-0 flex-1 flex-col bg-rsvd-surface" />;
   }
 
   if (loadingStores) {

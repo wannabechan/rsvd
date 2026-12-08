@@ -8,7 +8,7 @@ import {
   rememberProfitCostTaxType,
   suggestProfitCostTaxType,
 } from "@/lib/profit-cost-tax-suggest";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 /**
@@ -22,9 +22,12 @@ export async function POST(request: Request) {
     if (!isUserStoreConfigured()) {
       return NextResponse.json({ ok: true, taxType: null });
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json({ ok: true, taxType: null });
     }
 
     const body = (await request.json()) as {

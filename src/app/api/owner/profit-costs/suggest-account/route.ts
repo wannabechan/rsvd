@@ -8,7 +8,7 @@ import {
   suggestProfitCostAccount,
 } from "@/lib/profit-cost-account-suggest";
 import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 /**
@@ -22,9 +22,12 @@ export async function POST(request: Request) {
     if (!isUserStoreConfigured()) {
       return NextResponse.json({ ok: true, account: null });
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json({ ok: true, account: null });
     }
 
     const body = (await request.json()) as {

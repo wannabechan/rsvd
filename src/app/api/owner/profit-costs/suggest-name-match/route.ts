@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeProfitCostNameForStorage } from "@/domain/profit-management";
-import { listOwnedProfitEnabledSpaceIds } from "@/lib/admin-catalog";
+import { listProfitCostNameMatchSpaceIds } from "@/lib/profit-cost-access";
 import {
   rememberProfitCostNameDistinct,
   rememberProfitCostNameMatch,
@@ -8,7 +8,7 @@ import {
 } from "@/lib/profit-cost-name-match-suggest";
 import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import { listDistinctProfitCostNamesForSpaceIds } from "@/lib/profit-cost-store";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 /**
@@ -23,9 +23,12 @@ export async function POST(request: Request) {
     if (!isUserStoreConfigured()) {
       return NextResponse.json({ ok: true, matchedName: null });
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json({ ok: true, matchedName: null });
     }
 
     const body = (await request.json()) as {
@@ -55,7 +58,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, matchedName: null });
     }
 
-    const spaceIds = await listOwnedProfitEnabledSpaceIds(auth.email);
+    const spaceIds = await listProfitCostNameMatchSpaceIds(
+      auth.email,
+      auth.user.ownerVerified,
+    );
     const existingNames =
       await listDistinctProfitCostNamesForSpaceIds(spaceIds);
     const result = await suggestProfitCostNameMatch(
