@@ -8,6 +8,7 @@ import {
 import { getOwnedCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   createProfitCostEntry,
+  deleteProfitCostEntry,
   listProfitCostsForSpace,
   updateProfitCostEntry,
 } from "@/lib/profit-cost-store";
@@ -227,6 +228,49 @@ export async function PATCH(request: Request) {
     console.error("owner profit-costs PATCH failed", error);
     return NextResponse.json(
       { ok: false, error: "비용 수정에 실패했습니다." },
+      { status: 500 },
+    );
+  }
+}
+
+/** DELETE — remove one cost entry (?spaceId=&id=). */
+export async function DELETE(request: Request) {
+  try {
+    if (!isUserStoreConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "저장소가 연결되지 않았습니다." },
+        { status: 503 },
+      );
+    }
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+    const params = new URL(request.url).searchParams;
+    const spaceId = params.get("spaceId")?.trim() ?? "";
+    const id = params.get("id")?.trim() ?? "";
+    if (!spaceId || !id) {
+      return NextResponse.json(
+        { ok: false, error: "매장과 항목이 필요합니다." },
+        { status: 400 },
+      );
+    }
+    const owned = await requireProfitSpace(auth.email, spaceId);
+    if (!owned.ok) {
+      return owned.response;
+    }
+    const deleted = await deleteProfitCostEntry(owned.space.id, id);
+    if (!deleted) {
+      return NextResponse.json(
+        { ok: false, error: "비용 항목을 찾을 수 없습니다." },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("owner profit-costs DELETE failed", error);
+    return NextResponse.json(
+      { ok: false, error: "비용 삭제에 실패했습니다." },
       { status: 500 },
     );
   }

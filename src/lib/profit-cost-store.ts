@@ -105,6 +105,24 @@ export async function updateProfitCostEntry(
   return next;
 }
 
+export async function deleteProfitCostEntry(
+  spaceId: string,
+  entryId: string,
+): Promise<boolean> {
+  const id = entryId.trim();
+  const sid = spaceId.trim();
+  if (!id || !sid || !isRedisConfigured()) {
+    return false;
+  }
+  const rows = await readSpace(sid);
+  const next = rows.filter((row) => row.id !== id);
+  if (next.length === rows.length) {
+    return false;
+  }
+  await writeSpace(sid, next);
+  return true;
+}
+
 export async function deleteProfitCostsForSpaceIds(
   spaceIds: readonly string[],
 ): Promise<void> {

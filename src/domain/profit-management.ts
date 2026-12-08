@@ -35,6 +35,11 @@ export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니�
 
 export const PROFIT_COST_CANCEL_LABEL = "취소";
 
+export const PROFIT_COST_DELETE_LABEL = "삭제";
+
+export const PROFIT_COST_DELETE_CONFIRM_MESSAGE =
+  "해당 비용을 삭제하시겠습니까?";
+
 export const PROFIT_COST_EDIT_MODE_LABEL = "수정모드";
 
 export const PROFIT_COST_EDIT_DONE_LABEL = "수정완료";

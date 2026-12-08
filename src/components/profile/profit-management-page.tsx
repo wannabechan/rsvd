@@ -24,6 +24,8 @@ import {
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
   PROFIT_COST_CONFIRM_PAYMENT_LABEL,
+  PROFIT_COST_DELETE_CONFIRM_MESSAGE,
+  PROFIT_COST_DELETE_LABEL,
   PROFIT_COST_EDIT_DONE_LABEL,
   PROFIT_COST_EDIT_MODE_LABEL,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
@@ -177,6 +179,7 @@ export function ProfitManagementPage() {
   const [accountChecking, setAccountChecking] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [selectStoreHint, setSelectStoreHint] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const accountListId = useId();
   const periodListId = useId();
   const formSectionRef = useRef<HTMLDivElement | null>(null);
@@ -396,6 +399,7 @@ export function ProfitManagementPage() {
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
     setPeriodOpen(false);
+    setDeleteConfirmOpen(false);
   }
 
   function clearRequiredHint(field: ProfitCostRequiredField) {
@@ -497,6 +501,7 @@ export function ProfitManagementPage() {
         setRequiredHints(emptyRequiredHints());
         setAccountOpen(false);
         setPeriodOpen(false);
+        setDeleteConfirmOpen(false);
       }
       return next;
     });
@@ -512,6 +517,7 @@ export function ProfitManagementPage() {
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
     setPeriodOpen(false);
+    setDeleteConfirmOpen(false);
     setDraft({
       editingId: entry.id,
       stampedAt: entry.stampedAt,
@@ -599,6 +605,7 @@ export function ProfitManagementPage() {
         setAccountOpen(false);
         setPeriodOpen(false);
         setAccountChecking(false);
+        setDeleteConfirmOpen(false);
         setSaving(false);
         return;
       }
@@ -642,6 +649,44 @@ export function ProfitManagementPage() {
           ? "비용 수정에 실패했습니다."
           : "비용 등록에 실패했습니다.",
       );
+      setSaving(false);
+    }
+  }
+
+  async function confirmDeleteDraft() {
+    if (!selectedStore || !draft?.editingId || saving) {
+      return;
+    }
+    const editingId = draft.editingId;
+    setSaving(true);
+    setFormError(null);
+    try {
+      const response = await fetch(
+        `/api/owner/profit-costs?spaceId=${encodeURIComponent(selectedStore.id)}&id=${encodeURIComponent(editingId)}`,
+        {
+          method: "DELETE",
+          credentials: "same-origin",
+        },
+      );
+      const data = (await response.json()) as { ok: boolean; error?: string };
+      if (!response.ok || !data.ok) {
+        setFormError(data.error ?? "비용 삭제에 실패했습니다.");
+        setDeleteConfirmOpen(false);
+        setSaving(false);
+        return;
+      }
+      setEntries((current) => current.filter((row) => row.id !== editingId));
+      setDeleteConfirmOpen(false);
+      setFormOpen(false);
+      setDraft(null);
+      setRequiredHints(emptyRequiredHints());
+      setAccountOpen(false);
+      setPeriodOpen(false);
+      setAccountChecking(false);
+      setSaving(false);
+    } catch {
+      setFormError("비용 삭제에 실패했습니다.");
+      setDeleteConfirmOpen(false);
       setSaving(false);
     }
   }
@@ -1008,11 +1053,11 @@ export function ProfitManagementPage() {
               />
 
               {draft.editingId ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={closeCostForm}
-                    className={CANCEL_BTN_CLASS}
+                    className={`${CANCEL_BTN_CLASS} col-span-1`}
                   >
                     {PROFIT_COST_CANCEL_LABEL}
                   </button>
@@ -1020,9 +1065,19 @@ export function ProfitManagementPage() {
                     type="button"
                     disabled={saving}
                     onClick={() => {
+                      setDeleteConfirmOpen(true);
+                    }}
+                    className={`${CANCEL_BTN_CLASS} col-span-1 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                  >
+                    {PROFIT_COST_DELETE_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
                       void submitDraft();
                     }}
-                    className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                    className={`${CONFIRM_BTN_CLASS} col-span-2 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
                   >
                     {PROFIT_COST_EDIT_DONE_LABEL}
                   </button>
@@ -1162,6 +1217,46 @@ export function ProfitManagementPage() {
           </div>
         ) : null}
       </div>
+
+      {deleteConfirmOpen ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profit-cost-delete-confirm-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+            <p
+              id="profit-cost-delete-confirm-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {PROFIT_COST_DELETE_CONFIRM_MESSAGE}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setDeleteConfirmOpen(false);
+                }}
+                className={CANCEL_BTN_CLASS}
+              >
+                {PROFIT_COST_CANCEL_LABEL}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  void confirmDeleteDraft();
+                }}
+                className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+              >
+                {PROFIT_COST_DELETE_LABEL}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
