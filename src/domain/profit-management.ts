@@ -47,9 +47,9 @@ export const PROFIT_COST_PAYMENT_TOGGLE_LABEL = "결제완료";
 
 export const PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL = "결제완료";
 
-export const PROFIT_COST_APPLIED_PERIOD_PREFIX = "적용 ";
+export const PROFIT_COST_APPLIED_PERIOD_PREFIX = "적용연월 ";
 
-export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록 ";
+export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록연월 ";
 
 export const PROFIT_COST_CART_ARIA_LABEL = "구매 링크 열기";
 

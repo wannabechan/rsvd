@@ -817,15 +817,17 @@ export function ProfitManagementPage() {
                 onClick={() => {
                   void openAccountCombo();
                 }}
-                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100 ${
-                  draft.account || accountChecking
-                    ? "text-rsvd-text"
-                    : requiredHints.account
-                      ? "text-rsvd-danger"
-                      : "text-rsvd-text-muted"
-                }`}
+                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
               >
-                <span className="min-w-0 truncate">
+                <span
+                  className={`min-w-0 truncate ${
+                    draft.account || accountChecking
+                      ? "text-rsvd-text"
+                      : requiredHints.account
+                        ? "text-rsvd-danger"
+                        : "text-rsvd-text-muted"
+                  }`}
+                >
                   {accountChecking ? (
                     <span aria-live="polite">
                       {PROFIT_COST_ACCOUNT_CHECKING_LABEL}
@@ -895,15 +897,17 @@ export function ProfitManagementPage() {
                 aria-expanded={periodOpen}
                 aria-controls={periodListId}
                 onClick={openPeriodCombo}
-                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left ${
-                  draft.appliedPeriod
-                    ? "text-rsvd-text"
-                    : requiredHints.appliedPeriod
-                      ? "text-rsvd-danger"
-                      : "text-rsvd-text-muted"
-                }`}
+                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left`}
               >
-                <span className="min-w-0 truncate">
+                <span
+                  className={`min-w-0 truncate ${
+                    draft.appliedPeriod
+                      ? "text-rsvd-text"
+                      : requiredHints.appliedPeriod
+                        ? "text-rsvd-danger"
+                        : "text-rsvd-text-muted"
+                  }`}
+                >
                   {draft.appliedPeriod
                     ? labelForProfitCostPeriod(draft.appliedPeriod)
                     : PROFIT_COST_PERIOD_PLACEHOLDER}
@@ -1057,31 +1061,32 @@ export function ProfitManagementPage() {
                 key={entry.id}
                 className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
               >
-                <span className="min-w-0 flex-1 truncate">
-                  <span>
-                    {PROFIT_COST_APPLIED_PERIOD_PREFIX}
-                    <span className="tabular-nums">
-                      {formatProfitCostPeriodYymm(entry.appliedPeriod)}
-                    </span>
-                  </span>
-                  <span className="text-rsvd-text-muted"> | </span>
-                  <span>
-                    {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
-                    <span className="tabular-nums">
-                      {formatProfitCostPeriodYymm(entry.stampedAt)}
-                    </span>
-                  </span>
-                  <span className="text-rsvd-text-muted"> | </span>
+                <div className="min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => {
                       beginEdit(entry);
                     }}
-                    className="font-medium text-rsvd-text underline-offset-2 hover:underline"
+                    className="block w-full truncate text-left font-medium text-rsvd-text underline-offset-2 hover:underline"
                   >
                     {entry.name}
                   </button>
-                </span>
+                  <p className="truncate text-xs text-rsvd-text-muted">
+                    <span>
+                      {PROFIT_COST_APPLIED_PERIOD_PREFIX}
+                      <span className="tabular-nums">
+                        {formatProfitCostPeriodYymm(entry.appliedPeriod)}
+                      </span>
+                    </span>
+                    <span> | </span>
+                    <span>
+                      {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
+                      <span className="tabular-nums">
+                        {formatProfitCostPeriodYymm(entry.stampedAt)}
+                      </span>
+                    </span>
+                  </p>
+                </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[0.6875rem] leading-none text-rsvd-text">
                     {PROFIT_COST_PAYMENT_TOGGLE_LABEL}
