@@ -82,6 +82,25 @@ export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
 
 export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
 
+export const PROFIT_COST_LIST_FILTER_FROM_3M_LABEL = "3개월전부터";
+
+export const PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL = "1년전부터";
+
+export const PROFIT_COST_LIST_FILTER_ARIA_LABEL = "적용연월 필터";
+
+/** Default list filter — resets on desk re-entry. */
+export const PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT = "from-3m" as const;
+
+/**
+ * List applied-period filter.
+ * - `from-3m` / `from-1y`: inclusive from cutoff month through future
+ * - `month:YYYY-MM`: exact month only
+ */
+export type ProfitCostListPeriodFilter =
+  | typeof PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT
+  | "from-1y"
+  | `month:${string}`;
+
 /** Tax combo options (가나다 order not needed — fixed pair). */
 export const PROFIT_COST_TAX_OPTIONS = ["과세", "비과세"] as const;
 
@@ -610,6 +629,91 @@ export function labelForProfitCostPeriod(value: string): string {
     return value;
   }
   return formatProfitCostPeriodLabel(Number(match[1]), Number(match[2]));
+}
+
+/** Shift a calendar month by `deltaMonths` (may be negative). */
+export function shiftProfitCostPeriodMonths(
+  year: number,
+  month: number,
+  deltaMonths: number,
+): { year: number; month: number } {
+  const index = year * 12 + (month - 1) + deltaMonths;
+  return {
+    year: Math.floor(index / 12),
+    month: (index % 12) + 1,
+  };
+}
+
+/**
+ * Inclusive start `YYYY-MM` for an N-month window ending at the current month.
+ * 3개월 → current−2 (e.g. April → February); 12개월 → current−11.
+ */
+export function profitCostListFilterFromCutoffYm(
+  windowMonths: 3 | 12,
+  now = new Date(),
+): string {
+  const back = Math.max(0, windowMonths - 1);
+  const shifted = shiftProfitCostPeriodMonths(
+    now.getFullYear(),
+    now.getMonth() + 1,
+    -back,
+  );
+  return formatProfitCostPeriodValue(shifted.year, shifted.month);
+}
+
+/** Current month first, then 11 prior months (`yyyy년 m월`). */
+export function listProfitCostListFilterMonthOptions(
+  now = new Date(),
+): ProfitCostPeriodOption[] {
+  const out: ProfitCostPeriodOption[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    const shifted = shiftProfitCostPeriodMonths(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      -i,
+    );
+    out.push({
+      value: formatProfitCostPeriodValue(shifted.year, shifted.month),
+      label: formatProfitCostPeriodLabel(shifted.year, shifted.month),
+    });
+  }
+  return out;
+}
+
+export function labelForProfitCostListPeriodFilter(
+  filter: ProfitCostListPeriodFilter,
+): string {
+  if (filter === "from-3m") {
+    return PROFIT_COST_LIST_FILTER_FROM_3M_LABEL;
+  }
+  if (filter === "from-1y") {
+    return PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL;
+  }
+  if (filter.startsWith("month:")) {
+    return labelForProfitCostPeriod(filter.slice("month:".length));
+  }
+  return PROFIT_COST_LIST_FILTER_FROM_3M_LABEL;
+}
+
+export function entryMatchesProfitCostListPeriodFilter(
+  appliedPeriod: string,
+  filter: ProfitCostListPeriodFilter,
+  now = new Date(),
+): boolean {
+  const period = appliedPeriod.trim();
+  if (!/^(\d{4})-(\d{2})$/.test(period)) {
+    return false;
+  }
+  if (filter === "from-3m") {
+    return period >= profitCostListFilterFromCutoffYm(3, now);
+  }
+  if (filter === "from-1y") {
+    return period >= profitCostListFilterFromCutoffYm(12, now);
+  }
+  if (filter.startsWith("month:")) {
+    return period === filter.slice("month:".length);
+  }
+  return false;
 }
 
 /** Year/month from `yymmdd hh:mm` stamp (yy → 2000+yy). */

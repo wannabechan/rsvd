@@ -2,28 +2,46 @@
 
 import { avatarToneForEmail, emailInitial, type AuthUser } from "@/domain/auth";
 
+type AvatarRingUser = Pick<
+  AuthUser,
+  "email" | "avatarUrl" | "role" | "ownerVerified" | "hasActiveStaffDesk"
+>;
+
 type UserAvatarProps = {
-  user: Pick<AuthUser, "email" | "avatarUrl" | "role" | "ownerVerified">;
+  user: Pick<AuthUser, "email" | "avatarUrl" | "role" | "ownerVerified"> &
+    Partial<Pick<AuthUser, "hasActiveStaffDesk">>;
   sizeClassName?: string;
   textClassName?: string;
 };
 
-/** admin / owner (ownerVerified) get a privilege ring in the header avatar. */
+/** admin / ownerVerified / active staff get a privilege ring. */
 export function hasPrivilegeAvatarRing(
-  user: Pick<AuthUser, "role" | "ownerVerified">,
+  user: Pick<AuthUser, "role" | "ownerVerified"> &
+    Partial<Pick<AuthUser, "hasActiveStaffDesk">>,
 ): boolean {
-  return user.role === "admin" || user.ownerVerified;
+  return (
+    user.role === "admin" ||
+    user.ownerVerified ||
+    Boolean(user.hasActiveStaffDesk)
+  );
 }
 
-/** admin → success ring; owner(ownerVerified) → accent; others → none. */
+/**
+ * admin → success; owner(ownerVerified) → accent; active staff → text-muted;
+ * others → none. Higher privilege wins.
+ */
 function privilegeRingClass(
-  user: Pick<AuthUser, "role" | "ownerVerified">,
+  user: Pick<AuthUser, "role" | "ownerVerified"> &
+    Partial<Pick<AuthUser, "hasActiveStaffDesk">>,
 ): string {
   if (user.role === "admin") {
     return "ring-[3px] ring-rsvd-success";
   }
   if (user.ownerVerified) {
     return "ring-[3px] ring-rsvd-accent";
+  }
+  if (user.hasActiveStaffDesk) {
+    return "ring-[3px] ring-rsvd-text-muted";
   }
   return "";
 }
@@ -35,7 +53,14 @@ export function UserAvatar({
 }: UserAvatarProps) {
   const tone = avatarToneForEmail(user.email);
   const initial = emailInitial(user.email);
-  const ringClass = privilegeRingClass(user);
+  const ringUser: AvatarRingUser = {
+    email: user.email,
+    avatarUrl: user.avatarUrl,
+    role: user.role,
+    ownerVerified: user.ownerVerified,
+    hasActiveStaffDesk: Boolean(user.hasActiveStaffDesk),
+  };
+  const ringClass = privilegeRingClass(ringUser);
 
   if (user.avatarUrl) {
     return (

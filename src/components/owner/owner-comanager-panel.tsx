@@ -277,6 +277,7 @@ export function OwnerComanagerPanel() {
                     avatarUrl: row.avatarUrl || null,
                     role: "member",
                     ownerVerified: false,
+                    hasActiveStaffDesk: row.status === "active",
                   }}
                   sizeClassName="h-10 w-10"
                 />
