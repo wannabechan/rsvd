@@ -5,6 +5,7 @@
 import {
   createProfitCostId,
   normalizeProfitCostEntry,
+  sortProfitCostEntriesByRegisteredAtDesc,
   type ProfitCostEntry,
 } from "@/domain/profit-management";
 import { getRedis, isRedisConfigured } from "@/lib/redis";

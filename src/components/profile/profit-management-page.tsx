@@ -11,10 +11,12 @@ import {
   formatProfitCostStamp,
   isValidOptionalPurchaseLink,
   labelForProfitCostPeriod,
+  formatProfitCostAmountDisplay,
   formatProfitCostFormHeader,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   missingProfitCostRequiredFields,
+  normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
   PROFIT_COST_ACCOUNT_CHECKING_LABEL,
@@ -46,6 +48,7 @@ import {
   PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS,
   registrationPeriodFromStamp,
   sanitizeProfitCostAmountInput,
+  sortProfitCostEntriesByRegisteredAtDesc,
   type ProfitCostEntry,
   type ProfitCostRequiredField,
   type ProfitCostStoreOption,
@@ -203,6 +206,7 @@ export function ProfitManagementPage() {
   const [accountChecking, setAccountChecking] = useState(false);
   const [taxOpen, setTaxOpen] = useState(false);
   const [taxChecking, setTaxChecking] = useState(false);
+  const [amountFocused, setAmountFocused] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [selectStoreHint, setSelectStoreHint] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -396,7 +400,9 @@ export function ProfitManagementPage() {
   const visibleEntries =
     selectedSpaceId == null
       ? []
-      : entries.filter((row) => row.spaceId === selectedSpaceId);
+      : sortProfitCostEntriesByRegisteredAtDesc(
+          entries.filter((row) => row.spaceId === selectedSpaceId),
+        );
 
   function clearSelectStoreHintTimer() {
     if (selectStoreHintTimerRef.current != null) {
@@ -423,6 +429,7 @@ export function ProfitManagementPage() {
     setAccountOpen(false);
     setTaxOpen(false);
     setPeriodOpen(false);
+    setAmountFocused(false);
     setDraft(emptyDraft(selectedStore.name, user?.nickname ?? "회원"));
   }
 
@@ -440,6 +447,7 @@ export function ProfitManagementPage() {
     setAccountOpen(false);
     setTaxOpen(false);
     setPeriodOpen(false);
+    setAmountFocused(false);
     setDeleteConfirmOpen(false);
   }
 
@@ -626,6 +634,7 @@ export function ProfitManagementPage() {
         setAccountOpen(false);
         setTaxOpen(false);
         setPeriodOpen(false);
+        setAmountFocused(false);
         setDeleteConfirmOpen(false);
       }
       return next;
@@ -646,6 +655,7 @@ export function ProfitManagementPage() {
     setAccountOpen(false);
     setTaxOpen(false);
     setPeriodOpen(false);
+    setAmountFocused(false);
     setDeleteConfirmOpen(false);
     setDraft({
       editingId: entry.id,
@@ -694,7 +704,7 @@ export function ProfitManagementPage() {
       setFormError(PROFIT_COST_LINK_INVALID_MESSAGE);
       return;
     }
-    const name = draft.name.trim();
+    const name = normalizeProfitCostNameForStorage(draft.name);
     const amount = parseProfitCostAmount(draft.amount);
     if (amount == null || !draft.taxType) {
       return;
@@ -778,7 +788,9 @@ export function ProfitManagementPage() {
         setSaving(false);
         return;
       }
-      setEntries((current) => [...current, data.entry!]);
+      setEntries((current) =>
+        sortProfitCostEntriesByRegisteredAtDesc([...current, data.entry!]),
+      );
       setFormOpen(false);
       setDraft(null);
       setFormError(null);
@@ -1014,8 +1026,17 @@ export function ProfitManagementPage() {
                 <input
                   type="text"
                   inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={draft.amount}
+                  value={
+                    amountFocused
+                      ? draft.amount
+                      : formatProfitCostAmountDisplay(draft.amount)
+                  }
+                  onFocus={() => {
+                    setAmountFocused(true);
+                  }}
+                  onBlur={() => {
+                    setAmountFocused(false);
+                  }}
                   onChange={(event) => {
                     setFormError(null);
                     clearRequiredHint("amount");
@@ -1027,9 +1048,9 @@ export function ProfitManagementPage() {
                     );
                   }}
                   placeholder={PROFIT_COST_AMOUNT_PLACEHOLDER}
-                  className={fieldInputClass(Boolean(draft.editingId), {
+                  className={`${fieldInputClass(Boolean(draft.editingId), {
                     placeholderDanger: requiredHints.amount,
-                  })}
+                  })} tabular-nums`}
                 />
               </label>
 
@@ -1378,8 +1399,20 @@ export function ProfitManagementPage() {
                   }}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <span className="block truncate font-medium text-rsvd-text underline-offset-2 hover:underline">
-                    {entry.name}
+                  <span className="flex min-w-0 items-baseline font-medium text-rsvd-text underline-offset-2 hover:underline">
+                    <span className="min-w-0 truncate">{entry.name}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {" "}
+                      {formatProfitCostAmountDisplay(entry.amount)}
+                    </span>
+                    <span
+                      className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
+                        entry.taxType === "비과세" ? "line-through" : ""
+                      }`}
+                    >
+                      {" "}
+                      vat
+                    </span>
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-rsvd-text-muted">
                     <span>

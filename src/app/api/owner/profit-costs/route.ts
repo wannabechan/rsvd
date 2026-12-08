@@ -3,6 +3,7 @@ import {
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
   isValidOptionalPurchaseLink,
+  normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
   type ProfitCostEntry,

@@ -163,9 +163,14 @@ export function listProfitCostAccounts(): string[] {
   return out;
 }
 
-/** Cache / suggest key: trim + collapse whitespace. */
+/** Persist / validate cost names with all whitespace removed. */
+export function normalizeProfitCostNameForStorage(name: string): string {
+  return name.replace(/\s+/g, "");
+}
+
+/** Cache / suggest key: same as storage (no whitespace). */
 export function normalizeProfitCostNameForSuggest(name: string): string {
-  return name.trim().replace(/\s+/g, " ");
+  return normalizeProfitCostNameForStorage(name);
 }
 
 export type ProfitCostAccountSuggestResult = {
@@ -215,6 +220,18 @@ export function parseProfitCostAmount(
   return n;
 }
 
+/** Thousand-separated display for blur state; empty stays empty. */
+export function formatProfitCostAmountDisplay(raw: string | number): string {
+  const digits =
+    typeof raw === "number"
+      ? sanitizeProfitCostAmountInput(String(raw))
+      : sanitizeProfitCostAmountInput(raw);
+  if (!digits) {
+    return "";
+  }
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 export function formatProfitCostRegisterMeta(
   stampedAt: string,
   authorNickname: string,
@@ -232,6 +249,19 @@ export function formatProfitCostFormHeader(input: {
 }): string {
   const store = input.storeName.trim() || "매장";
   return `${store} - ${formatProfitCostRegisterMeta(input.stampedAt, input.authorNickname)}`;
+}
+
+/** Newest first by initial `stampedAt` (`yymmdd hh:mm`); id as tie-break. */
+export function sortProfitCostEntriesByRegisteredAtDesc(
+  entries: readonly ProfitCostEntry[],
+): ProfitCostEntry[] {
+  return [...entries].sort((a, b) => {
+    const byStamp = b.stampedAt.localeCompare(a.stampedAt);
+    if (byStamp !== 0) {
+      return byStamp;
+    }
+    return b.id.localeCompare(a.id);
+  });
 }
 
 export function normalizeProfitCostEntry(
