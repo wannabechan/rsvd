@@ -11,15 +11,18 @@ import {
   formatProfitCostStamp,
   isValidOptionalPurchaseLink,
   labelForProfitCostPeriod,
+  formatProfitCostRegisterMeta,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   missingProfitCostRequiredFields,
   normalizePurchaseLink,
+  parseProfitCostAmount,
   PROFIT_COST_ACCOUNT_CHECKING_LABEL,
   PROFIT_COST_ACCOUNT_GROUPS,
   PROFIT_COST_ACCOUNT_PLACEHOLDER,
   PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS,
   PROFIT_COST_ADD_ARIA_LABEL,
+  PROFIT_COST_AMOUNT_PLACEHOLDER,
   PROFIT_COST_APPLIED_PERIOD_PREFIX,
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
@@ -35,15 +38,19 @@ import {
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
   PROFIT_COST_PERIOD_PLACEHOLDER,
-  PROFIT_COST_REGISTERED_AT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
   PROFIT_COST_REQUEST_PAYMENT_LABEL,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_COST_TAX_OPTIONS,
+  PROFIT_COST_TAX_PLACEHOLDER,
+  PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS,
   registrationPeriodFromStamp,
+  sanitizeProfitCostAmountInput,
   type ProfitCostEntry,
   type ProfitCostRequiredField,
   type ProfitCostStoreOption,
+  type ProfitCostTaxType,
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 
@@ -64,7 +71,13 @@ function fieldInputClass(
 }
 
 function emptyRequiredHints(): Record<ProfitCostRequiredField, boolean> {
-  return { name: false, account: false, appliedPeriod: false };
+  return {
+    name: false,
+    amount: false,
+    taxType: false,
+    account: false,
+    appliedPeriod: false,
+  };
 }
 
 function requiredHintsFromMissing(
@@ -140,19 +153,29 @@ type DraftState = {
   editingId: string | null;
   stampedAt: string;
   storeName: string;
+  authorNickname: string;
   name: string;
+  amount: string;
+  taxType: ProfitCostTaxType | "";
   account: string;
   appliedPeriod: string;
   purchaseLink: string;
   paymentCompleted: boolean;
 };
 
-function emptyDraft(storeName: string, now = new Date()): DraftState {
+function emptyDraft(
+  storeName: string,
+  authorNickname: string,
+  now = new Date(),
+): DraftState {
   return {
     editingId: null,
     stampedAt: formatProfitCostStamp(now),
     storeName,
+    authorNickname: authorNickname.trim() || "회원",
     name: "",
+    amount: "",
+    taxType: "",
     account: "",
     appliedPeriod: "",
     purchaseLink: "",
@@ -179,15 +202,20 @@ export function ProfitManagementPage() {
   const [saving, setSaving] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountChecking, setAccountChecking] = useState(false);
+  const [taxOpen, setTaxOpen] = useState(false);
+  const [taxChecking, setTaxChecking] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [selectStoreHint, setSelectStoreHint] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const accountListId = useId();
+  const taxListId = useId();
   const periodListId = useId();
   const formSectionRef = useRef<HTMLDivElement | null>(null);
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
+  const taxWrapRef = useRef<HTMLDivElement | null>(null);
   const periodWrapRef = useRef<HTMLDivElement | null>(null);
   const accountSuggestAbortRef = useRef<AbortController | null>(null);
+  const taxSuggestAbortRef = useRef<AbortController | null>(null);
   const selectStoreHintTimerRef = useRef<number | null>(null);
   const shouldRevealFormRef = useRef(false);
 
@@ -312,7 +340,7 @@ export function ProfitManagementPage() {
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk, selectedSpaceId]);
 
   useEffect(() => {
-    if (!accountOpen && !periodOpen) {
+    if (!accountOpen && !taxOpen && !periodOpen) {
       return;
     }
     function onPointerDown(event: MouseEvent | TouchEvent) {
@@ -328,6 +356,13 @@ export function ProfitManagementPage() {
         setAccountOpen(false);
       }
       if (
+        taxOpen &&
+        taxWrapRef.current &&
+        !taxWrapRef.current.contains(target)
+      ) {
+        setTaxOpen(false);
+      }
+      if (
         periodOpen &&
         periodWrapRef.current &&
         !periodWrapRef.current.contains(target)
@@ -341,7 +376,7 @@ export function ProfitManagementPage() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
     };
-  }, [accountOpen, periodOpen]);
+  }, [accountOpen, taxOpen, periodOpen]);
 
   useLayoutEffect(() => {
     if (!shouldRevealFormRef.current || !formOpen || !draft) {
@@ -387,19 +422,24 @@ export function ProfitManagementPage() {
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
+    setTaxOpen(false);
     setPeriodOpen(false);
-    setDraft(emptyDraft(selectedStore.name));
+    setDraft(emptyDraft(selectedStore.name, user?.nickname ?? "회원"));
   }
 
   function closeCostForm() {
     accountSuggestAbortRef.current?.abort();
     accountSuggestAbortRef.current = null;
+    taxSuggestAbortRef.current?.abort();
+    taxSuggestAbortRef.current = null;
     setAccountChecking(false);
+    setTaxChecking(false);
     setFormOpen(false);
     setDraft(null);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
+    setTaxOpen(false);
     setPeriodOpen(false);
     setDeleteConfirmOpen(false);
   }
@@ -425,8 +465,24 @@ export function ProfitManagementPage() {
     });
   }
 
+  function rememberTaxChoice(costName: string, taxType: ProfitCostTaxType) {
+    const name = costName.trim();
+    if (!name || !taxType) {
+      return;
+    }
+    void fetch("/api/owner/profit-costs/suggest-tax", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, taxType }),
+    }).catch(() => {
+      // Quiet: cache warm is best-effort.
+    });
+  }
+
   async function openAccountCombo() {
     setPeriodOpen(false);
+    setTaxOpen(false);
     if (accountOpen || accountChecking) {
       if (accountOpen) {
         setAccountOpen(false);
@@ -488,13 +544,80 @@ export function ProfitManagementPage() {
     }
   }
 
+  async function openTaxCombo() {
+    setPeriodOpen(false);
+    setAccountOpen(false);
+    if (taxOpen || taxChecking) {
+      if (taxOpen) {
+        setTaxOpen(false);
+      }
+      return;
+    }
+    if (!draft) {
+      return;
+    }
+    if (draft.taxType) {
+      setTaxOpen(true);
+      return;
+    }
+    const costName = draft.name.trim();
+    if (!costName) {
+      setTaxOpen(true);
+      return;
+    }
+
+    setTaxChecking(true);
+    const controller = new AbortController();
+    taxSuggestAbortRef.current?.abort();
+    taxSuggestAbortRef.current = controller;
+    const timer = window.setTimeout(() => {
+      controller.abort();
+    }, PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS);
+
+    try {
+      const response = await fetch("/api/owner/profit-costs/suggest-tax", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: costName }),
+        signal: controller.signal,
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        taxType?: string | null;
+      };
+      const suggested =
+        typeof data.taxType === "string" ? data.taxType.trim() : "";
+      if (suggested === "과세" || suggested === "비과세") {
+        clearRequiredHint("taxType");
+        setDraft((current) =>
+          current && !current.taxType
+            ? { ...current, taxType: suggested }
+            : current,
+        );
+      }
+    } catch {
+      // Timeout / network: open without selection.
+    } finally {
+      window.clearTimeout(timer);
+      if (taxSuggestAbortRef.current === controller) {
+        taxSuggestAbortRef.current = null;
+      }
+      setTaxChecking(false);
+      setTaxOpen(true);
+    }
+  }
+
   function selectStore(spaceId: string) {
     setSelectedSpaceId((current) => {
       const next = current === spaceId ? null : spaceId;
       if (next == null || current !== next) {
         accountSuggestAbortRef.current?.abort();
         accountSuggestAbortRef.current = null;
+        taxSuggestAbortRef.current?.abort();
+        taxSuggestAbortRef.current = null;
         setAccountChecking(false);
+        setTaxChecking(false);
         clearSelectStoreHintTimer();
         setSelectStoreHint(false);
         setFormOpen(false);
@@ -502,6 +625,7 @@ export function ProfitManagementPage() {
         setFormError(null);
         setRequiredHints(emptyRequiredHints());
         setAccountOpen(false);
+        setTaxOpen(false);
         setPeriodOpen(false);
         setDeleteConfirmOpen(false);
       }
@@ -512,19 +636,26 @@ export function ProfitManagementPage() {
   function beginEdit(entry: ProfitCostEntry) {
     accountSuggestAbortRef.current?.abort();
     accountSuggestAbortRef.current = null;
+    taxSuggestAbortRef.current?.abort();
+    taxSuggestAbortRef.current = null;
     setAccountChecking(false);
+    setTaxChecking(false);
     shouldRevealFormRef.current = true;
     setFormOpen(true);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
+    setTaxOpen(false);
     setPeriodOpen(false);
     setDeleteConfirmOpen(false);
     setDraft({
       editingId: entry.id,
       stampedAt: entry.stampedAt,
       storeName: entry.storeName,
+      authorNickname: entry.authorNickname,
       name: entry.name,
+      amount: String(entry.amount),
+      taxType: entry.taxType,
       account: entry.account,
       appliedPeriod: entry.appliedPeriod,
       purchaseLink: entry.purchaseLink,
@@ -534,6 +665,7 @@ export function ProfitManagementPage() {
 
   function openPeriodCombo() {
     setAccountOpen(false);
+    setTaxOpen(false);
     setFormError(null);
     if (periodOpen) {
       setPeriodOpen(false);
@@ -564,6 +696,10 @@ export function ProfitManagementPage() {
       return;
     }
     const name = draft.name.trim();
+    const amount = parseProfitCostAmount(draft.amount);
+    if (amount == null || !draft.taxType) {
+      return;
+    }
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setSaving(true);
@@ -575,6 +711,8 @@ export function ProfitManagementPage() {
           id: editingId,
           spaceId: selectedStore.id,
           name,
+          amount,
+          taxType: draft.taxType,
           account: draft.account,
           appliedPeriod: draft.appliedPeriod,
           purchaseLink: link,
@@ -606,8 +744,10 @@ export function ProfitManagementPage() {
         setFormError(null);
         setRequiredHints(emptyRequiredHints());
         setAccountOpen(false);
+        setTaxOpen(false);
         setPeriodOpen(false);
         setAccountChecking(false);
+        setTaxChecking(false);
         setDeleteConfirmOpen(false);
         setSaving(false);
         return;
@@ -621,6 +761,8 @@ export function ProfitManagementPage() {
           spaceId: selectedStore.id,
           stampedAt: draft.stampedAt,
           name,
+          amount,
+          taxType: draft.taxType,
           account: draft.account,
           appliedPeriod: draft.appliedPeriod,
           purchaseLink: link,
@@ -643,8 +785,10 @@ export function ProfitManagementPage() {
       setFormError(null);
       setRequiredHints(emptyRequiredHints());
       setAccountOpen(false);
+      setTaxOpen(false);
       setPeriodOpen(false);
       setAccountChecking(false);
+      setTaxChecking(false);
       setSaving(false);
     } catch {
       setFormError(
@@ -684,8 +828,10 @@ export function ProfitManagementPage() {
       setDraft(null);
       setRequiredHints(emptyRequiredHints());
       setAccountOpen(false);
+      setTaxOpen(false);
       setPeriodOpen(false);
       setAccountChecking(false);
+      setTaxChecking(false);
       setSaving(false);
     } catch {
       setFormError("비용 삭제에 실패했습니다.");
@@ -844,12 +990,11 @@ export function ProfitManagementPage() {
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 text-right text-rsvd-text-muted">
-                {PROFIT_COST_REGISTERED_AT_LABEL}
-                <span> - </span>
-                <span className="tabular-nums text-rsvd-text">
-                  {draft.stampedAt}
-                </span>
+              <span className="min-w-0 flex-1 truncate text-right text-rsvd-text-muted tabular-nums">
+                {formatProfitCostRegisterMeta(
+                  draft.stampedAt,
+                  draft.authorNickname,
+                )}
               </span>
             </div>
 
@@ -873,6 +1018,104 @@ export function ProfitManagementPage() {
                 })}
               />
             </label>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block min-w-0">
+                <span className="sr-only">{PROFIT_COST_AMOUNT_PLACEHOLDER}</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={draft.amount}
+                  onChange={(event) => {
+                    setFormError(null);
+                    clearRequiredHint("amount");
+                    const amount = sanitizeProfitCostAmountInput(
+                      event.target.value,
+                    );
+                    setDraft((current) =>
+                      current ? { ...current, amount } : current,
+                    );
+                  }}
+                  placeholder={PROFIT_COST_AMOUNT_PLACEHOLDER}
+                  className={fieldInputClass(Boolean(draft.editingId), {
+                    placeholderDanger: requiredHints.amount,
+                  })}
+                />
+              </label>
+
+              <div ref={taxWrapRef} className="relative min-w-0">
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={taxOpen}
+                  aria-controls={taxListId}
+                  aria-busy={taxChecking}
+                  disabled={taxChecking}
+                  onClick={() => {
+                    void openTaxCombo();
+                  }}
+                  className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
+                >
+                  <span
+                    className={`min-w-0 truncate ${
+                      draft.taxType || taxChecking
+                        ? "text-rsvd-text"
+                        : requiredHints.taxType
+                          ? "text-rsvd-danger"
+                          : "text-rsvd-text-muted"
+                    }`}
+                  >
+                    {taxChecking ? (
+                      <span aria-live="polite">
+                        {PROFIT_COST_ACCOUNT_CHECKING_LABEL}
+                        <span className="rsvd-loading-dots" aria-hidden="true" />
+                      </span>
+                    ) : (
+                      draft.taxType || PROFIT_COST_TAX_PLACEHOLDER
+                    )}
+                  </span>
+                  <ProfitCostComboChevron />
+                </button>
+                {taxOpen ? (
+                  <ul
+                    id={taxListId}
+                    role="listbox"
+                    aria-label={PROFIT_COST_TAX_PLACEHOLDER}
+                    className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                  >
+                    {PROFIT_COST_TAX_OPTIONS.map((item) => {
+                      const selected = item === draft.taxType;
+                      return (
+                        <li key={item} role="option" aria-selected={selected}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormError(null);
+                              clearRequiredHint("taxType");
+                              setDraft((current) =>
+                                current
+                                  ? { ...current, taxType: item }
+                                  : current,
+                              );
+                              setTaxOpen(false);
+                              rememberTaxChoice(draft.name, item);
+                            }}
+                            className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                              selected
+                                ? "bg-rsvd-tint text-rsvd-text"
+                                : "text-rsvd-text hover:bg-rsvd-bg"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </div>
+            </div>
 
             <div ref={accountWrapRef} className="relative">
               <button

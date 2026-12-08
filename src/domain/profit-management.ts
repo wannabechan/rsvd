@@ -12,26 +12,43 @@ export const PROFIT_COST_SELECT_STORE_MESSAGE = "비용 등록 매장을 선택�
 
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
 
-export const PROFIT_COST_REGISTERED_AT_LABEL = "등록일시";
+export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록 ";
+
+export const PROFIT_COST_AUTHOR_PREFIX = "작성자 ";
 
 export const PROFIT_COST_NAME_PLACEHOLDER = "비용 이름을 써주세요 (필수)";
 
+export const PROFIT_COST_AMOUNT_PLACEHOLDER = "총 결제금 (필수)";
+
+export const PROFIT_COST_TAX_PLACEHOLDER = "과세 여부 (필수)";
+
 export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류 (필수)";
 
-/** Shown on the account combo trigger while suggest is in flight. */
+/** Shown on account/tax combo triggers while suggest is in flight. */
 export const PROFIT_COST_ACCOUNT_CHECKING_LABEL = "Checking";
 
-/** Client/server abort budget for account suggest (ms). */
+/** Client/server abort budget for account / tax suggest (ms). */
 export const PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS = 2500;
 
 /** Min LLM/cache confidence to auto-select and persist. */
 export const PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN = 0.8;
+
+export const PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS =
+  PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS;
+
+export const PROFIT_COST_TAX_SUGGEST_CONFIDENCE_MIN =
+  PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN;
 
 export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필수)";
 
 export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
 
 export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
+
+/** Tax combo options (가나다 order not needed — fixed pair). */
+export const PROFIT_COST_TAX_OPTIONS = ["과세", "비과세"] as const;
+
+export type ProfitCostTaxType = (typeof PROFIT_COST_TAX_OPTIONS)[number];
 
 export const PROFIT_COST_CANCEL_LABEL = "취소";
 
@@ -108,7 +125,12 @@ export type ProfitCostEntry = {
   storeName: string;
   /** Display stamp: `yymmdd hh:mm`. */
   stampedAt: string;
+  /** Nickname of the owner who created the entry. */
+  authorNickname: string;
   name: string;
+  /** Total payment amount in KRW (integer >= 0). */
+  amount: number;
+  taxType: ProfitCostTaxType;
   account: string;
   /** Applied cost period `YYYY-MM`. */
   appliedPeriod: string;
@@ -152,6 +174,56 @@ export type ProfitCostAccountSuggestResult = {
   source: "cache" | "llm" | "none";
 };
 
+export type ProfitCostTaxSuggestResult = {
+  taxType: ProfitCostTaxType | null;
+  confidence: number;
+  source: "cache" | "llm" | "none";
+};
+
+export function isKnownProfitCostTaxType(
+  value: string,
+): value is ProfitCostTaxType {
+  return (PROFIT_COST_TAX_OPTIONS as readonly string[]).includes(value.trim());
+}
+
+/** Digits only for the amount field. */
+export function sanitizeProfitCostAmountInput(raw: string): string {
+  return raw.replace(/\D/g, "");
+}
+
+/** Parse digit-only amount; empty / invalid → null. */
+export function parseProfitCostAmount(
+  raw: string | number | null | undefined,
+): number | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0 || !Number.isInteger(raw)) {
+      return null;
+    }
+    return raw;
+  }
+  const digits = sanitizeProfitCostAmountInput(raw);
+  if (!digits) {
+    return null;
+  }
+  const n = Number(digits);
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+    return null;
+  }
+  return n;
+}
+
+export function formatProfitCostRegisterMeta(
+  stampedAt: string,
+  authorNickname: string,
+): string {
+  const stamp = stampedAt.trim();
+  const nick = authorNickname.trim() || "회원";
+  return `${PROFIT_COST_REGISTER_STAMP_PREFIX}${stamp} | ${PROFIT_COST_AUTHOR_PREFIX}${nick}`;
+}
+
 export function normalizeProfitCostEntry(
   raw: Partial<ProfitCostEntry> | null | undefined,
 ): ProfitCostEntry | null {
@@ -164,12 +236,27 @@ export function normalizeProfitCostEntry(
     typeof raw.storeName === "string" ? raw.storeName.trim() || "매장" : "매장";
   const stampedAt =
     typeof raw.stampedAt === "string" ? raw.stampedAt.trim() : "";
+  const authorNickname =
+    typeof raw.authorNickname === "string"
+      ? raw.authorNickname.trim() || "회원"
+      : "회원";
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   const account = typeof raw.account === "string" ? raw.account.trim() : "";
   const appliedPeriod =
     typeof raw.appliedPeriod === "string" ? raw.appliedPeriod.trim() : "";
   const purchaseLink =
     typeof raw.purchaseLink === "string" ? raw.purchaseLink.trim() : "";
+  const amountRaw = (raw as { amount?: unknown }).amount;
+  const amountParsed =
+    amountRaw === undefined || amountRaw === null
+      ? 0
+      : parseProfitCostAmount(amountRaw as string | number);
+  const taxRaw =
+    typeof raw.taxType === "string" ? raw.taxType.trim() : "";
+  // Legacy rows without tax default to 과세 so the list still loads.
+  const taxType: ProfitCostTaxType = isKnownProfitCostTaxType(taxRaw)
+    ? taxRaw
+    : "과세";
   if (
     !id ||
     !spaceId ||
@@ -177,6 +264,7 @@ export function normalizeProfitCostEntry(
     !name ||
     !account ||
     !appliedPeriod ||
+    amountParsed == null ||
     !/^(\d{4})-(\d{2})$/.test(appliedPeriod)
   ) {
     return null;
@@ -189,7 +277,10 @@ export function normalizeProfitCostEntry(
     spaceId,
     storeName,
     stampedAt,
+    authorNickname,
     name,
+    amount: amountParsed,
+    taxType,
     account,
     appliedPeriod,
     purchaseLink: normalizePurchaseLink(purchaseLink) ?? "",
@@ -308,17 +399,30 @@ export function listProfitCostPeriodOptions(
 }
 
 /** Required cost-form fields shown with (필수) placeholders. */
-export type ProfitCostRequiredField = "name" | "account" | "appliedPeriod";
+export type ProfitCostRequiredField =
+  | "name"
+  | "amount"
+  | "taxType"
+  | "account"
+  | "appliedPeriod";
 
 /** Empty required fields for 결제요청 / 결제완료 / 수정완료 validation. */
 export function missingProfitCostRequiredFields(input: {
   name: string;
+  amount: string;
+  taxType: string;
   account: string;
   appliedPeriod: string;
 }): ProfitCostRequiredField[] {
   const missing: ProfitCostRequiredField[] = [];
   if (!input.name.trim()) {
     missing.push("name");
+  }
+  if (parseProfitCostAmount(input.amount) == null) {
+    missing.push("amount");
+  }
+  if (!isKnownProfitCostTaxType(input.taxType)) {
+    missing.push("taxType");
   }
   if (!input.account) {
     missing.push("account");

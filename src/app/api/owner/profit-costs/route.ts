@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import {
   isKnownProfitCostAccount,
+  isKnownProfitCostTaxType,
   isValidOptionalPurchaseLink,
   normalizePurchaseLink,
+  parseProfitCostAmount,
   type ProfitCostEntry,
 } from "@/domain/profit-management";
 import { getOwnedCatalogSpaceById } from "@/lib/admin-catalog";
@@ -13,7 +15,7 @@ import {
   updateProfitCostEntry,
 } from "@/lib/profit-cost-store";
 import { requireOwnerSession } from "@/lib/session";
-import { isUserStoreConfigured } from "@/lib/user-store";
+import { getUserProfile, isUserStoreConfigured } from "@/lib/user-store";
 
 async function requireProfitSpace(ownerEmail: string, spaceId: string) {
   const space = await getOwnedCatalogSpaceById(ownerEmail, spaceId);
@@ -105,9 +107,21 @@ export async function POST(request: Request) {
       typeof body.appliedPeriod === "string" ? body.appliedPeriod.trim() : "";
     const stampedAt =
       typeof body.stampedAt === "string" ? body.stampedAt.trim() : "";
+    const taxTypeRaw =
+      typeof body.taxType === "string" ? body.taxType.trim() : "";
+    const amount = parseProfitCostAmount(
+      body.amount as string | number | null | undefined,
+    );
     const purchaseLinkRaw =
       typeof body.purchaseLink === "string" ? body.purchaseLink : "";
-    if (!name || !account || !appliedPeriod || !stampedAt) {
+    if (
+      !name ||
+      !account ||
+      !appliedPeriod ||
+      !stampedAt ||
+      amount == null ||
+      !isKnownProfitCostTaxType(taxTypeRaw)
+    ) {
       return NextResponse.json(
         { ok: false, error: "필수 항목을 입력해 주세요." },
         { status: 400 },
@@ -125,11 +139,15 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    const profile = await getUserProfile(auth.email);
     const entry = await createProfitCostEntry({
       spaceId: owned.space.id,
       storeName: owned.space.name.trim() || "매장",
       stampedAt,
+      authorNickname: profile.nickname,
       name,
+      amount,
+      taxType: taxTypeRaw,
       account,
       appliedPeriod,
       purchaseLink: normalizePurchaseLink(purchaseLinkRaw) ?? "",
@@ -183,6 +201,28 @@ export async function PATCH(request: Request) {
     const patch: Parameters<typeof updateProfitCostEntry>[2] = {};
     if (typeof body.name === "string") {
       patch.name = body.name.trim();
+    }
+    if (body.amount !== undefined) {
+      const amount = parseProfitCostAmount(
+        body.amount as string | number | undefined,
+      );
+      if (amount == null) {
+        return NextResponse.json(
+          { ok: false, error: "총 결제금이 올바르지 않습니다." },
+          { status: 400 },
+        );
+      }
+      patch.amount = amount;
+    }
+    if (typeof body.taxType === "string") {
+      const taxType = body.taxType.trim();
+      if (!isKnownProfitCostTaxType(taxType)) {
+        return NextResponse.json(
+          { ok: false, error: "과세 여부가 올바르지 않습니다." },
+          { status: 400 },
+        );
+      }
+      patch.taxType = taxType;
     }
     if (typeof body.account === "string") {
       const account = body.account.trim();

@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { isKnownProfitCostTaxType } from "@/domain/profit-management";
+import {
+  rememberProfitCostTaxType,
+  suggestProfitCostTaxType,
+} from "@/lib/profit-cost-tax-suggest";
+import { requireOwnerSession } from "@/lib/session";
+import { isUserStoreConfigured } from "@/lib/user-store";
+
+/**
+ * POST — suggest or remember tax type for a cost name.
+ * Body:
+ * - { name } → hybrid suggest (cache then LLM). Always { ok: true, taxType }.
+ * - { name, taxType } → remember manual pick into cache.
+ */
+export async function POST(request: Request) {
+  try {
+    if (!isUserStoreConfigured()) {
+      return NextResponse.json({ ok: true, taxType: null });
+    }
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const body = (await request.json()) as {
+      name?: string;
+      taxType?: string;
+    };
+    const name = typeof body.name === "string" ? body.name : "";
+    const taxType =
+      typeof body.taxType === "string" ? body.taxType.trim() : "";
+
+    if (taxType) {
+      if (!isKnownProfitCostTaxType(taxType)) {
+        return NextResponse.json({ ok: true });
+      }
+      await rememberProfitCostTaxType(auth.email, name, taxType);
+      return NextResponse.json({ ok: true });
+    }
+
+    const result = await suggestProfitCostTaxType(auth.email, name);
+    return NextResponse.json({
+      ok: true,
+      taxType: result.taxType,
+      confidence: result.confidence,
+      source: result.source,
+    });
+  } catch (error) {
+    console.error("owner profit-costs suggest-tax failed", error);
+    return NextResponse.json({ ok: true, taxType: null });
+  }
+}

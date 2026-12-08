@@ -72,12 +72,15 @@ export async function updateProfitCostEntry(
     Pick<
       ProfitCostEntry,
       | "name"
+      | "amount"
+      | "taxType"
       | "account"
       | "appliedPeriod"
       | "purchaseLink"
       | "paymentCompleted"
       | "storeName"
       | "stampedAt"
+      | "authorNickname"
     >
   >,
 ): Promise<ProfitCostEntry | null> {
