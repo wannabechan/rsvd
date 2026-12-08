@@ -56,9 +56,10 @@ export const PROFIT_COST_NAME_MATCH_LOCAL_MAX_EDIT_DISTANCE = 2;
 
 export const PROFIT_COST_NAME_MATCH_DISTINCT_LABEL = "별도 업체가 맞습니다";
 
-export const PROFIT_COST_NAME_MATCH_USE_EXISTING_LABEL = "기존 이름으로 통일";
-
-export const PROFIT_COST_NAME_MATCH_USE_NEW_LABEL = "새 이름으로 통일";
+/** `{명칭} 으로 통일` — used for both existing-name and new-name unify buttons. */
+export function formatProfitCostNameMatchUnifyLabel(name: string): string {
+  return `${name} 으로 통일`;
+}
 
 export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필수)";
 
@@ -318,12 +319,36 @@ export type ProfitCostNameMatchSuggestResult = {
   source: "cache" | "local" | "llm" | "none";
 };
 
-/** Modal copy for create-time similar cost-name confirmation. */
+/**
+ * Modal copy parts for create-time similar cost-name confirmation.
+ * UI underlines `currentName` and `matchedName`.
+ */
+export function profitCostNameMatchMessageParts(
+  currentName: string,
+  matchedName: string,
+): {
+  beforeCurrent: string;
+  currentName: string;
+  between: string;
+  matchedName: string;
+  afterMatched: string;
+} {
+  return {
+    beforeCurrent: "새로 등록하신 ",
+    currentName,
+    between: " 이름이 기존 등록 업체인 ",
+    matchedName,
+    afterMatched: " 이름과 유사합니다. 서로 다른 항목이 맞습니까?",
+  };
+}
+
+/** Plain-text version of the name-match modal message (a11y / logs). */
 export function formatProfitCostNameMatchMessage(
   currentName: string,
   matchedName: string,
 ): string {
-  return `새로 등록하신 "[${currentName}]"이 "[${matchedName}]"과 같은 항목입니까?`;
+  const parts = profitCostNameMatchMessageParts(currentName, matchedName);
+  return `${parts.beforeCurrent}${parts.currentName}${parts.between}${parts.matchedName}${parts.afterMatched}`;
 }
 
 export function isKnownProfitCostTaxType(

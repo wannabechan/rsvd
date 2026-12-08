@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
-import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
+import {
+  useChromeBodyNav,
+  useEndChromeBodyNavWhen,
+} from "@/components/layout/chrome-body-nav-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import type { AdminSpace } from "@/domain/admin-space";
 import {
@@ -14,7 +17,8 @@ import {
   labelForProfitCostPeriod,
   formatProfitCostAmountDisplay,
   formatProfitCostFormHeader,
-  formatProfitCostNameMatchMessage,
+  formatProfitCostNameMatchUnifyLabel,
+  profitCostNameMatchMessageParts,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
   missingProfitCostRequiredFields,
@@ -38,8 +42,6 @@ import {
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_NAME_MATCH_DISTINCT_LABEL,
-  PROFIT_COST_NAME_MATCH_USE_EXISTING_LABEL,
-  PROFIT_COST_NAME_MATCH_USE_NEW_LABEL,
   PROFIT_COST_NAME_PLACEHOLDER,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
@@ -128,6 +130,41 @@ const CANCEL_BTN_CLASS =
 const CONFIRM_BTN_CLASS =
   "inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong";
 
+const NAME_MATCH_UNIFY_LABEL_BASE_PX = 14;
+const NAME_MATCH_UNIFY_LABEL_MIN_PX = 11;
+const NAME_MATCH_UNIFY_LABEL_STEP_PX = 0.5;
+
+/** Shrink label font just enough to fit one line inside the button. */
+function FittingNameMatchUnifyLabel({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+    let size = NAME_MATCH_UNIFY_LABEL_BASE_PX;
+    el.style.fontSize = `${size}px`;
+    while (
+      size > NAME_MATCH_UNIFY_LABEL_MIN_PX &&
+      el.scrollWidth > el.clientWidth + 0.5
+    ) {
+      size -= NAME_MATCH_UNIFY_LABEL_STEP_PX;
+      el.style.fontSize = `${size}px`;
+    }
+  }, [text]);
+
+  return (
+    <span
+      ref={ref}
+      className="block w-full overflow-hidden whitespace-nowrap text-center leading-none"
+      style={{ fontSize: `${NAME_MATCH_UNIFY_LABEL_BASE_PX}px` }}
+    >
+      {text}
+    </span>
+  );
+}
+
 /** Same plus glyph/size as owner-home thumbnail +. */
 function ProfitCostAddIcon() {
   return (
@@ -201,6 +238,8 @@ function emptyDraft(
 /** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {
   const router = useRouter();
+  const pathname = usePathname();
+  const { isChromeBodyLoading, pendingHref } = useChromeBodyNav();
   const { isReady, isLoggedIn, user } = useAuth();
   const canAccess = Boolean(user?.hasProfitManagement);
   const isOwnerDesk = Boolean(user?.ownerVerified);
@@ -236,8 +275,11 @@ export function ProfitManagementPage() {
   const periodWrapRef = useRef<HTMLDivElement | null>(null);
   const accountSuggestAbortRef = useRef<AbortController | null>(null);
   const taxSuggestAbortRef = useRef<AbortController | null>(null);
+  const nameMatchAbortRef = useRef<AbortController | null>(null);
+  const submitAbortRef = useRef<AbortController | null>(null);
   const selectStoreHintTimerRef = useRef<number | null>(null);
   const shouldRevealFormRef = useRef(false);
+  const [entriesReloadToken, setEntriesReloadToken] = useState(0);
 
   useEndChromeBodyNavWhen(
     Boolean(
@@ -247,6 +289,44 @@ export function ProfitManagementPage() {
         (!isOwnerDesk || (!loadingStores && !loadingEntries)),
     ),
   );
+
+  function clearSelectStoreHintTimer() {
+    if (selectStoreHintTimerRef.current != null) {
+      window.clearTimeout(selectStoreHintTimerRef.current);
+      selectStoreHintTimerRef.current = null;
+    }
+  }
+
+  /** Drop unsaved draft/modals; keep only server-saved list after reload. */
+  function discardUnsavedCostProgress(options?: { reloadEntries?: boolean }) {
+    clearSelectStoreHintTimer();
+    accountSuggestAbortRef.current?.abort();
+    accountSuggestAbortRef.current = null;
+    taxSuggestAbortRef.current?.abort();
+    taxSuggestAbortRef.current = null;
+    nameMatchAbortRef.current?.abort();
+    nameMatchAbortRef.current = null;
+    submitAbortRef.current?.abort();
+    submitAbortRef.current = null;
+    setAccountChecking(false);
+    setTaxChecking(false);
+    setFormOpen(false);
+    setDraft(null);
+    setFormError(null);
+    setRequiredHints(emptyRequiredHints());
+    setAccountOpen(false);
+    setTaxOpen(false);
+    setPeriodOpen(false);
+    setAmountFocused(false);
+    setDeleteConfirmOpen(false);
+    setNameMatchModal(null);
+    setCreateSubmitBusy(null);
+    setSaving(false);
+    setSelectStoreHint(false);
+    if (options?.reloadEntries) {
+      setEntriesReloadToken((token) => token + 1);
+    }
+  }
 
   useEffect(() => {
     if (!isReady) {
@@ -261,10 +341,38 @@ export function ProfitManagementPage() {
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, router]);
 
+  // Leaving this desk (chrome nav / route change): discard in-progress input.
   useEffect(() => {
+    const leavingViaChrome =
+      isChromeBodyLoading &&
+      Boolean(pendingHref) &&
+      pendingHref !== routes.profileProfit;
+    const leftRoute = pathname !== routes.profileProfit;
+    if (!leavingViaChrome && !leftRoute) {
+      return;
+    }
+    discardUnsavedCostProgress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional leave trigger
+  }, [isChromeBodyLoading, pendingHref, pathname]);
+
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (!event.persisted) {
+        return;
+      }
+      // bfcache restore: drop draft and re-sync to last saved costs.
+      discardUnsavedCostProgress({ reloadEntries: true });
+    }
+    window.addEventListener("pageshow", onPageShow);
     return () => {
+      window.removeEventListener("pageshow", onPageShow);
       clearSelectStoreHintTimer();
+      accountSuggestAbortRef.current?.abort();
+      taxSuggestAbortRef.current?.abort();
+      nameMatchAbortRef.current?.abort();
+      submitAbortRef.current?.abort();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/unmount only
   }, []);
 
   useEffect(() => {
@@ -357,7 +465,14 @@ export function ProfitManagementPage() {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, canAccess, isOwnerDesk, selectedSpaceId]);
+  }, [
+    isReady,
+    isLoggedIn,
+    canAccess,
+    isOwnerDesk,
+    selectedSpaceId,
+    entriesReloadToken,
+  ]);
 
   useEffect(() => {
     if (!accountOpen && !taxOpen && !periodOpen) {
@@ -421,13 +536,6 @@ export function ProfitManagementPage() {
           entries.filter((row) => row.spaceId === selectedSpaceId),
         );
 
-  function clearSelectStoreHintTimer() {
-    if (selectStoreHintTimerRef.current != null) {
-      window.clearTimeout(selectStoreHintTimerRef.current);
-      selectStoreHintTimerRef.current = null;
-    }
-  }
-
   function openNewCostForm() {
     if (!selectedStore) {
       clearSelectStoreHintTimer();
@@ -451,23 +559,7 @@ export function ProfitManagementPage() {
   }
 
   function closeCostForm() {
-    accountSuggestAbortRef.current?.abort();
-    accountSuggestAbortRef.current = null;
-    taxSuggestAbortRef.current?.abort();
-    taxSuggestAbortRef.current = null;
-    setAccountChecking(false);
-    setTaxChecking(false);
-    setFormOpen(false);
-    setDraft(null);
-    setFormError(null);
-    setRequiredHints(emptyRequiredHints());
-    setAccountOpen(false);
-    setTaxOpen(false);
-    setPeriodOpen(false);
-    setAmountFocused(false);
-    setDeleteConfirmOpen(false);
-    setNameMatchModal(null);
-    setCreateSubmitBusy(null);
+    discardUnsavedCostProgress();
   }
 
   function rememberNameMatchChoice(
@@ -752,35 +844,50 @@ export function ProfitManagementPage() {
       return false;
     }
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
-    const response = await fetch("/api/owner/profit-costs", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        spaceId: selectedStore.id,
-        stampedAt: draft.stampedAt,
-        name: input.name,
-        amount,
-        taxType: draft.taxType,
-        account: draft.account,
-        appliedPeriod: draft.appliedPeriod,
-        purchaseLink: link,
-        paymentCompleted: input.paymentCompleted,
-      }),
-    });
-    const data = (await response.json()) as {
-      ok: boolean;
-      entry?: ProfitCostEntry;
-      error?: string;
-    };
-    if (!response.ok || !data.ok || !data.entry) {
-      setFormError(data.error ?? "비용 등록에 실패했습니다.");
-      return false;
+    submitAbortRef.current?.abort();
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
+    try {
+      const response = await fetch("/api/owner/profit-costs", {
+        method: "POST",
+        credentials: "same-origin",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spaceId: selectedStore.id,
+          stampedAt: draft.stampedAt,
+          name: input.name,
+          amount,
+          taxType: draft.taxType,
+          account: draft.account,
+          appliedPeriod: draft.appliedPeriod,
+          purchaseLink: link,
+          paymentCompleted: input.paymentCompleted,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        entry?: ProfitCostEntry;
+        error?: string;
+      };
+      if (!response.ok || !data.ok || !data.entry) {
+        setFormError(data.error ?? "비용 등록에 실패했습니다.");
+        return false;
+      }
+      setEntries((current) =>
+        sortProfitCostEntriesByRegisteredAtDesc([...current, data.entry!]),
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return false;
+      }
+      throw error;
+    } finally {
+      if (submitAbortRef.current === controller) {
+        submitAbortRef.current = null;
+      }
     }
-    setEntries((current) =>
-      sortProfitCostEntriesByRegisteredAtDesc([...current, data.entry!]),
-    );
-    return true;
   }
 
   async function submitDraft(paymentCompleted?: boolean) {
@@ -822,26 +929,42 @@ export function ProfitManagementPage() {
         if (paymentCompleted !== undefined) {
           body.paymentCompleted = paymentCompleted;
         }
-        const response = await fetch("/api/owner/profit-costs", {
-          method: "PATCH",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        const data = (await response.json()) as {
-          ok: boolean;
-          entry?: ProfitCostEntry;
-          error?: string;
-        };
-        if (!response.ok || !data.ok || !data.entry) {
-          setFormError(data.error ?? "비용 수정에 실패했습니다.");
-          setSaving(false);
-          return;
+        submitAbortRef.current?.abort();
+        const patchController = new AbortController();
+        submitAbortRef.current = patchController;
+        try {
+          const response = await fetch("/api/owner/profit-costs", {
+            method: "PATCH",
+            credentials: "same-origin",
+            signal: patchController.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const data = (await response.json()) as {
+            ok: boolean;
+            entry?: ProfitCostEntry;
+            error?: string;
+          };
+          if (!response.ok || !data.ok || !data.entry) {
+            setFormError(data.error ?? "비용 수정에 실패했습니다.");
+            setSaving(false);
+            return;
+          }
+          setEntries((current) =>
+            current.map((row) => (row.id === editingId ? data.entry! : row)),
+          );
+          finishCostFormSuccess();
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") {
+            setSaving(false);
+            return;
+          }
+          throw error;
+        } finally {
+          if (submitAbortRef.current === patchController) {
+            submitAbortRef.current = null;
+          }
         }
-        setEntries((current) =>
-          current.map((row) => (row.id === editingId ? data.entry! : row)),
-        );
-        finishCostFormSuccess();
         return;
       }
 
@@ -849,12 +972,16 @@ export function ProfitManagementPage() {
         paymentCompleted === true ? "confirm" : "request";
       setCreateSubmitBusy(busy);
       let matchedName: string | null = null;
+      nameMatchAbortRef.current?.abort();
+      const matchController = new AbortController();
+      nameMatchAbortRef.current = matchController;
       try {
         const matchResponse = await fetch(
           "/api/owner/profit-costs/suggest-name-match",
           {
             method: "POST",
             credentials: "same-origin",
+            signal: matchController.signal,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name }),
           },
@@ -873,8 +1000,17 @@ export function ProfitManagementPage() {
         ) {
           matchedName = candidate;
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          setCreateSubmitBusy(null);
+          setSaving(false);
+          return;
+        }
         matchedName = null;
+      } finally {
+        if (nameMatchAbortRef.current === matchController) {
+          nameMatchAbortRef.current = null;
+        }
       }
 
       if (matchedName) {
@@ -1722,16 +1858,44 @@ export function ProfitManagementPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="profit-cost-name-match-title"
+          onClick={() => {
+            if (saving) {
+              return;
+            }
+            setNameMatchModal(null);
+            setCreateSubmitBusy(null);
+            setSaving(false);
+          }}
         >
-          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+          <div
+            className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm"
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
+          >
             <p
               id="profit-cost-name-match-title"
               className="text-center text-sm font-medium text-rsvd-text"
             >
-              {formatProfitCostNameMatchMessage(
-                nameMatchModal.currentName,
-                nameMatchModal.matchedName,
-              )}
+              {(() => {
+                const parts = profitCostNameMatchMessageParts(
+                  nameMatchModal.currentName,
+                  nameMatchModal.matchedName,
+                );
+                return (
+                  <>
+                    {parts.beforeCurrent}
+                    <span className="underline underline-offset-2">
+                      {parts.currentName}
+                    </span>
+                    {parts.between}
+                    <span className="underline underline-offset-2">
+                      {parts.matchedName}
+                    </span>
+                    {parts.afterMatched}
+                  </>
+                );
+              })()}
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <button
@@ -1744,28 +1908,34 @@ export function ProfitManagementPage() {
               >
                 {PROFIT_COST_NAME_MATCH_DISTINCT_LABEL}
               </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => {
-                    void resolveNameMatch("use-existing");
-                  }}
-                  className={`${CANCEL_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
-                >
-                  {PROFIT_COST_NAME_MATCH_USE_EXISTING_LABEL}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => {
-                    void resolveNameMatch("use-new");
-                  }}
-                  className={`${CANCEL_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
-                >
-                  {PROFIT_COST_NAME_MATCH_USE_NEW_LABEL}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  void resolveNameMatch("use-new");
+                }}
+                className={`${CANCEL_BTN_CLASS} w-full overflow-hidden px-3 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+              >
+                <FittingNameMatchUnifyLabel
+                  text={formatProfitCostNameMatchUnifyLabel(
+                    nameMatchModal.currentName,
+                  )}
+                />
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  void resolveNameMatch("use-existing");
+                }}
+                className={`${CANCEL_BTN_CLASS} w-full overflow-hidden px-3 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+              >
+                <FittingNameMatchUnifyLabel
+                  text={formatProfitCostNameMatchUnifyLabel(
+                    nameMatchModal.matchedName,
+                  )}
+                />
+              </button>
             </div>
           </div>
         </div>
