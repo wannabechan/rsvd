@@ -154,9 +154,13 @@ export async function deleteProfitCostsForSpaceIds(
 export async function listDistinctProfitCostNamesForSpaceIds(
   spaceIds: readonly string[],
 ): Promise<string[]> {
+  const ids = spaceIds.map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0) {
+    return [];
+  }
+  const perSpace = await Promise.all(ids.map((id) => readSpace(id)));
   const byKey = new Map<string, string>();
-  for (const spaceId of spaceIds) {
-    const rows = await readSpace(spaceId);
+  for (const rows of perSpace) {
     for (const row of rows) {
       const key = normalizeProfitCostNameForStorage(row.name);
       if (!key || byKey.has(key)) {
@@ -182,32 +186,32 @@ export async function renameProfitCostNameAcrossSpaces(input: {
   if (!fromKey || !toName || fromKey === toName) {
     return [];
   }
-  const updated: ProfitCostEntry[] = [];
-  for (const spaceId of input.spaceIds) {
-    const sid = spaceId.trim();
-    if (!sid) {
-      continue;
-    }
-    const rows = await readSpace(sid);
-    let changed = false;
-    const next = rows.map((row) => {
-      if (normalizeProfitCostNameForStorage(row.name) !== fromKey) {
-        return row;
-      }
-      const renamed = normalizeProfitCostEntry({
-        ...row,
-        name: toName,
+  const ids = input.spaceIds.map((id) => id.trim()).filter(Boolean);
+  const results = await Promise.all(
+    ids.map(async (sid) => {
+      const rows = await readSpace(sid);
+      let changed = false;
+      const updated: ProfitCostEntry[] = [];
+      const next = rows.map((row) => {
+        if (normalizeProfitCostNameForStorage(row.name) !== fromKey) {
+          return row;
+        }
+        const renamed = normalizeProfitCostEntry({
+          ...row,
+          name: toName,
+        });
+        if (!renamed) {
+          return row;
+        }
+        changed = true;
+        updated.push(renamed);
+        return renamed;
       });
-      if (!renamed) {
-        return row;
+      if (changed) {
+        await writeSpace(sid, next);
       }
-      changed = true;
-      updated.push(renamed);
-      return renamed;
-    });
-    if (changed) {
-      await writeSpace(sid, next);
-    }
-  }
-  return updated;
+      return updated;
+    }),
+  );
+  return results.flat();
 }

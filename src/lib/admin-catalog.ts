@@ -900,6 +900,37 @@ export async function listCatalogSpacesByAdminEmail(
 }
 
 /**
+ * Lightweight owned profit-enabled space ids (no liker/image enrichment).
+ * Prefer this for cost-name match / rename hot paths.
+ */
+export async function listOwnedProfitEnabledSpaceIds(
+  email: string,
+): Promise<string[]> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return [];
+  }
+  const spaces = await listCatalogSpaces();
+  const out: string[] = [];
+  for (const space of spaces) {
+    if (normalizeEmail(space.adminEmail) !== normalized) {
+      continue;
+    }
+    if (isOwnerDemotionDeactivated(space)) {
+      continue;
+    }
+    if (!space.profitManagementEnabled) {
+      continue;
+    }
+    const id = space.id.trim();
+    if (id) {
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/**
  * True when the user owns or actively staffs any live store with
  * admin 손익관리 enabled (profile header profit symbol).
  * Demotion-deactivated stores do not count.

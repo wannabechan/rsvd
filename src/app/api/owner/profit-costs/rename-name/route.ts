@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeProfitCostNameForStorage } from "@/domain/profit-management";
-import { listCatalogSpacesByAdminEmail } from "@/lib/admin-catalog";
+import { listOwnedProfitEnabledSpaceIds } from "@/lib/admin-catalog";
 import { rememberProfitCostNameMatch } from "@/lib/profit-cost-name-match-suggest";
 import { renameProfitCostNameAcrossSpaces } from "@/lib/profit-cost-store";
 import { requireOwnerSession } from "@/lib/session";
@@ -45,10 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, entries: [] });
     }
 
-    const spaces = await listCatalogSpacesByAdminEmail(auth.email);
-    const spaceIds = spaces
-      .filter((space) => Boolean(space.profitManagementEnabled))
-      .map((space) => space.id);
+    const spaceIds = await listOwnedProfitEnabledSpaceIds(auth.email);
     const entries = await renameProfitCostNameAcrossSpaces({
       spaceIds,
       fromName,

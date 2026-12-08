@@ -54,6 +54,21 @@ export const PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN = 0.8;
  */
 export const PROFIT_COST_NAME_MATCH_LOCAL_MAX_EDIT_DISTANCE = 2;
 
+/** Max stripped cost-name length (storage + suggest). */
+export const PROFIT_COST_NAME_MAX_LENGTH = 80;
+
+/** Max purchase-link URL length. */
+export const PROFIT_COST_PURCHASE_LINK_MAX_LENGTH = 2048;
+
+/** Cap names sent to the name-match LLM (ranked by local similarity). */
+export const PROFIT_COST_NAME_MATCH_LLM_CANDIDATE_MAX = 40;
+
+/** Per-owner suggest (account/tax/name-match) budget window. */
+export const PROFIT_COST_SUGGEST_RATE_LIMIT_WINDOW_SEC = 60;
+
+/** Max suggest calls per owner per window (covers account+tax+name-match). */
+export const PROFIT_COST_SUGGEST_RATE_LIMIT_MAX = 40;
+
 export const PROFIT_COST_NAME_MATCH_DISTINCT_LABEL = "별도 업체가 맞습니다";
 
 /** `{명칭} 으로 통일` — used for both existing-name and new-name unify buttons. */
@@ -187,7 +202,7 @@ export function listProfitCostAccounts(): string[] {
 
 /** Persist / validate cost names with all whitespace removed. */
 export function normalizeProfitCostNameForStorage(name: string): string {
-  return name.replace(/\s+/g, "");
+  return name.replace(/\s+/g, "").slice(0, PROFIT_COST_NAME_MAX_LENGTH);
 }
 
 /** Cache / suggest key: same as storage (no whitespace). */
@@ -300,6 +315,43 @@ export function pickBestSimilarProfitCostName(
   return best;
 }
 
+/**
+ * Rank existing names by local similarity for LLM context (capped).
+ * Keeps the most relevant vendors when the catalog is large.
+ */
+export function rankProfitCostNamesForLlmMatch(
+  name: string,
+  existingNames: readonly string[],
+  limit = PROFIT_COST_NAME_MATCH_LLM_CANDIDATE_MAX,
+): string[] {
+  const normalized = normalizeProfitCostNameForStorage(name);
+  if (!normalized || limit <= 0) {
+    return [];
+  }
+  const scored: Array<{ name: string; similarity: number }> = [];
+  const seen = new Set<string>();
+  for (const raw of existingNames) {
+    const candidate = raw.trim();
+    const key = normalizeProfitCostNameForStorage(candidate);
+    if (!candidate || !key || key === normalized || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    scored.push({
+      name: candidate,
+      similarity: profitCostNameSimilarity(normalized, key),
+    });
+  }
+  scored.sort((a, b) => {
+    const byScore = b.similarity - a.similarity;
+    if (byScore !== 0) {
+      return byScore;
+    }
+    return a.name.localeCompare(b.name, "ko");
+  });
+  return scored.slice(0, limit).map((row) => row.name);
+}
+
 export type ProfitCostAccountSuggestResult = {
   account: string | null;
   confidence: number;
@@ -338,7 +390,8 @@ export function profitCostNameMatchMessageParts(
     currentName,
     between: " 이름이 기존 등록 업체인 ",
     matchedName,
-    afterMatched: " 이름과 유사합니다. 서로 다른 항목이 맞습니까?",
+    afterMatched:
+      " 이름과 유사합니다. 별도 업체로 둘지, 같은 업체로 이름을 통일할지 선택해 주세요.",
   };
 }
 
@@ -446,12 +499,17 @@ export function normalizeProfitCostEntry(
     typeof raw.authorNickname === "string"
       ? raw.authorNickname.trim() || "회원"
       : "회원";
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const name =
+    typeof raw.name === "string"
+      ? normalizeProfitCostNameForStorage(raw.name)
+      : "";
   const account = typeof raw.account === "string" ? raw.account.trim() : "";
   const appliedPeriod =
     typeof raw.appliedPeriod === "string" ? raw.appliedPeriod.trim() : "";
   const purchaseLink =
-    typeof raw.purchaseLink === "string" ? raw.purchaseLink.trim() : "";
+    typeof raw.purchaseLink === "string"
+      ? raw.purchaseLink.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH)
+      : "";
   const amountRaw = (raw as { amount?: unknown }).amount;
   const amountParsed =
     amountRaw === undefined || amountRaw === null
@@ -648,12 +706,15 @@ export function isValidOptionalPurchaseLink(raw: string): boolean {
   if (!trimmed) {
     return true;
   }
+  if (trimmed.length > PROFIT_COST_PURCHASE_LINK_MAX_LENGTH) {
+    return false;
+  }
   return normalizePurchaseLink(trimmed) !== null;
 }
 
 /** Returns a canonical http(s) URL, or null if invalid / empty. */
 export function normalizePurchaseLink(raw: string): string | null {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);
   if (!trimmed) {
     return null;
   }
@@ -668,7 +729,11 @@ export function normalizePurchaseLink(raw: string): string | null {
       if (!url.hostname) {
         continue;
       }
-      return url.toString();
+      const out = url.toString();
+      if (out.length > PROFIT_COST_PURCHASE_LINK_MAX_LENGTH) {
+        return null;
+      }
+      return out;
     } catch {
       // try next candidate
     }

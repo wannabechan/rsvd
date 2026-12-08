@@ -102,7 +102,10 @@ export async function POST(request: Request) {
     if (!owned.ok) {
       return owned.response;
     }
-    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const name =
+      typeof body.name === "string"
+        ? normalizeProfitCostNameForStorage(body.name)
+        : "";
     const account = typeof body.account === "string" ? body.account.trim() : "";
     const appliedPeriod =
       typeof body.appliedPeriod === "string" ? body.appliedPeriod.trim() : "";
@@ -201,7 +204,14 @@ export async function PATCH(request: Request) {
 
     const patch: Parameters<typeof updateProfitCostEntry>[2] = {};
     if (typeof body.name === "string") {
-      patch.name = body.name.trim();
+      const name = normalizeProfitCostNameForStorage(body.name);
+      if (!name) {
+        return NextResponse.json(
+          { ok: false, error: "비용 명칭이 필요합니다." },
+          { status: 400 },
+        );
+      }
+      patch.name = name;
     }
     if (body.amount !== undefined) {
       const amount = parseProfitCostAmount(

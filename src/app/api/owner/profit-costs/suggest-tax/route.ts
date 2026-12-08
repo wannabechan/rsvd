@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { isKnownProfitCostTaxType } from "@/domain/profit-management";
+import {
+  isKnownProfitCostTaxType,
+  normalizeProfitCostNameForStorage,
+} from "@/domain/profit-management";
+import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import {
   rememberProfitCostTaxType,
   suggestProfitCostTaxType,
@@ -27,7 +31,10 @@ export async function POST(request: Request) {
       name?: string;
       taxType?: string;
     };
-    const name = typeof body.name === "string" ? body.name : "";
+    const name =
+      typeof body.name === "string"
+        ? normalizeProfitCostNameForStorage(body.name)
+        : "";
     const taxType =
       typeof body.taxType === "string" ? body.taxType.trim() : "";
 
@@ -37,6 +44,10 @@ export async function POST(request: Request) {
       }
       await rememberProfitCostTaxType(auth.email, name, taxType);
       return NextResponse.json({ ok: true });
+    }
+
+    if (!(await consumeProfitCostSuggestQuota(auth.email))) {
+      return NextResponse.json({ ok: true, taxType: null });
     }
 
     const result = await suggestProfitCostTaxType(auth.email, name);

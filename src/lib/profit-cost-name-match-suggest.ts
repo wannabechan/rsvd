@@ -11,6 +11,7 @@ import {
   PROFIT_COST_NAME_MATCH_LOCAL_SIMILARITY_MIN,
   PROFIT_COST_NAME_MATCH_SUGGEST_CONFIDENCE_MIN,
   PROFIT_COST_NAME_MATCH_SUGGEST_TIMEOUT_MS,
+  rankProfitCostNamesForLlmMatch,
   type ProfitCostNameMatchSuggestResult,
 } from "@/domain/profit-management";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
@@ -306,9 +307,13 @@ export async function suggestProfitCostNameMatch(
   }, PROFIT_COST_NAME_MATCH_SUGGEST_TIMEOUT_MS);
 
   try {
-    const llm = await suggestWithOpenAi(
+    const llmCandidates = rankProfitCostNamesForLlmMatch(
       normalized,
       candidates,
+    );
+    const llm = await suggestWithOpenAi(
+      normalized,
+      llmCandidates,
       controller.signal,
     );
     if (

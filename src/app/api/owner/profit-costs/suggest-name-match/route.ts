@@ -1,24 +1,15 @@
 import { NextResponse } from "next/server";
 import { normalizeProfitCostNameForStorage } from "@/domain/profit-management";
-import {
-  listCatalogSpacesByAdminEmail,
-} from "@/lib/admin-catalog";
+import { listOwnedProfitEnabledSpaceIds } from "@/lib/admin-catalog";
 import {
   rememberProfitCostNameDistinct,
   rememberProfitCostNameMatch,
   suggestProfitCostNameMatch,
 } from "@/lib/profit-cost-name-match-suggest";
+import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import { listDistinctProfitCostNamesForSpaceIds } from "@/lib/profit-cost-store";
 import { requireOwnerSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
-
-function profitSpaceIds(
-  spaces: ReadonlyArray<{ id: string; profitManagementEnabled?: boolean }>,
-): string[] {
-  return spaces
-    .filter((space) => Boolean(space.profitManagementEnabled))
-    .map((space) => space.id);
-}
 
 /**
  * POST — suggest or remember a similar existing cost name.
@@ -42,9 +33,14 @@ export async function POST(request: Request) {
       matchedName?: string;
       same?: boolean;
     };
-    const name = typeof body.name === "string" ? body.name : "";
+    const name =
+      typeof body.name === "string"
+        ? normalizeProfitCostNameForStorage(body.name)
+        : "";
     const matchedName =
-      typeof body.matchedName === "string" ? body.matchedName.trim() : "";
+      typeof body.matchedName === "string"
+        ? normalizeProfitCostNameForStorage(body.matchedName)
+        : "";
 
     if (matchedName && typeof body.same === "boolean") {
       if (body.same) {
@@ -55,13 +51,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    const spaces = await listCatalogSpacesByAdminEmail(auth.email);
-    const spaceIds = profitSpaceIds(spaces);
+    if (!(await consumeProfitCostSuggestQuota(auth.email))) {
+      return NextResponse.json({ ok: true, matchedName: null });
+    }
+
+    const spaceIds = await listOwnedProfitEnabledSpaceIds(auth.email);
     const existingNames =
       await listDistinctProfitCostNamesForSpaceIds(spaceIds);
     const result = await suggestProfitCostNameMatch(
       auth.email,
-      normalizeProfitCostNameForStorage(name),
+      name,
       existingNames,
     );
     return NextResponse.json({

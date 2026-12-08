@@ -42,7 +42,9 @@ import {
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_NAME_MATCH_DISTINCT_LABEL,
+  PROFIT_COST_NAME_MAX_LENGTH,
   PROFIT_COST_NAME_PLACEHOLDER,
+  PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
   PROFIT_COST_PERIOD_PLACEHOLDER,
@@ -427,20 +429,20 @@ export function ProfitManagementPage() {
       return;
     }
     const spaceId = selectedSpaceId;
-    let cancelled = false;
+    const controller = new AbortController();
     async function loadEntries() {
       setLoadingEntries(true);
       try {
         const response = await fetch(
           `/api/owner/profit-costs?spaceId=${encodeURIComponent(spaceId)}`,
-          { credentials: "same-origin" },
+          { credentials: "same-origin", signal: controller.signal },
         );
         const data = (await response.json()) as {
           ok: boolean;
           entries?: ProfitCostEntry[];
           error?: string;
         };
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
         if (!response.ok || !data.ok || !data.entries) {
@@ -449,13 +451,14 @@ export function ProfitManagementPage() {
           return;
         }
         setError(null);
-        setEntries((current) => [
-          ...current.filter((row) => row.spaceId !== spaceId),
-          ...data.entries!,
-        ]);
+        // Keep only the active store list — drop cross-store cache bloat.
+        setEntries(data.entries);
         setLoadingEntries(false);
-      } catch {
-        if (!cancelled) {
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
           setError("비용 목록을 불러오지 못했습니다.");
           setLoadingEntries(false);
         }
@@ -463,7 +466,7 @@ export function ProfitManagementPage() {
     }
     void loadEntries();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [
     isReady,
@@ -584,7 +587,7 @@ export function ProfitManagementPage() {
   }
 
   function rememberAccountChoice(costName: string, account: string) {
-    const name = costName.trim();
+    const name = normalizeProfitCostNameForStorage(costName);
     if (!name || !account) {
       return;
     }
@@ -599,7 +602,7 @@ export function ProfitManagementPage() {
   }
 
   function rememberTaxChoice(costName: string, taxType: ProfitCostTaxType) {
-    const name = costName.trim();
+    const name = normalizeProfitCostNameForStorage(costName);
     if (!name || !taxType) {
       return;
     }
@@ -629,7 +632,7 @@ export function ProfitManagementPage() {
       setAccountOpen(true);
       return;
     }
-    const costName = draft.name.trim();
+    const costName = normalizeProfitCostNameForStorage(draft.name);
     if (!costName) {
       setAccountOpen(true);
       return;
@@ -693,7 +696,7 @@ export function ProfitManagementPage() {
       setTaxOpen(true);
       return;
     }
-    const costName = draft.name.trim();
+    const costName = normalizeProfitCostNameForStorage(draft.name);
     if (!costName) {
       setTaxOpen(true);
       return;
@@ -742,29 +745,11 @@ export function ProfitManagementPage() {
   }
 
   function selectStore(spaceId: string) {
-    setSelectedSpaceId((current) => {
-      const next = current === spaceId ? null : spaceId;
-      if (next == null || current !== next) {
-        accountSuggestAbortRef.current?.abort();
-        accountSuggestAbortRef.current = null;
-        taxSuggestAbortRef.current?.abort();
-        taxSuggestAbortRef.current = null;
-        setAccountChecking(false);
-        setTaxChecking(false);
-        clearSelectStoreHintTimer();
-        setSelectStoreHint(false);
-        setFormOpen(false);
-        setDraft(null);
-        setFormError(null);
-        setRequiredHints(emptyRequiredHints());
-        setAccountOpen(false);
-        setTaxOpen(false);
-        setPeriodOpen(false);
-        setAmountFocused(false);
-        setDeleteConfirmOpen(false);
-      }
-      return next;
-    });
+    const next = selectedSpaceId === spaceId ? null : spaceId;
+    if (next !== selectedSpaceId) {
+      discardUnsavedCostProgress();
+    }
+    setSelectedSpaceId(next);
   }
 
   function beginEdit(entry: ProfitCostEntry) {
@@ -806,12 +791,15 @@ export function ProfitManagementPage() {
       setPeriodOpen(false);
       return;
     }
-    const registration = registrationPeriodFromStamp(draft?.stampedAt ?? "");
-    if (registration) {
-      clearRequiredHint("appliedPeriod");
-      setDraft((current) =>
-        current ? { ...current, appliedPeriod: registration } : current,
-      );
+    // Only seed when empty — do not overwrite an existing choice / edit value.
+    if (!draft?.appliedPeriod.trim()) {
+      const registration = registrationPeriodFromStamp(draft?.stampedAt ?? "");
+      if (registration) {
+        clearRequiredHint("appliedPeriod");
+        setDraft((current) =>
+          current ? { ...current, appliedPeriod: registration } : current,
+        );
+      }
     }
     setPeriodOpen(true);
   }
@@ -1083,7 +1071,16 @@ export function ProfitManagementPage() {
         return;
       }
 
+      // Create first so a failed create never leaves a rename-only commit.
       rememberNameMatchChoice(currentName, matchedName, true);
+      const created = await createCostEntry({
+        name: currentName,
+        paymentCompleted,
+      });
+      if (!created) {
+        setSaving(false);
+        return;
+      }
       const renameResponse = await fetch(
         "/api/owner/profit-costs/rename-name",
         {
@@ -1102,8 +1099,15 @@ export function ProfitManagementPage() {
         error?: string;
       };
       if (!renameResponse.ok || !renameData.ok) {
-        setFormError(renameData.error ?? "비용 명칭 통일에 실패했습니다.");
+        setFormError(
+          renameData.error ??
+            "새 비용은 저장됐지만 기존 명칭 통일에 실패했습니다.",
+        );
         setSaving(false);
+        setNameMatchModal(null);
+        setCreateSubmitBusy(null);
+        setFormOpen(false);
+        setDraft(null);
         return;
       }
       const renamed = renameData.entries ?? [];
@@ -1112,14 +1116,6 @@ export function ProfitManagementPage() {
         setEntries((current) =>
           current.map((row) => byId.get(row.id) ?? row),
         );
-      }
-      const created = await createCostEntry({
-        name: currentName,
-        paymentCompleted,
-      });
-      if (!created) {
-        setSaving(false);
-        return;
       }
       finishCostFormSuccess();
     } catch {
@@ -1197,6 +1193,17 @@ export function ProfitManagementPage() {
       setEntries((current) =>
         current.map((row) => (row.id === entry.id ? data.entry! : row)),
       );
+      setDraft((current) =>
+        current?.editingId === entry.id
+          ? {
+              ...current,
+              paymentCompleted: data.entry!.paymentCompleted,
+            }
+          : current,
+      );
+      if (data.entry.paymentCompleted) {
+        setDeleteConfirmOpen(false);
+      }
       setSaving(false);
     } catch {
       setFormError("결제완료 상태 저장에 실패했습니다.");
@@ -1321,6 +1328,7 @@ export function ProfitManagementPage() {
               <input
                 type="text"
                 value={draft.name}
+                maxLength={PROFIT_COST_NAME_MAX_LENGTH}
                 onChange={(event) => {
                   setFormError(null);
                   clearRequiredHint("name");
@@ -1600,6 +1608,7 @@ export function ProfitManagementPage() {
                 type="url"
                 inputMode="url"
                 value={draft.purchaseLink}
+                maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
                 onChange={(event) => {
                   setFormError(null);
                   setDraft((current) =>

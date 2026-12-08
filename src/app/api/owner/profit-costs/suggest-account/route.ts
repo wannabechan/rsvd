@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
-import { isKnownProfitCostAccount } from "@/domain/profit-management";
+import {
+  isKnownProfitCostAccount,
+  normalizeProfitCostNameForStorage,
+} from "@/domain/profit-management";
 import {
   rememberProfitCostAccount,
   suggestProfitCostAccount,
 } from "@/lib/profit-cost-account-suggest";
+import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import { requireOwnerSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
@@ -27,7 +31,10 @@ export async function POST(request: Request) {
       name?: string;
       account?: string;
     };
-    const name = typeof body.name === "string" ? body.name : "";
+    const name =
+      typeof body.name === "string"
+        ? normalizeProfitCostNameForStorage(body.name)
+        : "";
     const account =
       typeof body.account === "string" ? body.account.trim() : "";
 
@@ -37,6 +44,10 @@ export async function POST(request: Request) {
       }
       await rememberProfitCostAccount(auth.email, name, account);
       return NextResponse.json({ ok: true });
+    }
+
+    if (!(await consumeProfitCostSuggestQuota(auth.email))) {
+      return NextResponse.json({ ok: true, account: null });
     }
 
     const result = await suggestProfitCostAccount(auth.email, name);
