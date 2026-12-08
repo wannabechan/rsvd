@@ -145,6 +145,32 @@ export const PROFIT_COST_PAYMENT_TOGGLE_LABEL = "결제완료";
 
 export const PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL = "결제완료";
 
+/** Owner: paid → unpaid confirmation modal body. */
+export const PROFIT_COST_UNPAID_CONFIRM_MESSAGE =
+  "결제 완료 항목입니다. 미결제 상태로 전환하시겠습니까? 미결제 전환을 희망하실 경우 아래 사항을 입력하시고 확인 버튼을 눌러주세요.";
+
+export const PROFIT_COST_UNPAID_EMAIL_PLACEHOLDER = "사장님 이메일 입력";
+
+export const PROFIT_COST_UNPAID_EMAIL_MISMATCH_MESSAGE =
+  "이메일이 맞지 않습니다.";
+
+export const PROFIT_COST_CONFIRM_LABEL = "확인";
+
+/**
+ * Owner unpaid-confirm gate: typed email must match signed-in owner email.
+ * Empty / malformed / mismatched → false.
+ */
+export function matchesOwnerEmailConfirmation(
+  typedEmail: string,
+  ownerEmail: string,
+): boolean {
+  const typed = typedEmail.trim().toLowerCase();
+  const owner = ownerEmail.trim().toLowerCase();
+  return Boolean(
+    typed.includes("@") && owner.includes("@") && typed === owner,
+  );
+}
+
 export const PROFIT_COST_APPLIED_PERIOD_PREFIX = "적용연월 ";
 
 export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록연월 ";

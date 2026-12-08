@@ -40,10 +40,12 @@ import {
   PROFIT_COST_APPLIED_PERIOD_PREFIX,
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
+  PROFIT_COST_CONFIRM_LABEL,
   PROFIT_COST_CONFIRM_PAYMENT_LABEL,
   PROFIT_COST_DELETE_CONFIRM_MESSAGE,
   PROFIT_COST_DELETE_LABEL,
   PROFIT_COST_EDIT_DONE_LABEL,
+  matchesOwnerEmailConfirmation,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
@@ -71,6 +73,9 @@ import {
   PROFIT_COST_TAX_OPTIONS,
   PROFIT_COST_TAX_PLACEHOLDER,
   PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS,
+  PROFIT_COST_UNPAID_CONFIRM_MESSAGE,
+  PROFIT_COST_UNPAID_EMAIL_MISMATCH_MESSAGE,
+  PROFIT_COST_UNPAID_EMAIL_PLACEHOLDER,
   registrationPeriodFromStamp,
   sanitizeProfitCostAmountInput,
   sortProfitCostEntriesByRegisteredAtDesc,
@@ -337,6 +342,11 @@ export function ProfitManagementPage() {
     null,
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [unpaidConfirmEntry, setUnpaidConfirmEntry] =
+    useState<ProfitCostEntry | null>(null);
+  const [unpaidConfirmEmail, setUnpaidConfirmEmail] = useState("");
+  const [unpaidConfirmEmailError, setUnpaidConfirmEmailError] = useState(false);
+  const unpaidEmailInputRef = useRef<HTMLInputElement | null>(null);
   const accountListId = useId();
   const taxListId = useId();
   const periodListId = useId();
@@ -398,6 +408,9 @@ export function ProfitManagementPage() {
     setListFilterOpen(false);
     setAmountFocused(false);
     setDeleteConfirmOpen(false);
+    setUnpaidConfirmEntry(null);
+    setUnpaidConfirmEmail("");
+    setUnpaidConfirmEmailError(false);
     setNameMatchModal(null);
     setCreateSubmitBusy(null);
     setSaving(false);
@@ -1346,10 +1359,31 @@ export function ProfitManagementPage() {
     }
   }
 
-  async function togglePaymentCompleted(entry: ProfitCostEntry) {
-    if (isStaffDesk || saving) {
+  function closeUnpaidConfirmModal() {
+    if (saving) {
       return;
     }
+    setUnpaidConfirmEntry(null);
+    setUnpaidConfirmEmail("");
+    setUnpaidConfirmEmailError(false);
+  }
+
+  useEffect(() => {
+    if (!unpaidConfirmEntry) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      unpaidEmailInputRef.current?.focus();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [unpaidConfirmEntry]);
+
+  async function applyPaymentCompleted(
+    entry: ProfitCostEntry,
+    paymentCompleted: boolean,
+  ) {
     setSaving(true);
     try {
       const response = await fetch("/api/owner/profit-costs", {
@@ -1359,7 +1393,7 @@ export function ProfitManagementPage() {
         body: JSON.stringify({
           id: entry.id,
           spaceId: entry.spaceId,
-          paymentCompleted: !entry.paymentCompleted,
+          paymentCompleted,
         }),
       });
       const data = (await response.json()) as {
@@ -1370,7 +1404,7 @@ export function ProfitManagementPage() {
       if (!response.ok || !data.ok || !data.entry) {
         setFormError(data.error ?? "결제완료 상태 저장에 실패했습니다.");
         setSaving(false);
-        return;
+        return false;
       }
       setEntries((current) =>
         current.map((row) => (row.id === entry.id ? data.entry! : row)),
@@ -1387,9 +1421,47 @@ export function ProfitManagementPage() {
         setDeleteConfirmOpen(false);
       }
       setSaving(false);
+      return true;
     } catch {
       setFormError("결제완료 상태 저장에 실패했습니다.");
       setSaving(false);
+      return false;
+    }
+  }
+
+  async function togglePaymentCompleted(entry: ProfitCostEntry) {
+    if (isStaffDesk || saving) {
+      return;
+    }
+    if (entry.paymentCompleted) {
+      setUnpaidConfirmEntry(entry);
+      setUnpaidConfirmEmail("");
+      setUnpaidConfirmEmailError(false);
+      return;
+    }
+    await applyPaymentCompleted(entry, true);
+  }
+
+  async function confirmUnpaidTransition() {
+    if (!unpaidConfirmEntry || saving) {
+      return;
+    }
+    if (
+      !matchesOwnerEmailConfirmation(
+        unpaidConfirmEmail,
+        user?.email ?? "",
+      )
+    ) {
+      setUnpaidConfirmEmail("");
+      setUnpaidConfirmEmailError(true);
+      unpaidEmailInputRef.current?.blur();
+      return;
+    }
+    const ok = await applyPaymentCompleted(unpaidConfirmEntry, false);
+    if (ok) {
+      setUnpaidConfirmEntry(null);
+      setUnpaidConfirmEmail("");
+      setUnpaidConfirmEmailError(false);
     }
   }
 
@@ -2249,6 +2321,80 @@ export function ProfitManagementPage() {
                 className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
               >
                 {PROFIT_COST_DELETE_LABEL}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {unpaidConfirmEntry ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profit-cost-unpaid-confirm-title"
+          onClick={closeUnpaidConfirmModal}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm"
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
+          >
+            <p
+              id="profit-cost-unpaid-confirm-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {PROFIT_COST_UNPAID_CONFIRM_MESSAGE}
+            </p>
+            <label className="mt-5 block">
+              <span className="sr-only">
+                {PROFIT_COST_UNPAID_EMAIL_PLACEHOLDER}
+              </span>
+              <input
+                ref={unpaidEmailInputRef}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={unpaidConfirmEmail}
+                disabled={saving}
+                onFocus={() => {
+                  if (unpaidConfirmEmailError) {
+                    setUnpaidConfirmEmailError(false);
+                  }
+                }}
+                onChange={(event) => {
+                  setUnpaidConfirmEmailError(false);
+                  setUnpaidConfirmEmail(event.target.value);
+                }}
+                placeholder={
+                  unpaidConfirmEmailError
+                    ? PROFIT_COST_UNPAID_EMAIL_MISMATCH_MESSAGE
+                    : PROFIT_COST_UNPAID_EMAIL_PLACEHOLDER
+                }
+                className={fieldInputClass(false, {
+                  placeholderDanger: unpaidConfirmEmailError,
+                })}
+              />
+            </label>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={closeUnpaidConfirmModal}
+                className={CANCEL_BTN_CLASS}
+              >
+                {PROFIT_COST_CANCEL_LABEL}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  void confirmUnpaidTransition();
+                }}
+                className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+              >
+                {PROFIT_COST_CONFIRM_LABEL}
               </button>
             </div>
           </div>
