@@ -1591,18 +1591,16 @@ export function ProfitManagementPage() {
                   }}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <span className="flex min-w-0 items-baseline font-medium text-rsvd-text underline-offset-2 hover:underline">
+                  <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text underline-offset-2 hover:underline">
                     <span className="min-w-0 truncate">{entry.name}</span>
                     <span className="shrink-0 tabular-nums">
-                      {" "}
-                      {formatProfitCostAmountDisplay(entry.amount)}
+                      ₩{formatProfitCostAmountDisplay(entry.amount)}
                     </span>
                     <span
                       className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
                         entry.taxType === "비과세" ? "line-through" : ""
                       }`}
                     >
-                      {" "}
                       vat
                     </span>
                   </span>
