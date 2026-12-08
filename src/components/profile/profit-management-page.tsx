@@ -13,6 +13,7 @@ import {
   labelForProfitCostPeriod,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
+  missingProfitCostRequiredFields,
   normalizePurchaseLink,
   PROFIT_COST_ACCOUNT_CHECKING_LABEL,
   PROFIT_COST_ACCOUNT_GROUPS,
@@ -39,16 +40,39 @@ import {
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   registrationPeriodFromStamp,
   type ProfitCostEntry,
+  type ProfitCostRequiredField,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 
 /** Match iOS 16px inputs; keep button/combo the same box as text fields. */
 const INPUT_CLASS_BASE =
-  "auth-input box-border w-full rounded-xl border border-rsvd-border px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text placeholder:text-rsvd-text-muted";
+  "auth-input box-border w-full rounded-xl border border-rsvd-border px-3.5 py-2.5 text-[16px] leading-normal text-rsvd-text";
 
-function fieldInputClass(editing: boolean): string {
-  return `${INPUT_CLASS_BASE} ${editing ? "bg-rsvd-bg" : "bg-rsvd-surface"}`;
+function fieldInputClass(
+  editing: boolean,
+  options?: { placeholderDanger?: boolean },
+): string {
+  const placeholderClass = options?.placeholderDanger
+    ? "placeholder:text-rsvd-danger"
+    : "placeholder:text-rsvd-text-muted";
+  return `${INPUT_CLASS_BASE} ${placeholderClass} ${
+    editing ? "bg-rsvd-bg" : "bg-rsvd-surface"
+  }`;
+}
+
+function emptyRequiredHints(): Record<ProfitCostRequiredField, boolean> {
+  return { name: false, account: false, appliedPeriod: false };
+}
+
+function requiredHintsFromMissing(
+  missing: readonly ProfitCostRequiredField[],
+): Record<ProfitCostRequiredField, boolean> {
+  const next = emptyRequiredHints();
+  for (const field of missing) {
+    next[field] = true;
+  }
+  return next;
 }
 
 /** Filled ▼ — half the previous 1.5em size. */
@@ -145,6 +169,7 @@ export function ProfitManagementPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [requiredHints, setRequiredHints] = useState(emptyRequiredHints);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -342,6 +367,7 @@ export function ProfitManagementPage() {
     setSelectStoreHint(false);
     setFormOpen(true);
     setFormError(null);
+    setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
     setPeriodOpen(false);
     setDraft(emptyDraft(selectedStore.name));
@@ -354,8 +380,15 @@ export function ProfitManagementPage() {
     setFormOpen(false);
     setDraft(null);
     setFormError(null);
+    setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
     setPeriodOpen(false);
+  }
+
+  function clearRequiredHint(field: ProfitCostRequiredField) {
+    setRequiredHints((current) =>
+      current[field] ? { ...current, [field]: false } : current,
+    );
   }
 
   function rememberAccountChoice(costName: string, account: string) {
@@ -417,6 +450,7 @@ export function ProfitManagementPage() {
       const suggested =
         typeof data.account === "string" ? data.account.trim() : "";
       if (suggested) {
+        clearRequiredHint("account");
         setDraft((current) =>
           current && !current.account.trim()
             ? { ...current, account: suggested }
@@ -447,6 +481,7 @@ export function ProfitManagementPage() {
         setFormOpen(false);
         setDraft(null);
         setFormError(null);
+        setRequiredHints(emptyRequiredHints());
         setAccountOpen(false);
         setPeriodOpen(false);
       }
@@ -457,6 +492,7 @@ export function ProfitManagementPage() {
   function beginEdit(entry: ProfitCostEntry) {
     setFormOpen(true);
     setFormError(null);
+    setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
     setPeriodOpen(false);
     setDraft({
@@ -477,16 +513,13 @@ export function ProfitManagementPage() {
       setPeriodOpen(false);
       return;
     }
-    setDraft((current) => {
-      if (!current) {
-        return current;
-      }
-      const registration = registrationPeriodFromStamp(current.stampedAt);
-      if (!registration) {
-        return current;
-      }
-      return { ...current, appliedPeriod: registration };
-    });
+    const registration = registrationPeriodFromStamp(draft?.stampedAt ?? "");
+    if (registration) {
+      clearRequiredHint("appliedPeriod");
+      setDraft((current) =>
+        current ? { ...current, appliedPeriod: registration } : current,
+      );
+    }
     setPeriodOpen(true);
   }
 
@@ -494,15 +527,19 @@ export function ProfitManagementPage() {
     if (!selectedStore || !draft || saving) {
       return;
     }
+    const missing = missingProfitCostRequiredFields(draft);
+    if (missing.length > 0) {
+      setRequiredHints(requiredHintsFromMissing(missing));
+      setFormError(null);
+      return;
+    }
     if (!isValidOptionalPurchaseLink(draft.purchaseLink)) {
       setFormError(PROFIT_COST_LINK_INVALID_MESSAGE);
       return;
     }
     const name = draft.name.trim();
-    if (!name || !draft.account || !draft.appliedPeriod) {
-      return;
-    }
     setFormError(null);
+    setRequiredHints(emptyRequiredHints());
     setSaving(true);
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
     try {
@@ -541,6 +578,7 @@ export function ProfitManagementPage() {
         setFormOpen(false);
         setDraft(null);
         setFormError(null);
+        setRequiredHints(emptyRequiredHints());
         setAccountOpen(false);
         setPeriodOpen(false);
         setAccountChecking(false);
@@ -576,6 +614,7 @@ export function ProfitManagementPage() {
       setFormOpen(false);
       setDraft(null);
       setFormError(null);
+      setRequiredHints(emptyRequiredHints());
       setAccountOpen(false);
       setPeriodOpen(false);
       setAccountChecking(false);
@@ -753,6 +792,7 @@ export function ProfitManagementPage() {
                 value={draft.name}
                 onChange={(event) => {
                   setFormError(null);
+                  clearRequiredHint("name");
                   setDraft((current) =>
                     current
                       ? { ...current, name: event.target.value }
@@ -760,7 +800,9 @@ export function ProfitManagementPage() {
                   );
                 }}
                 placeholder={PROFIT_COST_NAME_PLACEHOLDER}
-                className={fieldInputClass(Boolean(draft.editingId))}
+                className={fieldInputClass(Boolean(draft.editingId), {
+                  placeholderDanger: requiredHints.name,
+                })}
               />
             </label>
 
@@ -778,7 +820,9 @@ export function ProfitManagementPage() {
                 className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100 ${
                   draft.account || accountChecking
                     ? "text-rsvd-text"
-                    : "text-rsvd-text-muted"
+                    : requiredHints.account
+                      ? "text-rsvd-danger"
+                      : "text-rsvd-text-muted"
                 }`}
               >
                 <span className="min-w-0 truncate">
@@ -817,6 +861,7 @@ export function ProfitManagementPage() {
                                 type="button"
                                 onClick={() => {
                                   setFormError(null);
+                                  clearRequiredHint("account");
                                   setDraft((current) =>
                                     current
                                       ? { ...current, account: item }
@@ -851,7 +896,11 @@ export function ProfitManagementPage() {
                 aria-controls={periodListId}
                 onClick={openPeriodCombo}
                 className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left ${
-                  draft.appliedPeriod ? "text-rsvd-text" : "text-rsvd-text-muted"
+                  draft.appliedPeriod
+                    ? "text-rsvd-text"
+                    : requiredHints.appliedPeriod
+                      ? "text-rsvd-danger"
+                      : "text-rsvd-text-muted"
                 }`}
               >
                 <span className="min-w-0 truncate">
@@ -880,6 +929,7 @@ export function ProfitManagementPage() {
                           type="button"
                           onClick={() => {
                             setFormError(null);
+                            clearRequiredHint("appliedPeriod");
                             setDraft((current) =>
                               current
                                 ? { ...current, appliedPeriod: option.value }
@@ -929,7 +979,7 @@ export function ProfitManagementPage() {
 
             <div className="-mt-3">
               <hr
-                className="my-[2px] w-full border-0 border-t border-rsvd-border"
+                className="my-[12px] w-full border-0 border-t border-rsvd-border"
                 aria-hidden="true"
               />
 

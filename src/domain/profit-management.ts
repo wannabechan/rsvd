@@ -302,6 +302,28 @@ export function listProfitCostPeriodOptions(
   return out;
 }
 
+/** Required cost-form fields shown with (필수) placeholders. */
+export type ProfitCostRequiredField = "name" | "account" | "appliedPeriod";
+
+/** Empty required fields for 결제요청 / 결제완료 / 수정완료 validation. */
+export function missingProfitCostRequiredFields(input: {
+  name: string;
+  account: string;
+  appliedPeriod: string;
+}): ProfitCostRequiredField[] {
+  const missing: ProfitCostRequiredField[] = [];
+  if (!input.name.trim()) {
+    missing.push("name");
+  }
+  if (!input.account) {
+    missing.push("account");
+  }
+  if (!input.appliedPeriod) {
+    missing.push("appliedPeriod");
+  }
+  return missing;
+}
+
 /**
  * Optional purchase link: empty is valid; otherwise http(s) URL
  * (bare host gets `https://` for the check).
