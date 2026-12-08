@@ -8,6 +8,8 @@ export const PROFIT_COST_REGISTER_TITLE =
 
 export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
+export const PROFIT_COST_SELECT_STORE_MESSAGE = "비용 등록 매장을 선택하세요.";
+
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
 
 export const PROFIT_COST_REGISTERED_AT_LABEL = "등록일시";

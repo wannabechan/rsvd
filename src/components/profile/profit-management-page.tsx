@@ -35,6 +35,7 @@ import {
   PROFIT_COST_REGISTERED_AT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
   PROFIT_COST_REQUEST_PAYMENT_LABEL,
+  PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   registrationPeriodFromStamp,
   type ProfitCostEntry,
@@ -150,11 +151,13 @@ export function ProfitManagementPage() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountChecking, setAccountChecking] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
+  const [selectStoreHint, setSelectStoreHint] = useState(false);
   const accountListId = useId();
   const periodListId = useId();
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
   const periodWrapRef = useRef<HTMLDivElement | null>(null);
   const accountSuggestAbortRef = useRef<AbortController | null>(null);
+  const selectStoreHintTimerRef = useRef<number | null>(null);
 
   useEndChromeBodyNavWhen(
     Boolean(
@@ -177,6 +180,12 @@ export function ProfitManagementPage() {
       router.replace(routes.profileSymbol);
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, router]);
+
+  useEffect(() => {
+    return () => {
+      clearSelectStoreHintTimer();
+    };
+  }, []);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
@@ -312,10 +321,25 @@ export function ProfitManagementPage() {
       ? []
       : entries.filter((row) => row.spaceId === selectedSpaceId);
 
+  function clearSelectStoreHintTimer() {
+    if (selectStoreHintTimerRef.current != null) {
+      window.clearTimeout(selectStoreHintTimerRef.current);
+      selectStoreHintTimerRef.current = null;
+    }
+  }
+
   function openNewCostForm() {
     if (!selectedStore) {
+      clearSelectStoreHintTimer();
+      setSelectStoreHint(true);
+      selectStoreHintTimerRef.current = window.setTimeout(() => {
+        setSelectStoreHint(false);
+        selectStoreHintTimerRef.current = null;
+      }, 2000);
       return;
     }
+    clearSelectStoreHintTimer();
+    setSelectStoreHint(false);
     setFormOpen(true);
     setFormError(null);
     setAccountOpen(false);
@@ -418,6 +442,8 @@ export function ProfitManagementPage() {
         accountSuggestAbortRef.current?.abort();
         accountSuggestAbortRef.current = null;
         setAccountChecking(false);
+        clearSelectStoreHintTimer();
+        setSelectStoreHint(false);
         setFormOpen(false);
         setDraft(null);
         setFormError(null);
@@ -676,16 +702,26 @@ export function ProfitManagementPage() {
           />
         </div>
 
-        {selectedSpaceId && !formOpen ? (
-          <div className="mt-4 flex items-center justify-start">
-            <button
-              type="button"
-              aria-label={PROFIT_COST_ADD_ARIA_LABEL}
-              onClick={openNewCostForm}
-              className="rsvd-status-blink inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-text"
-            >
-              <ProfitCostAddIcon />
-            </button>
+        {!formOpen ? (
+          <div className="mt-4 flex min-h-[2.375rem] items-center justify-start">
+            {selectStoreHint ? (
+              <p
+                className="text-sm text-rsvd-text-muted"
+                role="status"
+                aria-live="polite"
+              >
+                {PROFIT_COST_SELECT_STORE_MESSAGE}
+              </p>
+            ) : (
+              <button
+                type="button"
+                aria-label={PROFIT_COST_ADD_ARIA_LABEL}
+                onClick={openNewCostForm}
+                className="rsvd-status-blink inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-text"
+              >
+                <ProfitCostAddIcon />
+              </button>
+            )}
           </div>
         ) : null}
 
