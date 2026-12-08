@@ -644,7 +644,7 @@ export function ProfitManagementPage() {
             ) : null}
 
             <hr
-              className="m-0 -mx-4 w-[calc(100%+2rem)] border-0 border-t border-rsvd-border"
+              className="m-0 w-full border-0 border-t border-rsvd-border"
               aria-hidden="true"
             />
 
