@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -179,10 +179,12 @@ export function ProfitManagementPage() {
   const [selectStoreHint, setSelectStoreHint] = useState(false);
   const accountListId = useId();
   const periodListId = useId();
+  const formSectionRef = useRef<HTMLDivElement | null>(null);
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
   const periodWrapRef = useRef<HTMLDivElement | null>(null);
   const accountSuggestAbortRef = useRef<AbortController | null>(null);
   const selectStoreHintTimerRef = useRef<number | null>(null);
+  const shouldRevealFormRef = useRef(false);
 
   useEndChromeBodyNavWhen(
     Boolean(
@@ -335,6 +337,17 @@ export function ProfitManagementPage() {
       document.removeEventListener("touchstart", onPointerDown);
     };
   }, [accountOpen, periodOpen]);
+
+  useLayoutEffect(() => {
+    if (!shouldRevealFormRef.current || !formOpen || !draft) {
+      return;
+    }
+    shouldRevealFormRef.current = false;
+    formSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [formOpen, draft]);
 
   const selectedStore =
     selectedSpaceId == null
@@ -490,6 +503,10 @@ export function ProfitManagementPage() {
   }
 
   function beginEdit(entry: ProfitCostEntry) {
+    accountSuggestAbortRef.current?.abort();
+    accountSuggestAbortRef.current = null;
+    setAccountChecking(false);
+    shouldRevealFormRef.current = true;
     setFormOpen(true);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
@@ -765,7 +782,10 @@ export function ProfitManagementPage() {
         ) : null}
 
         {formOpen && draft ? (
-          <div className="mt-4 flex flex-col gap-3">
+          <div
+            ref={formSectionRef}
+            className="mt-4 flex scroll-mt-3 flex-col gap-3"
+          >
             <div className="flex items-baseline gap-3 text-sm text-rsvd-text">
               <span className="min-w-0 flex-1 truncate text-left">
                 {draft.storeName}
@@ -1061,17 +1081,17 @@ export function ProfitManagementPage() {
                 key={entry.id}
                 className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
               >
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      beginEdit(entry);
-                    }}
-                    className="block w-full truncate text-left font-medium text-rsvd-text underline-offset-2 hover:underline"
-                  >
+                <button
+                  type="button"
+                  onClick={() => {
+                    beginEdit(entry);
+                  }}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block truncate font-medium text-rsvd-text underline-offset-2 hover:underline">
                     {entry.name}
-                  </button>
-                  <p className="truncate text-xs text-rsvd-text-muted">
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-rsvd-text-muted">
                     <span>
                       {PROFIT_COST_APPLIED_PERIOD_PREFIX}
                       <span className="tabular-nums">
@@ -1085,8 +1105,8 @@ export function ProfitManagementPage() {
                         {formatProfitCostPeriodYymm(entry.stampedAt)}
                       </span>
                     </span>
-                  </p>
-                </div>
+                  </span>
+                </button>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[0.6875rem] leading-none text-rsvd-text">
                     {PROFIT_COST_PAYMENT_TOGGLE_LABEL}
