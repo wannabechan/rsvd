@@ -1016,6 +1016,13 @@ export function formatProfitPlSalesDisplay(amount: number): string {
   return `₩${formatProfitCostAmountDisplay(amount)}`;
 }
 
+export function formatProfitPlSalesModalTitle(
+  storeName: string,
+  periodLabel: string,
+): string {
+  return `${storeName.trim() || "매장"} - ${periodLabel} 매출 입력`;
+}
+
 export function formatProfitPlAccountDetailTitle(
   storeName: string,
   periodLabel: string,
@@ -1104,7 +1111,12 @@ export function profitCostAmountExclVat(
 export function buildProfitPlCostBreakdown(
   entries: readonly ProfitCostEntry[],
   periodYm: string,
-): { rows: ProfitPlCostBreakdownRow[]; totalExclVat: number } {
+  salesExclVat?: number | null,
+): {
+  rows: ProfitPlCostBreakdownRow[];
+  totalExclVat: number;
+  totalSalesShareLabel: string;
+} {
   const sumByAccount = new Map<string, number>();
   for (const entry of entries) {
     if (entry.appliedPeriod !== periodYm) {
@@ -1118,6 +1130,10 @@ export function buildProfitPlCostBreakdown(
     sumByAccount.set(account, prev + profitCostAmountExclVat(entry));
   }
 
+  const hasValidSales = typeof salesExclVat === "number" && salesExclVat > 0;
+  const formatShare = (amount: number): string =>
+    hasValidSales ? `${((amount / salesExclVat) * 100).toFixed(1)}%` : "";
+
   const orderedAccounts = listProfitCostAccounts();
   const seen = new Set<string>();
   const rows: ProfitPlCostBreakdownRow[] = [];
@@ -1130,7 +1146,7 @@ export function buildProfitPlCostBreakdown(
     rows.push({
       account,
       amountExclVat,
-      salesShareLabel: "",
+      salesShareLabel: formatShare(amountExclVat),
     });
   }
 
@@ -1142,9 +1158,13 @@ export function buildProfitPlCostBreakdown(
     rows.push({
       account,
       amountExclVat,
-      salesShareLabel: "",
+      salesShareLabel: formatShare(amountExclVat),
     });
   }
 
-  return { rows, totalExclVat };
+  return {
+    rows,
+    totalExclVat,
+    totalSalesShareLabel: formatShare(totalExclVat),
+  };
 }

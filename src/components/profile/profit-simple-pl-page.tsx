@@ -18,6 +18,7 @@ import {
   formatProfitPlAccountDetailTitle,
   formatProfitPlCostTableTitle,
   formatProfitPlSalesDisplay,
+  formatProfitPlSalesModalTitle,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
   parseProfitCostAmount,
@@ -370,10 +371,11 @@ export function ProfitSimplePlPage() {
     }
   }
 
-  const { rows: breakdownRows, totalExclVat } = buildProfitPlCostBreakdown(
-    entries,
-    selectedPeriodYm,
-  );
+  const {
+    rows: breakdownRows,
+    totalExclVat,
+    totalSalesShareLabel,
+  } = buildProfitPlCostBreakdown(entries, selectedPeriodYm, savedSalesAmount);
   const accountDetail =
     selectedStore && selectedAccount
       ? buildProfitPlAccountDetail(entries, selectedPeriodYm, selectedAccount)
@@ -461,7 +463,7 @@ export function ProfitSimplePlPage() {
             </p>
           ) : (
             <>
-              <div className="flex min-w-0 items-center gap-1">
+              <div className="flex min-w-0 items-center gap-1 pl-[2px]">
                 {savedSalesAmount !== null ? (
                   <>
                     <span className="truncate text-sm font-medium tabular-nums text-rsvd-text">
@@ -640,7 +642,9 @@ export function ProfitSimplePlPage() {
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         {formatProfitCostAmountDisplay(totalExclVat)}
                       </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums" />
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {totalSalesShareLabel}
+                      </td>
                     </tr>
                   </tfoot>
                 </table>
@@ -660,7 +664,10 @@ export function ProfitSimplePlPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
           role="dialog"
           aria-modal="true"
-          aria-label={PROFIT_PL_SALES_INPUT_LABEL}
+          aria-label={formatProfitPlSalesModalTitle(
+            selectedStore.name,
+            selectedPeriodLabel,
+          )}
           onClick={(event) => {
             if (event.target === event.currentTarget && !savingSales) {
               setSalesModalOpen(false);
@@ -668,6 +675,12 @@ export function ProfitSimplePlPage() {
           }}
         >
           <div className="flex w-full max-w-[360px] flex-col gap-3 rounded-2xl border border-rsvd-border bg-rsvd-surface p-4 shadow-lg">
+            <p className="text-sm font-medium text-rsvd-text">
+              {formatProfitPlSalesModalTitle(
+                selectedStore.name,
+                selectedPeriodLabel,
+              )}
+            </p>
             <input
               type="text"
               inputMode="numeric"
