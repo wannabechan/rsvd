@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import {
@@ -46,7 +46,7 @@ import {
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { brandLogos } from "@/lib/brand-assets";
-import { profileProfitForSpace, routes } from "@/lib/routes";
+import { routes } from "@/lib/routes";
 import {
   getProfitSelectedSpaceId,
   setProfitSelectedSpaceId,
@@ -82,8 +82,6 @@ function ProfitPlComboChevron() {
 /** 간이손익표 — store strip + month filter; results TBD. Owner only. */
 export function ProfitSimplePlPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const requestedSpaceId = searchParams.get("spaceId")?.trim() || null;
   const { beginChromeBodyNav } = useChromeBodyNav();
   const { isReady, isLoggedIn, user } = useAuth();
   const canAccess = Boolean(user?.hasProfitManagement);
@@ -175,16 +173,13 @@ export function ProfitSimplePlPage() {
         }
         const next = listProfitCostStoreOptions(data.spaces);
         setStores(next);
-        setSelectedSpaceId((current) => {
-          const candidate =
-            current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
-          const resolved =
-            candidate && next.some((row) => row.id === candidate)
-              ? candidate
-              : null;
-          setProfitSelectedSpaceId(resolved);
-          return resolved;
-        });
+        const preferred = getProfitSelectedSpaceId();
+        const resolved =
+          preferred && next.some((row) => row.id === preferred)
+            ? preferred
+            : null;
+        setSelectedSpaceId(resolved);
+        setProfitSelectedSpaceId(resolved);
         setLoadingStores(false);
       } catch {
         if (!cancelled) {
@@ -198,7 +193,7 @@ export function ProfitSimplePlPage() {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, canAccess, isOwnerDesk, requestedSpaceId]);
+  }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
   useEffect(() => {
     if (!selectedSpaceId) {
@@ -418,9 +413,9 @@ export function ProfitSimplePlPage() {
           <button
             type="button"
             onClick={() => {
-              const href = profileProfitForSpace(selectedSpaceId);
-              beginChromeBodyNav(href);
-              router.push(href);
+              setProfitSelectedSpaceId(selectedSpaceId);
+              beginChromeBodyNav(routes.profileProfit);
+              router.push(routes.profileProfit);
             }}
             className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
           >

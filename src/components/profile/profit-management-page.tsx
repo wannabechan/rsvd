@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -105,11 +105,7 @@ import {
   type ProfitCostStoreOption,
   type ProfitCostTaxType,
 } from "@/domain/profit-management";
-import {
-  profileProfitPlForSpace,
-  profileProfitTaxInvoiceForSpace,
-  routes,
-} from "@/lib/routes";
+import { routes } from "@/lib/routes";
 import {
   getProfitSelectedSpaceId,
   setProfitSelectedSpaceId,
@@ -398,8 +394,6 @@ function emptyDraft(
 /** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const requestedSpaceId = searchParams.get("spaceId")?.trim() || null;
   const pathname = usePathname();
   const { isChromeBodyLoading, pendingHref, beginChromeBodyNav } =
     useChromeBodyNav();
@@ -607,16 +601,13 @@ export function ProfitManagementPage() {
           }
           const next = listProfitCostStoreOptions(data.spaces);
           setStores(next);
-          setSelectedSpaceId((current) => {
-            const candidate =
-              current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
-            const resolved =
-              candidate && next.some((row) => row.id === candidate)
-                ? candidate
-                : null;
-            setProfitSelectedSpaceId(resolved);
-            return resolved;
-          });
+          const preferred = getProfitSelectedSpaceId();
+          const resolved =
+            preferred && next.some((row) => row.id === preferred)
+              ? preferred
+              : null;
+          setSelectedSpaceId(resolved);
+          setProfitSelectedSpaceId(resolved);
           setLoadingStores(false);
           return;
         }
@@ -639,16 +630,13 @@ export function ProfitManagementPage() {
         }
         const next = data.spaces;
         setStores(next);
-        setSelectedSpaceId((current) => {
-          const candidate =
-            current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
-          const resolved =
-            candidate && next.some((row) => row.id === candidate)
-              ? candidate
-              : null;
-          setProfitSelectedSpaceId(resolved);
-          return resolved;
-        });
+        const preferred = getProfitSelectedSpaceId();
+        const resolved =
+          preferred && next.some((row) => row.id === preferred)
+            ? preferred
+            : null;
+        setSelectedSpaceId(resolved);
+        setProfitSelectedSpaceId(resolved);
         setLoadingStores(false);
       } catch {
         if (!cancelled) {
@@ -662,7 +650,7 @@ export function ProfitManagementPage() {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, canAccess, isOwnerDesk, requestedSpaceId]);
+  }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !canAccess || !selectedSpaceId) {
@@ -1765,9 +1753,9 @@ export function ProfitManagementPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const href = profileProfitTaxInvoiceForSpace(selectedSpaceId);
-                  beginChromeBodyNav(href);
-                  router.push(href);
+                  setProfitSelectedSpaceId(selectedSpaceId);
+                  beginChromeBodyNav(routes.profileProfitTaxInvoice);
+                  router.push(routes.profileProfitTaxInvoice);
                 }}
                 className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
               >
@@ -1776,9 +1764,9 @@ export function ProfitManagementPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const href = profileProfitPlForSpace(selectedSpaceId);
-                  beginChromeBodyNav(href);
-                  router.push(href);
+                  setProfitSelectedSpaceId(selectedSpaceId);
+                  beginChromeBodyNav(routes.profileProfitPl);
+                  router.push(routes.profileProfitPl);
                 }}
                 className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
               >
