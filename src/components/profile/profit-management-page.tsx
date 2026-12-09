@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -105,7 +105,11 @@ import {
   type ProfitCostStoreOption,
   type ProfitCostTaxType,
 } from "@/domain/profit-management";
-import { routes } from "@/lib/routes";
+import {
+  profileProfitPlForSpace,
+  profileProfitTaxInvoiceForSpace,
+  routes,
+} from "@/lib/routes";
 
 type NameMatchModalState = {
   currentName: string;
@@ -390,6 +394,8 @@ function emptyDraft(
 /** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedSpaceId = searchParams.get("spaceId")?.trim() || null;
   const pathname = usePathname();
   const { isChromeBodyLoading, pendingHref, beginChromeBodyNav } =
     useChromeBodyNav();
@@ -597,9 +603,12 @@ export function ProfitManagementPage() {
           }
           const next = listProfitCostStoreOptions(data.spaces);
           setStores(next);
-          setSelectedSpaceId((current) =>
-            current && next.some((row) => row.id === current) ? current : null,
-          );
+          setSelectedSpaceId((current) => {
+            const candidate = current ?? requestedSpaceId;
+            return candidate && next.some((row) => row.id === candidate)
+              ? candidate
+              : null;
+          });
           setLoadingStores(false);
           return;
         }
@@ -622,9 +631,12 @@ export function ProfitManagementPage() {
         }
         const next = data.spaces;
         setStores(next);
-        setSelectedSpaceId((current) =>
-          current && next.some((row) => row.id === current) ? current : null,
-        );
+        setSelectedSpaceId((current) => {
+          const candidate = current ?? requestedSpaceId;
+          return candidate && next.some((row) => row.id === candidate)
+            ? candidate
+            : null;
+        });
         setLoadingStores(false);
       } catch {
         if (!cancelled) {
@@ -638,7 +650,7 @@ export function ProfitManagementPage() {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
+  }, [isReady, isLoggedIn, canAccess, isOwnerDesk, requestedSpaceId]);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !canAccess || !selectedSpaceId) {
@@ -1740,8 +1752,9 @@ export function ProfitManagementPage() {
               <button
                 type="button"
                 onClick={() => {
-                  beginChromeBodyNav(routes.profileProfitTaxInvoice);
-                  router.push(routes.profileProfitTaxInvoice);
+                  const href = profileProfitTaxInvoiceForSpace(selectedSpaceId);
+                  beginChromeBodyNav(href);
+                  router.push(href);
                 }}
                 className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
               >
@@ -1750,8 +1763,9 @@ export function ProfitManagementPage() {
               <button
                 type="button"
                 onClick={() => {
-                  beginChromeBodyNav(routes.profileProfitPl);
-                  router.push(routes.profileProfitPl);
+                  const href = profileProfitPlForSpace(selectedSpaceId);
+                  beginChromeBodyNav(href);
+                  router.push(href);
                 }}
                 className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
               >

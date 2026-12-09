@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import {
@@ -16,11 +16,13 @@ import {
   PROFIT_TAX_INVOICE_TITLE,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
-import { routes } from "@/lib/routes";
+import { profileProfitForSpace, routes } from "@/lib/routes";
 
 /** 손익관리 → (세금)계산서확인 (증빙 자료 확인) 페이지. */
 export function ProfitTaxInvoicePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedSpaceId = searchParams.get("spaceId")?.trim() || null;
   const { beginChromeBodyNav } = useChromeBodyNav();
   const { isReady, isLoggedIn, user } = useAuth();
   const isOwnerDesk = Boolean(user?.ownerVerified);
@@ -80,11 +82,12 @@ export function ProfitTaxInvoicePage() {
         }
         const options = listProfitCostStoreOptions(data.spaces);
         setStores(options);
-        setSelectedSpaceId((current) =>
-          current && options.some((option) => option.id === current)
-            ? current
-            : null,
-        );
+        setSelectedSpaceId((current) => {
+          const candidate = current ?? requestedSpaceId;
+          return candidate && options.some((option) => option.id === candidate)
+            ? candidate
+            : null;
+        });
         setLoadingStores(false);
       } catch {
         if (!cancelled) {
@@ -98,7 +101,7 @@ export function ProfitTaxInvoicePage() {
     return () => {
       cancelled = true;
     };
-  }, [isReady, isLoggedIn, canAccess]);
+  }, [isReady, isLoggedIn, canAccess, requestedSpaceId]);
 
   if (!isReady || !isLoggedIn || !canAccess) {
     return (
@@ -126,8 +129,9 @@ export function ProfitTaxInvoicePage() {
           <button
             type="button"
             onClick={() => {
-              beginChromeBodyNav(routes.profileProfit);
-              router.push(routes.profileProfit);
+              const href = profileProfitForSpace(selectedSpaceId);
+              beginChromeBodyNav(href);
+              router.push(href);
             }}
             className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
           >

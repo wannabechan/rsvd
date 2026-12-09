@@ -118,6 +118,28 @@ export function settingPathForMode(mode: SettingPageMode): string {
   return mode === "bookmark" ? routes.profileBookmark : routes.profileInfo;
 }
 
+function withOptionalSpaceId(basePath: string, spaceId?: string | null): string {
+  const trimmed = typeof spaceId === "string" ? spaceId.trim() : "";
+  if (!trimmed) {
+    return basePath;
+  }
+  return `${basePath}?spaceId=${encodeURIComponent(trimmed)}`;
+}
+
+export function profileProfitForSpace(spaceId?: string | null): string {
+  return withOptionalSpaceId(routes.profileProfit, spaceId);
+}
+
+export function profileProfitPlForSpace(spaceId?: string | null): string {
+  return withOptionalSpaceId(routes.profileProfitPl, spaceId);
+}
+
+export function profileProfitTaxInvoiceForSpace(
+  spaceId?: string | null,
+): string {
+  return withOptionalSpaceId(routes.profileProfitTaxInvoice, spaceId);
+}
+
 export function settingModeForPath(pathname: string): SettingPageMode | null {
   if (pathname === routes.profileBookmark) {
     return "bookmark";

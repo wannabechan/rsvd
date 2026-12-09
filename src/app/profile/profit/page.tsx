@@ -1,6 +1,11 @@
+import { Suspense } from "react";
 import { ProfitManagementPage } from "@/components/profile/profit-management-page";
 
-/** 손익관리 — empty shell until feature UI lands. */
+/** 손익관리 — 비용 관리 페이지. */
 export default function ProfileProfitPage() {
-  return <ProfitManagementPage />;
+  return (
+    <Suspense fallback={null}>
+      <ProfitManagementPage />
+    </Suspense>
+  );
 }
