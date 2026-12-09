@@ -390,29 +390,21 @@ function BookmarkSpaceCard({
               {displayLikeCount(space.totalLikeCount)}
             </span>
           </div>
-          {isFavorite ? (
-            <button
-              type="button"
-              aria-label={`${space.name} 메신저 예약`}
-              className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
-              onClick={openMessenger}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={brandLogos.symbol}
-                alt=""
-                width={800}
-                height={800}
-                className="h-[2.0625rem] w-[2.0625rem]"
-              />
-            </button>
-          ) : (
-            // Keeps the row height (and the heart's right-edge shift) stable.
-            <span
-              aria-hidden="true"
-              className="inline-flex h-[2.8875rem] w-0 shrink-0"
+          <button
+            type="button"
+            aria-label={`${space.name} 메신저 예약`}
+            className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+            onClick={openMessenger}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={brandLogos.symbol}
+              alt=""
+              width={800}
+              height={800}
+              className="h-[2.0625rem] w-[2.0625rem]"
             />
-          )}
+          </button>
         </div>
       </div>
     </article>
