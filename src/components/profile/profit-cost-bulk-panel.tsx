@@ -20,8 +20,12 @@ import {
   PROFIT_COST_BULK_MAX_FILE_BYTES,
   PROFIT_COST_BULK_MAX_ROWS,
   PROFIT_COST_BULK_NOTICE_1,
-  PROFIT_COST_BULK_NOTICE_3,
+  PROFIT_COST_BULK_NOTICE_3_AFTER,
+  PROFIT_COST_BULK_NOTICE_3_BEFORE,
+  PROFIT_COST_BULK_NOTICE_3_HIGHLIGHT,
   PROFIT_COST_BULK_NOTICE_4,
+  PROFIT_COST_BULK_NOTICE_STORE_AFTER,
+  PROFIT_COST_BULK_NOTICE_STORE_BEFORE,
   PROFIT_COST_BULK_RESET_LABEL,
   PROFIT_COST_BULK_SAMPLE_DOWNLOAD_LABEL,
   PROFIT_COST_BULK_TABLE_HEADERS,
@@ -263,13 +267,19 @@ export function ProfitCostBulkPanel(props: {
       <div className="rounded-xl border border-rsvd-border bg-rsvd-bg px-3.5 py-3 text-xs leading-relaxed text-rsvd-text-muted">
         <p>· {PROFIT_COST_BULK_NOTICE_1}</p>
         <p className="mt-1">
-          ·{" "}
+          · {PROFIT_COST_BULK_NOTICE_STORE_BEFORE}
           <span className="text-rsvd-text underline underline-offset-2">
             {storeName}
           </span>
-          에 대한 비용만 등록하세요.
+          {PROFIT_COST_BULK_NOTICE_STORE_AFTER}
         </p>
-        <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_3}</p>
+        <p className="mt-1">
+          · {PROFIT_COST_BULK_NOTICE_3_BEFORE}
+          <span className="text-rsvd-text underline underline-offset-2">
+            {PROFIT_COST_BULK_NOTICE_3_HIGHLIGHT}
+          </span>
+          {PROFIT_COST_BULK_NOTICE_3_AFTER}
+        </p>
         <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_4}</p>
       </div>
 

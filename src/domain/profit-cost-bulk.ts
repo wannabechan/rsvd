@@ -21,8 +21,12 @@ export const PROFIT_COST_BULK_TITLE =
 export const PROFIT_COST_BULK_NOTICE_1 =
   "이미 단건 등록된 비용은 제외하세요.";
 
-export const PROFIT_COST_BULK_NOTICE_3 =
-  "아래 '샘플파일 다운로드'를 통해 목록을 작성하세요.";
+export const PROFIT_COST_BULK_NOTICE_3_BEFORE = "아래 ";
+export const PROFIT_COST_BULK_NOTICE_3_HIGHLIGHT = "샘플파일 다운로드";
+export const PROFIT_COST_BULK_NOTICE_3_AFTER = "를 통해 목록을 작성하세요.";
+
+export const PROFIT_COST_BULK_NOTICE_STORE_BEFORE = "선택하신 ";
+export const PROFIT_COST_BULK_NOTICE_STORE_AFTER = "에 대한 비용만 등록하세요.";
 
 export const PROFIT_COST_BULK_NOTICE_4 =
   "작성된 목록파일을 업로드 하시면 등록이 진행됩니다.";
