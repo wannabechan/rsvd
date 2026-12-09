@@ -223,6 +223,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
                   <SpaceGrid
                     spaces={lovedFirstRow}
                     heartOutline
+                    slotLabelsBySpaceId={favoriteReservationLabels}
+                    slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
                   />
                 )}
               </div>
@@ -235,6 +237,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
             <SpaceGrid
               spaces={lovedRestRows}
               heartOutline
+              slotLabelsBySpaceId={favoriteReservationLabels}
+              slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
             />
           </div>
         ) : null}

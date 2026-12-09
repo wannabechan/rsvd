@@ -27,7 +27,6 @@ import {
   type SpaceItem,
 } from "@/domain/space";
 import { saveAuthIntent } from "@/lib/auth-intent";
-import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 import {
   patchSpaceLike,
@@ -293,18 +292,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
           {showMessenger ? (
             <button
               type="button"
-              aria-label={`${patchedSpace.name} 메신저 예약`}
-              className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+              aria-label={`${patchedSpace.name} 예약챗`}
+              className="inline-flex h-[2.8875rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text transition hover:bg-rsvd-tint"
               onClick={openMessenger}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={brandLogos.symbol}
-                alt=""
-                width={800}
-                height={800}
-                className="h-[2.0625rem] w-[2.0625rem]"
-              />
+              예약챗
             </button>
           ) : null}
         </div>

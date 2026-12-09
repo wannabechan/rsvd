@@ -135,23 +135,16 @@ export function SpaceCard({
         {showMessenger ? (
           <button
             type="button"
-            aria-label={`${space.name} 메신저 예약`}
+            aria-label={`${space.name} 예약챗`}
             onClick={openReservationChat}
-            className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+            className="inline-flex h-[2.625rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text transition hover:bg-rsvd-tint"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/img/rsvd_logo_symbol.png"
-              alt=""
-              width={800}
-              height={800}
-              className="h-[1.875rem] w-[1.875rem]"
-            />
+            예약챗
           </button>
         ) : (
           <span
             aria-hidden="true"
-            className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0 translate-x-[3px]"
+            className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0"
           />
         )}
       </div>
