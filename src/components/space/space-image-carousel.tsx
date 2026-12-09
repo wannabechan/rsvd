@@ -27,6 +27,8 @@ type SpaceImageCarouselProps = {
   reservedBadgeLabel?: string | null;
   /** "new" mark (bottom-right, reserved's font) when no reserved label. */
   isNewBadge?: boolean;
+  /** Custom bottom-right label (e.g. owner home `on` / `off` status). */
+  bottomRightLabel?: string | null;
   /** Owner home hides the top-right phone control. */
   showPhone?: boolean;
   /** Empty-slide fill when no images (default tint). */
@@ -51,6 +53,7 @@ export function SpaceImageCarousel({
   showHomeLink = true,
   reservedBadgeLabel = null,
   isNewBadge = false,
+  bottomRightLabel = null,
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
   topLeftActions = null,
@@ -79,10 +82,12 @@ export function SpaceImageCarousel({
     [onActiveIndexChange],
   );
   const showOverlay = showHomeLink || showPhone;
+  const bottomRightText =
+    typeof bottomRightLabel === "string" ? bottomRightLabel.trim() : "";
   const reservedLabel =
     typeof reservedBadgeLabel === "string" ? reservedBadgeLabel.trim() : "";
-  // New-store mark; reserved wins when both apply.
-  const badgeLabel = reservedLabel || (isNewBadge ? "new" : "");
+  // Custom bottom-right label / reserved / new-store mark.
+  const badgeLabel = bottomRightText || reservedLabel || (isNewBadge ? "new" : "");
 
   const slideIndexFromScroll = useCallback(() => {
     const scroller = scrollerRef.current;

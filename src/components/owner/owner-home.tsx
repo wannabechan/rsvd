@@ -42,6 +42,7 @@ const MAX_DETAIL_RESERVER_AVATARS = 7;
 
 type OwnerHomeView = {
   id: string;
+  active: boolean;
   complete: boolean;
   name: string;
   address: string;
@@ -276,6 +277,7 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
   );
   return {
     id: space.id,
+    active: space.active,
     complete,
     name: space.name,
     address: formatSpaceAddress(space.address, space.addressDetail),
@@ -384,6 +386,7 @@ export function OwnerHome() {
         phoneHref=""
         showHomeLink={false}
         showPhone={false}
+        bottomRightLabel={view.active ? "on" : "off"}
         emptyClassName="bg-rsvd-disabled-text"
         topLeftActions={
           <OwnerHomeActions
