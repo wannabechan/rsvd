@@ -1783,7 +1783,7 @@ export function ProfitManagementPage() {
                                   setListPeriodFilter(option.value);
                                   setListFilterOpen(false);
                                 }}
-                                className={`flex w-full px-3 py-2 text-left text-xs transition ${
+                                className={`flex w-full px-3 py-2 text-left text-[0.9rem] transition ${
                                   selected
                                     ? "bg-rsvd-tint text-rsvd-text"
                                     : "text-rsvd-text hover:bg-rsvd-bg"
@@ -1815,7 +1815,7 @@ export function ProfitManagementPage() {
                                   setListPeriodFilter(value);
                                   setListFilterOpen(false);
                                 }}
-                                className={`flex w-full px-3 py-2 text-left text-xs tabular-nums transition ${
+                                className={`flex w-full px-3 py-2 text-left text-[0.9rem] tabular-nums transition ${
                                   selected
                                     ? "bg-rsvd-tint text-rsvd-text"
                                     : "text-rsvd-text hover:bg-rsvd-bg"

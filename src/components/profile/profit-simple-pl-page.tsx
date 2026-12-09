@@ -475,13 +475,19 @@ export function ProfitSimplePlPage() {
                       onClick={openSalesModal}
                       className="-ml-[3px] inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={brandLogos.symbolEdit}
-                        alt=""
-                        width={800}
-                        height={800}
-                        className="h-5 w-5 grayscale opacity-60"
+                      <span
+                        aria-hidden="true"
+                        className="h-5 w-5 bg-rsvd-text"
+                        style={{
+                          WebkitMaskImage: `url(${brandLogos.symbolEdit})`,
+                          WebkitMaskRepeat: "no-repeat",
+                          WebkitMaskPosition: "center",
+                          WebkitMaskSize: "contain",
+                          maskImage: `url(${brandLogos.symbolEdit})`,
+                          maskRepeat: "no-repeat",
+                          maskPosition: "center",
+                          maskSize: "contain",
+                        }}
                       />
                     </button>
                   </>
@@ -540,7 +546,7 @@ export function ProfitSimplePlPage() {
                             setSelectedPeriodYm(option.value);
                             setPeriodFilterOpen(false);
                           }}
-                          className={`flex w-full px-3 py-2 text-left text-xs tabular-nums transition ${
+                          className={`flex w-full px-3 py-2 text-left text-[0.9rem] tabular-nums transition ${
                             selected
                               ? "bg-rsvd-tint text-rsvd-text"
                               : "text-rsvd-text hover:bg-rsvd-bg"
@@ -578,7 +584,7 @@ export function ProfitSimplePlPage() {
             </p>
           ) : (
             <div className="px-4 pt-4">
-              <p className="mb-2.5 text-sm font-medium text-rsvd-text">
+              <p className="mt-[3px] mb-[13px] text-sm font-medium text-rsvd-text">
                 {formatProfitPlCostTableTitle(
                   selectedStore.name,
                   selectedPeriodLabel,
