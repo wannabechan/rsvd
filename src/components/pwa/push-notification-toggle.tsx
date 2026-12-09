@@ -123,41 +123,29 @@ export function PushNotificationToggle() {
         <p className="min-w-0 text-sm font-medium text-rsvd-text">
           {WEB_PUSH_SETTINGS_TITLE}
         </p>
-        <div className="inline-flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isEnabled}
+          aria-label={WEB_PUSH_SETTINGS_TITLE}
+          disabled={busy || isDenied}
+          onClick={() => {
+            void toggle();
+          }}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${
+            isEnabled ? "bg-rsvd-brand" : "bg-rsvd-border"
+          }`}
+        >
           <span
-            className={`text-[0.6875rem] leading-none ${
-              isEnabled ? "text-rsvd-text-muted" : "text-rsvd-text"
+            className={`absolute top-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rsvd-surface text-[0.625rem] font-medium leading-none transition ${
+              isEnabled
+                ? "translate-x-5 text-rsvd-brand"
+                : "translate-x-0 text-rsvd-text-muted"
             }`}
           >
-            x
+            {isEnabled ? "o" : "x"}
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isEnabled}
-            aria-label={WEB_PUSH_SETTINGS_TITLE}
-            disabled={busy || isDenied}
-            onClick={() => {
-              void toggle();
-            }}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${
-              isEnabled ? "bg-rsvd-brand" : "bg-rsvd-border"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
-                isEnabled ? "translate-x-5" : "translate-x-0"
-              }`}
-            />
-          </button>
-          <span
-            className={`text-[0.6875rem] leading-none ${
-              isEnabled ? "text-rsvd-text" : "text-rsvd-text-muted"
-            }`}
-          >
-            o
-          </span>
-        </div>
+        </button>
       </div>
       {error ? (
         <p className="mt-2 text-xs text-rsvd-danger" role="alert">
