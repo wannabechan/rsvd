@@ -998,7 +998,68 @@ export const PROFIT_PL_TABLE_HEADERS = [
   "매출 대비 비중",
 ] as const;
 
+export const PROFIT_PL_DETAIL_TABLE_HEADERS = [
+  "비용의 명칭",
+  "금액 (vat제외)",
+  "계정 내 비중",
+] as const;
+
 export const PROFIT_PL_TOTAL_LABEL = "합계";
+
+export function formatProfitPlAccountDetailTitle(
+  storeName: string,
+  periodLabel: string,
+  account: string,
+): string {
+  return `${storeName.trim() || "매장"} - ${periodLabel} - ${account}`;
+}
+
+export type ProfitPlAccountDetailRow = {
+  name: string;
+  amountExclVat: number;
+  sharePercentLabel: string;
+};
+
+export function buildProfitPlAccountDetail(
+  entries: readonly ProfitCostEntry[],
+  periodYm: string,
+  account: string,
+): { rows: ProfitPlAccountDetailRow[]; totalExclVat: number } {
+  const sumByName = new Map<string, number>();
+  let totalExclVat = 0;
+
+  for (const entry of entries) {
+    if (
+      entry.appliedPeriod !== periodYm ||
+      entry.account.trim() !== account
+    ) {
+      continue;
+    }
+    const name = entry.name.trim() || "-";
+    const exclVat = profitCostAmountExclVat(entry);
+    totalExclVat += exclVat;
+    sumByName.set(name, (sumByName.get(name) ?? 0) + exclVat);
+  }
+
+  const rows: ProfitPlAccountDetailRow[] = [...sumByName.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"))
+    .map(([name, amountExclVat]) => ({
+      name,
+      amountExclVat,
+      sharePercentLabel:
+        totalExclVat > 0
+          ? `${((amountExclVat / totalExclVat) * 100).toFixed(1)}%`
+          : "",
+    }));
+
+  return { rows, totalExclVat };
+}
+
+export const PROFIT_PL_COST_TABLE_DISCLAIMERS = [
+  "금액은 부가세를 제외한 공급가액 기준입니다.",
+  "금액에는 미결제 항목도 포함되어 있습니다.",
+  "손익 구조 파악을 위한 간이 자료입니다. 참고 자료로 활용하세요.",
+] as const;
 
 export function formatProfitPlCostTableTitle(
   storeName: string,

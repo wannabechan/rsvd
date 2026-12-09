@@ -10,17 +10,22 @@ import {
 } from "@/components/layout/chrome-body-nav-context";
 import type { AdminSpace } from "@/domain/admin-space";
 import {
+  buildProfitPlAccountDetail,
   buildProfitPlCostBreakdown,
   currentProfitCostPeriodYm,
   formatProfitCostAmountDisplay,
   formatProfitCostListFilterMonthLabel,
+  formatProfitPlAccountDetailTitle,
   formatProfitPlCostTableTitle,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
+  PROFIT_COST_CONFIRM_LABEL,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
   PROFIT_COST_LIST_FILTER_BASIS_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_PL_COST_TABLE_DISCLAIMERS,
+  PROFIT_PL_DETAIL_TABLE_HEADERS,
   PROFIT_PL_TABLE_HEADERS,
   PROFIT_PL_TOTAL_LABEL,
   PROFIT_RESULT_EMPTY_MESSAGE,
@@ -74,6 +79,7 @@ export function ProfitSimplePlPage() {
   const [selectedPeriodYm, setSelectedPeriodYm] = useState(
     currentProfitCostPeriodYm,
   );
+  const [selectedAccount, setSelectedAccount] = useState<string | null>(null);
   const periodFilterListId = useId();
   const periodFilterWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -255,6 +261,10 @@ export function ProfitSimplePlPage() {
     entries,
     selectedPeriodYm,
   );
+  const accountDetail =
+    selectedStore && selectedAccount
+      ? buildProfitPlAccountDetail(entries, selectedPeriodYm, selectedAccount)
+      : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
@@ -301,7 +311,9 @@ export function ProfitSimplePlPage() {
                       role="option"
                       aria-selected={selected}
                       onClick={() => {
-                        setSelectedSpaceId(store.id);
+                        setSelectedSpaceId((current) =>
+                          current === store.id ? null : store.id,
+                        );
                       }}
                       className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
                         selected
@@ -444,7 +456,15 @@ export function ProfitSimplePlPage() {
                         className="border-b border-rsvd-border last:border-b-0"
                       >
                         <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
-                          {row.account}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAccount(row.account);
+                            }}
+                            className="w-full text-left font-normal text-rsvd-text underline-offset-2 hover:underline"
+                          >
+                            {row.account}
+                          </button>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
                           {formatProfitCostAmountDisplay(row.amountExclVat)}
@@ -468,10 +488,112 @@ export function ProfitSimplePlPage() {
                   </tfoot>
                 </table>
               </div>
+              <div className="mt-3 flex flex-col gap-1 text-xs leading-relaxed text-rsvd-text-muted">
+                {PROFIT_PL_COST_TABLE_DISCLAIMERS.map((line) => (
+                  <p key={line}>· {line}</p>
+                ))}
+              </div>
             </div>
           )}
         </div>
       </div>
+
+      {selectedStore && selectedAccount && accountDetail ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={formatProfitPlAccountDetailTitle(
+            selectedStore.name,
+            selectedPeriodLabel,
+            selectedAccount,
+          )}
+        >
+          <div className="flex max-h-[82dvh] w-full max-w-[448px] flex-col gap-3 rounded-2xl border border-rsvd-border bg-rsvd-surface p-4 shadow-lg">
+            <p className="text-sm font-medium text-rsvd-text">
+              {formatProfitPlAccountDetailTitle(
+                selectedStore.name,
+                selectedPeriodLabel,
+                selectedAccount,
+              )}
+            </p>
+            {accountDetail.rows.length === 0 ? (
+              <p className="py-6 text-center text-sm text-rsvd-text-muted">
+                {PROFIT_RESULT_EMPTY_MESSAGE}
+              </p>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-rsvd-border bg-rsvd-surface">
+                <table className="w-full border-collapse text-xs text-rsvd-text">
+                  <thead className="sticky top-0 bg-rsvd-bg">
+                    <tr className="border-b border-rsvd-border text-rsvd-text-muted">
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 text-left font-medium"
+                      >
+                        {PROFIT_PL_DETAIL_TABLE_HEADERS[0]}
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 text-right font-medium"
+                      >
+                        {PROFIT_PL_DETAIL_TABLE_HEADERS[1]}
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 text-right font-medium"
+                      >
+                        {PROFIT_PL_DETAIL_TABLE_HEADERS[2]}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accountDetail.rows.map((row) => (
+                      <tr
+                        key={row.name}
+                        className="border-b border-rsvd-border last:border-b-0"
+                      >
+                        <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
+                          {row.name}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                          {formatProfitCostAmountDisplay(row.amountExclVat)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                          {row.sharePercentLabel}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
+                      <td className="px-3 py-2.5 text-left">
+                        {PROFIT_PL_TOTAL_LABEL}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {formatProfitCostAmountDisplay(
+                          accountDetail.totalExclVat,
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {accountDetail.totalExclVat > 0 ? "100.0%" : ""}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedAccount(null);
+              }}
+              className="inline-flex h-11 w-full shrink-0 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+            >
+              {PROFIT_COST_CONFIRM_LABEL}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
