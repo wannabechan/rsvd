@@ -120,37 +120,44 @@ export function PushNotificationToggle() {
   return (
     <div className="py-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-rsvd-text">
-            {WEB_PUSH_SETTINGS_TITLE}
-          </p>
-          <p className="mt-0.5 text-xs text-rsvd-text-muted">
-            {isDenied
-              ? "브라우저 설정에서 알림이 차단되어 있습니다."
-              : isEnabled
-                ? "새 예약챗 도착 시 알림과 뱃지가 표시됩니다."
-                : "앱이 닫혀 있어도 예약챗 도착 알림을 받습니다."}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isEnabled}
-          aria-label={WEB_PUSH_SETTINGS_TITLE}
-          disabled={busy || isDenied}
-          onClick={() => {
-            void toggle();
-          }}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-            isEnabled ? "bg-rsvd-brand" : "bg-rsvd-border"
-          }`}
-        >
+        <p className="min-w-0 text-sm font-medium text-rsvd-text">
+          {WEB_PUSH_SETTINGS_TITLE}
+        </p>
+        <div className="inline-flex shrink-0 items-center gap-2">
           <span
-            className={`inline-block h-5 w-5 rounded-full bg-rsvd-surface shadow-sm transition-transform ${
-              isEnabled ? "translate-x-5" : "translate-x-0.5"
+            className={`text-[0.6875rem] leading-none ${
+              isEnabled ? "text-rsvd-text-muted" : "text-rsvd-text"
             }`}
-          />
-        </button>
+          >
+            x
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isEnabled}
+            aria-label={WEB_PUSH_SETTINGS_TITLE}
+            disabled={busy || isDenied}
+            onClick={() => {
+              void toggle();
+            }}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${
+              isEnabled ? "bg-rsvd-brand" : "bg-rsvd-border"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                isEnabled ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
+          <span
+            className={`text-[0.6875rem] leading-none ${
+              isEnabled ? "text-rsvd-text" : "text-rsvd-text-muted"
+            }`}
+          >
+            o
+          </span>
+        </div>
       </div>
       {error ? (
         <p className="mt-2 text-xs text-rsvd-danger" role="alert">
