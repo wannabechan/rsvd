@@ -306,10 +306,6 @@ export function sortBookmarkSpacesByLoyalty(
 /** Empty-state copy for the 단골집 관리 page. */
 export const BOOKMARK_EMPTY_MESSAGE = "아직 단골집이 없습니다.";
 
-/** Footer note on the 단골집 관리 page (first-reservation unlike rule). */
-export const BOOKMARK_UNLIKE_NOTE =
-  "*단골집 취소는 최초 예약 1회 이후 가능합니다.";
-
 /** Under-store-name copy when the guest has no upcoming reservation. */
 export const BOOKMARK_NO_UPCOMING_RESERVATION_MESSAGE =
   "예정된 예약이 없습니다.";

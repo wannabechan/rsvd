@@ -241,7 +241,7 @@ function BookmarkSpaceCard({
   /** Small badge text like `2위`; null hides the badge. */
   rankLabel: string | null;
   /**
-   * Non-null locks unlike: first-reservation rule, or reservation in progress.
+   * Non-null locks unlike while a reservation is in progress.
    */
   lockHint: string | null;
   reservationLine: string;

@@ -52,22 +52,8 @@ export function ownerHasDemotionBlockingReservations(
 }
 
 /**
- * 최초 예약 완료 1회 이상: the owner has approved a booking for this guest↔space
- * at least once (confirmed card exists, even if cancelled later).
- * Gates 단골 해제 (unlike).
- */
-export function hasCompletedReservation(
-  record: Pick<ReservationRequestRecord, "thread"> | null | undefined,
-): boolean {
-  return (record?.thread.messages ?? []).some((message) =>
-    Boolean(message.showReservationConfirmedSummary),
-  );
-}
-
-/**
  * 현재 예약 진행 중: the owner has approved a future visit that has not yet
- * started (slot start > now). Gates 단골 해제 (unlike) alongside the
- * first-completed-reservation rule.
+ * started (slot start > now). Gates 단골 해제 (unlike).
  */
 export function hasInProgressReservation(
   record:
@@ -95,10 +81,6 @@ export function hasInProgressReservation(
   const startsAt = reservationSlotStartsAt(dateKey, time);
   return Boolean(startsAt) && startsAt!.getTime() > now.getTime();
 }
-
-/** Product copy: why unlike is unavailable. */
-export const UNLIKE_LOCKED_HINT =
-  "첫 예약이 완료된 후에 단골집을 해제할 수 있습니다.";
 
 /** Product copy: why unlike is unavailable while a reservation is in progress. */
 export const UNLIKE_IN_PROGRESS_HINT =
