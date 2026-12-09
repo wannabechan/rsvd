@@ -463,6 +463,8 @@ export type ProfitCostNameMatchSuggestResult = {
   matchedName: string | null;
   confidence: number;
   source: "cache" | "local" | "llm" | "none";
+};
+
 export type ProfitCostBizRegSuggestResult = {
   businessRegistrationNumber: string | null;
   confidence: number;
