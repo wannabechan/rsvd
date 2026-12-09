@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getHeaderChatNoticeForUser,
+  getHeaderChatNoticeSummaryForUser,
   isReservationRequestStoreConfigured,
 } from "@/lib/reservation-request-store";
 import { requireSessionUser } from "@/lib/session";
@@ -19,12 +19,12 @@ export async function GET() {
       return auth.response;
     }
 
-    const notice = await getHeaderChatNoticeForUser({
+    const { notice, unreadChatCount } = await getHeaderChatNoticeSummaryForUser({
       email: auth.email,
       ownerVerified: Boolean(auth.user.ownerVerified),
     });
 
-    return NextResponse.json({ ok: true, notice });
+    return NextResponse.json({ ok: true, notice, unreadChatCount });
   } catch (error) {
     console.error("reservation-chat notices GET failed", error);
     return NextResponse.json(

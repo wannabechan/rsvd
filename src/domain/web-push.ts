@@ -1,0 +1,141 @@
+/**
+ * Pure domain types, normalization, and copy for Web Push + PWA app badge.
+ * Keep free of React/Next/DOM.
+ */
+
+export type StoredPushSubscription = {
+  endpoint: string;
+  expirationTime: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  updatedAt: string;
+};
+
+export type WebPushPayload = {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+};
+
+export const WEB_PUSH_DEFAULT_TITLE = "rsvd.";
+export const WEB_PUSH_SETTINGS_TITLE = "예약챗 푸시 알림";
+
+const MAX_SUBSCRIPTIONS_PER_USER = 10;
+
+export function normalizePushSubscriptionInput(
+  raw: unknown,
+  nowIso = new Date().toISOString(),
+): StoredPushSubscription | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  const endpoint =
+    typeof obj.endpoint === "string" ? obj.endpoint.trim() : "";
+  if (!endpoint || !endpoint.startsWith("https://")) {
+    return null;
+  }
+  const keysRaw = obj.keys;
+  if (!keysRaw || typeof keysRaw !== "object") {
+    return null;
+  }
+  const keys = keysRaw as Record<string, unknown>;
+  const p256dh = typeof keys.p256dh === "string" ? keys.p256dh.trim() : "";
+  const auth = typeof keys.auth === "string" ? keys.auth.trim() : "";
+  if (!p256dh || !auth) {
+    return null;
+  }
+  const expirationTime =
+    typeof obj.expirationTime === "number" && Number.isFinite(obj.expirationTime)
+      ? obj.expirationTime
+      : null;
+  return {
+    endpoint,
+    expirationTime,
+    keys: { p256dh, auth },
+    updatedAt: nowIso,
+  };
+}
+
+export function mergePushSubscriptions(
+  existing: readonly StoredPushSubscription[],
+  incoming: StoredPushSubscription,
+): StoredPushSubscription[] {
+  const filtered = existing.filter((item) => item.endpoint !== incoming.endpoint);
+  return [incoming, ...filtered].slice(0, MAX_SUBSCRIPTIONS_PER_USER);
+}
+
+export function normalizeBadgeCount(count: number): number {
+  if (!Number.isFinite(count) || count <= 0) {
+    return 0;
+  }
+  return Math.min(99, Math.floor(count));
+}
+
+export function buildNewChatMessagePushPayload(input: {
+  spaceName: string;
+  senderNickname: string;
+  messagePreview: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const sender = input.senderNickname.trim();
+  const preview = input.messagePreview.trim().replace(/\s+/g, " ");
+  const clipped = preview.length > 80 ? `${preview.slice(0, 79)}…` : preview;
+  const title = sender ? `${space} · ${sender}` : space;
+  const body = clipped || "새 예약챗 메시지가 도착했습니다.";
+  return {
+    title,
+    body,
+    url: input.url || "/profile/chat",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}
+
+export function buildNewReservationRequestPushPayload(input: {
+  spaceName: string;
+  guestNickname: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const guest = input.guestNickname.trim() || "손님";
+  return {
+    title: `${space} 예약 요청`,
+    body: `${guest}님의 새 예약 요청이 도착했습니다.`,
+    url: input.url || "/profile/chat",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}
+
+export function buildReservationDecisionPushPayload(input: {
+  spaceName: string;
+  decision: "approved" | "rejected" | "cancelled";
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const body =
+    input.decision === "approved"
+      ? `${space} 예약이 확정되었습니다.`
+      : input.decision === "rejected"
+        ? `${space} 예약 요청이 거절되었습니다.`
+        : `${space} 예약이 취소되었습니다.`;
+  return {
+    title: space,
+    body,
+    url: input.url || "/profile/chat",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}

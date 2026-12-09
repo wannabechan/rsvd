@@ -2302,14 +2302,14 @@ export async function setReservationOwnerDecision(input: {
 }
 
 /** Home-header notice for the signed-in user (owner requests + peer messages). */
-export async function getHeaderChatNoticeForUser(input: {
+export async function getHeaderChatNoticeSummaryForUser(input: {
   email: string;
   ownerVerified: boolean;
-}): Promise<HeaderChatNotice | null> {
+}): Promise<{ notice: HeaderChatNotice | null; unreadChatCount: number }> {
   await ensureReservationRequestBackfills();
   const email = normalizeEmail(input.email);
   if (!email) {
-    return null;
+    return { notice: null, unreadChatCount: 0 };
   }
 
   const unreadReservationRequests: UnreadReservationRequestItem[] = [];
@@ -2458,13 +2458,24 @@ export async function getHeaderChatNoticeForUser(input: {
         )?.spaceName ?? null)
       : null;
 
-  return selectHeaderChatNotice({
+  const notice = selectHeaderChatNotice({
     unreadReservationRequests,
     unreadPeerMessages,
     pendingOwnerReservationCount,
     upcomingFavoriteReservationCount,
     upcomingFavoriteSpaceName,
   });
+  const unreadChatCount =
+    unreadReservationRequests.length + unreadPeerMessages.length;
+  return { notice, unreadChatCount };
+}
+
+export async function getHeaderChatNoticeForUser(input: {
+  email: string;
+  ownerVerified: boolean;
+}): Promise<HeaderChatNotice | null> {
+  const summary = await getHeaderChatNoticeSummaryForUser(input);
+  return summary.notice;
 }
 
 /**

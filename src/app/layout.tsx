@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { SiteShell } from "@/components/layout/site-shell";
-import { PwaRegister } from "@/components/pwa/pwa-register";
 import { brandFavicons, brandLogos, brandPwaIcons } from "@/lib/brand-assets";
 import "./globals.css";
 
@@ -72,7 +71,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="flex min-h-full flex-col font-sans">
-        <PwaRegister />
         <SiteShell>{children}</SiteShell>
       </body>
     </html>

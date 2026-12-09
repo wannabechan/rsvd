@@ -12,6 +12,7 @@ import { GoogleCalendarSection } from "@/components/profile/google-calendar-sect
 import { InterestRegionPickerModal } from "@/components/profile/interest-region-picker-modal";
 import { PhoneVerifyModal } from "@/components/profile/phone-verify-modal";
 import { ProfileBookmarkPage } from "@/components/profile/profile-bookmark-page";
+import { PushNotificationToggle } from "@/components/pwa/push-notification-toggle";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   defaultNickname,
@@ -461,6 +462,10 @@ export function ProfileSettingsPage({ spaces }: ProfileSettingsPageProps) {
       <ProfileBookmarkPage spaces={spaces} embedded />
 
       <hr className="mt-10 border-0 border-t border-rsvd-border" />
+
+      <PushNotificationToggle />
+
+      <hr className="border-0 border-t border-rsvd-border" />
 
       <div className="flex items-center gap-4 pb-[5px] pt-10">
         <button

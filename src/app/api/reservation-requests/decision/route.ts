@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { notifyReservationDecision } from "@/lib/reservation-chat-push";
 import { normalizeEmail } from "@/domain/auth";
 import {
   reviveReservationChatThread,
@@ -66,6 +67,15 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
+
+    after(async () => {
+      await notifyReservationDecision({
+        spaceId: record.spaceId,
+        spaceName: record.spaceName,
+        guestEmail: record.guestEmail,
+        decision,
+      });
+    });
 
     return NextResponse.json({
       ok: true,

@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { AuthProvider } from "@/components/auth/auth-context";
+import { PwaRegister } from "@/components/pwa/pwa-register";
 import { LoginBootProvider } from "@/components/auth/login-boot-context";
 import {
   ChromeBodyNavOverlay,
@@ -32,6 +33,7 @@ function ReturnGuard() {
 export function SiteShell({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
+      <PwaRegister />
       <LoginBootProvider>
         <Suspense fallback={<div className="min-h-dvh w-full bg-rsvd-bg" />}>
           <ReturnGuard />

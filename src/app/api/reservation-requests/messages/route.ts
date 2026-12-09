@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { normalizeEmail } from "@/domain/auth";
+import { notifyReservationChatMessage } from "@/lib/reservation-chat-push";
 import {
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -227,6 +228,18 @@ export async function POST(request: Request) {
           { ok: false, error: "예약 메시지를 저장할 수 없습니다." },
           { status: 404 },
         );
+      }
+      if (role === "guest" || role === "restaurant") {
+        after(async () => {
+          await notifyReservationChatMessage({
+            spaceId: record.spaceId,
+            spaceName: record.spaceName,
+            guestEmail: record.guestEmail,
+            asOwner,
+            senderNickname: asOwner ? record.spaceName : record.guestNickname,
+            messagePreview: text,
+          });
+        });
       }
       return NextResponse.json({
         ok: true,
