@@ -19,6 +19,8 @@ import {
   formatProfitPlCostTableTitle,
   formatProfitPlSalesDisplay,
   formatProfitPlSalesModalTitle,
+  formatProfitPlSignedWonDisplay,
+  formatProfitPlSummaryTitle,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
   parseProfitCostAmount,
@@ -34,6 +36,7 @@ import {
   PROFIT_PL_SALES_PLACEHOLDER,
   PROFIT_PL_SALES_SAVE_LABEL,
   PROFIT_PL_SELECT_STORE_MESSAGE,
+  PROFIT_PL_SUMMARY_ROW_LABELS,
   PROFIT_PL_TABLE_HEADERS,
   PROFIT_PL_TOTAL_LABEL,
   PROFIT_RESULT_EMPTY_MESSAGE,
@@ -653,6 +656,48 @@ export function ProfitSimplePlPage() {
                       </td>
                     </tr>
                   </tfoot>
+                </table>
+              </div>
+              <p className="mt-6 mb-[13px] text-sm font-medium text-rsvd-text">
+                {formatProfitPlSummaryTitle(
+                  selectedStore.name,
+                  selectedPeriodLabel,
+                )}
+              </p>
+              <div className="overflow-hidden rounded-xl border border-rsvd-border bg-rsvd-surface">
+                <table className="w-full border-collapse text-xs text-rsvd-text">
+                  <tbody>
+                    <tr className="border-b border-rsvd-border">
+                      <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
+                        {PROFIT_PL_SUMMARY_ROW_LABELS.totalSales}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                        {savedSalesAmount !== null
+                          ? formatProfitPlSignedWonDisplay(savedSalesAmount)
+                          : "-"}
+                      </td>
+                    </tr>
+                    <tr className="border-b border-rsvd-border">
+                      <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
+                        {PROFIT_PL_SUMMARY_ROW_LABELS.totalCost}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                        {formatProfitPlSignedWonDisplay(totalExclVat)}
+                      </td>
+                    </tr>
+                    <tr className="bg-rsvd-bg font-medium text-rsvd-text">
+                      <td className="px-3 py-2.5 text-left">
+                        {PROFIT_PL_SUMMARY_ROW_LABELS.simpleProfit}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {savedSalesAmount !== null
+                          ? formatProfitPlSignedWonDisplay(
+                              savedSalesAmount - totalExclVat,
+                            )
+                          : "-"}
+                      </td>
+                    </tr>
+                  </tbody>
                 </table>
               </div>
               <div className="mt-[22px] flex flex-col gap-1 text-xs leading-relaxed text-rsvd-text-muted">

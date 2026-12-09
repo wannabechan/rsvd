@@ -1073,9 +1073,9 @@ export function buildProfitPlAccountDetail(
 }
 
 export const PROFIT_PL_COST_TABLE_DISCLAIMERS = [
-  "금액은 부가세를 제외한 공급가액 기준입니다.",
-  "금액에는 미결제 항목도 포함되어 있습니다.",
-  "손익 파악을 위한 간이 자료입니다. 참고 자료로 활용하세요.",
+  "금액 수치들은 부가세를 제외한 공급가액 기준입니다.",
+  "비용 목록에는 미결제 항목도 포함되어 있습니다.",
+  "손익 파악을 위한 간이 자료입니다. 참고 자료로만 활용하세요.",
 ] as const;
 
 export function formatProfitPlCostTableTitle(
@@ -1083,6 +1083,26 @@ export function formatProfitPlCostTableTitle(
   periodLabel: string,
 ): string {
   return `${storeName.trim() || "매장"} - ${periodLabel} 비용 정리`;
+}
+
+export function formatProfitPlSummaryTitle(
+  storeName: string,
+  periodLabel: string,
+): string {
+  return `${storeName.trim() || "매장"} - ${periodLabel} 간이 손익`;
+}
+
+export const PROFIT_PL_SUMMARY_ROW_LABELS = {
+  totalSales: "총매출",
+  totalCost: "총비용",
+  simpleProfit: "간이손익",
+} as const;
+
+export function formatProfitPlSignedWonDisplay(amount: number): string {
+  if (amount < 0) {
+    return `-₩${formatProfitCostAmountDisplay(Math.abs(amount))}`;
+  }
+  return `₩${formatProfitCostAmountDisplay(amount)}`;
 }
 
 export type ProfitPlCostBreakdownRow = {
