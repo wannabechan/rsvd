@@ -16,6 +16,11 @@ export const PROFIT_COST_DESK_BACK_LINK_LABEL = "|← 비용관리";
 
 export const PROFIT_COST_ADD_ARIA_LABEL = "비용 등록";
 
+/** Placeholder bulk-add control beside + (no action yet). */
+export const PROFIT_COST_BULK_ADD_LABEL = "+++...";
+
+export const PROFIT_COST_BULK_ADD_ARIA_LABEL = "일괄 등록 (준비 중)";
+
 export const PROFIT_COST_SELECT_STORE_MESSAGE = "비용 등록 매장을 선택하세요.";
 
 export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습니다.";
@@ -94,6 +99,17 @@ export function formatProfitCostNameMatchUnifyLabel(name: string): string {
 
 export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필수)";
 
+export const PROFIT_COST_BIZ_REG_PLACEHOLDER = "사업자등록번호 (생략 가능)";
+
+/** Max digits stored for optional vendor 사업자등록번호. */
+export const PROFIT_COST_BIZ_REG_MAX_DIGITS = 10;
+
+export const PROFIT_COST_BIZ_REG_SUGGEST_TIMEOUT_MS =
+  PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS;
+
+export const PROFIT_COST_BIZ_REG_SUGGEST_CONFIDENCE_MIN =
+  PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN;
+
 export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
 
 export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
@@ -102,7 +118,7 @@ export const PROFIT_COST_LIST_FILTER_FROM_3M_LABEL = "3개월전부터";
 
 export const PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL = "1년전부터";
 
-export const PROFIT_COST_LIST_FILTER_BASIS_LABEL = "적용연월 기준";
+export const PROFIT_COST_LIST_FILTER_BASIS_LABEL = "적용연월";
 
 export const PROFIT_COST_LIST_FILTER_ARIA_LABEL = "적용연월 필터";
 
@@ -447,6 +463,25 @@ export type ProfitCostNameMatchSuggestResult = {
   matchedName: string | null;
   confidence: number;
   source: "cache" | "local" | "llm" | "none";
+export type ProfitCostBizRegSuggestResult = {
+  businessRegistrationNumber: string | null;
+  confidence: number;
+  source: "cache" | "local" | "llm" | "none";
+};
+
+/**
+ * Strip `-` / whitespace (and any non-digits); store digits only.
+ * Empty input → empty string (omitted / legacy).
+ */
+export function normalizeProfitCostBusinessRegistrationNumber(
+  value: string | null | undefined,
+): string {
+  if (typeof value !== "string") {
+    return "";
+  }
+  return value.replace(/\D/g, "").slice(0, PROFIT_COST_BIZ_REG_MAX_DIGITS);
+}
+
 };
 
 /**
@@ -595,6 +630,12 @@ export function normalizeProfitCostEntry(
       ? raw.purchaseLink.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH)
       : "";
   const amountRaw = (raw as { amount?: unknown }).amount;
+  const businessRegistrationNumber =
+    normalizeProfitCostBusinessRegistrationNumber(
+      typeof raw.businessRegistrationNumber === "string"
+        ? raw.businessRegistrationNumber
+        : "",
+    );
   const amountParsed =
     amountRaw === undefined || amountRaw === null
       ? 0
@@ -637,6 +678,7 @@ export function normalizeProfitCostEntry(
   };
 }
 
+    businessRegistrationNumber,
 /** Owner-owned stores eligible for 비용 등록 (손익관리 on). */
 export function listProfitCostStoreOptions(
   spaces: ReadonlyArray<{

@@ -4,12 +4,14 @@ import {
   isKnownProfitCostTaxType,
   isProfitCostEntryOwnedByEmail,
   isValidOptionalPurchaseLink,
+  normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
   type ProfitCostEntry,
 } from "@/domain/profit-management";
 import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
+import { rememberProfitCostBizRegNo } from "@/lib/profit-cost-bizreg-suggest";
 import {
   createProfitCostEntry,
   deleteProfitCostEntry,
@@ -126,6 +128,12 @@ export async function POST(request: Request) {
     );
     const purchaseLinkRaw =
       typeof body.purchaseLink === "string" ? body.purchaseLink : "";
+    const businessRegistrationNumber =
+      typeof body.businessRegistrationNumber === "string"
+        ? normalizeProfitCostBusinessRegistrationNumber(
+            body.businessRegistrationNumber,
+          )
+        : "";
     if (
       !name ||
       !account ||
@@ -165,6 +173,7 @@ export async function POST(request: Request) {
       taxType: taxTypeRaw,
       account,
       appliedPeriod,
+      businessRegistrationNumber,
       purchaseLink: normalizePurchaseLink(purchaseLinkRaw) ?? "",
       paymentCompleted,
     });
@@ -172,6 +181,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "비용 등록에 실패했습니다." },
         { status: 400 },
+      );
+    }
+    if (businessRegistrationNumber) {
+      await rememberProfitCostBizRegNo(
+        auth.email,
+        name,
+        businessRegistrationNumber,
       );
     }
     return NextResponse.json({ ok: true, entry });
@@ -290,6 +306,12 @@ export async function PATCH(request: Request) {
     if (typeof body.appliedPeriod === "string") {
       patch.appliedPeriod = body.appliedPeriod.trim();
     }
+    if (typeof body.businessRegistrationNumber === "string") {
+      patch.businessRegistrationNumber =
+        normalizeProfitCostBusinessRegistrationNumber(
+          body.businessRegistrationNumber,
+        );
+    }
     if (typeof body.purchaseLink === "string") {
       if (!isValidOptionalPurchaseLink(body.purchaseLink)) {
         return NextResponse.json(
@@ -327,6 +349,16 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         { ok: false, error: "비용 항목을 찾을 수 없습니다." },
         { status: 404 },
+      );
+    }
+    if (
+      typeof patch.businessRegistrationNumber === "string" &&
+      patch.businessRegistrationNumber
+    ) {
+      await rememberProfitCostBizRegNo(
+        auth.email,
+        entry.name,
+        patch.businessRegistrationNumber,
       );
     }
     return NextResponse.json({ ok: true, entry });

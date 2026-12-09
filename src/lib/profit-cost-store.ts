@@ -114,6 +114,7 @@ export async function updateProfitCostEntry(
       | "taxType"
       | "account"
       | "appliedPeriod"
+      | "businessRegistrationNumber"
       | "purchaseLink"
       | "paymentCompleted"
       | "storeName"
@@ -185,6 +186,44 @@ export async function deleteProfitCostsForSpaceIds(
       return redis.del(keyForSpace(id));
     }),
   );
+}
+
+/**
+ * Most recent non-empty 사업자등록번호 for the same stripped cost name
+ * across the given spaces (registration stamp desc).
+ */
+export async function findProfitCostBizRegNoForName(
+  spaceIds: readonly string[],
+  costName: string,
+): Promise<string | null> {
+  const key = normalizeProfitCostNameForStorage(costName);
+  if (!key) {
+    return null;
+  }
+  const ids = spaceIds.map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0) {
+    return null;
+  }
+  const perSpace = await Promise.all(ids.map((id) => readSpace(id)));
+  let best: ProfitCostEntry | null = null;
+  for (const rows of perSpace) {
+    for (const row of rows) {
+      if (normalizeProfitCostNameForStorage(row.name) !== key) {
+        continue;
+      }
+      if (!row.businessRegistrationNumber) {
+        continue;
+      }
+      if (
+        !best ||
+        row.stampedAt.localeCompare(best.stampedAt) > 0 ||
+        (row.stampedAt === best.stampedAt && row.id.localeCompare(best.id) > 0)
+      ) {
+        best = row;
+      }
+    }
+  }
+  return best?.businessRegistrationNumber ?? null;
 }
 
 /** Unique stored cost names across spaces (first spelling wins per strip-key). */

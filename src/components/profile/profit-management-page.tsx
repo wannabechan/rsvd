@@ -37,8 +37,12 @@ import {
   PROFIT_COST_ACCOUNT_PLACEHOLDER,
   PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS,
   PROFIT_COST_ADD_ARIA_LABEL,
+  PROFIT_COST_BULK_ADD_ARIA_LABEL,
+  PROFIT_COST_BULK_ADD_LABEL,
   PROFIT_COST_AMOUNT_PLACEHOLDER,
   PROFIT_COST_APPLIED_PERIOD_PREFIX,
+  PROFIT_COST_BIZ_REG_PLACEHOLDER,
+  PROFIT_COST_BIZ_REG_SUGGEST_TIMEOUT_MS,
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
   PROFIT_COST_CONFIRM_LABEL,
@@ -61,6 +65,8 @@ import {
   PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS,
   PROFIT_COST_NOT_OWN_ENTRY_MESSAGE,
   isProfitCostEntryOwnedByEmail,
+  normalizeProfitCostBusinessRegistrationNumber,
+  PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
@@ -277,6 +283,7 @@ type DraftState = {
   taxType: ProfitCostTaxType | "";
   account: string;
   appliedPeriod: string;
+  businessRegistrationNumber: string;
   purchaseLink: string;
   paymentCompleted: boolean;
 };
@@ -296,6 +303,7 @@ function emptyDraft(
     taxType: "",
     account: "",
     appliedPeriod: "",
+    businessRegistrationNumber: "",
     purchaseLink: "",
     paymentCompleted: false,
   };
@@ -333,6 +341,7 @@ export function ProfitManagementPage() {
   const [accountChecking, setAccountChecking] = useState(false);
   const [taxOpen, setTaxOpen] = useState(false);
   const [taxChecking, setTaxChecking] = useState(false);
+  const [bizRegChecking, setBizRegChecking] = useState(false);
   const [amountFocused, setAmountFocused] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [listFilterOpen, setListFilterOpen] = useState(false);
@@ -359,6 +368,7 @@ export function ProfitManagementPage() {
   const listFilterWrapRef = useRef<HTMLDivElement | null>(null);
   const accountSuggestAbortRef = useRef<AbortController | null>(null);
   const taxSuggestAbortRef = useRef<AbortController | null>(null);
+  const bizRegSuggestAbortRef = useRef<AbortController | null>(null);
   const nameMatchAbortRef = useRef<AbortController | null>(null);
   const submitAbortRef = useRef<AbortController | null>(null);
   const selectStoreHintTimerRef = useRef<number | null>(null);
@@ -393,12 +403,15 @@ export function ProfitManagementPage() {
     accountSuggestAbortRef.current = null;
     taxSuggestAbortRef.current?.abort();
     taxSuggestAbortRef.current = null;
+    bizRegSuggestAbortRef.current?.abort();
+    bizRegSuggestAbortRef.current = null;
     nameMatchAbortRef.current?.abort();
     nameMatchAbortRef.current = null;
     submitAbortRef.current?.abort();
     submitAbortRef.current = null;
     setAccountChecking(false);
     setTaxChecking(false);
+    setBizRegChecking(false);
     setFormOpen(false);
     setDraft(null);
     setFormError(null);
@@ -464,6 +477,7 @@ export function ProfitManagementPage() {
       clearSelectStoreHintTimer();
       accountSuggestAbortRef.current?.abort();
       taxSuggestAbortRef.current?.abort();
+      bizRegSuggestAbortRef.current?.abort();
       nameMatchAbortRef.current?.abort();
       submitAbortRef.current?.abort();
     };
@@ -782,6 +796,82 @@ export function ProfitManagementPage() {
     });
   }
 
+  function rememberBizRegChoice(
+    costName: string,
+    businessRegistrationNumber: string,
+  ) {
+    const name = normalizeProfitCostNameForStorage(costName);
+    const digits = normalizeProfitCostBusinessRegistrationNumber(
+      businessRegistrationNumber,
+    );
+    if (!name || !digits) {
+      return;
+    }
+    void fetch("/api/owner/profit-costs/suggest-bizreg", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, businessRegistrationNumber: digits }),
+    }).catch(() => {
+      // Quiet: cache warm is best-effort.
+    });
+  }
+
+  async function suggestBizRegForName() {
+    if (areFormFieldsLocked() || !draft || bizRegChecking) {
+      return;
+    }
+    if (draft.businessRegistrationNumber.trim()) {
+      return;
+    }
+    const costName = normalizeProfitCostNameForStorage(draft.name);
+    if (!costName) {
+      return;
+    }
+
+    setBizRegChecking(true);
+    const controller = new AbortController();
+    bizRegSuggestAbortRef.current?.abort();
+    bizRegSuggestAbortRef.current = controller;
+    const timer = window.setTimeout(() => {
+      controller.abort();
+    }, PROFIT_COST_BIZ_REG_SUGGEST_TIMEOUT_MS);
+
+    try {
+      const response = await fetch("/api/owner/profit-costs/suggest-bizreg", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: costName }),
+        signal: controller.signal,
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        businessRegistrationNumber?: string | null;
+      };
+      const suggested = normalizeProfitCostBusinessRegistrationNumber(
+        typeof data.businessRegistrationNumber === "string"
+          ? data.businessRegistrationNumber
+          : "",
+      );
+      if (suggested) {
+        setDraft((current) =>
+          current && !current.businessRegistrationNumber.trim()
+            ? { ...current, businessRegistrationNumber: suggested }
+            : current,
+        );
+      }
+    } catch {
+      // Timeout / network: leave empty.
+    } finally {
+      window.clearTimeout(timer);
+      if (bizRegSuggestAbortRef.current === controller) {
+        bizRegSuggestAbortRef.current = null;
+      }
+      setBizRegChecking(false);
+    }
+  }
+
   async function openAccountCombo() {
     if (areFormFieldsLocked()) {
       return;
@@ -945,8 +1035,11 @@ export function ProfitManagementPage() {
     accountSuggestAbortRef.current = null;
     taxSuggestAbortRef.current?.abort();
     taxSuggestAbortRef.current = null;
+    bizRegSuggestAbortRef.current?.abort();
+    bizRegSuggestAbortRef.current = null;
     setAccountChecking(false);
     setTaxChecking(false);
+    setBizRegChecking(false);
     clearNotOwnFlashTimer();
     setNotOwnFlashEntryId(null);
     shouldRevealFormRef.current = true;
@@ -968,6 +1061,7 @@ export function ProfitManagementPage() {
       taxType: entry.taxType,
       account: entry.account,
       appliedPeriod: entry.appliedPeriod,
+      businessRegistrationNumber: entry.businessRegistrationNumber || "",
       purchaseLink: entry.purchaseLink,
       paymentCompleted: entry.paymentCompleted,
     });
@@ -1007,6 +1101,7 @@ export function ProfitManagementPage() {
     setPeriodOpen(false);
     setAccountChecking(false);
     setTaxChecking(false);
+    setBizRegChecking(false);
     setDeleteConfirmOpen(false);
     setNameMatchModal(null);
     setCreateSubmitBusy(null);
@@ -1025,6 +1120,10 @@ export function ProfitManagementPage() {
       return false;
     }
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
+    const businessRegistrationNumber =
+      normalizeProfitCostBusinessRegistrationNumber(
+        draft.businessRegistrationNumber,
+      );
     submitAbortRef.current?.abort();
     const controller = new AbortController();
     submitAbortRef.current = controller;
@@ -1042,6 +1141,7 @@ export function ProfitManagementPage() {
           taxType: draft.taxType,
           account: draft.account,
           appliedPeriod: draft.appliedPeriod,
+          businessRegistrationNumber,
           purchaseLink: link,
           paymentCompleted: input.paymentCompleted,
         }),
@@ -1097,6 +1197,10 @@ export function ProfitManagementPage() {
     setRequiredHints(emptyRequiredHints());
     setSaving(true);
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
+    const businessRegistrationNumber =
+      normalizeProfitCostBusinessRegistrationNumber(
+        draft.businessRegistrationNumber,
+      );
     try {
       if (draft.editingId) {
         const editingId = draft.editingId;
@@ -1108,6 +1212,7 @@ export function ProfitManagementPage() {
           taxType: draft.taxType,
           account: draft.account,
           appliedPeriod: draft.appliedPeriod,
+          businessRegistrationNumber,
           purchaseLink: link,
         };
         if (paymentCompleted !== undefined) {
@@ -1577,14 +1682,23 @@ export function ProfitManagementPage() {
               </p>
             ) : (
               <>
-                <button
-                  type="button"
-                  aria-label={PROFIT_COST_ADD_ARIA_LABEL}
-                  onClick={openNewCostForm}
-                  className="rsvd-status-blink inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center text-rsvd-text"
-                >
-                  <ProfitCostAddIcon />
-                </button>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={PROFIT_COST_ADD_ARIA_LABEL}
+                    onClick={openNewCostForm}
+                    className="rsvd-status-blink inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center text-rsvd-text"
+                  >
+                    <ProfitCostAddIcon />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={PROFIT_COST_BULK_ADD_ARIA_LABEL}
+                    className="inline-flex h-[2.375rem] shrink-0 items-center justify-center px-0.5 text-[0.6875rem] font-medium leading-none tracking-tight text-rsvd-disabled-text"
+                  >
+                    {PROFIT_COST_BULK_ADD_LABEL}
+                  </button>
+                </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[0.6875rem] leading-none text-rsvd-text">
                     {PROFIT_COST_LIST_FILTER_BASIS_LABEL}
@@ -1723,6 +1837,12 @@ export function ProfitManagementPage() {
                       ? { ...current, name: event.target.value }
                       : current,
                   );
+                }}
+                onBlur={() => {
+                  if (formFieldsLocked) {
+                    return;
+                  }
+                  void suggestBizRegForName();
                 }}
                 placeholder={PROFIT_COST_NAME_PLACEHOLDER}
                 className={`${fieldInputClass(Boolean(draft.editingId), {
@@ -1995,6 +2115,56 @@ export function ProfitManagementPage() {
                 </ul>
               ) : null}
             </div>
+
+            <label className="block">
+              <span className="sr-only">
+                {PROFIT_COST_BIZ_REG_PLACEHOLDER}
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                disabled={formFieldsLocked || bizRegChecking}
+                value={
+                  bizRegChecking
+                    ? PROFIT_COST_ACCOUNT_CHECKING_LABEL
+                    : draft.businessRegistrationNumber
+                }
+                maxLength={PROFIT_COST_BIZ_REG_MAX_DIGITS + 2}
+                onChange={(event) => {
+                  if (formFieldsLocked || bizRegChecking) {
+                    return;
+                  }
+                  setFormError(null);
+                  setDraft((current) =>
+                    current
+                      ? {
+                          ...current,
+                          businessRegistrationNumber: event.target.value,
+                        }
+                      : current,
+                  );
+                }}
+                onBlur={() => {
+                  if (formFieldsLocked || bizRegChecking) {
+                    return;
+                  }
+                  const digits = normalizeProfitCostBusinessRegistrationNumber(
+                    draft.businessRegistrationNumber,
+                  );
+                  setDraft((current) =>
+                    current
+                      ? { ...current, businessRegistrationNumber: digits }
+                      : current,
+                  );
+                  if (digits) {
+                    rememberBizRegChoice(draft.name, digits);
+                  }
+                }}
+                placeholder={PROFIT_COST_BIZ_REG_PLACEHOLDER}
+                className={`${fieldInputClass(Boolean(draft.editingId))} tabular-nums disabled:opacity-100`}
+              />
+            </label>
 
             <label className="block">
               <span className="sr-only">{PROFIT_COST_LINK_PLACEHOLDER}</span>
