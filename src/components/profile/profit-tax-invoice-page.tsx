@@ -17,6 +17,10 @@ import {
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { profileProfitForSpace, routes } from "@/lib/routes";
+import {
+  getProfitSelectedSpaceId,
+  setProfitSelectedSpaceId,
+} from "@/lib/profit-selected-space";
 
 /** 손익관리 → (세금)계산서확인 (증빙 자료 확인) 페이지. */
 export function ProfitTaxInvoicePage() {
@@ -83,10 +87,14 @@ export function ProfitTaxInvoicePage() {
         const options = listProfitCostStoreOptions(data.spaces);
         setStores(options);
         setSelectedSpaceId((current) => {
-          const candidate = current ?? requestedSpaceId;
-          return candidate && options.some((option) => option.id === candidate)
-            ? candidate
-            : null;
+          const candidate =
+            current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
+          const resolved =
+            candidate && options.some((option) => option.id === candidate)
+              ? candidate
+              : null;
+          setProfitSelectedSpaceId(resolved);
+          return resolved;
         });
         setLoadingStores(false);
       } catch {
@@ -164,9 +172,10 @@ export function ProfitTaxInvoicePage() {
                       role="option"
                       aria-selected={selected}
                       onClick={() => {
-                        setSelectedSpaceId((current) =>
-                          current === store.id ? null : store.id,
-                        );
+                        const next =
+                          selectedSpaceId === store.id ? null : store.id;
+                        setSelectedSpaceId(next);
+                        setProfitSelectedSpaceId(next);
                       }}
                       className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border px-4 text-sm font-medium transition ${
                         selected

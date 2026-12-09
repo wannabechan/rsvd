@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { AuthProvider } from "@/components/auth/auth-context";
 import { PwaRegister } from "@/components/pwa/pwa-register";
+import { clearProfitSelectedSpaceId } from "@/lib/profit-selected-space";
 import { LoginBootProvider } from "@/components/auth/login-boot-context";
 import {
   ChromeBodyNavOverlay,
@@ -49,6 +50,11 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
 function ShellByPath({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useEffect(() => {
+    if (!pathname.startsWith(routes.profileProfit)) {
+      clearProfitSelectedSpaceId();
+    }
+  }, [pathname]);
   // Desktop layout is admin-only. Owner + member surfaces stay mobile-width
   // (max 480px) on every viewport, including large desktop windows.
   if (isAdminPath(pathname)) {

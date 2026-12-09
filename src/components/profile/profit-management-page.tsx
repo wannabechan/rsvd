@@ -110,6 +110,10 @@ import {
   profileProfitTaxInvoiceForSpace,
   routes,
 } from "@/lib/routes";
+import {
+  getProfitSelectedSpaceId,
+  setProfitSelectedSpaceId,
+} from "@/lib/profit-selected-space";
 
 type NameMatchModalState = {
   currentName: string;
@@ -604,10 +608,14 @@ export function ProfitManagementPage() {
           const next = listProfitCostStoreOptions(data.spaces);
           setStores(next);
           setSelectedSpaceId((current) => {
-            const candidate = current ?? requestedSpaceId;
-            return candidate && next.some((row) => row.id === candidate)
-              ? candidate
-              : null;
+            const candidate =
+              current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
+            const resolved =
+              candidate && next.some((row) => row.id === candidate)
+                ? candidate
+                : null;
+            setProfitSelectedSpaceId(resolved);
+            return resolved;
           });
           setLoadingStores(false);
           return;
@@ -632,10 +640,14 @@ export function ProfitManagementPage() {
         const next = data.spaces;
         setStores(next);
         setSelectedSpaceId((current) => {
-          const candidate = current ?? requestedSpaceId;
-          return candidate && next.some((row) => row.id === candidate)
-            ? candidate
-            : null;
+          const candidate =
+            current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
+          const resolved =
+            candidate && next.some((row) => row.id === candidate)
+              ? candidate
+              : null;
+          setProfitSelectedSpaceId(resolved);
+          return resolved;
         });
         setLoadingStores(false);
       } catch {
@@ -1157,6 +1169,7 @@ export function ProfitManagementPage() {
       discardUnsavedCostProgress();
     }
     setSelectedSpaceId(next);
+    setProfitSelectedSpaceId(next);
   }
 
   function flashNotOwnEntry(entryId: string) {

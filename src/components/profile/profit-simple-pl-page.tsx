@@ -47,6 +47,10 @@ import {
 } from "@/domain/profit-management";
 import { brandLogos } from "@/lib/brand-assets";
 import { profileProfitForSpace, routes } from "@/lib/routes";
+import {
+  getProfitSelectedSpaceId,
+  setProfitSelectedSpaceId,
+} from "@/lib/profit-selected-space";
 
 /** Matches cost-desk trailing combo width (cart + 결제완료 + toggle). */
 const PROFIT_PL_FILTER_WIDTH_CLASS = "w-[8.125rem]";
@@ -172,10 +176,14 @@ export function ProfitSimplePlPage() {
         const next = listProfitCostStoreOptions(data.spaces);
         setStores(next);
         setSelectedSpaceId((current) => {
-          const candidate = current ?? requestedSpaceId;
-          return candidate && next.some((row) => row.id === candidate)
-            ? candidate
-            : null;
+          const candidate =
+            current ?? requestedSpaceId ?? getProfitSelectedSpaceId();
+          const resolved =
+            candidate && next.some((row) => row.id === candidate)
+              ? candidate
+              : null;
+          setProfitSelectedSpaceId(resolved);
+          return resolved;
         });
         setLoadingStores(false);
       } catch {
@@ -446,9 +454,10 @@ export function ProfitSimplePlPage() {
                       role="option"
                       aria-selected={selected}
                       onClick={() => {
-                        setSelectedSpaceId((current) =>
-                          current === store.id ? null : store.id,
-                        );
+                        const next =
+                          selectedSpaceId === store.id ? null : store.id;
+                        setSelectedSpaceId(next);
+                        setProfitSelectedSpaceId(next);
                       }}
                       className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
                         selected
