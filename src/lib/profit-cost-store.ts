@@ -5,6 +5,7 @@
 import { normalizeEmail } from "@/domain/auth";
 import {
   createProfitCostId,
+  isKnownProfitCostPaymentMethod,
   normalizeProfitCostEntry,
   normalizeProfitCostNameForStorage,
   sortProfitCostEntriesByRegisteredAtDesc,
@@ -29,9 +30,23 @@ async function readSpace(spaceId: string): Promise<ProfitCostEntry[]> {
   const rows =
     (await getRedis().get<Array<Partial<ProfitCostEntry>>>(keyForSpace(id))) ??
     [];
-  return rows
-    .map((row) => normalizeProfitCostEntry(row))
-    .filter((row): row is ProfitCostEntry => Boolean(row));
+  let needsPaymentMethodBackfill = false;
+  const normalized: ProfitCostEntry[] = [];
+  for (const row of rows) {
+    const rawMethod =
+      typeof row?.paymentMethod === "string" ? row.paymentMethod.trim() : "";
+    if (!isKnownProfitCostPaymentMethod(rawMethod)) {
+      needsPaymentMethodBackfill = true;
+    }
+    const entry = normalizeProfitCostEntry(row);
+    if (entry) {
+      normalized.push(entry);
+    }
+  }
+  if (needsPaymentMethodBackfill && normalized.length > 0) {
+    await writeSpace(id, normalized);
+  }
+  return normalized;
 }
 
 async function writeSpace(
@@ -141,6 +156,7 @@ export async function updateProfitCostEntry(
       | "name"
       | "amount"
       | "taxType"
+      | "paymentMethod"
       | "account"
       | "appliedPeriod"
       | "businessRegistrationNumber"

@@ -43,7 +43,43 @@ export const PROFIT_COST_AMOUNT_PLACEHOLDER = "총 결제금 (필수)";
 
 export const PROFIT_COST_TAX_PLACEHOLDER = "과세 여부 (필수)";
 
-export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용의 종류 (필수)";
+export const PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER = "결제 방법 (필수)";
+
+export const PROFIT_COST_ACCOUNT_PLACEHOLDER = "비용 종류 (필수)";
+
+export const PROFIT_COST_PAYMENT_METHOD_OPTIONS = [
+  "카드결제",
+  "현금결제",
+  "기타결제",
+] as const;
+
+export type ProfitCostPaymentMethod =
+  (typeof PROFIT_COST_PAYMENT_METHOD_OPTIONS)[number];
+
+export function isKnownProfitCostPaymentMethod(
+  value: string,
+): value is ProfitCostPaymentMethod {
+  return (PROFIT_COST_PAYMENT_METHOD_OPTIONS as readonly string[]).includes(
+    value.trim(),
+  );
+}
+
+/**
+ * Normalize stored/imported payment method.
+ * Maps bulk short labels (`카드`/`현금`/`기타`) and backfills legacy rows to `현금결제`.
+ */
+export function normalizeProfitCostPaymentMethod(
+  value: unknown,
+): ProfitCostPaymentMethod {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (isKnownProfitCostPaymentMethod(raw)) {
+    return raw;
+  }
+  if (raw === "카드") return "카드결제";
+  if (raw === "현금") return "현금결제";
+  if (raw === "기타") return "기타결제";
+  return "현금결제";
+}
 
 /** Shown on account/tax combo triggers while suggest is in flight. */
 export const PROFIT_COST_ACCOUNT_CHECKING_LABEL = "Checking";
@@ -249,6 +285,7 @@ export type ProfitCostEntry = {
   /** Total payment amount in KRW (integer >= 0). */
   amount: number;
   taxType: ProfitCostTaxType;
+  paymentMethod: ProfitCostPaymentMethod;
   account: string;
   /** Applied cost period `YYYY-MM`. */
   appliedPeriod: string;
@@ -651,6 +688,9 @@ export function normalizeProfitCostEntry(
   const taxType: ProfitCostTaxType = isKnownProfitCostTaxType(taxRaw)
     ? taxRaw
     : "과세";
+  // Legacy rows without paymentMethod backfill to 현금결제.
+  const paymentMethod: ProfitCostPaymentMethod =
+    normalizeProfitCostPaymentMethod(raw.paymentMethod);
   if (
     !id ||
     !spaceId ||
@@ -676,6 +716,7 @@ export function normalizeProfitCostEntry(
     name,
     amount: amountParsed,
     taxType,
+    paymentMethod,
     account,
     appliedPeriod,
     businessRegistrationNumber,
@@ -914,6 +955,7 @@ export type ProfitCostRequiredField =
   | "name"
   | "amount"
   | "taxType"
+  | "paymentMethod"
   | "account"
   | "appliedPeriod";
 
@@ -922,6 +964,7 @@ export function missingProfitCostRequiredFields(input: {
   name: string;
   amount: string;
   taxType: string;
+  paymentMethod: string;
   account: string;
   appliedPeriod: string;
 }): ProfitCostRequiredField[] {
@@ -934,6 +977,9 @@ export function missingProfitCostRequiredFields(input: {
   }
   if (!isKnownProfitCostTaxType(input.taxType)) {
     missing.push("taxType");
+  }
+  if (!isKnownProfitCostPaymentMethod(input.paymentMethod)) {
+    missing.push("paymentMethod");
   }
   if (!input.account) {
     missing.push("account");

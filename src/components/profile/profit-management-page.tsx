@@ -69,6 +69,8 @@ import {
   normalizeProfitCostBusinessRegistrationNumber,
   PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
+  PROFIT_COST_PAYMENT_METHOD_OPTIONS,
+  PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
   PROFIT_COST_PERIOD_PLACEHOLDER,
@@ -89,6 +91,7 @@ import {
   sortProfitCostEntriesByRegisteredAtDesc,
   type ProfitCostEntry,
   type ProfitCostListPeriodFilter,
+  type ProfitCostPaymentMethod,
   type ProfitCostRequiredField,
   type ProfitCostStoreOption,
   type ProfitCostTaxType,
@@ -127,6 +130,7 @@ function emptyRequiredHints(): Record<ProfitCostRequiredField, boolean> {
     name: false,
     amount: false,
     taxType: false,
+    paymentMethod: false,
     account: false,
     appliedPeriod: false,
   };
@@ -282,6 +286,7 @@ type DraftState = {
   name: string;
   amount: string;
   taxType: ProfitCostTaxType | "";
+  paymentMethod: ProfitCostPaymentMethod | "";
   account: string;
   appliedPeriod: string;
   businessRegistrationNumber: string;
@@ -302,6 +307,7 @@ function emptyDraft(
     name: "",
     amount: "",
     taxType: "",
+    paymentMethod: "",
     account: "",
     appliedPeriod: "",
     businessRegistrationNumber: "",
@@ -341,6 +347,7 @@ export function ProfitManagementPage() {
     useState<NameMatchModalState | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountChecking, setAccountChecking] = useState(false);
+  const [paymentMethodOpen, setPaymentMethodOpen] = useState(false);
   const [taxOpen, setTaxOpen] = useState(false);
   const [taxChecking, setTaxChecking] = useState(false);
   const [bizRegChecking, setBizRegChecking] = useState(false);
@@ -360,11 +367,13 @@ export function ProfitManagementPage() {
   const [unpaidConfirmEmailError, setUnpaidConfirmEmailError] = useState(false);
   const unpaidEmailInputRef = useRef<HTMLInputElement | null>(null);
   const accountListId = useId();
+  const paymentMethodListId = useId();
   const taxListId = useId();
   const periodListId = useId();
   const listFilterListId = useId();
   const formSectionRef = useRef<HTMLDivElement | null>(null);
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
+  const paymentMethodWrapRef = useRef<HTMLDivElement | null>(null);
   const taxWrapRef = useRef<HTMLDivElement | null>(null);
   const periodWrapRef = useRef<HTMLDivElement | null>(null);
   const listFilterWrapRef = useRef<HTMLDivElement | null>(null);
@@ -420,6 +429,7 @@ export function ProfitManagementPage() {
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
+    setPaymentMethodOpen(false);
     setTaxOpen(false);
     setPeriodOpen(false);
     setListFilterOpen(false);
@@ -642,7 +652,13 @@ export function ProfitManagementPage() {
   }, [entries]);
 
   useEffect(() => {
-    if (!accountOpen && !taxOpen && !periodOpen && !listFilterOpen) {
+    if (
+      !accountOpen &&
+      !paymentMethodOpen &&
+      !taxOpen &&
+      !periodOpen &&
+      !listFilterOpen
+    ) {
       return;
     }
     function onPointerDown(event: MouseEvent | TouchEvent) {
@@ -656,6 +672,13 @@ export function ProfitManagementPage() {
         !accountWrapRef.current.contains(target)
       ) {
         setAccountOpen(false);
+      }
+      if (
+        paymentMethodOpen &&
+        paymentMethodWrapRef.current &&
+        !paymentMethodWrapRef.current.contains(target)
+      ) {
+        setPaymentMethodOpen(false);
       }
       if (
         taxOpen &&
@@ -685,7 +708,7 @@ export function ProfitManagementPage() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
     };
-  }, [accountOpen, taxOpen, periodOpen, listFilterOpen]);
+  }, [accountOpen, paymentMethodOpen, taxOpen, periodOpen, listFilterOpen]);
 
   useLayoutEffect(() => {
     if (!shouldRevealFormRef.current || !formOpen || !draft) {
@@ -739,6 +762,7 @@ export function ProfitManagementPage() {
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
+    setPaymentMethodOpen(false);
     setTaxOpen(false);
     setPeriodOpen(false);
     setAmountFocused(false);
@@ -1073,6 +1097,7 @@ export function ProfitManagementPage() {
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
     setTaxOpen(false);
+    setPaymentMethodOpen(false);
     setPeriodOpen(false);
     setAmountFocused(false);
     setDeleteConfirmOpen(false);
@@ -1084,6 +1109,7 @@ export function ProfitManagementPage() {
       name: entry.name,
       amount: String(entry.amount),
       taxType: entry.taxType,
+      paymentMethod: entry.paymentMethod,
       account: entry.account,
       appliedPeriod: entry.appliedPeriod,
       businessRegistrationNumber: entry.businessRegistrationNumber || "",
@@ -1122,6 +1148,7 @@ export function ProfitManagementPage() {
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setAccountOpen(false);
+    setPaymentMethodOpen(false);
     setTaxOpen(false);
     setPeriodOpen(false);
     setAccountChecking(false);
@@ -1137,7 +1164,7 @@ export function ProfitManagementPage() {
     name: string;
     paymentCompleted: boolean;
   }): Promise<boolean> {
-    if (!selectedStore || !draft || !draft.taxType) {
+    if (!selectedStore || !draft || !draft.taxType || !draft.paymentMethod) {
       return false;
     }
     const amount = parseProfitCostAmount(draft.amount);
@@ -1164,6 +1191,7 @@ export function ProfitManagementPage() {
           name: input.name,
           amount,
           taxType: draft.taxType,
+          paymentMethod: draft.paymentMethod,
           account: draft.account,
           appliedPeriod: draft.appliedPeriod,
           businessRegistrationNumber,
@@ -1215,7 +1243,7 @@ export function ProfitManagementPage() {
     }
     const name = normalizeProfitCostNameForStorage(draft.name);
     const amount = parseProfitCostAmount(draft.amount);
-    if (amount == null || !draft.taxType) {
+    if (amount == null || !draft.taxType || !draft.paymentMethod) {
       return;
     }
     setFormError(null);
@@ -1235,6 +1263,7 @@ export function ProfitManagementPage() {
           name,
           amount,
           taxType: draft.taxType,
+          paymentMethod: draft.paymentMethod,
           account: draft.account,
           appliedPeriod: draft.appliedPeriod,
           businessRegistrationNumber,
@@ -2015,88 +2044,166 @@ export function ProfitManagementPage() {
               </div>
             </div>
 
-            <div ref={accountWrapRef} className="relative">
-              <button
-                type="button"
-                aria-haspopup="listbox"
-                aria-expanded={accountOpen}
-                aria-controls={accountListId}
-                aria-busy={accountChecking}
-                disabled={accountChecking || formFieldsLocked}
-                onClick={() => {
-                  void openAccountCombo();
-                }}
-                className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
-              >
-                <span
-                  className={`min-w-0 truncate ${
-                    draft.account || accountChecking
-                      ? "text-rsvd-text"
-                      : requiredHints.account
-                        ? "text-rsvd-danger"
-                        : "text-rsvd-text-muted"
-                  }`}
+            <div className="grid grid-cols-2 gap-2">
+              <div ref={paymentMethodWrapRef} className="relative min-w-0">
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={paymentMethodOpen}
+                  aria-controls={paymentMethodListId}
+                  disabled={formFieldsLocked}
+                  onClick={() => {
+                    if (areFormFieldsLocked()) {
+                      return;
+                    }
+                    setAccountOpen(false);
+                    setTaxOpen(false);
+                    setPeriodOpen(false);
+                    setFormError(null);
+                    setPaymentMethodOpen((open) => !open);
+                  }}
+                  className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
                 >
-                  {accountChecking ? (
-                    <span aria-live="polite">
-                      {PROFIT_COST_ACCOUNT_CHECKING_LABEL}
-                      <span className="rsvd-loading-dots" aria-hidden="true" />
-                    </span>
-                  ) : (
-                    draft.account || PROFIT_COST_ACCOUNT_PLACEHOLDER
-                  )}
-                </span>
-                <ProfitCostComboChevron />
-              </button>
-              {accountOpen ? (
-                <ul
-                  id={accountListId}
-                  role="listbox"
-                  aria-label={PROFIT_COST_ACCOUNT_PLACEHOLDER}
-                  className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                  <span
+                    className={`min-w-0 truncate ${
+                      draft.paymentMethod
+                        ? "text-rsvd-text"
+                        : requiredHints.paymentMethod
+                          ? "text-rsvd-danger"
+                          : "text-rsvd-text-muted"
+                    }`}
+                  >
+                    {draft.paymentMethod ||
+                      PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER}
+                  </span>
+                  <ProfitCostComboChevron />
+                </button>
+                {paymentMethodOpen ? (
+                  <ul
+                    id={paymentMethodListId}
+                    role="listbox"
+                    aria-label={PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER}
+                    className="absolute z-20 mt-1 w-full rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                  >
+                    {PROFIT_COST_PAYMENT_METHOD_OPTIONS.map((item) => {
+                      const selected = item === draft.paymentMethod;
+                      return (
+                        <li
+                          key={item}
+                          role="option"
+                          aria-selected={selected}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormError(null);
+                              clearRequiredHint("paymentMethod");
+                              setDraft((current) =>
+                                current
+                                  ? { ...current, paymentMethod: item }
+                                  : current,
+                              );
+                              setPaymentMethodOpen(false);
+                            }}
+                            className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                              selected
+                                ? "bg-rsvd-tint text-rsvd-text"
+                                : "text-rsvd-text hover:bg-rsvd-bg"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </div>
+
+              <div ref={accountWrapRef} className="relative min-w-0">
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={accountOpen}
+                  aria-controls={accountListId}
+                  aria-busy={accountChecking}
+                  disabled={accountChecking || formFieldsLocked}
+                  onClick={() => {
+                    setPaymentMethodOpen(false);
+                    void openAccountCombo();
+                  }}
+                  className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
                 >
-                  {PROFIT_COST_ACCOUNT_GROUPS.map((group, groupIndex) => (
-                    <li key={`group-${groupIndex}`}>
-                      {groupIndex > 0 ? (
-                        <hr
-                          className="mx-3 my-1 border-0 border-t border-rsvd-border"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      <ul>
-                        {group.items.map((item) => {
-                          const selected = item === draft.account;
-                          return (
-                            <li key={item} role="option" aria-selected={selected}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFormError(null);
-                                  clearRequiredHint("account");
-                                  setDraft((current) =>
-                                    current
-                                      ? { ...current, account: item }
-                                      : current,
-                                  );
-                                  setAccountOpen(false);
-                                  rememberAccountChoice(draft.name, item);
-                                }}
-                                className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
-                                  selected
-                                    ? "bg-rsvd-tint text-rsvd-text"
-                                    : "text-rsvd-text hover:bg-rsvd-bg"
-                                }`}
-                              >
-                                {item}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+                  <span
+                    className={`min-w-0 truncate ${
+                      draft.account || accountChecking
+                        ? "text-rsvd-text"
+                        : requiredHints.account
+                          ? "text-rsvd-danger"
+                          : "text-rsvd-text-muted"
+                    }`}
+                  >
+                    {accountChecking ? (
+                      <span aria-live="polite">
+                        {PROFIT_COST_ACCOUNT_CHECKING_LABEL}
+                        <span className="rsvd-loading-dots" aria-hidden="true" />
+                      </span>
+                    ) : (
+                      draft.account || PROFIT_COST_ACCOUNT_PLACEHOLDER
+                    )}
+                  </span>
+                  <ProfitCostComboChevron />
+                </button>
+                {accountOpen ? (
+                  <ul
+                    id={accountListId}
+                    role="listbox"
+                    aria-label={PROFIT_COST_ACCOUNT_PLACEHOLDER}
+                    className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
+                  >
+                    {PROFIT_COST_ACCOUNT_GROUPS.map((group, groupIndex) => (
+                      <li key={`group-${groupIndex}`}>
+                        {groupIndex > 0 ? (
+                          <hr
+                            className="mx-3 my-1 border-0 border-t border-rsvd-border"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        <ul>
+                          {group.items.map((item) => {
+                            const selected = item === draft.account;
+                            return (
+                              <li key={item} role="option" aria-selected={selected}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFormError(null);
+                                    clearRequiredHint("account");
+                                    setDraft((current) =>
+                                      current
+                                        ? { ...current, account: item }
+                                        : current,
+                                    );
+                                    setAccountOpen(false);
+                                    rememberAccountChoice(draft.name, item);
+                                  }}
+                                  className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                                    selected
+                                      ? "bg-rsvd-tint text-rsvd-text"
+                                      : "text-rsvd-text hover:bg-rsvd-bg"
+                                  }`}
+                                >
+                                  {item}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
             </div>
 
             <div ref={periodWrapRef} className="relative">

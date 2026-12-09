@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   isKnownProfitCostAccount,
+  isKnownProfitCostPaymentMethod,
   isKnownProfitCostTaxType,
   isProfitCostEntryOwnedByEmail,
   isValidOptionalPurchaseLink,
@@ -123,6 +124,8 @@ export async function POST(request: Request) {
       typeof body.stampedAt === "string" ? body.stampedAt.trim() : "";
     const taxTypeRaw =
       typeof body.taxType === "string" ? body.taxType.trim() : "";
+    const paymentMethodRaw =
+      typeof body.paymentMethod === "string" ? body.paymentMethod.trim() : "";
     const amount = parseProfitCostAmount(
       body.amount as string | number | null | undefined,
     );
@@ -140,7 +143,8 @@ export async function POST(request: Request) {
       !appliedPeriod ||
       !stampedAt ||
       amount == null ||
-      !isKnownProfitCostTaxType(taxTypeRaw)
+      !isKnownProfitCostTaxType(taxTypeRaw) ||
+      !isKnownProfitCostPaymentMethod(paymentMethodRaw)
     ) {
       return NextResponse.json(
         { ok: false, error: "필수 항목을 입력해 주세요." },
@@ -171,6 +175,7 @@ export async function POST(request: Request) {
       name,
       amount,
       taxType: taxTypeRaw,
+      paymentMethod: paymentMethodRaw,
       account,
       appliedPeriod,
       businessRegistrationNumber,
@@ -292,6 +297,16 @@ export async function PATCH(request: Request) {
         );
       }
       patch.taxType = taxType;
+    }
+    if (typeof body.paymentMethod === "string") {
+      const paymentMethod = body.paymentMethod.trim();
+      if (!isKnownProfitCostPaymentMethod(paymentMethod)) {
+        return NextResponse.json(
+          { ok: false, error: "결제 방법이 올바르지 않습니다." },
+          { status: 400 },
+        );
+      }
+      patch.paymentMethod = paymentMethod;
     }
     if (typeof body.account === "string") {
       const account = body.account.trim();

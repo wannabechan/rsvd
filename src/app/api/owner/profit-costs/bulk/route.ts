@@ -8,6 +8,7 @@ import {
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
   normalizeProfitCostNameForStorage,
+  normalizeProfitCostPaymentMethod,
   parseProfitCostAmount,
 } from "@/domain/profit-management";
 import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
@@ -109,6 +110,7 @@ export async function POST(request: Request) {
         name,
         amount,
         taxType,
+        paymentMethod: normalizeProfitCostPaymentMethod(paymentMethod),
         account,
         appliedPeriod,
         businessRegistrationNumber: "",
