@@ -277,6 +277,35 @@ export function ProfitSimplePlPage() {
     };
   }, [periodFilterOpen]);
 
+  const selectedStore =
+    stores.find((store) => store.id === selectedSpaceId) ?? null;
+
+  const savedSalesAmount =
+    selectedStore && typeof salesByPeriod[selectedPeriodYm] === "number"
+      ? salesByPeriod[selectedPeriodYm]
+      : null;
+
+  const {
+    rows: breakdownRows,
+    totalExclVat,
+    totalSalesShareLabel,
+  } = useMemo(
+    () =>
+      buildProfitPlCostBreakdown(entries, selectedPeriodYm, savedSalesAmount),
+    [entries, selectedPeriodYm, savedSalesAmount],
+  );
+  const accountDetail = useMemo(
+    () =>
+      selectedStore && selectedAccount
+        ? buildProfitPlAccountDetail(entries, selectedPeriodYm, selectedAccount)
+        : null,
+    [entries, selectedAccount, selectedPeriodYm, selectedStore],
+  );
+  const periodFilterOptions = useMemo(
+    () => listProfitCostListFilterMonthOptions(),
+    [],
+  );
+
   if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -303,14 +332,6 @@ export function ProfitSimplePlPage() {
       Number(match[2]),
     );
   })();
-
-  const selectedStore =
-    stores.find((store) => store.id === selectedSpaceId) ?? null;
-
-  const savedSalesAmount =
-    selectedStore && typeof salesByPeriod[selectedPeriodYm] === "number"
-      ? salesByPeriod[selectedPeriodYm]
-      : null;
 
   function openSalesModal() {
     if (!selectedStore) {
@@ -373,27 +394,6 @@ export function ProfitSimplePlPage() {
       setSavingSales(false);
     }
   }
-
-  const {
-    rows: breakdownRows,
-    totalExclVat,
-    totalSalesShareLabel,
-  } = useMemo(
-    () =>
-      buildProfitPlCostBreakdown(entries, selectedPeriodYm, savedSalesAmount),
-    [entries, selectedPeriodYm, savedSalesAmount],
-  );
-  const accountDetail = useMemo(
-    () =>
-      selectedStore && selectedAccount
-        ? buildProfitPlAccountDetail(entries, selectedPeriodYm, selectedAccount)
-        : null,
-    [entries, selectedAccount, selectedPeriodYm, selectedStore],
-  );
-  const periodFilterOptions = useMemo(
-    () => listProfitCostListFilterMonthOptions(),
-    [],
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
