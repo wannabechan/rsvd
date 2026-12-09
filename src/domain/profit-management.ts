@@ -6,7 +6,7 @@
 export const PROFIT_COST_REGISTER_TITLE = "비용을 등록하세요.";
 
 /** Text link beside the cost desk title → tax invoice check (하위 페이지). */
-export const PROFIT_TAX_INVOICE_LINK_LABEL = "(세금)계산서확인 →|";
+export const PROFIT_TAX_INVOICE_LINK_LABEL = "증빙자료확인 →|";
 
 /** Tax invoice / 증빙 자료 확인 desk title. */
 export const PROFIT_TAX_INVOICE_TITLE = "증빙 자료를 확인하세요.";
