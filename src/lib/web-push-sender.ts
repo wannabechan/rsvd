@@ -3,7 +3,7 @@
  * Never throws to callers — push delivery is best-effort.
  */
 
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { normalizeEmail } from "@/domain/auth";
 import type { WebPushPayload } from "@/domain/web-push";
 import {
