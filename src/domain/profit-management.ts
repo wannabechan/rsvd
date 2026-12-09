@@ -1058,7 +1058,7 @@ export function buildProfitPlAccountDetail(
 export const PROFIT_PL_COST_TABLE_DISCLAIMERS = [
   "금액은 부가세를 제외한 공급가액 기준입니다.",
   "금액에는 미결제 항목도 포함되어 있습니다.",
-  "손익 구조 파악을 위한 간이 자료입니다. 참고 자료로 활용하세요.",
+  "손익 파악을 위한 간이 자료입니다. 참고 자료로 활용하세요.",
 ] as const;
 
 export function formatProfitPlCostTableTitle(

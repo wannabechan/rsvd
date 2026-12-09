@@ -488,7 +488,7 @@ export function ProfitSimplePlPage() {
                   </tfoot>
                 </table>
               </div>
-              <div className="mt-3 flex flex-col gap-1 text-xs leading-relaxed text-rsvd-text-muted">
+              <div className="mt-[22px] flex flex-col gap-1 text-xs leading-relaxed text-rsvd-text-muted">
                 {PROFIT_PL_COST_TABLE_DISCLAIMERS.map((line) => (
                   <p key={line}>· {line}</p>
                 ))}
