@@ -1,13 +1,12 @@
 import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import {
-  PROFIT_COST_BULK_EXCEL_DESCRIPTIONS,
+  listProfitCostBulkAppliedPeriodOptions,
   PROFIT_COST_BULK_EXCEL_HEADERS,
   PROFIT_COST_BULK_MAX_ROWS,
-  PROFIT_COST_BULK_PAYMENT_STATUS_OPTIONS,
+  PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS,
 } from "@/domain/profit-cost-bulk";
 import {
-  currentProfitCostPeriodYm,
   listProfitCostAccounts,
   PROFIT_COST_TAX_OPTIONS,
 } from "@/domain/profit-management";
@@ -33,15 +32,21 @@ export async function GET() {
       state: "veryHidden",
     });
 
+    const now = new Date();
     const accounts = listProfitCostAccounts();
+    const periodOptions = listProfitCostBulkAppliedPeriodOptions(now);
+
     PROFIT_COST_TAX_OPTIONS.forEach((v, i) => {
       optionsSheet.getCell(`A${i + 1}`).value = v;
     });
     accounts.forEach((v, i) => {
       optionsSheet.getCell(`B${i + 1}`).value = v;
     });
-    PROFIT_COST_BULK_PAYMENT_STATUS_OPTIONS.forEach((v, i) => {
+    periodOptions.forEach((v, i) => {
       optionsSheet.getCell(`C${i + 1}`).value = v;
+    });
+    PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS.forEach((v, i) => {
+      optionsSheet.getCell(`D${i + 1}`).value = v;
     });
 
     sheet.columns = [
@@ -51,52 +56,79 @@ export async function GET() {
       { width: 18 },
       { width: 14 },
       { width: 16 },
-      { width: 18 },
-      { width: 18 },
+      { width: 14 },
     ];
 
     const headerRow = sheet.addRow([...PROFIT_COST_BULK_EXCEL_HEADERS]);
     headerRow.font = { bold: true };
     headerRow.alignment = { vertical: "middle", horizontal: "center" };
 
-    const descRow = sheet.addRow([...PROFIT_COST_BULK_EXCEL_DESCRIPTIONS]);
-    descRow.font = { size: 10, color: { argb: "FF64716A" } };
-    descRow.alignment = { vertical: "middle", horizontal: "center" };
-
-    const now = new Date();
-    const sampleDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    sheet.addRow([
-      "예시업체",
+    const sampleRow = sheet.addRow([
+      "예시마트",
       150000,
-      PROFIT_COST_TAX_OPTIONS[0],
-      accounts[0] ?? "식자재",
-      currentProfitCostPeriodYm(now),
-      PROFIT_COST_BULK_PAYMENT_STATUS_OPTIONS[0],
-      sampleDate,
-      "1208800767",
+      "과세",
+      "식자재",
+      "2027-01",
+      new Date(Date.UTC(2027, 0, 13)),
+      "카드",
     ]);
+    sampleRow.font = { color: { argb: "FF64716A" } };
 
     const taxFormula = `_options!$A$1:$A$${PROFIT_COST_TAX_OPTIONS.length}`;
     const accountFormula = `_options!$B$1:$B$${accounts.length}`;
-    const payFormula = `_options!$C$1:$C$${PROFIT_COST_BULK_PAYMENT_STATUS_OPTIONS.length}`;
+    const periodFormula = `_options!$C$1:$C$${periodOptions.length}`;
+    const methodFormula = `_options!$D$1:$D$${PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS.length}`;
+
+    const strictListValidation = (formula: string): ExcelJS.DataValidation => ({
+      type: "list",
+      allowBlank: false,
+      formulae: [formula],
+      showErrorMessage: true,
+      errorStyle: "error",
+      errorTitle: "입력 오류",
+      error: "목록에서 값을 선택하세요.",
+    });
+
+    const amountValidation: ExcelJS.DataValidation = {
+      type: "whole",
+      operator: "greaterThan",
+      allowBlank: false,
+      formulae: [0],
+      showErrorMessage: true,
+      errorStyle: "error",
+      errorTitle: "입력 오류",
+      error: "0보다 큰 숫자만 입력하세요.",
+    };
+
+    const dateValidation: ExcelJS.DataValidation = {
+      type: "date",
+      operator: "between",
+      allowBlank: false,
+      formulae: [new Date(Date.UTC(2000, 0, 1)), new Date(Date.UTC(2099, 11, 31))],
+      showErrorMessage: true,
+      errorStyle: "error",
+      errorTitle: "입력 오류",
+      error: "캘린더에서 날짜를 선택하세요.",
+    };
 
     const lastRow = 2 + PROFIT_COST_BULK_MAX_ROWS;
-    for (let r = 3; r <= lastRow; r += 1) {
-      sheet.getCell(`C${r}`).dataValidation = {
-        type: "list",
-        allowBlank: false,
-        formulae: [taxFormula],
-      };
-      sheet.getCell(`D${r}`).dataValidation = {
-        type: "list",
-        allowBlank: false,
-        formulae: [accountFormula],
-      };
-      sheet.getCell(`F${r}`).dataValidation = {
-        type: "list",
-        allowBlank: false,
-        formulae: [payFormula],
-      };
+    for (let r = 2; r <= lastRow; r += 1) {
+      const amountCell = sheet.getCell(`B${r}`);
+      amountCell.numFmt = "#,##0";
+      amountCell.dataValidation = amountValidation;
+
+      sheet.getCell(`C${r}`).dataValidation = strictListValidation(taxFormula);
+      sheet.getCell(`D${r}`).dataValidation =
+        strictListValidation(accountFormula);
+      sheet.getCell(`E${r}`).dataValidation =
+        strictListValidation(periodFormula);
+
+      const dateCell = sheet.getCell(`F${r}`);
+      dateCell.numFmt = "yyyy-mm-dd";
+      dateCell.dataValidation = dateValidation;
+
+      sheet.getCell(`G${r}`).dataValidation =
+        strictListValidation(methodFormula);
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
@@ -105,8 +137,7 @@ export async function GET() {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition":
-          'attachment; filename="rsvd-cost-sample.xlsx"; filename*=UTF-8\'\'rsvd-%EB%B9%84%EC%9A%A9%EB%93%B1%EB%A1%9D-%EC%83%98%ED%94%8C.xlsx',
+        "Content-Disposition": `attachment; filename="rsvd_cost_sample.xlsx"; filename*=UTF-8''${encodeURIComponent("rsvd_비용등록샘플.xlsx")}`,
         "Cache-Control": "no-store",
       },
     });

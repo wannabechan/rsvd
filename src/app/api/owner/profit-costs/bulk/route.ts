@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import {
+  isKnownBulkPaymentMethod,
   PROFIT_COST_BULK_MAX_ROWS,
   type ProfitCostBulkParsedRow,
 } from "@/domain/profit-cost-bulk";
 import {
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
-  normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
   parseProfitCostAmount,
 } from "@/domain/profit-management";
@@ -82,13 +82,8 @@ export async function POST(request: Request) {
         typeof row?.appliedPeriod === "string" ? row.appliedPeriod.trim() : "";
       const stampedAt =
         typeof row?.stampedAt === "string" ? row.stampedAt.trim() : "";
-      const paymentCompleted = Boolean(row?.paymentCompleted);
-      const businessRegistrationNumber =
-        typeof row?.businessRegistrationNumber === "string"
-          ? normalizeProfitCostBusinessRegistrationNumber(
-              row.businessRegistrationNumber,
-            )
-          : "";
+      const paymentMethod =
+        typeof row?.paymentMethod === "string" ? row.paymentMethod.trim() : "";
 
       if (
         !name ||
@@ -96,7 +91,8 @@ export async function POST(request: Request) {
         !isKnownProfitCostTaxType(taxType) ||
         !isKnownProfitCostAccount(account) ||
         !/^(\d{4})-(\d{2})$/.test(appliedPeriod) ||
-        !stampedAt
+        !stampedAt ||
+        !isKnownBulkPaymentMethod(paymentMethod)
       ) {
         return NextResponse.json(
           { ok: false, error: "등록 과정에 오류 발생" },
@@ -115,9 +111,9 @@ export async function POST(request: Request) {
         taxType,
         account,
         appliedPeriod,
-        businessRegistrationNumber,
+        businessRegistrationNumber: "",
         purchaseLink: "",
-        paymentCompleted,
+        paymentCompleted: true,
       });
     }
 

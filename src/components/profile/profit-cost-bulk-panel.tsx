@@ -8,6 +8,7 @@ import {
   isBulkHeaderRowValid,
   isBulkRowDuplicateOfExisting,
   isBulkRowEmpty,
+  isBulkSampleExampleRow,
   parseAndValidateBulkCostRow,
   PROFIT_COST_BULK_ANALYZE_LABEL,
   PROFIT_COST_BULK_CANCEL_LABEL,
@@ -15,15 +16,16 @@ import {
   PROFIT_COST_BULK_COMMIT_ERROR_MESSAGE,
   PROFIT_COST_BULK_COMMIT_LABEL,
   PROFIT_COST_BULK_EMPTY_MESSAGE,
+  PROFIT_COST_BULK_EXCEL_HEADERS,
   PROFIT_COST_BULK_FILE_ERROR_MESSAGE,
+  PROFIT_COST_BULK_FILE_PLACEHOLDER,
   PROFIT_COST_BULK_LIMIT_EXCEEDED_MESSAGE,
   PROFIT_COST_BULK_MAX_FILE_BYTES,
   PROFIT_COST_BULK_MAX_ROWS,
   PROFIT_COST_BULK_NOTICE_1,
-  PROFIT_COST_BULK_NOTICE_3_AFTER,
-  PROFIT_COST_BULK_NOTICE_3_BEFORE,
-  PROFIT_COST_BULK_NOTICE_3_HIGHLIGHT,
+  PROFIT_COST_BULK_NOTICE_3,
   PROFIT_COST_BULK_NOTICE_4,
+  PROFIT_COST_BULK_NOTICE_PAID_ONLY,
   PROFIT_COST_BULK_NOTICE_STORE_AFTER,
   PROFIT_COST_BULK_NOTICE_STORE_BEFORE,
   PROFIT_COST_BULK_RESET_LABEL,
@@ -139,9 +141,10 @@ export function ProfitCostBulkPanel(props: {
         return;
       }
 
+      const colCount = PROFIT_COST_BULK_EXCEL_HEADERS.length;
       const headerRow = sheet.getRow(1);
       const headerCells: unknown[] = [];
-      for (let col = 1; col <= 8; col += 1) {
+      for (let col = 1; col <= colCount; col += 1) {
         headerCells.push(extractCellValue(headerRow.getCell(col).value));
       }
       if (!isBulkHeaderRowValid(headerCells)) {
@@ -152,18 +155,22 @@ export function ProfitCostBulkPanel(props: {
         return;
       }
 
-      // Row 1 = headers, Row 2 = descriptions, Row 3+ = data rows.
-      const totalRows = Math.max(0, sheet.rowCount - 2);
+      // Row 1 = headers, Row 2 = sample example row (skipped if untouched), Row 2+ = data rows.
+      const totalRows = Math.max(0, sheet.rowCount - 1);
       const nonEmptyRows: unknown[][] = [];
-      for (let r = 3; r <= sheet.rowCount; r += 1) {
+      for (let r = 2; r <= sheet.rowCount; r += 1) {
         const row = sheet.getRow(r);
         const cells: unknown[] = [];
-        for (let col = 1; col <= 8; col += 1) {
+        for (let col = 1; col <= colCount; col += 1) {
           cells.push(extractCellValue(row.getCell(col).value));
         }
-        if (!isBulkRowEmpty(cells)) {
-          nonEmptyRows.push(cells);
+        if (isBulkRowEmpty(cells)) {
+          continue;
         }
+        if (r === 2 && isBulkSampleExampleRow(cells)) {
+          continue;
+        }
+        nonEmptyRows.push(cells);
         if (nonEmptyRows.length > PROFIT_COST_BULK_MAX_ROWS) {
           setModal({
             kind: "error",
@@ -171,8 +178,8 @@ export function ProfitCostBulkPanel(props: {
           });
           return;
         }
-        if (totalRows > 0 && (r - 2) % 100 === 0) {
-          const pct = 20 + Math.round(((r - 2) / totalRows) * 35);
+        if (totalRows > 0 && (r - 1) % 100 === 0) {
+          const pct = 20 + Math.round(((r - 1) / totalRows) * 35);
           setModal({ kind: "analyzing", percent: pct });
           await yieldToMain();
         }
@@ -183,12 +190,11 @@ export function ProfitCostBulkPanel(props: {
         return;
       }
 
-      const now = new Date();
       const parsed: ProfitCostBulkParsedRow[] = [];
       let errorCount = 0;
 
       for (let i = 0; i < nonEmptyRows.length; i += 1) {
-        const result = parseAndValidateBulkCostRow(nonEmptyRows[i], now);
+        const result = parseAndValidateBulkCostRow(nonEmptyRows[i]);
         if (!result.ok) {
           errorCount += 1;
         } else if (!isBulkRowDuplicateOfExisting(result.row, existingEntries)) {
@@ -273,13 +279,8 @@ export function ProfitCostBulkPanel(props: {
           </span>
           {PROFIT_COST_BULK_NOTICE_STORE_AFTER}
         </p>
-        <p className="mt-1">
-          · {PROFIT_COST_BULK_NOTICE_3_BEFORE}
-          <span className="text-rsvd-text underline underline-offset-2">
-            {PROFIT_COST_BULK_NOTICE_3_HIGHLIGHT}
-          </span>
-          {PROFIT_COST_BULK_NOTICE_3_AFTER}
-        </p>
+        <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_PAID_ONLY}</p>
+        <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_3}</p>
         <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_4}</p>
       </div>
 
@@ -289,7 +290,7 @@ export function ProfitCostBulkPanel(props: {
             selectedFile ? "text-rsvd-text" : "text-rsvd-text-muted"
           }`}
         >
-          {selectedFile ? selectedFile.name : "엑셀 파일 (.xlsx) 선택"}
+          {selectedFile ? selectedFile.name : PROFIT_COST_BULK_FILE_PLACEHOLDER}
         </span>
         <span className="shrink-0 text-xs font-medium text-rsvd-brand">
           파일 선택
@@ -334,10 +335,10 @@ export function ProfitCostBulkPanel(props: {
         </button>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-[5px]">
         <a
           href="/api/owner/profit-costs/bulk-sample"
-          download
+          download="rsvd_비용등록샘플.xlsx"
           className="px-0 text-left text-xs font-normal text-rsvd-text-muted"
         >
           {PROFIT_COST_BULK_SAMPLE_DOWNLOAD_LABEL}
@@ -417,14 +418,11 @@ export function ProfitCostBulkPanel(props: {
                           <td className="whitespace-nowrap px-2.5 py-2 tabular-nums">
                             {formatProfitCostAppliedYyMm(row.appliedPeriod)}
                           </td>
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            {row.paymentCompleted ? "결제완료" : "미결제"}
-                          </td>
                           <td className="whitespace-nowrap px-2.5 py-2 tabular-nums">
                             {formatProfitCostRegisteredDateTime(row.stampedAt)}
                           </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 tabular-nums">
-                            {row.businessRegistrationNumber}
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            {row.paymentMethod}
                           </td>
                         </tr>
                       ))}

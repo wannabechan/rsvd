@@ -4,12 +4,9 @@
  */
 
 import {
-  formatProfitCostStamp,
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
-  normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
-  parseProfitCostAmount,
   profitCostNameSimilarity,
   type ProfitCostEntry,
   type ProfitCostTaxType,
@@ -21,16 +18,18 @@ export const PROFIT_COST_BULK_TITLE =
 export const PROFIT_COST_BULK_NOTICE_1 =
   "이미 단건 등록된 비용은 제외하세요.";
 
-export const PROFIT_COST_BULK_NOTICE_3_BEFORE = "아래 ";
-export const PROFIT_COST_BULK_NOTICE_3_HIGHLIGHT = "샘플파일 다운로드";
-export const PROFIT_COST_BULK_NOTICE_3_AFTER = "를 통해 목록을 작성하세요.";
+export const PROFIT_COST_BULK_NOTICE_3 =
+  "아래 [샘플파일 다운로드]를 통해 목록을 작성하세요.";
 
 export const PROFIT_COST_BULK_NOTICE_STORE_BEFORE = "선택하신 ";
 export const PROFIT_COST_BULK_NOTICE_STORE_AFTER = "에 대한 비용만 등록하세요.";
 
-export const PROFIT_COST_BULK_NOTICE_4 =
-  "작성된 목록파일을 업로드 하시면 등록이 진행됩니다.";
+export const PROFIT_COST_BULK_NOTICE_PAID_ONLY =
+  "결제가 완료된 비용만 등록하세요.";
 
+export const PROFIT_COST_BULK_NOTICE_4 = "등록하실 비용 파일 작성 후 업로드 하세요.";
+
+export const PROFIT_COST_BULK_FILE_PLACEHOLDER = "엑셀 파일 작성 후 업로드";
 export const PROFIT_COST_BULK_CANCEL_LABEL = "취소";
 export const PROFIT_COST_BULK_RESET_LABEL = "초기화";
 export const PROFIT_COST_BULK_ANALYZE_LABEL = "목록분석";
@@ -54,20 +53,8 @@ export const PROFIT_COST_BULK_EXCEL_HEADERS = [
   "과세여부",
   "비용의종류",
   "적용연월",
-  "결제완료여부",
   "결제일",
-  "사업자등록번호",
-] as const;
-
-export const PROFIT_COST_BULK_EXCEL_DESCRIPTIONS = [
-  "필수 · 일반텍스트",
-  "필수 · 숫자",
-  "필수 · 과세/비과세",
-  "필수 · 목록 선택",
-  "필수 · YYYY-MM",
-  "필수 · 결제완료/미결제",
-  "결제완료 시 필수 · 생략가능",
-  "생략가능 · 숫자만",
+  "결제방법",
 ] as const;
 
 export const PROFIT_COST_BULK_TABLE_HEADERS = [
@@ -77,15 +64,42 @@ export const PROFIT_COST_BULK_TABLE_HEADERS = [
   "과세여부",
   "비용의종류",
   "적용연월",
-  "결제완료여부",
   "결제일시",
-  "사업자등록번호",
+  "결제방법",
 ] as const;
 
-export const PROFIT_COST_BULK_PAYMENT_STATUS_OPTIONS = [
-  "결제완료",
-  "미결제",
+export const PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS = [
+  "카드",
+  "현금",
+  "기타",
 ] as const;
+
+export type ProfitCostBulkPaymentMethod =
+  (typeof PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS)[number];
+
+export function isKnownBulkPaymentMethod(
+  value: string,
+): value is ProfitCostBulkPaymentMethod {
+  return (PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS as readonly string[]).includes(
+    value,
+  );
+}
+
+/** Applied period `YYYY-MM` options: 6 months before through 12 months after `now`. */
+export function listProfitCostBulkAppliedPeriodOptions(
+  now = new Date(),
+): string[] {
+  const baseYear = now.getFullYear();
+  const baseMonth = now.getMonth(); // 0-indexed
+  const out: string[] = [];
+  for (let offset = -6; offset <= 12; offset += 1) {
+    const d = new Date(baseYear, baseMonth + offset, 1);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    out.push(`${y}-${m}`);
+  }
+  return out;
+}
 
 export function formatProfitCostBulkAnalyzingMessage(percent: number): string {
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
@@ -104,7 +118,7 @@ export type ProfitCostBulkParsedRow = {
   appliedPeriod: string;
   paymentCompleted: boolean;
   stampedAt: string;
-  businessRegistrationNumber: string;
+  paymentMethod: ProfitCostBulkPaymentMethod;
 };
 
 function excelSerialToDate(serial: number): Date | null {
@@ -266,18 +280,21 @@ export function parseBulkPaymentStamp(raw: unknown): string | null {
   return null;
 }
 
-export function parseBulkPaymentCompleted(raw: unknown): boolean | null {
+export function parseBulkAmount(raw: unknown): number | null {
   if (raw == null) {
     return null;
   }
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && Number.isInteger(raw) && raw > 0
+      ? raw
+      : null;
+  }
   const text = String(raw).trim();
-  if (text === "결제완료") {
-    return true;
+  if (!/^(?:\d{1,3}(?:,\d{3})*|\d+)$/.test(text)) {
+    return null;
   }
-  if (text === "미결제") {
-    return false;
-  }
-  return null;
+  const n = Number(text.replace(/,/g, ""));
+  return Number.isFinite(n) && Number.isInteger(n) && n > 0 ? n : null;
 }
 
 export function isBulkHeaderRowValid(cells: readonly unknown[]): boolean {
@@ -304,32 +321,30 @@ export function isBulkRowEmpty(cells: readonly unknown[]): boolean {
   return true;
 }
 
+export function isBulkSampleExampleRow(cells: readonly unknown[]): boolean {
+  const name = cells[0] == null ? "" : String(cells[0]).trim();
+  const amount = parseBulkAmount(cells[1]);
+  const appliedPeriod = parseBulkAppliedPeriod(cells[4]);
+  const stampedAt = parseBulkPaymentStamp(cells[5]);
+  return (
+    name === "예시마트" &&
+    amount === 150000 &&
+    appliedPeriod === "2027-01" &&
+    stampedAt?.startsWith("270113") === true
+  );
+}
+
 export function parseAndValidateBulkCostRow(
   cells: readonly unknown[],
-  now = new Date(),
 ): { ok: true; row: ProfitCostBulkParsedRow } | { ok: false } {
   const nameRaw = cells[0] == null ? "" : String(cells[0]);
   const name = normalizeProfitCostNameForStorage(nameRaw);
-  const amount = parseProfitCostAmount(
-    typeof cells[1] === "number"
-      ? cells[1]
-      : cells[1] == null
-        ? ""
-        : String(cells[1]),
-  );
+  const amount = parseBulkAmount(cells[1]);
   const taxTypeRaw = cells[2] == null ? "" : String(cells[2]).trim();
   const account = cells[3] == null ? "" : String(cells[3]).trim();
   const appliedPeriod = parseBulkAppliedPeriod(cells[4]);
-  const paymentCompleted = parseBulkPaymentCompleted(cells[5]);
-  const rawPaymentDate = cells[6];
-  const hasPaymentDate =
-    rawPaymentDate != null && String(rawPaymentDate).trim() !== "";
-  const parsedStamp = hasPaymentDate
-    ? parseBulkPaymentStamp(rawPaymentDate)
-    : null;
-  const bizRegRaw = cells[7] == null ? "" : String(cells[7]);
-  const businessRegistrationNumber =
-    normalizeProfitCostBusinessRegistrationNumber(bizRegRaw);
+  const stampedAt = parseBulkPaymentStamp(cells[5]);
+  const paymentMethodRaw = cells[6] == null ? "" : String(cells[6]).trim();
 
   if (
     !name ||
@@ -337,19 +352,11 @@ export function parseAndValidateBulkCostRow(
     !isKnownProfitCostTaxType(taxTypeRaw) ||
     !isKnownProfitCostAccount(account) ||
     !appliedPeriod ||
-    paymentCompleted == null
+    !stampedAt ||
+    !isKnownBulkPaymentMethod(paymentMethodRaw)
   ) {
     return { ok: false };
   }
-
-  if (paymentCompleted && !parsedStamp) {
-    return { ok: false };
-  }
-  if (hasPaymentDate && !parsedStamp) {
-    return { ok: false };
-  }
-
-  const stampedAt = parsedStamp ?? formatProfitCostStamp(now);
 
   return {
     ok: true,
@@ -359,9 +366,9 @@ export function parseAndValidateBulkCostRow(
       taxType: taxTypeRaw,
       account,
       appliedPeriod,
-      paymentCompleted,
+      paymentCompleted: true,
       stampedAt,
-      businessRegistrationNumber,
+      paymentMethod: paymentMethodRaw,
     },
   };
 }
