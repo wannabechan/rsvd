@@ -991,3 +991,85 @@ export function normalizePurchaseLink(raw: string): string | null {
 function sortKo(items: readonly string[]): string[] {
   return [...items].sort((a, b) => a.localeCompare(b, "ko"));
 }
+
+export const PROFIT_PL_TABLE_HEADERS = [
+  "비용의 종류",
+  "금액 (vat제외)",
+  "매출 대비 비중",
+] as const;
+
+export const PROFIT_PL_TOTAL_LABEL = "합계";
+
+export type ProfitPlCostBreakdownRow = {
+  account: string;
+  amountExclVat: number;
+  salesShareLabel: string;
+};
+
+/**
+ * Supply value excluding 10% VAT.
+ * `과세` → rounded `amount / 1.1`; `비과세` → `amount` as-is.
+ */
+export function profitCostAmountExclVat(
+  entry: Pick<ProfitCostEntry, "amount" | "taxType">,
+): number {
+  if (entry.taxType === "비과세") {
+    return entry.amount;
+  }
+  return Math.round(entry.amount / 1.1);
+}
+
+/**
+ * Aggregate registered costs (both paid and unpaid) for `periodYm` by account,
+ * ordered by the account combo-box list.
+ */
+export function buildProfitPlCostBreakdown(
+  entries: readonly ProfitCostEntry[],
+  periodYm: string,
+): { rows: ProfitPlCostBreakdownRow[]; totalExclVat: number } {
+  const sumByAccount = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.appliedPeriod !== periodYm) {
+      continue;
+    }
+    const account = entry.account.trim();
+    if (!account) {
+      continue;
+    }
+    const prev = sumByAccount.get(account) ?? 0;
+    sumByAccount.set(account, prev + profitCostAmountExclVat(entry));
+  }
+
+  const orderedAccounts = listProfitCostAccounts();
+  const seen = new Set<string>();
+  const rows: ProfitPlCostBreakdownRow[] = [];
+  let totalExclVat = 0;
+
+  for (const account of orderedAccounts) {
+    const amountExclVat = sumByAccount.get(account);
+    if (amountExclVat === undefined) {
+      continue;
+    }
+    seen.add(account);
+    totalExclVat += amountExclVat;
+    rows.push({
+      account,
+      amountExclVat,
+      salesShareLabel: "",
+    });
+  }
+
+  for (const [account, amountExclVat] of sumByAccount.entries()) {
+    if (seen.has(account)) {
+      continue;
+    }
+    totalExclVat += amountExclVat;
+    rows.push({
+      account,
+      amountExclVat,
+      salesShareLabel: "",
+    });
+  }
+
+  return { rows, totalExclVat };
+}

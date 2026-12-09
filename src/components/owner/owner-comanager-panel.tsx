@@ -181,7 +181,7 @@ export function OwnerComanagerPanel() {
   }
 
   if (loading) {
-    return <ChromeBodyLoadingMessage />;
+    return <ChromeBodyLoadingMessage className="px-0 py-0" />;
   }
 
   return (

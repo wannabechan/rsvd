@@ -10,7 +10,9 @@ import {
 } from "@/components/layout/chrome-body-nav-context";
 import type { AdminSpace } from "@/domain/admin-space";
 import {
+  buildProfitPlCostBreakdown,
   currentProfitCostPeriodYm,
+  formatProfitCostAmountDisplay,
   formatProfitCostListFilterMonthLabel,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
@@ -18,8 +20,11 @@ import {
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
   PROFIT_COST_LIST_FILTER_BASIS_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_PL_TABLE_HEADERS,
+  PROFIT_PL_TOTAL_LABEL,
   PROFIT_RESULT_EMPTY_MESSAGE,
   PROFIT_SIMPLE_PL_TITLE,
+  type ProfitCostEntry,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
@@ -61,6 +66,8 @@ export function ProfitSimplePlPage() {
   const [loadingStores, setLoadingStores] = useState(false);
   const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
+  const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [loadingEntries, setLoadingEntries] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
   const [selectedPeriodYm, setSelectedPeriodYm] = useState(
@@ -134,7 +141,9 @@ export function ProfitSimplePlPage() {
         const next = listProfitCostStoreOptions(data.spaces);
         setStores(next);
         setSelectedSpaceId((current) =>
-          current && next.some((row) => row.id === current) ? current : null,
+          current && next.some((row) => row.id === current)
+            ? current
+            : (next[0]?.id ?? null),
         );
         setLoadingStores(false);
       } catch {
@@ -150,6 +159,44 @@ export function ProfitSimplePlPage() {
       cancelled = true;
     };
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
+
+  useEffect(() => {
+    if (!selectedSpaceId) {
+      setEntries([]);
+      setLoadingEntries(false);
+      return;
+    }
+    const controller = new AbortController();
+    async function loadEntries() {
+      setLoadingEntries(true);
+      try {
+        const response = await fetch(
+          `/api/owner/profit-costs?spaceId=${encodeURIComponent(selectedSpaceId!)}`,
+          { credentials: "same-origin", signal: controller.signal },
+        );
+        const data = (await response.json()) as {
+          ok: boolean;
+          entries?: ProfitCostEntry[];
+        };
+        if (controller.signal.aborted) {
+          return;
+        }
+        setEntries(response.ok && data.ok && data.entries ? data.entries : []);
+      } catch {
+        if (!controller.signal.aborted) {
+          setEntries([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingEntries(false);
+        }
+      }
+    }
+    void loadEntries();
+    return () => {
+      controller.abort();
+    };
+  }, [selectedSpaceId]);
 
   useEffect(() => {
     if (!periodFilterOpen) {
@@ -201,6 +248,11 @@ export function ProfitSimplePlPage() {
       Number(match[2]),
     );
   })();
+
+  const { rows: breakdownRows, totalExclVat } = buildProfitPlCostBreakdown(
+    entries,
+    selectedPeriodYm,
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
@@ -339,13 +391,77 @@ export function ProfitSimplePlPage() {
             className="m-0 w-full border-0 border-t border-rsvd-border"
             aria-hidden="true"
           />
-          <p
-            className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
-            role="status"
-            aria-live="polite"
-          >
-            {PROFIT_RESULT_EMPTY_MESSAGE}
-          </p>
+          {loadingEntries ? (
+            <div className="px-4 pt-4">
+              <ChromeBodyLoadingMessage className="px-0 py-0" />
+            </div>
+          ) : breakdownRows.length === 0 ? (
+            <p
+              className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
+              role="status"
+              aria-live="polite"
+            >
+              {PROFIT_RESULT_EMPTY_MESSAGE}
+            </p>
+          ) : (
+            <div className="px-4 pt-4">
+              <div className="overflow-hidden rounded-xl border border-rsvd-border bg-rsvd-surface">
+                <table className="w-full border-collapse text-xs text-rsvd-text">
+                  <thead>
+                    <tr className="border-b border-rsvd-border bg-rsvd-bg text-rsvd-text-muted">
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 text-left font-medium"
+                      >
+                        {PROFIT_PL_TABLE_HEADERS[0]}
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 text-right font-medium"
+                      >
+                        {PROFIT_PL_TABLE_HEADERS[1]}
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 text-right font-medium"
+                      >
+                        {PROFIT_PL_TABLE_HEADERS[2]}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {breakdownRows.map((row) => (
+                      <tr
+                        key={row.account}
+                        className="border-b border-rsvd-border last:border-b-0"
+                      >
+                        <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
+                          {row.account}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                          {formatProfitCostAmountDisplay(row.amountExclVat)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                          {row.salesShareLabel}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
+                      <td className="px-3 py-2.5 text-left">
+                        {PROFIT_PL_TOTAL_LABEL}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {formatProfitCostAmountDisplay(totalExclVat)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums" />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
