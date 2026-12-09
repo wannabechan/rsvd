@@ -293,7 +293,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
             <button
               type="button"
               aria-label={`${patchedSpace.name} 예약챗`}
-              className="-translate-y-[2px] inline-flex h-[2.8875rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text underline underline-offset-2 transition hover:bg-rsvd-tint"
+              className="-translate-y-[1px] inline-flex h-[2.8875rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text underline underline-offset-2 transition hover:bg-rsvd-tint"
               onClick={openMessenger}
             >
               예약챗
