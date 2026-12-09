@@ -147,6 +147,68 @@ function requiredHintsFromMissing(
   return next;
 }
 
+function ProfitCostPaymentMethodSymbol({
+  method,
+}: {
+  method: ProfitCostPaymentMethod;
+}) {
+  const shared =
+    "h-[0.875rem] w-[0.875rem] shrink-0 self-center text-rsvd-text-muted";
+  if (method === "카드결제") {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={shared}
+        role="img"
+        aria-label={method}
+      >
+        <rect x="1.75" y="3.5" width="12.5" height="9" rx="1.5" />
+        <line x1="1.75" y1="6.75" x2="14.25" y2="6.75" />
+      </svg>
+    );
+  }
+  if (method === "현금결제") {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={shared}
+        role="img"
+        aria-label={method}
+      >
+        <rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1.25" />
+        <circle cx="8" cy="8" r="1.85" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={shared}
+      role="img"
+      aria-label={method}
+    >
+      <circle cx="8" cy="8" r="6" />
+      <path d="M6.4 6.2a1.7 1.7 0 0 1 3.25.65c0 1.05-1.65 1.35-1.65 2.3" />
+      <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 /** Filled ▼ — half the previous 1.5em size. */
 function ProfitCostComboChevron() {
   return (
@@ -2517,6 +2579,9 @@ export function ProfitManagementPage() {
                           >
                             vat
                           </span>
+                          <ProfitCostPaymentMethodSymbol
+                            method={entry.paymentMethod}
+                          />
                         </>
                       )}
                     </span>
