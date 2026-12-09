@@ -252,6 +252,11 @@ export type ProfitCostEntry = {
   account: string;
   /** Applied cost period `YYYY-MM`. */
   appliedPeriod: string;
+  /**
+   * Vendor 사업자등록번호 — digits only, no `-`/spaces.
+   * Empty on legacy rows and when omitted.
+   */
+  businessRegistrationNumber: string;
   purchaseLink: string;
   paymentCompleted: boolean;
 };
@@ -484,8 +489,6 @@ export function normalizeProfitCostBusinessRegistrationNumber(
   return value.replace(/\D/g, "").slice(0, PROFIT_COST_BIZ_REG_MAX_DIGITS);
 }
 
-};
-
 /**
  * Modal copy parts for create-time similar cost-name confirmation.
  * UI underlines `currentName` and `matchedName`.
@@ -675,12 +678,12 @@ export function normalizeProfitCostEntry(
     taxType,
     account,
     appliedPeriod,
+    businessRegistrationNumber,
     purchaseLink: normalizePurchaseLink(purchaseLink) ?? "",
     paymentCompleted: Boolean(raw.paymentCompleted),
   };
 }
 
-    businessRegistrationNumber,
 /** Owner-owned stores eligible for 비용 등록 (손익관리 on). */
 export function listProfitCostStoreOptions(
   spaces: ReadonlyArray<{
