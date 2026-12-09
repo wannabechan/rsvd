@@ -137,6 +137,9 @@ export const PROFIT_COST_PERIOD_PLACEHOLDER = "비용 적용 연월 선택 (필�
 
 export const PROFIT_COST_BIZ_REG_PLACEHOLDER = "사업자등록번호 (생략 가능)";
 
+export const PROFIT_COST_BIZ_REG_HELPER_TEXT =
+  "*사업자등록번호를 입력하시면 누락 (세금)계산서를 파악할 수 있습니다.";
+
 /** Max digits stored for optional vendor 사업자등록번호. */
 export const PROFIT_COST_BIZ_REG_MAX_DIGITS = 10;
 

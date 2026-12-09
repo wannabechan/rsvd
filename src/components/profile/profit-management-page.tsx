@@ -42,6 +42,7 @@ import {
   PROFIT_COST_BULK_ADD_LABEL,
   PROFIT_COST_AMOUNT_PLACEHOLDER,
   PROFIT_COST_APPLIED_PERIOD_PREFIX,
+  PROFIT_COST_BIZ_REG_HELPER_TEXT,
   PROFIT_COST_BIZ_REG_PLACEHOLDER,
   PROFIT_COST_BIZ_REG_SUGGEST_TIMEOUT_MS,
   PROFIT_COST_CANCEL_LABEL,
@@ -2274,6 +2275,30 @@ export function ProfitManagementPage() {
             </div>
 
             <label className="block">
+              <span className="sr-only">{PROFIT_COST_LINK_PLACEHOLDER}</span>
+              <input
+                type="url"
+                inputMode="url"
+                value={draft.purchaseLink}
+                maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
+                disabled={formFieldsLocked}
+                onChange={(event) => {
+                  if (formFieldsLocked) {
+                    return;
+                  }
+                  setFormError(null);
+                  setDraft((current) =>
+                    current
+                      ? { ...current, purchaseLink: event.target.value }
+                      : current,
+                  );
+                }}
+                placeholder={PROFIT_COST_LINK_PLACEHOLDER}
+                className={`${fieldInputClass(Boolean(draft.editingId))} disabled:opacity-100`}
+              />
+            </label>
+
+            <label className="block">
               <span className="sr-only">
                 {PROFIT_COST_BIZ_REG_PLACEHOLDER}
               </span>
@@ -2321,30 +2346,9 @@ export function ProfitManagementPage() {
                 placeholder={PROFIT_COST_BIZ_REG_PLACEHOLDER}
                 className={`${fieldInputClass(Boolean(draft.editingId))} tabular-nums disabled:opacity-100`}
               />
-            </label>
-
-            <label className="block">
-              <span className="sr-only">{PROFIT_COST_LINK_PLACEHOLDER}</span>
-              <input
-                type="url"
-                inputMode="url"
-                value={draft.purchaseLink}
-                maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
-                disabled={formFieldsLocked}
-                onChange={(event) => {
-                  if (formFieldsLocked) {
-                    return;
-                  }
-                  setFormError(null);
-                  setDraft((current) =>
-                    current
-                      ? { ...current, purchaseLink: event.target.value }
-                      : current,
-                  );
-                }}
-                placeholder={PROFIT_COST_LINK_PLACEHOLDER}
-                className={`${fieldInputClass(Boolean(draft.editingId))} disabled:opacity-100`}
-              />
+              <p className="mt-1.5 pl-1 text-[0.7rem] leading-snug text-rsvd-text-muted">
+                {PROFIT_COST_BIZ_REG_HELPER_TEXT}
+              </p>
             </label>
 
             {formError ? (
