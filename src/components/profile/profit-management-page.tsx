@@ -10,6 +10,7 @@ import {
   useEndChromeBodyNavWhen,
 } from "@/components/layout/chrome-body-nav-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
+import { ProfitCostBulkPanel } from "@/components/profile/profit-cost-bulk-panel";
 import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import type { AdminSpace } from "@/domain/admin-space";
 import { avatarToneForEmail, normalizeEmail } from "@/domain/auth";
@@ -324,6 +325,7 @@ export function ProfitManagementPage() {
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [requiredHints, setRequiredHints] = useState(emptyRequiredHints);
@@ -413,6 +415,7 @@ export function ProfitManagementPage() {
     setTaxChecking(false);
     setBizRegChecking(false);
     setFormOpen(false);
+    setBulkOpen(false);
     setDraft(null);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
@@ -731,6 +734,7 @@ export function ProfitManagementPage() {
     }
     clearSelectStoreHintTimer();
     setSelectStoreHint(false);
+    setBulkOpen(false);
     setFormOpen(true);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
@@ -739,6 +743,26 @@ export function ProfitManagementPage() {
     setPeriodOpen(false);
     setAmountFocused(false);
     setDraft(emptyDraft(selectedStore.name, user?.nickname ?? "회원"));
+  }
+
+  function openBulkCostPanel() {
+    if (!isOwnerDesk) {
+      return;
+    }
+    if (!selectedStore) {
+      clearSelectStoreHintTimer();
+      setSelectStoreHint(true);
+      selectStoreHintTimerRef.current = window.setTimeout(() => {
+        setSelectStoreHint(false);
+        selectStoreHintTimerRef.current = null;
+      }, 2000);
+      return;
+    }
+    clearSelectStoreHintTimer();
+    setSelectStoreHint(false);
+    setFormOpen(false);
+    setDraft(null);
+    setBulkOpen(true);
   }
 
   function closeCostForm() {
@@ -1043,6 +1067,7 @@ export function ProfitManagementPage() {
     clearNotOwnFlashTimer();
     setNotOwnFlashEntryId(null);
     shouldRevealFormRef.current = true;
+    setBulkOpen(false);
     setFormOpen(true);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
@@ -1670,7 +1695,7 @@ export function ProfitManagementPage() {
           />
         </div>
 
-        {!formOpen ? (
+        {!formOpen && !bulkOpen ? (
           <div className="mt-4 flex min-h-[2.375rem] items-center justify-between gap-2">
             {selectStoreHint ? (
               <p
@@ -1691,13 +1716,16 @@ export function ProfitManagementPage() {
                   >
                     <ProfitCostAddIcon />
                   </button>
-                  <button
-                    type="button"
-                    aria-label={PROFIT_COST_BULK_ADD_ARIA_LABEL}
-                    className="inline-flex h-[2.375rem] shrink-0 items-center justify-center px-0.5 text-[0.6875rem] font-medium leading-none tracking-tight text-rsvd-disabled-text"
-                  >
-                    {PROFIT_COST_BULK_ADD_LABEL}
-                  </button>
+                  {isOwnerDesk ? (
+                    <button
+                      type="button"
+                      aria-label={PROFIT_COST_BULK_ADD_ARIA_LABEL}
+                      onClick={openBulkCostPanel}
+                      className="inline-flex h-[2.375rem] shrink-0 items-center justify-center px-0.5 text-[0.6875rem] font-medium leading-none tracking-tight text-rsvd-disabled-text"
+                    >
+                      {PROFIT_COST_BULK_ADD_LABEL}
+                    </button>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[0.6875rem] leading-none text-rsvd-text">
@@ -1805,6 +1833,28 @@ export function ProfitManagementPage() {
               </>
             )}
           </div>
+        ) : null}
+
+        {bulkOpen && selectedStore ? (
+          <ProfitCostBulkPanel
+            spaceId={selectedStore.id}
+            storeName={selectedStore.name}
+            existingEntries={entries.filter(
+              (row) => row.spaceId === selectedStore.id,
+            )}
+            onClose={() => {
+              setBulkOpen(false);
+            }}
+            onCommitted={(newEntries) => {
+              setEntries((current) =>
+                sortProfitCostEntriesByRegisteredAtDesc([
+                  ...current,
+                  ...newEntries,
+                ]),
+              );
+              setBulkOpen(false);
+            }}
+          />
         ) : null}
 
         {formOpen && draft ? (

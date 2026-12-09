@@ -103,6 +103,35 @@ export async function createProfitCostEntry(
   return entry;
 }
 
+/**
+ * Atomic bulk insert for one space.
+ * If any row fails normalization, nothing is written and null is returned.
+ */
+export async function createProfitCostEntriesBulk(
+  spaceId: string,
+  inputs: ReadonlyArray<Omit<ProfitCostEntry, "id"> & { id?: string }>,
+): Promise<ProfitCostEntry[] | null> {
+  const sid = spaceId.trim();
+  if (!sid || !isRedisConfigured() || inputs.length === 0) {
+    return null;
+  }
+  const normalized: ProfitCostEntry[] = [];
+  for (const input of inputs) {
+    const entry = normalizeProfitCostEntry({
+      ...input,
+      id: input.id?.trim() || createProfitCostId(),
+      spaceId: sid,
+    });
+    if (!entry) {
+      return null;
+    }
+    normalized.push(entry);
+  }
+  const existing = await readSpace(sid);
+  await writeSpace(sid, [...existing, ...normalized]);
+  return normalized;
+}
+
 export async function updateProfitCostEntry(
   spaceId: string,
   entryId: string,

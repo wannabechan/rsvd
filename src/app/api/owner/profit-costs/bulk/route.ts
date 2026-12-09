@@ -1,0 +1,143 @@
+import { NextResponse } from "next/server";
+import {
+  PROFIT_COST_BULK_MAX_ROWS,
+  type ProfitCostBulkParsedRow,
+} from "@/domain/profit-cost-bulk";
+import {
+  isKnownProfitCostAccount,
+  isKnownProfitCostTaxType,
+  normalizeProfitCostBusinessRegistrationNumber,
+  normalizeProfitCostNameForStorage,
+  parseProfitCostAmount,
+} from "@/domain/profit-management";
+import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
+import { createProfitCostEntriesBulk } from "@/lib/profit-cost-store";
+import { requireOwnerSession } from "@/lib/session";
+import { getUserProfile, isUserStoreConfigured } from "@/lib/user-store";
+
+/** POST — atomic bulk create of cost rows for one owned profit-enabled store. */
+export async function POST(request: Request) {
+  try {
+    if (!isUserStoreConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "저장소가 연결되지 않았습니다." },
+        { status: 503 },
+      );
+    }
+    const auth = await requireOwnerSession();
+    if (!auth.ok) {
+      return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json(
+        { ok: false, error: "권한이 없습니다." },
+        { status: 403 },
+      );
+    }
+
+    const body = (await request.json()) as {
+      spaceId?: string;
+      rows?: ProfitCostBulkParsedRow[];
+    };
+    const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
+    const rawRows = Array.isArray(body.rows) ? body.rows : [];
+    if (!spaceId || rawRows.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "등록할 항목이 없습니다." },
+        { status: 400 },
+      );
+    }
+    if (rawRows.length > PROFIT_COST_BULK_MAX_ROWS) {
+      return NextResponse.json(
+        { ok: false, error: "파일 한도를 초과합니다." },
+        { status: 400 },
+      );
+    }
+
+    const access = await resolveProfitCostSpaceAccess(auth.email, spaceId);
+    if (!access.ok || access.role !== "owner") {
+      return NextResponse.json(
+        { ok: false, error: access.ok ? "권한이 없습니다." : access.error },
+        { status: access.ok ? 403 : access.status },
+      );
+    }
+
+    const profile = await getUserProfile(auth.email);
+    const storeName = access.space.name.trim() || "매장";
+    const prepared = [];
+
+    for (const row of rawRows) {
+      const name =
+        typeof row?.name === "string"
+          ? normalizeProfitCostNameForStorage(row.name)
+          : "";
+      const amount = parseProfitCostAmount(
+        row?.amount as string | number | null | undefined,
+      );
+      const taxType =
+        typeof row?.taxType === "string" ? row.taxType.trim() : "";
+      const account =
+        typeof row?.account === "string" ? row.account.trim() : "";
+      const appliedPeriod =
+        typeof row?.appliedPeriod === "string" ? row.appliedPeriod.trim() : "";
+      const stampedAt =
+        typeof row?.stampedAt === "string" ? row.stampedAt.trim() : "";
+      const paymentCompleted = Boolean(row?.paymentCompleted);
+      const businessRegistrationNumber =
+        typeof row?.businessRegistrationNumber === "string"
+          ? normalizeProfitCostBusinessRegistrationNumber(
+              row.businessRegistrationNumber,
+            )
+          : "";
+
+      if (
+        !name ||
+        amount == null ||
+        !isKnownProfitCostTaxType(taxType) ||
+        !isKnownProfitCostAccount(account) ||
+        !/^(\d{4})-(\d{2})$/.test(appliedPeriod) ||
+        !stampedAt
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "등록 과정에 오류 발생" },
+          { status: 400 },
+        );
+      }
+
+      prepared.push({
+        spaceId: access.space.id,
+        storeName,
+        stampedAt,
+        authorNickname: profile.nickname,
+        authorEmail: auth.email,
+        name,
+        amount,
+        taxType,
+        account,
+        appliedPeriod,
+        businessRegistrationNumber,
+        purchaseLink: "",
+        paymentCompleted,
+      });
+    }
+
+    const entries = await createProfitCostEntriesBulk(
+      access.space.id,
+      prepared,
+    );
+    if (!entries) {
+      return NextResponse.json(
+        { ok: false, error: "등록 과정에 오류 발생" },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({ ok: true, entries });
+  } catch (error) {
+    console.error("owner profit-costs bulk POST failed", error);
+    return NextResponse.json(
+      { ok: false, error: "등록 과정에 오류 발생" },
+      { status: 500 },
+    );
+  }
+}
