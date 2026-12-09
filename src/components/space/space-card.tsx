@@ -137,7 +137,7 @@ export function SpaceCard({
             type="button"
             aria-label={`${space.name} 예약챗`}
             onClick={openReservationChat}
-            className="inline-flex h-[2.625rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text transition hover:bg-rsvd-tint"
+            className="inline-flex h-[2.625rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text underline underline-offset-2 transition hover:bg-rsvd-tint"
           >
             예약챗
           </button>

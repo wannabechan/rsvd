@@ -1721,7 +1721,7 @@ export function ProfitManagementPage() {
                       type="button"
                       aria-label={PROFIT_COST_BULK_ADD_ARIA_LABEL}
                       onClick={openBulkCostPanel}
-                      className="ml-[5px] inline-flex h-[2.375rem] shrink-0 items-center justify-center px-0.5 text-[0.6875rem] font-medium leading-none tracking-tight text-rsvd-disabled-text"
+                      className="ml-[5px] inline-flex h-[2.375rem] shrink-0 items-center justify-center px-0.5 text-[0.825rem] font-medium leading-none tracking-tight text-rsvd-disabled-text"
                     >
                       {PROFIT_COST_BULK_ADD_LABEL}
                     </button>
