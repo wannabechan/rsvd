@@ -14,6 +14,7 @@ import {
   currentProfitCostPeriodYm,
   formatProfitCostAmountDisplay,
   formatProfitCostListFilterMonthLabel,
+  formatProfitPlCostTableTitle,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
@@ -141,9 +142,7 @@ export function ProfitSimplePlPage() {
         const next = listProfitCostStoreOptions(data.spaces);
         setStores(next);
         setSelectedSpaceId((current) =>
-          current && next.some((row) => row.id === current)
-            ? current
-            : (next[0]?.id ?? null),
+          current && next.some((row) => row.id === current) ? current : null,
         );
         setLoadingStores(false);
       } catch {
@@ -248,6 +247,9 @@ export function ProfitSimplePlPage() {
       Number(match[2]),
     );
   })();
+
+  const selectedStore =
+    stores.find((store) => store.id === selectedSpaceId) ?? null;
 
   const { rows: breakdownRows, totalExclVat } = buildProfitPlCostBreakdown(
     entries,
@@ -395,7 +397,7 @@ export function ProfitSimplePlPage() {
             <div className="px-4 pt-4">
               <ChromeBodyLoadingMessage className="px-0 py-0" />
             </div>
-          ) : breakdownRows.length === 0 ? (
+          ) : !selectedStore ? (
             <p
               className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
               role="status"
@@ -405,6 +407,12 @@ export function ProfitSimplePlPage() {
             </p>
           ) : (
             <div className="px-4 pt-4">
+              <p className="mb-2.5 text-sm font-medium text-rsvd-text">
+                {formatProfitPlCostTableTitle(
+                  selectedStore.name,
+                  selectedPeriodLabel,
+                )}
+              </p>
               <div className="overflow-hidden rounded-xl border border-rsvd-border bg-rsvd-surface">
                 <table className="w-full border-collapse text-xs text-rsvd-text">
                   <thead>

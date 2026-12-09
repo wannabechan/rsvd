@@ -1000,6 +1000,13 @@ export const PROFIT_PL_TABLE_HEADERS = [
 
 export const PROFIT_PL_TOTAL_LABEL = "합계";
 
+export function formatProfitPlCostTableTitle(
+  storeName: string,
+  periodLabel: string,
+): string {
+  return `${storeName.trim() || "매장"} - ${periodLabel} 비용 정리`;
+}
+
 export type ProfitPlCostBreakdownRow = {
   account: string;
   amountExclVat: number;
@@ -1046,10 +1053,7 @@ export function buildProfitPlCostBreakdown(
   let totalExclVat = 0;
 
   for (const account of orderedAccounts) {
-    const amountExclVat = sumByAccount.get(account);
-    if (amountExclVat === undefined) {
-      continue;
-    }
+    const amountExclVat = sumByAccount.get(account) ?? 0;
     seen.add(account);
     totalExclVat += amountExclVat;
     rows.push({
