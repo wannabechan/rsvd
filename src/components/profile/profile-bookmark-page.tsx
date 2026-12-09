@@ -16,10 +16,8 @@ import {
 import { normalizeInterestRegions } from "@/domain/interest-region";
 import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import {
-  hasCompletedReservation,
   hasInProgressReservation,
   UNLIKE_IN_PROGRESS_HINT,
-  UNLIKE_LOCKED_HINT,
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
 import {
@@ -168,13 +166,8 @@ export function ProfileBookmarkPage({
         {sortedFavorites.map((space) => {
         const recordForSpace =
           records.find((record) => record.spaceId === space.id) ?? null;
-        const completed = hasCompletedReservation(recordForSpace);
         const inProgress = hasInProgressReservation(recordForSpace, now);
-        const lockHint = !completed
-          ? UNLIKE_LOCKED_HINT
-          : inProgress
-            ? UNLIKE_IN_PROGRESS_HINT
-            : null;
+        const lockHint = inProgress ? UNLIKE_IN_PROGRESS_HINT : null;
         return (
           <li key={space.id}>
             <BookmarkSpaceCard

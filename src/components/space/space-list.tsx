@@ -223,7 +223,6 @@ export function SpaceList({ spaces }: SpaceListProps) {
                   <SpaceGrid
                     spaces={lovedFirstRow}
                     heartOutline
-                    showMessenger={false}
                   />
                 )}
               </div>
@@ -236,7 +235,6 @@ export function SpaceList({ spaces }: SpaceListProps) {
             <SpaceGrid
               spaces={lovedRestRows}
               heartOutline
-              showMessenger={false}
             />
           </div>
         ) : null}
@@ -269,7 +267,7 @@ function SpaceGrid({
           key={space.id}
           space={space}
           heartOutline={heartOutline}
-          showMessenger={showMessenger}
+          showMessenger={showMessenger && !space.viewerOwnsSpace}
           slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
           slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
           showReservedMark={Boolean(slotLabelsBySpaceId?.[space.id])}
