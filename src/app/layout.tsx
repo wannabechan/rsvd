@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { SiteShell } from "@/components/layout/site-shell";
-import { brandFavicons, brandLogos } from "@/lib/brand-assets";
+import { PwaRegister } from "@/components/pwa/pwa-register";
+import { brandFavicons, brandLogos, brandPwaIcons } from "@/lib/brand-assets";
 import "./globals.css";
 
 const appOrigin =
@@ -11,13 +12,18 @@ export const metadata: Metadata = {
   metadataBase: new URL(appOrigin),
   title: "rsvd",
   description: "애정하는 단골 예약 rsvd.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "rsvd.",
+  },
   icons: {
     icon: [
       { url: brandFavicons[32], sizes: "32x32", type: "image/png" },
       { url: brandFavicons[192], sizes: "192x192", type: "image/png" },
       { url: brandFavicons[512], sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: brandFavicons[180], sizes: "180x180", type: "image/png" }],
+    apple: [{ url: brandPwaIcons[180], sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: "rsvd",
@@ -66,6 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="flex min-h-full flex-col font-sans">
+        <PwaRegister />
         <SiteShell>{children}</SiteShell>
       </body>
     </html>

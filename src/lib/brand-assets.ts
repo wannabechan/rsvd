@@ -39,6 +39,13 @@ export const brandFavicons = {
   512: "/img/rsvd_logo_fav_512.png",
 } as const;
 
+/** PWA app icon & splash logo sizes derived from rsvd_logo_symbol_profile.png. */
+export const brandPwaIcons = {
+  180: "/img/rsvd_pwa_icon_180.png",
+  192: "/img/rsvd_pwa_icon_192.png",
+  512: "/img/rsvd_pwa_icon_512.png",
+} as const;
+
 export type BrandFaviconSize = keyof typeof brandFavicons;
 
 /** Pick the smallest favicon that is >= requested CSS px (fallback: largest). */
