@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { UserAvatar } from "@/components/auth/user-avatar";
@@ -77,6 +84,7 @@ import {
   PROFIT_COST_PERIOD_PLACEHOLDER,
   PROFIT_COST_REGISTER_TITLE,
   PROFIT_SIMPLE_PL_LINK_LABEL,
+  PROFIT_TAX_INVOICE_LINK_LABEL,
   PROFIT_COST_REQUEST_PAYMENT_LABEL,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
@@ -789,19 +797,33 @@ export function ProfitManagementPage() {
       ? null
       : (stores.find((row) => row.id === selectedSpaceId) ?? null);
 
-  const visibleEntries =
-    selectedSpaceId == null
-      ? []
-      : sortProfitCostEntriesByRegisteredAtDesc(
-          entries.filter(
-            (row) =>
-              row.spaceId === selectedSpaceId &&
+  const selectedSpaceEntries = useMemo(
+    () =>
+      selectedSpaceId == null
+        ? []
+        : entries.filter((row) => row.spaceId === selectedSpaceId),
+    [entries, selectedSpaceId],
+  );
+
+  const visibleEntries = useMemo(
+    () =>
+      selectedSpaceId == null
+        ? []
+        : sortProfitCostEntriesByRegisteredAtDesc(
+            selectedSpaceEntries.filter((row) =>
               entryMatchesProfitCostListPeriodFilter(
                 row.appliedPeriod,
                 listPeriodFilter,
               ),
+            ),
           ),
-        );
+    [listPeriodFilter, selectedSpaceEntries, selectedSpaceId],
+  );
+
+  const listFilterMonthOptions = useMemo(
+    () => listProfitCostListFilterMonthOptions(),
+    [],
+  );
 
   /** Paid entries: view-only edit mode (owner + staff). */
   function areFormFieldsLocked(): boolean {
@@ -1714,16 +1736,28 @@ export function ProfitManagementPage() {
             {PROFIT_COST_REGISTER_TITLE}
           </h2>
           {isOwnerDesk ? (
-            <button
-              type="button"
-              onClick={() => {
-                beginChromeBodyNav(routes.profileProfitPl);
-                router.push(routes.profileProfitPl);
-              }}
-              className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
-            >
-              {PROFIT_SIMPLE_PL_LINK_LABEL}
-            </button>
+            <div className="flex shrink-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  beginChromeBodyNav(routes.profileProfitTaxInvoice);
+                  router.push(routes.profileProfitTaxInvoice);
+                }}
+                className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+              >
+                {PROFIT_TAX_INVOICE_LINK_LABEL}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  beginChromeBodyNav(routes.profileProfitPl);
+                  router.push(routes.profileProfitPl);
+                }}
+                className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+              >
+                {PROFIT_SIMPLE_PL_LINK_LABEL}
+              </button>
+            </div>
           ) : null}
         </div>
         {error ? (
@@ -1891,7 +1925,7 @@ export function ProfitManagementPage() {
                           aria-hidden="true"
                           className="my-1 border-0 border-t border-rsvd-border"
                         />
-                        {listProfitCostListFilterMonthOptions().map((option) => {
+                        {listFilterMonthOptions.map((option) => {
                           const value =
                             `month:${option.value}` as ProfitCostListPeriodFilter;
                           const selected = listPeriodFilter === value;
@@ -1931,9 +1965,7 @@ export function ProfitManagementPage() {
           <ProfitCostBulkPanel
             spaceId={selectedStore.id}
             storeName={selectedStore.name}
-            existingEntries={entries.filter(
-              (row) => row.spaceId === selectedStore.id,
-            )}
+            existingEntries={selectedSpaceEntries}
             onClose={() => {
               setBulkOpen(false);
             }}

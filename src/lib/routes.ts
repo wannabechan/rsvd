@@ -48,6 +48,8 @@ export const routes = {
   profileProfit: "/profile/profit",
   /** Simple P&L under the profit desk (비용 관리 is always the desk entry). */
   profileProfitPl: "/profile/profit/pl",
+  /** Tax invoice / 증빙 자료 확인 under the profit desk. */
+  profileProfitTaxInvoice: "/profile/profit/tax-invoice",
   admin: "/admin",
   adminSettings: "/admin",
   adminSpaces: "/admin/spaces",

@@ -1960,6 +1960,14 @@ export async function purgeExpiredDeactivatedSpaces(
     } catch (error) {
       console.error("purge deactivated spaces profit-cost cleanup failed", error);
     }
+    try {
+      const { deleteProfitSalesForSpaceIds } = await import(
+        "@/lib/profit-sales-store"
+      );
+      await deleteProfitSalesForSpaceIds(purgedIds);
+    } catch (error) {
+      console.error("purge deactivated spaces profit-sales cleanup failed", error);
+    }
   }
   return { purgedIds };
 }

@@ -94,7 +94,7 @@ export async function ensureProfitCostAuthorEmailsForSpace(
   if (changed) {
     await writeSpace(sid, next);
   }
-  return next;
+  return sortProfitCostEntriesByRegisteredAtDesc(next);
 }
 
 export async function createProfitCostEntry(

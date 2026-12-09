@@ -3,6 +3,10 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/domain/auth";
 import { resolveUserRole } from "@/lib/admin";
+import {
+  ensureAccountEmailMigration,
+  getSessionRevokedBeforeMs,
+} from "@/lib/account-email-migration";
 import { getAuthSecret } from "@/lib/auth-secret";
 import { buildAuthUser } from "@/lib/user-store";
 
@@ -31,7 +35,9 @@ export function createSessionCookieValue(email: string): string {
 
 export function verifySessionCookieValue(
   cookieValue: string | undefined,
-): { ok: true; email: string } | { ok: false; error: string } {
+):
+  | { ok: true; email: string; issuedAt: number }
+  | { ok: false; error: string } {
   if (!cookieValue) {
     return { ok: false, error: "로그인이 필요합니다." };
   }
@@ -72,7 +78,7 @@ export function verifySessionCookieValue(
     return { ok: false, error: "세션이 올바르지 않습니다." };
   }
 
-  return { ok: true, email };
+  return { ok: true, email, issuedAt: payload.exp - SESSION_TTL_MS };
 }
 
 export function sessionCookieOptions(
@@ -112,7 +118,19 @@ export async function readSessionEmail(): Promise<
   { ok: true; email: string } | { ok: false; error: string }
 > {
   const jar = await cookies();
-  return verifySessionCookieValue(jar.get(SESSION_COOKIE)?.value);
+  await ensureAccountEmailMigration();
+  const verified = verifySessionCookieValue(jar.get(SESSION_COOKIE)?.value);
+  if (!verified.ok) {
+    return verified;
+  }
+  const revokedBefore = await getSessionRevokedBeforeMs(verified.email);
+  if (revokedBefore !== null && verified.issuedAt < revokedBefore) {
+    return {
+      ok: false,
+      error: "세션이 만료되었습니다. 다시 로그인해 주세요.",
+    };
+  }
+  return { ok: true, email: verified.email };
 }
 
 export async function requireSessionUser(): Promise<
@@ -121,13 +139,12 @@ export async function requireSessionUser(): Promise<
 > {
   const session = await readSessionEmail();
   if (!session.ok) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: session.error },
-        { status: 401 },
-      ),
-    };
+    const response = NextResponse.json(
+      { ok: false, error: session.error },
+      { status: 401 },
+    );
+    clearSessionCookie(response);
+    return { ok: false, response };
   }
   const user = await buildAuthUser(session.email);
   return { ok: true, email: session.email, user };

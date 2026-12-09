@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -378,11 +378,22 @@ export function ProfitSimplePlPage() {
     rows: breakdownRows,
     totalExclVat,
     totalSalesShareLabel,
-  } = buildProfitPlCostBreakdown(entries, selectedPeriodYm, savedSalesAmount);
-  const accountDetail =
-    selectedStore && selectedAccount
-      ? buildProfitPlAccountDetail(entries, selectedPeriodYm, selectedAccount)
-      : null;
+  } = useMemo(
+    () =>
+      buildProfitPlCostBreakdown(entries, selectedPeriodYm, savedSalesAmount),
+    [entries, selectedPeriodYm, savedSalesAmount],
+  );
+  const accountDetail = useMemo(
+    () =>
+      selectedStore && selectedAccount
+        ? buildProfitPlAccountDetail(entries, selectedPeriodYm, selectedAccount)
+        : null,
+    [entries, selectedAccount, selectedPeriodYm, selectedStore],
+  );
+  const periodFilterOptions = useMemo(
+    () => listProfitCostListFilterMonthOptions(),
+    [],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
@@ -535,7 +546,7 @@ export function ProfitSimplePlPage() {
                   aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
                   className="absolute right-0 z-20 mt-1 max-h-[19.2rem] w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
                 >
-                  {listProfitCostListFilterMonthOptions().map((option) => {
+                  {periodFilterOptions.map((option) => {
                     const selected = selectedPeriodYm === option.value;
                     return (
                       <li

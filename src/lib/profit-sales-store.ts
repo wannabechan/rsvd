@@ -58,3 +58,21 @@ export async function setProfitSalesForSpacePeriod(
   await getRedis().set(keyForSpace(id), next);
   return next;
 }
+
+export async function deleteProfitSalesForSpaceIds(
+  spaceIds: readonly string[],
+): Promise<void> {
+  if (!isRedisConfigured() || spaceIds.length === 0) {
+    return;
+  }
+  const redis = getRedis();
+  await Promise.all(
+    spaceIds.map((spaceId) => {
+      const id = spaceId.trim();
+      if (!id) {
+        return Promise.resolve();
+      }
+      return redis.del(keyForSpace(id));
+    }),
+  );
+}

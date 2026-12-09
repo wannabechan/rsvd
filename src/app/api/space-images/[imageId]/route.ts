@@ -17,7 +17,12 @@ export async function GET(_request: Request, context: RouteContext) {
     }
 
     const { imageId: rawId } = await context.params;
-    const imageId = decodeURIComponent(rawId ?? "").trim();
+    let imageId = "";
+    try {
+      imageId = decodeURIComponent(rawId ?? "").trim();
+    } catch {
+      return new NextResponse(null, { status: 400 });
+    }
     if (!IMAGE_ID_RE.test(imageId)) {
       return new NextResponse(null, { status: 400 });
     }
