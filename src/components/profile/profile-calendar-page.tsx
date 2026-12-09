@@ -294,6 +294,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                 <SpaceCard
                   key={card.space.id}
                   space={card.space}
+                  heartOutline={!card.space.likedByCurrentUser}
                   slotLabel={card.slotLabel}
                   slotLabelBlink={card.slotLabelBlink}
                   showReservedMark
