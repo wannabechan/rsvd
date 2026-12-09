@@ -17,8 +17,10 @@ import {
   formatProfitCostListFilterMonthLabel,
   formatProfitPlAccountDetailTitle,
   formatProfitPlCostTableTitle,
+  formatProfitPlSalesDisplay,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
+  parseProfitCostAmount,
   PROFIT_COST_CONFIRM_LABEL,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
@@ -26,13 +28,20 @@ import {
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   PROFIT_PL_COST_TABLE_DISCLAIMERS,
   PROFIT_PL_DETAIL_TABLE_HEADERS,
+  PROFIT_PL_SALES_EDIT_ARIA_LABEL,
+  PROFIT_PL_SALES_INPUT_LABEL,
+  PROFIT_PL_SALES_PLACEHOLDER,
+  PROFIT_PL_SALES_SAVE_LABEL,
+  PROFIT_PL_SELECT_STORE_MESSAGE,
   PROFIT_PL_TABLE_HEADERS,
   PROFIT_PL_TOTAL_LABEL,
   PROFIT_RESULT_EMPTY_MESSAGE,
   PROFIT_SIMPLE_PL_TITLE,
+  sanitizeProfitCostAmountInput,
   type ProfitCostEntry,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
+import { brandLogos } from "@/lib/brand-assets";
 import { routes } from "@/lib/routes";
 
 /** Matches cost-desk trailing combo width (cart + 결제완료 + toggle). */
@@ -73,7 +82,16 @@ export function ProfitSimplePlPage() {
   const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [salesByPeriod, setSalesByPeriod] = useState<Record<string, number>>(
+    {},
+  );
   const [loadingEntries, setLoadingEntries] = useState(false);
+  const [salesModalOpen, setSalesModalOpen] = useState(false);
+  const [salesInput, setSalesInput] = useState("");
+  const [savingSales, setSavingSales] = useState(false);
+  const [salesError, setSalesError] = useState<string | null>(null);
+  const [selectStoreHint, setSelectStoreHint] = useState(false);
+  const selectStoreHintTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
   const [selectedPeriodYm, setSelectedPeriodYm] = useState(
@@ -168,6 +186,7 @@ export function ProfitSimplePlPage() {
   useEffect(() => {
     if (!selectedSpaceId) {
       setEntries([]);
+      setSalesByPeriod({});
       setLoadingEntries(false);
       return;
     }
@@ -175,21 +194,40 @@ export function ProfitSimplePlPage() {
     async function loadEntries() {
       setLoadingEntries(true);
       try {
-        const response = await fetch(
-          `/api/owner/profit-costs?spaceId=${encodeURIComponent(selectedSpaceId!)}`,
-          { credentials: "same-origin", signal: controller.signal },
-        );
-        const data = (await response.json()) as {
-          ok: boolean;
-          entries?: ProfitCostEntry[];
-        };
+        const [costsRes, salesRes] = await Promise.all([
+          fetch(
+            `/api/owner/profit-costs?spaceId=${encodeURIComponent(selectedSpaceId!)}`,
+            { credentials: "same-origin", signal: controller.signal },
+          ),
+          fetch(
+            `/api/owner/profit-sales?spaceId=${encodeURIComponent(selectedSpaceId!)}`,
+            { credentials: "same-origin", signal: controller.signal },
+          ),
+        ]);
+        const [costsData, salesData] = (await Promise.all([
+          costsRes.json(),
+          salesRes.json(),
+        ])) as [
+          { ok: boolean; entries?: ProfitCostEntry[] },
+          { ok: boolean; salesByPeriod?: Record<string, number> },
+        ];
         if (controller.signal.aborted) {
           return;
         }
-        setEntries(response.ok && data.ok && data.entries ? data.entries : []);
+        setEntries(
+          costsRes.ok && costsData.ok && costsData.entries
+            ? costsData.entries
+            : [],
+        );
+        setSalesByPeriod(
+          salesRes.ok && salesData.ok && salesData.salesByPeriod
+            ? salesData.salesByPeriod
+            : {},
+        );
       } catch {
         if (!controller.signal.aborted) {
           setEntries([]);
+          setSalesByPeriod({});
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -202,6 +240,14 @@ export function ProfitSimplePlPage() {
       controller.abort();
     };
   }, [selectedSpaceId]);
+
+  useEffect(() => {
+    return () => {
+      if (selectStoreHintTimerRef.current !== null) {
+        window.clearTimeout(selectStoreHintTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!periodFilterOpen) {
@@ -256,6 +302,73 @@ export function ProfitSimplePlPage() {
 
   const selectedStore =
     stores.find((store) => store.id === selectedSpaceId) ?? null;
+
+  const savedSalesAmount =
+    selectedStore && typeof salesByPeriod[selectedPeriodYm] === "number"
+      ? salesByPeriod[selectedPeriodYm]
+      : null;
+
+  function openSalesModal() {
+    if (!selectedStore) {
+      setSelectStoreHint(true);
+      if (selectStoreHintTimerRef.current !== null) {
+        window.clearTimeout(selectStoreHintTimerRef.current);
+      }
+      selectStoreHintTimerRef.current = window.setTimeout(() => {
+        setSelectStoreHint(false);
+      }, 2000);
+      return;
+    }
+    setSalesError(null);
+    setSalesInput(
+      savedSalesAmount !== null
+        ? formatProfitCostAmountDisplay(savedSalesAmount)
+        : "",
+    );
+    setSalesModalOpen(true);
+  }
+
+  async function saveSales() {
+    if (!selectedStore || savingSales) {
+      return;
+    }
+    const trimmed = salesInput.trim();
+    const parsed = trimmed === "" ? null : parseProfitCostAmount(trimmed);
+    if (trimmed !== "" && parsed === null) {
+      setSalesError("올바른 금액을 입력해 주세요.");
+      return;
+    }
+    setSavingSales(true);
+    setSalesError(null);
+    try {
+      const response = await fetch("/api/owner/profit-sales", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          spaceId: selectedStore.id,
+          periodYm: selectedPeriodYm,
+          amount: parsed,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        salesByPeriod?: Record<string, number>;
+        error?: string;
+      };
+      if (!response.ok || !data.ok || !data.salesByPeriod) {
+        setSalesError(data.error ?? "매출 저장에 실패했습니다.");
+        setSavingSales(false);
+        return;
+      }
+      setSalesByPeriod(data.salesByPeriod);
+      setSavingSales(false);
+      setSalesModalOpen(false);
+    } catch {
+      setSalesError("네트워크 오류가 발생했습니다.");
+      setSavingSales(false);
+    }
+  }
 
   const { rows: breakdownRows, totalExclVat } = buildProfitPlCostBreakdown(
     entries,
@@ -337,8 +450,50 @@ export function ProfitSimplePlPage() {
           />
         </div>
 
-        <div className="mt-4 flex min-h-[2.375rem] items-center justify-end gap-2">
-          <div className="flex shrink-0 items-center gap-1.5">
+        <div className="mt-4 flex min-h-[2.375rem] items-center justify-between gap-2">
+          {selectStoreHint ? (
+            <p
+              className="text-sm text-rsvd-text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {PROFIT_PL_SELECT_STORE_MESSAGE}
+            </p>
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-1">
+                {savedSalesAmount !== null ? (
+                  <>
+                    <span className="truncate text-sm font-medium tabular-nums text-rsvd-text">
+                      {formatProfitPlSalesDisplay(savedSalesAmount)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={PROFIT_PL_SALES_EDIT_ARIA_LABEL}
+                      onClick={openSalesModal}
+                      className="inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={brandLogos.symbolEdit}
+                        alt=""
+                        width={800}
+                        height={800}
+                        className="h-5 w-5"
+                      />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openSalesModal}
+                    className="inline-flex h-[2.375rem] shrink-0 items-center justify-center whitespace-nowrap text-sm font-medium text-rsvd-text underline underline-offset-2"
+                  >
+                    {PROFIT_PL_SALES_INPUT_LABEL}
+                  </button>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
             <span className="text-[0.6875rem] leading-none text-rsvd-text">
               {PROFIT_COST_LIST_FILTER_BASIS_LABEL}
             </span>
@@ -398,6 +553,8 @@ export function ProfitSimplePlPage() {
               ) : null}
             </div>
           </div>
+            </>
+          )}
         </div>
 
         <div className="-mx-4 mt-4 min-h-32 bg-gradient-to-b from-rsvd-bg to-transparent">
@@ -497,6 +654,59 @@ export function ProfitSimplePlPage() {
           )}
         </div>
       </div>
+
+      {salesModalOpen && selectedStore ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={PROFIT_PL_SALES_INPUT_LABEL}
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !savingSales) {
+              setSalesModalOpen(false);
+            }
+          }}
+        >
+          <div className="flex w-full max-w-[360px] flex-col gap-3 rounded-2xl border border-rsvd-border bg-rsvd-surface p-4 shadow-lg">
+            <input
+              type="text"
+              inputMode="numeric"
+              autoFocus
+              value={salesInput}
+              onChange={(event) => {
+                const digits = sanitizeProfitCostAmountInput(event.target.value);
+                setSalesError(null);
+                setSalesInput(
+                  digits ? formatProfitCostAmountDisplay(Number(digits)) : "",
+                );
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void saveSales();
+                }
+              }}
+              placeholder={PROFIT_PL_SALES_PLACEHOLDER}
+              className={`${fieldInputClass()} tabular-nums`}
+            />
+            {salesError ? (
+              <p className="text-xs text-rsvd-danger" role="alert">
+                {salesError}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              disabled={savingSales}
+              onClick={() => {
+                void saveSales();
+              }}
+              className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              {PROFIT_PL_SALES_SAVE_LABEL}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {selectedStore && selectedAccount && accountDetail ? (
         <div

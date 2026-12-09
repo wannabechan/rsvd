@@ -1006,6 +1006,16 @@ export const PROFIT_PL_DETAIL_TABLE_HEADERS = [
 
 export const PROFIT_PL_TOTAL_LABEL = "합계";
 
+export const PROFIT_PL_SALES_INPUT_LABEL = "매출 입력";
+export const PROFIT_PL_SALES_PLACEHOLDER = "부가세 제외 총매출 입력";
+export const PROFIT_PL_SALES_SAVE_LABEL = "저장";
+export const PROFIT_PL_SALES_EDIT_ARIA_LABEL = "매출 수정";
+export const PROFIT_PL_SELECT_STORE_MESSAGE = "매장을 선택하세요.";
+
+export function formatProfitPlSalesDisplay(amount: number): string {
+  return `₩${formatProfitCostAmountDisplay(amount)}`;
+}
+
 export function formatProfitPlAccountDetailTitle(
   storeName: string,
   periodLabel: string,
