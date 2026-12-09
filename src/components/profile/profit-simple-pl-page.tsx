@@ -473,7 +473,7 @@ export function ProfitSimplePlPage() {
                       type="button"
                       aria-label={PROFIT_PL_SALES_EDIT_ARIA_LABEL}
                       onClick={openSalesModal}
-                      className="inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+                      className="-ml-[3px] inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition hover:bg-rsvd-tint"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -481,7 +481,7 @@ export function ProfitSimplePlPage() {
                         alt=""
                         width={800}
                         height={800}
-                        className="h-5 w-5"
+                        className="h-5 w-5 grayscale opacity-60"
                       />
                     </button>
                   </>
