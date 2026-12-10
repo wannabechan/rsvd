@@ -67,6 +67,10 @@ export function SpaceImageCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   /** Slide index at gesture start — used to cap momentum to ±1 slide. */
   const gestureStartIndexRef = useRef<number | null>(null);
+  /** First controlled mount jumps instantly so returning to a store does not bounce from 0. */
+  const didInitialSyncRef = useRef(false);
+  /** Target slide during programmatic smooth scroll (arrow buttons). */
+  const programmaticTargetRef = useRef<number | null>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [internalIndex, setInternalIndex] = useState(0);
   const slides = images.length > 0 ? images : [""];
@@ -106,6 +110,13 @@ export function SpaceImageCarousel({
     }
     const width = scroller.clientWidth || 1;
     let nextIndex = slideIndexFromScroll();
+    const programmaticTarget = programmaticTargetRef.current;
+    if (programmaticTarget != null) {
+      if (nextIndex === programmaticTarget) {
+        programmaticTargetRef.current = null;
+      }
+      return;
+    }
     const start = gestureStartIndexRef.current;
     // A light flick must not skip past the next/prev store (or image).
     if (start != null && Math.abs(nextIndex - start) > 1) {
@@ -121,10 +132,11 @@ export function SpaceImageCarousel({
   }, [activeIndex, setActiveIndex, slideIndexFromScroll]);
 
   const markGestureStart = useCallback(() => {
+    programmaticTargetRef.current = null;
     gestureStartIndexRef.current = slideIndexFromScroll();
   }, [slideIndexFromScroll]);
 
-  // Arrow-driven jump (controlled) — skip when the swipe already landed there.
+  // Arrow-driven / initial controlled jump — skip when the swipe already landed there.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || controlledIndex == null) {
@@ -135,12 +147,21 @@ export function SpaceImageCarousel({
       Math.max(controlledIndex, 0),
       slides.length - 1,
     );
+    const isInitialSync = !didInitialSyncRef.current;
+    didInitialSyncRef.current = true;
     if (Math.round(scroller.scrollLeft / width) === target) {
+      programmaticTargetRef.current = null;
       return;
     }
     // Arrow / external control — do not treat as a swipe gesture.
     gestureStartIndexRef.current = null;
-    scroller.scrollTo({ left: target * width, behavior: "smooth" });
+    if (isInitialSync) {
+      programmaticTargetRef.current = null;
+      scroller.scrollTo({ left: target * width, behavior: "auto" });
+    } else {
+      programmaticTargetRef.current = target;
+      scroller.scrollTo({ left: target * width, behavior: "smooth" });
+    }
   }, [controlledIndex, slides.length]);
 
   useEffect(() => {
@@ -170,7 +191,6 @@ export function SpaceImageCarousel({
       settleActiveIndex();
     };
 
-    settleActiveIndex();
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("scrollend", onScrollEnd);
     return () => {
