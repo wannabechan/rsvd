@@ -830,14 +830,16 @@ async function listInboxRecordsForStoreOperator(
   records: ReservationRequestRecord[];
   ownerEmailBySpaceId: Map<string, string>;
   supervisorSinceBySpaceId: Map<string, string>;
+  staffedSpaceIds: Set<string>;
 }> {
   const actor = normalizeEmail(actorEmail);
-  const { listActiveSupervisorSinceBySpaceId } = await import("@/lib/store-staff");
-  const [ownedRecords, supervisorSinceBySpaceId, spaces] = await Promise.all([
-    listInboxRecordsForOwner(actor),
-    listActiveSupervisorSinceBySpaceId(actor),
+  const { getViewerStaffSpaceSets } = await import("@/lib/store-staff");
+  const [staffSets, spaces] = await Promise.all([
+    getViewerStaffSpaceSets(actor),
     listCatalogSpaces(),
   ]);
+  const { supervisorSinceBySpaceId, staffedSpaceIds } = staffSets;
+  const ownedRecords = await listInboxRecordsForOwner(actor, spaces);
   const ownerEmailBySpaceId = new Map<string, string>();
   for (const space of spaces) {
     ownerEmailBySpaceId.set(space.id, normalizeEmail(space.adminEmail));
@@ -885,6 +887,7 @@ async function listInboxRecordsForStoreOperator(
     records: [...byId.values()],
     ownerEmailBySpaceId,
     supervisorSinceBySpaceId,
+    staffedSpaceIds,
   };
 }
 
@@ -1160,6 +1163,7 @@ export function presentReservationRequestForStaffCalendar(
  */
 async function listInboxRecordsForOwner(
   adminEmail: string,
+  preloadedSpaces?: readonly AdminSpace[],
 ): Promise<ReservationRequestRecord[]> {
   const normalized = normalizeEmail(adminEmail);
   if (!normalized) {
@@ -1169,7 +1173,7 @@ async function listInboxRecordsForOwner(
   if (records.length === 0) {
     return [];
   }
-  const spaces = await listCatalogSpaces();
+  const spaces = preloadedSpaces ?? (await listCatalogSpaces());
   const ownedIds = new Set(
     spaces
       .filter((space) => normalizeEmail(space.adminEmail) === normalized)
@@ -1842,33 +1846,18 @@ export async function appendApprovedReservationChatMessage(input: {
     ]),
   };
 
-  const nextOperatorSeen = input.asOwner
-    ? {
-        ...(authz.record.operatorSeenAtByEmail ?? {}),
-        [authz.actorEmail]:
-          authz.record.operatorSeenAtByEmail?.[authz.actorEmail] ?? createdIso,
-      }
-    : authz.record.operatorSeenAtByEmail;
-  const nextOperatorRead = input.asOwner
-    ? {
-        ...(authz.record.operatorLastReadAtByEmail ?? {}),
-        [authz.actorEmail]: createdIso,
-      }
-    : authz.record.operatorLastReadAtByEmail;
   const updated: ReservationRequestRecord = {
     ...authz.record,
     spaceName: authz.spaceName,
     ownerDecision: "approved",
-    ownerSeenAt:
-      input.asOwner && authz.senderRole === "owner"
-        ? (authz.record.ownerSeenAt ?? createdIso)
-        : authz.record.ownerSeenAt,
-    ownerLastReadAt:
-      input.asOwner && authz.senderRole === "owner"
-        ? createdIso
-        : authz.record.ownerLastReadAt,
-    operatorSeenAtByEmail: nextOperatorSeen,
-    operatorLastReadAtByEmail: nextOperatorRead,
+    ...(input.asOwner
+      ? operatorReadPatch(
+          authz.record,
+          authz.actorEmail,
+          authz.senderRole,
+          createdIso,
+        )
+      : {}),
     guestLastReadAt: input.asOwner
       ? authz.record.guestLastReadAt
       : createdIso,
@@ -2529,20 +2518,7 @@ export async function setReservationOwnerDecision(input: {
     ...record,
     spaceName: space.name.trim() || record.spaceName,
     ownerDecision: input.decision,
-    ownerSeenAt:
-      auth.senderRole === "owner"
-        ? (record.ownerSeenAt ?? nowIso)
-        : record.ownerSeenAt,
-    ownerLastReadAt:
-      auth.senderRole === "owner" ? nowIso : record.ownerLastReadAt,
-    operatorSeenAtByEmail: {
-      ...(record.operatorSeenAtByEmail ?? {}),
-      [actorEmail]: record.operatorSeenAtByEmail?.[actorEmail] ?? nowIso,
-    },
-    operatorLastReadAtByEmail: {
-      ...(record.operatorLastReadAtByEmail ?? {}),
-      [actorEmail]: nowIso,
-    },
+    ...operatorReadPatch(record, actorEmail, auth.senderRole, nowIso),
     thread,
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
@@ -2598,19 +2574,26 @@ export async function getHeaderChatNoticeSummaryForUser(input: {
   const isStoreOperator = Boolean(
     input.ownerVerified || input.hasActiveSupervisorDesk,
   );
-  const { listActiveStoreStaffSpaceIds } = await import("@/lib/store-staff");
-  const [operatorInbox, guestRecords, staffedSpaceIds] = await Promise.all([
+  const [operatorInbox, guestRecords, nonOperatorStaffedIds] = await Promise.all([
     isStoreOperator
       ? listInboxRecordsForStoreOperator(email)
       : Promise.resolve({
           records: [] as ReservationRequestRecord[],
           ownerEmailBySpaceId: new Map<string, string>(),
           supervisorSinceBySpaceId: new Map<string, string>(),
+          staffedSpaceIds: new Set<string>(),
         }),
     listGuestInboxRecords(email),
-    listActiveStoreStaffSpaceIds(email),
+    isStoreOperator
+      ? Promise.resolve<string[] | null>(null)
+      : import("@/lib/store-staff").then((m) =>
+          m.listActiveStoreStaffSpaceIds(email),
+        ),
   ]);
-  const staffedSpaceIdSet = new Set(staffedSpaceIds);
+  const staffedSpaceIdSet =
+    nonOperatorStaffedIds !== null
+      ? new Set(nonOperatorStaffedIds)
+      : operatorInbox.staffedSpaceIds;
 
   if (isStoreOperator) {
     for (const record of operatorInbox.records) {

@@ -135,12 +135,49 @@ export function membershipForSpaceAndStaff(
   );
 }
 
+export type ViewerStaffSpaceSets = {
+  staffedSpaceIds: Set<string>;
+  supervisedSpaceIds: Set<string>;
+  supervisorSinceBySpaceId: Map<string, string>;
+};
+
+/**
+ * Single-read lookup of all active staff & supervisor spaces for `staffEmail`.
+ * Avoids multiple Redis GETs of `rsvd:store-staff:memberships` per request.
+ */
+export async function getViewerStaffSpaceSets(
+  staffEmail: string,
+): Promise<ViewerStaffSpaceSets> {
+  const email = normalizeEmail(staffEmail);
+  const staffedSpaceIds = new Set<string>();
+  const supervisedSpaceIds = new Set<string>();
+  const supervisorSinceBySpaceId = new Map<string, string>();
+  if (!email) {
+    return { staffedSpaceIds, supervisedSpaceIds, supervisorSinceBySpaceId };
+  }
+  const all = await readAll();
+  for (const row of all) {
+    if (row.staffEmail !== email || row.status !== "active") {
+      continue;
+    }
+    staffedSpaceIds.add(row.spaceId);
+    if (normalizeStoreStaffRole(row.role) === "supervisor") {
+      supervisedSpaceIds.add(row.spaceId);
+      supervisorSinceBySpaceId.set(
+        row.spaceId,
+        row.promotedToSupervisorAt || row.acceptedAt || row.createdAt,
+      );
+    }
+  }
+  return { staffedSpaceIds, supervisedSpaceIds, supervisorSinceBySpaceId };
+}
+
 /** Space IDs where `staffEmail` is an active supervisor (책임자). */
 export async function listActiveSupervisorSpaceIds(
   staffEmail: string,
 ): Promise<string[]> {
-  const map = await listActiveSupervisorSinceBySpaceId(staffEmail);
-  return [...map.keys()];
+  const { supervisedSpaceIds } = await getViewerStaffSpaceSets(staffEmail);
+  return [...supervisedSpaceIds];
 }
 
 /**
@@ -150,25 +187,8 @@ export async function listActiveSupervisorSpaceIds(
 export async function listActiveSupervisorSinceBySpaceId(
   staffEmail: string,
 ): Promise<Map<string, string>> {
-  const email = normalizeEmail(staffEmail);
-  const out = new Map<string, string>();
-  if (!email) {
-    return out;
-  }
-  const all = await readAll();
-  for (const row of all) {
-    if (
-      row.staffEmail === email &&
-      row.status === "active" &&
-      normalizeStoreStaffRole(row.role) === "supervisor"
-    ) {
-      out.set(
-        row.spaceId,
-        row.promotedToSupervisorAt || row.acceptedAt || row.createdAt,
-      );
-    }
-  }
-  return out;
+  const { supervisorSinceBySpaceId } = await getViewerStaffSpaceSets(staffEmail);
+  return supervisorSinceBySpaceId;
 }
 
 /** Normalized emails of active supervisors (책임자) for `spaceId`. */
@@ -577,32 +597,32 @@ export type StoreStaffListItem = StoreStaffMembership & {
 export async function enrichOwnerStaffList(
   rows: StoreStaffMembership[],
 ): Promise<StoreStaffListItem[]> {
-  const out: StoreStaffListItem[] = [];
-  for (const row of rows) {
-    const profile = await getUserProfile(row.staffEmail);
-    out.push({
-      ...row,
-      nickname: profile.nickname || row.staffEmail,
-      avatarUrl: profile.hasAvatar
-        ? avatarPublicPath(row.staffEmail, profile.avatarVersion)
-        : "",
-    });
-  }
-  return out;
+  return Promise.all(
+    rows.map(async (row) => {
+      const profile = await getUserProfile(row.staffEmail);
+      return {
+        ...row,
+        nickname: profile.nickname || row.staffEmail,
+        avatarUrl: profile.hasAvatar
+          ? avatarPublicPath(row.staffEmail, profile.avatarVersion)
+          : "",
+      };
+    }),
+  );
 }
 
 export async function enrichStaffDeskList(
   rows: StoreStaffMembership[],
 ): Promise<StoreStaffListItem[]> {
-  const out: StoreStaffListItem[] = [];
-  for (const row of rows) {
-    const ownerProfile = await getUserProfile(row.ownerEmail);
-    out.push({
-      ...row,
-      nickname: "",
-      avatarUrl: "",
-      ownerNickname: ownerProfile.nickname || row.ownerEmail,
-    });
-  }
-  return out;
+  return Promise.all(
+    rows.map(async (row) => {
+      const ownerProfile = await getUserProfile(row.ownerEmail);
+      return {
+        ...row,
+        nickname: "",
+        avatarUrl: "",
+        ownerNickname: ownerProfile.nickname || row.ownerEmail,
+      };
+    }),
+  );
 }

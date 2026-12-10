@@ -2254,16 +2254,15 @@ export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[
     space,
     regularMembers: normalizeRegularMembers(space),
   }));
-  const [supervisedSpaceIds, staffedSpaceIds] = normalizedViewerEmail
+  const { supervisedSpaceIds, staffedSpaceIds } = normalizedViewerEmail
     ? await (async () => {
-        const storeStaff = await import("@/lib/store-staff");
-        const [sup, stf] = await Promise.all([
-          storeStaff.listActiveSupervisorSpaceIds(normalizedViewerEmail),
-          storeStaff.listActiveStoreStaffSpaceIds(normalizedViewerEmail),
-        ]);
-        return [new Set(sup), new Set(stf)] as const;
+        const { getViewerStaffSpaceSets } = await import("@/lib/store-staff");
+        return getViewerStaffSpaceSets(normalizedViewerEmail);
       })()
-    : [new Set<string>(), new Set<string>()];
+    : {
+        supervisedSpaceIds: new Set<string>(),
+        staffedSpaceIds: new Set<string>(),
+      };
   const affinityScores = viewerId
     ? computeViewerSpaceAffinityScores(
         activeMembers.map(({ space, regularMembers }) => ({
@@ -2322,12 +2321,13 @@ export async function getPublicSpaceById(
     loadProfileAvatarUrlMap(avatarEmails),
     normalizedViewer
       ? (async () => {
-          const storeStaff = await import("@/lib/store-staff");
-          const [supervises, staffs] = await Promise.all([
-            storeStaff.isActiveSupervisorForSpace(space.id, normalizedViewer),
-            storeStaff.isActiveStaffForSpace(space.id, normalizedViewer),
-          ]);
-          return { supervises, staffs };
+          const { getViewerStaffSpaceSets } = await import("@/lib/store-staff");
+          const { supervisedSpaceIds, staffedSpaceIds } =
+            await getViewerStaffSpaceSets(normalizedViewer);
+          return {
+            supervises: supervisedSpaceIds.has(space.id),
+            staffs: staffedSpaceIds.has(space.id),
+          };
         })()
       : Promise.resolve({ supervises: false, staffs: false }),
   ]);
