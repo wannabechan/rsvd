@@ -283,6 +283,51 @@ export async function cancelPendingStoreStaff(input: {
   return { ok: true };
 }
 
+/**
+ * Owner releases an active store-staff membership.
+ * Restores the user's previousGrade (default user3) when no other active
+ * store-staff memberships remain for that email.
+ */
+export async function releaseActiveStoreStaff(input: {
+  membershipId: string;
+  ownerEmail: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const owner = normalizeEmail(input.ownerEmail);
+  const all = await readAll();
+  const index = all.findIndex((row) => row.id === input.membershipId.trim());
+  if (index < 0) {
+    return { ok: false, error: "스태프 정보를 찾을 수 없습니다." };
+  }
+  const row = all[index]!;
+  if (row.ownerEmail !== owner) {
+    return { ok: false, error: "권한이 없습니다." };
+  }
+  if (row.status !== "active") {
+    return { ok: false, error: "등록 완료된 스태프만 해제할 수 있습니다." };
+  }
+  all.splice(index, 1);
+  await writeAll(all);
+
+  const staffEmail = normalizeEmail(row.staffEmail);
+  const hasOtherActive = all.some(
+    (item) =>
+      normalizeEmail(item.staffEmail) === staffEmail &&
+      item.status === "active",
+  );
+  if (!hasOtherActive) {
+    const users = await listCatalogUsers();
+    const catalogUser = users.find(
+      (user) => normalizeEmail(user.email) === staffEmail,
+    );
+    const currentGrade = normalizePlatformUserGrade(catalogUser?.grade);
+    if (currentGrade === "staff") {
+      const restoreGrade = row.previousGrade ?? "user3";
+      await setCatalogUserGradeAbsolute(staffEmail, restoreGrade);
+    }
+  }
+  return { ok: true };
+}
+
 export async function rejectPendingStoreStaff(input: {
   membershipId: string;
   staffEmail: string;

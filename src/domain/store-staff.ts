@@ -64,6 +64,11 @@ export function storeStaffAcceptConfirmMessage(spaceName: string): string {
   return `${name} 스태프로 등록하시겠습니까?`;
 }
 
+export function storeStaffReleaseConfirmMessage(nicknameOrEmail: string): string {
+  const name = nicknameOrEmail.trim() || "해당 사용자";
+  return `${name} 스태프 역할 해제?`;
+}
+
 export function storeStaffCancelConfirmMessage(nicknameOrEmail: string): string {
   const who = nicknameOrEmail.trim() || "이 사용자";
   return `${who} 초대를 취소하시겠습니까?`;

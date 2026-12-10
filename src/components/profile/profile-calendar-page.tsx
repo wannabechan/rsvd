@@ -9,6 +9,7 @@ import {
   OwnerDayReservationsModal,
   type DayReservationRow,
 } from "@/components/profile/owner-day-reservations-modal";
+import { GuestMemoModal } from "@/components/reservation-chat/guest-memo-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
@@ -59,6 +60,11 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     [],
   );
   const [dayModalDateKey, setDayModalDateKey] = useState<string | null>(null);
+  const [memoTarget, setMemoTarget] = useState<{
+    spaceId: string;
+    guestEmail: string;
+    guestNickname: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [upcomingCards, setUpcomingCards] = useState<
     UpcomingReservationSpaceCard[]
@@ -231,6 +237,22 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       )
     : [];
 
+  function openOwnerGuestMemo(row: DayReservationRow) {
+    const reservation = dayModalReservations.find(
+      (item) =>
+        `${item.spaceId}:${item.guestEmail}:${item.time}` === row.key,
+    );
+    if (!reservation || !reservation.guestEmail) {
+      return;
+    }
+    setDayModalDateKey(null);
+    setMemoTarget({
+      spaceId: reservation.spaceId,
+      guestEmail: reservation.guestEmail,
+      guestNickname: reservation.guestNickname,
+    });
+  }
+
   function openOwnerMessenger(row: DayReservationRow) {
     const reservation = dayModalReservations.find(
       (item) =>
@@ -377,6 +399,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           dateKey={dayModalDateKey}
           rows={dayModalRows}
           onOpenMessenger={openOwnerMessenger}
+          onSelectNickname={openOwnerGuestMemo}
           onClose={() => setDayModalDateKey(null)}
           showMessenger={storeDayShowMessenger}
         />
@@ -387,6 +410,16 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           rows={guestDayRows}
           onOpenMessenger={openGuestMessenger}
           onClose={() => setGuestDayModalDateKey(null)}
+        />
+      ) : null}
+      {memoTarget ? (
+        <GuestMemoModal
+          open={Boolean(memoTarget)}
+          spaceId={memoTarget.spaceId}
+          guestEmail={memoTarget.guestEmail}
+          guestNickname={memoTarget.guestNickname}
+          currentUserEmail={user?.email ?? ""}
+          onClose={() => setMemoTarget(null)}
         />
       ) : null}
     </div>

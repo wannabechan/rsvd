@@ -30,6 +30,10 @@ import {
 } from "@/domain/profile-header-modes";
 import { brandLogos } from "@/lib/brand-assets";
 import {
+  getOwnerSelectedSpaceId,
+  setOwnerSelectedSpaceId,
+} from "@/lib/owner-selected-space";
+import {
   ownerComanagerForSpace,
   ownerEditForSpace,
   ownerExceptionsForSpace,
@@ -194,6 +198,7 @@ function OwnerHomeActions({
               href={href}
               aria-label={label}
               onClick={() => {
+                setOwnerSelectedSpaceId(spaceId);
                 beginChromeBodyNav(href);
               }}
               className={`${OWNER_HOME_ACTION_CLASS}${attention}`}
@@ -207,6 +212,7 @@ function OwnerHomeActions({
             href={ownerComanagerForSpace(spaceId)}
             aria-label={OWNER_HOME_COMANAGER_LABEL}
             onClick={() => {
+              setOwnerSelectedSpaceId(spaceId);
               beginChromeBodyNav(ownerComanagerForSpace(spaceId));
             }}
             className={OWNER_HOME_ACTION_CLASS}
@@ -333,8 +339,14 @@ export function OwnerHome() {
         }
         const nextViews = data.spaces.map(viewFromSpace);
         setViews(nextViews);
+        const preferredId = getOwnerSelectedSpaceId();
+        const preferredIndex = preferredId
+          ? nextViews.findIndex((row) => row.id === preferredId)
+          : -1;
         setSelectedIndex((current) =>
-          Math.min(current, Math.max(nextViews.length - 1, 0)),
+          preferredIndex >= 0
+            ? preferredIndex
+            : Math.min(current, Math.max(nextViews.length - 1, 0)),
         );
         setLoading(false);
       } catch {
@@ -396,13 +408,29 @@ export function OwnerHome() {
           />
         }
         activeIndex={selectedIndex}
-        onActiveIndexChange={setSelectedIndex}
-        onPrevSlide={() =>
-          setSelectedIndex((current) => Math.max(current - 1, 0))
-        }
-        onNextSlide={() =>
-          setSelectedIndex((current) => Math.min(current + 1, views.length - 1))
-        }
+        onActiveIndexChange={(nextIndex) => {
+          setSelectedIndex(nextIndex);
+          const nextView = views[nextIndex];
+          if (nextView) {
+            setOwnerSelectedSpaceId(nextView.id);
+          }
+        }}
+        onPrevSlide={() => {
+          const nextIndex = Math.max(selectedIndex - 1, 0);
+          setSelectedIndex(nextIndex);
+          const nextView = views[nextIndex];
+          if (nextView) {
+            setOwnerSelectedSpaceId(nextView.id);
+          }
+        }}
+        onNextSlide={() => {
+          const nextIndex = Math.min(selectedIndex + 1, views.length - 1);
+          setSelectedIndex(nextIndex);
+          const nextView = views[nextIndex];
+          if (nextView) {
+            setOwnerSelectedSpaceId(nextView.id);
+          }
+        }}
         showPrevSlide={views.length > 1 && selectedIndex > 0}
         showNextSlide={views.length > 1 && selectedIndex < views.length - 1}
       />

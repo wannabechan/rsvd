@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { GuestMemoModal } from "@/components/reservation-chat/guest-memo-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
 import { reservationChatInProgressLabel } from "@/domain/reservation-chat";
@@ -23,7 +24,13 @@ export function HeaderLogo() {
   const { isLoggedIn, user } = useAuth();
   const { activeChat } = useReservationChat();
   const [showSymbol, setShowSymbol] = useState(false);
+  const [memoModalOpen, setMemoModalOpen] = useState(false);
   const isChatActive = Boolean(activeChat);
+  const canOpenGuestMemo = Boolean(
+    activeChat &&
+      activeChat.guestEmail &&
+      (activeChat.asOwner || user?.role === "admin"),
+  );
   // Active chat pins the symbol; idle dissolve only when logged out.
   // Space detail matches the list: main logo, no guide copy.
   const pinSymbol = isChatActive;
@@ -64,12 +71,19 @@ export function HeaderLogo() {
       } as const);
 
   const visuals: ReactNode = activeChat ? (
-    <span className="pointer-events-none absolute inset-y-0 left-0 flex max-w-[min(18rem,calc(100vw-7.5rem))] items-center text-sm font-normal leading-none text-rsvd-text-muted">
+    <span
+      className={`absolute inset-y-0 left-0 flex max-w-[min(18rem,calc(100vw-7.5rem))] items-center text-sm font-normal leading-none text-rsvd-text-muted ${
+        canOpenGuestMemo ? "pointer-events-auto" : "pointer-events-none"
+      }`}
+    >
       <ReservationChatRoomTitle
         applicantNickname={applicantNickname}
         spaceName={activeChat.spaceName}
         className="text-rsvd-text-muted"
         iconClassName="h-3.5 w-3.5"
+        onApplicantClick={
+          canOpenGuestMemo ? () => setMemoModalOpen(true) : undefined
+        }
       />
     </span>
   ) : (
@@ -120,19 +134,35 @@ export function HeaderLogo() {
   );
 
   return (
-    <Link
-      href={routes.spaceList}
-      className="relative inline-flex shrink-0 items-center"
-      style={slotStyle}
-      aria-label={
-        isChatActive
-          ? statusLabel
-          : displaySymbol
-            ? "예약챗 시작하기"
-            : "rsvd 홈"
-      }
-    >
-      {visuals}
-    </Link>
+    <>
+      {isChatActive ? (
+        <div
+          className="relative inline-flex shrink-0 items-center"
+          style={slotStyle}
+          aria-label={statusLabel}
+        >
+          {visuals}
+        </div>
+      ) : (
+        <Link
+          href={routes.spaceList}
+          className="relative inline-flex shrink-0 items-center"
+          style={slotStyle}
+          aria-label={displaySymbol ? "예약챗 시작하기" : "rsvd 홈"}
+        >
+          {visuals}
+        </Link>
+      )}
+      {canOpenGuestMemo && activeChat?.guestEmail ? (
+        <GuestMemoModal
+          open={memoModalOpen}
+          spaceId={activeChat.spaceId}
+          guestEmail={activeChat.guestEmail}
+          guestNickname={applicantNickname}
+          currentUserEmail={user?.email ?? ""}
+          onClose={() => setMemoModalOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

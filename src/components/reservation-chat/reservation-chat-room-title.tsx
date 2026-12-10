@@ -6,6 +6,8 @@ type ReservationChatRoomTitleProps = {
   className?: string;
   /** Icon size; default matches compact list/header room titles. */
   iconClassName?: string;
+  /** When set, clicking the applicant nickname triggers this handler (e.g. guest memo modal). */
+  onApplicantClick?: () => void;
 };
 
 function RoomTitleSymbol({
@@ -42,6 +44,7 @@ export function ReservationChatRoomTitle({
   spaceName,
   className = "",
   iconClassName = "h-3.5 w-3.5",
+  onApplicantClick,
 }: ReservationChatRoomTitleProps) {
   const name = applicantNickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
@@ -51,7 +54,22 @@ export function ReservationChatRoomTitle({
       className={`inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}
     >
       <RoomTitleSymbol src={brandLogos.symbolSetting} className={iconClassName} />
-      <span className="min-w-0 truncate">{name}</span>
+      {onApplicantClick ? (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onApplicantClick();
+          }}
+          className="min-w-0 truncate underline decoration-rsvd-border underline-offset-2 transition hover:text-rsvd-text"
+          aria-label={`${name} 님 메모 열기`}
+        >
+          {name}
+        </button>
+      ) : (
+        <span className="min-w-0 truncate">{name}</span>
+      )}
       <span className="shrink-0" aria-hidden="true">
         →
       </span>

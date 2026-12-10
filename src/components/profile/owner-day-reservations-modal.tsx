@@ -18,6 +18,7 @@ type OwnerDayReservationsModalProps = {
   dateKey: string;
   rows: DayReservationRow[];
   onOpenMessenger: (row: DayReservationRow) => void;
+  onSelectNickname?: (row: DayReservationRow) => void;
   onClose: () => void;
   /** Staff store view: hide messenger; party size stays at the trailing edge. */
   showMessenger?: boolean;
@@ -31,6 +32,7 @@ export function OwnerDayReservationsModal({
   dateKey,
   rows,
   onOpenMessenger,
+  onSelectNickname,
   onClose,
   showMessenger = true,
 }: OwnerDayReservationsModalProps) {
@@ -59,9 +61,20 @@ export function OwnerDayReservationsModal({
                 {row.time}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-rsvd-text">
-                  {row.nickname ?? row.spaceName}
-                </span>
+                {row.nickname && onSelectNickname ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectNickname(row)}
+                    className="block max-w-full truncate text-left text-sm text-rsvd-text underline decoration-rsvd-border underline-offset-2 transition hover:text-rsvd-brand"
+                    aria-label={`${row.nickname} 님 메모 열기`}
+                  >
+                    {row.nickname}
+                  </button>
+                ) : (
+                  <span className="block truncate text-sm text-rsvd-text">
+                    {row.nickname ?? row.spaceName}
+                  </span>
+                )}
                 {row.nickname ? (
                   <span className="block truncate text-xs text-rsvd-text-muted">
                     {row.spaceName}

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { AuthProvider } from "@/components/auth/auth-context";
 import { PwaRegister } from "@/components/pwa/pwa-register";
+import { clearOwnerSelectedSpaceId } from "@/lib/owner-selected-space";
 import { clearProfitSelectedSpaceId } from "@/lib/profit-selected-space";
 import { LoginBootProvider } from "@/components/auth/login-boot-context";
 import {
@@ -53,6 +54,9 @@ function ShellByPath({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!pathname.startsWith(routes.profileProfit)) {
       clearProfitSelectedSpaceId();
+    }
+    if (pathname !== routes.owner && !pathname.startsWith(`${routes.owner}/`)) {
+      clearOwnerSelectedSpaceId();
     }
   }, [pathname]);
   // Desktop layout is admin-only. Owner + member surfaces stay mobile-width

@@ -15,6 +15,7 @@ import {
   STORE_STAFF_STATUS_ACTIVE_LABEL,
   STORE_STAFF_STATUS_PENDING_LABEL,
   storeStaffCancelConfirmMessage,
+  storeStaffReleaseConfirmMessage,
 } from "@/domain/store-staff";
 import type { StoreStaffListItem } from "@/lib/store-staff";
 
@@ -39,6 +40,10 @@ export function OwnerComanagerPanel() {
     null,
   );
   const [cancelling, setCancelling] = useState(false);
+  const [releaseTarget, setReleaseTarget] = useState<StoreStaffListItem | null>(
+    null,
+  );
+  const [releasing, setReleasing] = useState(false);
 
   useEffect(() => {
     if (!spaceId) {
@@ -146,6 +151,35 @@ export function OwnerComanagerPanel() {
     } catch {
       setError("네트워크 오류가 발생했습니다.");
       setInviting(false);
+    }
+  }
+
+  async function handleRelease() {
+    if (!releaseTarget || releasing) {
+      return;
+    }
+    setReleasing(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/owner/staff/release", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ membershipId: releaseTarget.id }),
+      });
+      const data = (await response.json()) as { ok: boolean; error?: string };
+      if (!response.ok || !data.ok) {
+        setError(data.error ?? "스태프 역할 해제에 실패했습니다.");
+      } else {
+        setStaff((current) =>
+          current.filter((row) => row.id !== releaseTarget.id),
+        );
+        setReleaseTarget(null);
+      }
+    } catch {
+      setError("네트워크 오류가 발생했습니다.");
+    } finally {
+      setReleasing(false);
     }
   }
 
@@ -298,17 +332,63 @@ export function OwnerComanagerPanel() {
                     {STORE_STAFF_STATUS_PENDING_LABEL}
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled
-                    className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
-                  >
-                    {STORE_STAFF_STATUS_ACTIVE_LABEL}
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
+                    >
+                      {STORE_STAFF_STATUS_ACTIVE_LABEL}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReleaseTarget(row)}
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
+                    >
+                      삭제
+                    </button>
+                  </div>
                 )}
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {releaseTarget ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+            <p className="text-center text-sm text-rsvd-text">
+              {storeStaffReleaseConfirmMessage(
+                releaseTarget.nickname || releaseTarget.staffEmail,
+              )}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={releasing}
+                onClick={() => setReleaseTarget(null)}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={releasing}
+                aria-busy={releasing}
+                onClick={() => {
+                  void handleRelease();
+                }}
+                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-danger text-sm font-medium text-rsvd-on-brand"
+              >
+                해제
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 
