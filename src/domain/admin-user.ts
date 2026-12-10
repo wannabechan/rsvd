@@ -98,14 +98,18 @@ export function isStoreStaffGrade(
 }
 
 /**
- * Store-side operator grades: owner (매장 계정) or staff (공동 관리).
+ * Store-side operator grades: owner (매장 계정), supervisor (책임자), or staff (공동 관리).
  * Distinct from platform `admin`.
  */
 export function isStoreOperatorGrade(
   grade: string | null | undefined,
 ): boolean {
   const normalized = normalizePlatformUserGrade(grade);
-  return normalized === "owner" || normalized === "staff";
+  return (
+    normalized === "owner" ||
+    normalized === "supervisor" ||
+    normalized === "staff"
+  );
 }
 
 export function formatJoinedAt(joinedAt: string): string {

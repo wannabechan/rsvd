@@ -233,13 +233,21 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   });
   const guestDayRows: DayReservationRow[] = guestDayModalDateKey
     ? listGuestDayReservations(guestUpcoming, guestDayModalDateKey).map(
-        (row) => ({
-          key: `${row.spaceId}:${row.time}`,
-          time: row.time,
-          spaceName: row.spaceName,
-          nickname: null,
-          partySize: row.partySize,
-        }),
+        (row) => {
+          const space = spacesById.get(row.spaceId);
+          return {
+            key: `${row.spaceId}:${row.time}`,
+            time: row.time,
+            spaceName: row.spaceName,
+            nickname: null,
+            partySize: row.partySize,
+            showMessenger: Boolean(
+              !space?.viewerOwnsSpace &&
+                !space?.viewerStaffsSpace &&
+                !space?.viewerSupervisesSpace,
+            ),
+          };
+        },
       )
     : [];
 

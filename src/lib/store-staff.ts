@@ -88,7 +88,7 @@ export async function listActiveStoreStaffSpaceIds(
     .map((row) => row.spaceId);
 }
 
-/** Drop all memberships for spaces (owner demotion / purge). */
+/** Drop all memberships for spaces (owner demotion / purge) and resync affected staff grades. */
 export async function deleteStoreStaffForSpaceIds(
   spaceIds: readonly string[],
 ): Promise<number> {
@@ -99,10 +99,26 @@ export async function deleteStoreStaffForSpaceIds(
     return 0;
   }
   const all = await readAll();
-  const next = all.filter((row) => !ids.has(row.spaceId));
+  const removedActiveByEmail = new Map<string, PlatformUserGrade | undefined>();
+  const next: StoreStaffMembership[] = [];
+  for (const row of all) {
+    if (ids.has(row.spaceId)) {
+      if (row.status === "active") {
+        const email = normalizeEmail(row.staffEmail);
+        if (email && !removedActiveByEmail.has(email)) {
+          removedActiveByEmail.set(email, row.previousGrade);
+        }
+      }
+      continue;
+    }
+    next.push(row);
+  }
   const removed = all.length - next.length;
   if (removed > 0) {
     await writeAll(next);
+    for (const [staffEmail, fallbackPreviousGrade] of removedActiveByEmail) {
+      await syncStaffPlatformGrade(staffEmail, next, fallbackPreviousGrade);
+    }
   }
   return removed;
 }
@@ -534,11 +550,18 @@ export async function acceptStoreStaff(input: {
     await setCatalogUserGradeAbsolute(staff, nextGrade);
   }
 
+  const existingPreviousGrade = all.find(
+    (item) =>
+      normalizeEmail(item.staffEmail) === staff &&
+      item.status === "active" &&
+      item.previousGrade,
+  )?.previousGrade;
+
   const next: StoreStaffMembership = {
     ...row,
     status: "active" satisfies StoreStaffStatus,
     acceptedAt: new Date().toISOString(),
-    previousGrade: previousGrade ?? row.previousGrade,
+    previousGrade: previousGrade ?? row.previousGrade ?? existingPreviousGrade,
   };
   all[index] = next;
   await writeAll(all);
