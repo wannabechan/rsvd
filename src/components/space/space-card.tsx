@@ -43,6 +43,8 @@ type SpaceCardProps = {
   showReservedMark?: boolean;
   /** Header back target after opening messenger from this card. */
   chatReturnPath?: string;
+  /** Above-the-fold card: load thumbnail eagerly with high fetch priority. */
+  priority?: boolean;
 };
 
 export function SpaceCard({
@@ -53,6 +55,7 @@ export function SpaceCard({
   slotLabelBlink = false,
   showReservedMark = false,
   chatReturnPath,
+  priority = false,
 }: SpaceCardProps) {
   const router = useRouter();
   const { user, isLoggedIn, isReady } = useAuth();
@@ -96,7 +99,8 @@ export function SpaceCard({
     <img
       src={thumbnail}
       alt={space.name}
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       decoding="async"
       className="aspect-[3/4] w-full object-cover"
     />

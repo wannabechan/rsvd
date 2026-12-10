@@ -2,13 +2,12 @@
 
 import { useEffect } from "react";
 import { useAuth } from "@/components/auth/auth-context";
+import { subscribeChatNoticePoller } from "@/lib/chat-notice-poller";
 import {
   isWebPushSupportedInBrowser,
   syncDevicePushSubscriptionToServer,
   syncPwaAppBadge,
 } from "@/lib/web-push-client";
-
-const BADGE_POLL_MS = 20_000;
 
 /**
  * Registers the PWA service worker, keeps the OS app badge synced with unread
@@ -45,49 +44,14 @@ export function PwaRegister() {
     }
 
     let cancelled = false;
-
-    async function refreshBadge() {
-      try {
-        const res = await fetch("/api/reservation-chat/notices", {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        if (!res.ok || cancelled) {
-          return;
+    const unsubscribe = subscribeChatNoticePoller(
+      { fast: false },
+      ({ unreadChatCount }) => {
+        if (!cancelled) {
+          syncPwaAppBadge(unreadChatCount);
         }
-        const data = (await res.json()) as {
-          ok?: boolean;
-          unreadChatCount?: number;
-        };
-        if (cancelled || !data.ok) {
-          return;
-        }
-        syncPwaAppBadge(
-          typeof data.unreadChatCount === "number" ? data.unreadChatCount : 0,
-        );
-      } catch {
-        // Ignore transient network errors.
-      }
-    }
-
-    void refreshBadge();
-    const timer = window.setInterval(() => {
-      if (document.hidden) {
-        return;
-      }
-      void refreshBadge();
-    }, BADGE_POLL_MS);
-
-    function onFocus() {
-      void refreshBadge();
-    }
-    function onVisible() {
-      if (!document.hidden) {
-        void refreshBadge();
-      }
-    }
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
+      },
+    );
 
     // If user already granted notification permission on this device, keep subscription synced.
     if (isWebPushSupportedInBrowser() && Notification.permission === "granted") {
@@ -112,9 +76,7 @@ export function PwaRegister() {
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
+      unsubscribe();
     };
   }, [isReady, isLoggedIn, user]);
 

@@ -98,9 +98,11 @@ export function ReservationChatDashboard() {
         return "";
       })();
 
-      const guestThreadsTask = fetchGuestReservationRequestThreads();
+      const guestThreadsTask = fetchGuestReservationRequestThreads({
+        view: "summary",
+      });
       const ownerThreadsTask = user.ownerVerified
-        ? fetchOwnerReservationRequestThreads()
+        ? fetchOwnerReservationRequestThreads({ view: "summary" })
         : Promise.resolve(null);
 
       const [ownedSpaceIds, guestResult, ownerResult] = await Promise.all([

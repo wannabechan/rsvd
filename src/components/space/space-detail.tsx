@@ -118,7 +118,10 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     let cancelled = false;
 
     async function loadUpcomingForSpace() {
-      const result = await fetchGuestReservationRequestThreads();
+      const result = await fetchGuestReservationRequestThreads({
+        view: "summary",
+        spaceId: patchedSpace.id,
+      });
       if (cancelled) {
         return;
       }

@@ -16,7 +16,7 @@ import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { ProfileHeaderModes } from "@/components/layout/profile-header-modes";
 import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
-import { fetchReservationChatHeaderNotice } from "@/data/reservation-request-client";
+import { subscribeChatNoticePoller } from "@/lib/chat-notice-poller";
 import {
   labelForHeaderChatNotice,
   type HeaderChatNotice,
@@ -32,8 +32,6 @@ import {
   ownerSubBackPath,
   routes,
 } from "@/lib/routes";
-
-const CHAT_NOTICE_POLL_MS = 5_000;
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";
@@ -96,43 +94,18 @@ export function SiteHeader() {
     }
 
     let cancelled = false;
-
-    async function refreshChatNotice() {
-      const result = await fetchReservationChatHeaderNotice();
-      if (cancelled) {
-        return;
-      }
-      if (!result.ok || !result.notice) {
-        setChatNotice(null);
-        return;
-      }
-      setChatNotice(result.notice);
-    }
-
-    void refreshChatNotice();
-    const timer = window.setInterval(() => {
-      if (document.hidden) {
-        return;
-      }
-      void refreshChatNotice();
-    }, CHAT_NOTICE_POLL_MS);
-
-    function onFocus() {
-      void refreshChatNotice();
-    }
-    function onVisible() {
-      if (!document.hidden) {
-        void refreshChatNotice();
-      }
-    }
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
+    const unsubscribe = subscribeChatNoticePoller(
+      { fast: true },
+      ({ notice }) => {
+        if (!cancelled) {
+          setChatNotice(notice);
+        }
+      },
+    );
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
+      unsubscribe();
     };
   }, [isLoggedIn, user, onProfileChrome, activeChat]);
 

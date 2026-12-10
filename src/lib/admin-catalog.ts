@@ -678,9 +678,11 @@ async function enrichRegularMembersForPublic(
 /** Same liker avatar enrichment used for public stacks (owner home parity). */
 async function enrichAdminSpaceLikerImages(
   space: AdminSpace,
+  avatarByEmail?: Map<string, string>,
 ): Promise<AdminSpace> {
   const members = await enrichRegularMembersForPublic(
     normalizeRegularMembers(space),
+    avatarByEmail,
   );
   return syncAdminSpaceStats({
     ...space,
@@ -891,12 +893,20 @@ export async function listCatalogSpacesByAdminEmail(
     const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
     return bMs - aMs;
   });
-  const enriched: AdminSpace[] = [];
-  for (const space of matches) {
-    const persisted = await ensureApplicantLikerPersisted(space);
-    enriched.push(await enrichAdminSpaceLikerImages(persisted));
-  }
-  return enriched;
+  const persistedSpaces = await Promise.all(
+    matches.map((space) => ensureApplicantLikerPersisted(space)),
+  );
+  const allMemberEmails = persistedSpaces.flatMap((space) =>
+    normalizeRegularMembers(space)
+      .map((member) => emailFromUserId(member.userId))
+      .filter((memberEmail): memberEmail is string => Boolean(memberEmail)),
+  );
+  const avatarByEmail = await loadProfileAvatarUrlMap(allMemberEmails);
+  return Promise.all(
+    persistedSpaces.map((space) =>
+      enrichAdminSpaceLikerImages(space, avatarByEmail),
+    ),
+  );
 }
 
 /**

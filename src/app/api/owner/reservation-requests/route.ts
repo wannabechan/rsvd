@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { summarizeReservationRequestRecord } from "@/domain/reservation-request";
 import {
   isReservationRequestStoreConfigured,
   listOwnerReservationRequests,
@@ -22,7 +23,11 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     if (searchParams.get("scope") === "all") {
-      const requests = await listOwnerReservationRequests(auth.email);
+      const raw = await listOwnerReservationRequests(auth.email);
+      const requests =
+        searchParams.get("view") === "summary"
+          ? raw.map(summarizeReservationRequestRecord)
+          : raw;
       return NextResponse.json({ ok: true, requests });
     }
 

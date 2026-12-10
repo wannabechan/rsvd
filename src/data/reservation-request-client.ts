@@ -58,7 +58,7 @@ export async function saveGuestReservationChatDraft(input: {
 }
 
 export async function fetchReservationChatHeaderNotice(): Promise<
-  ApiResult<{ notice: HeaderChatNotice | null }>
+  ApiResult<{ notice: HeaderChatNotice | null; unreadChatCount?: number }>
 > {
   try {
     const response = await fetch("/api/reservation-chat/notices", {
@@ -67,20 +67,28 @@ export async function fetchReservationChatHeaderNotice(): Promise<
     });
     return (await response.json()) as ApiResult<{
       notice: HeaderChatNotice | null;
+      unreadChatCount?: number;
     }>;
   } catch {
     return { ok: false, error: "알림을 불러오지 못했습니다." };
   }
 }
 
-export async function fetchOwnerReservationRequestThreads(): Promise<
-  ApiResult<{ requests: ReservationRequestRecord[] }>
-> {
+export async function fetchOwnerReservationRequestThreads(options?: {
+  view?: "summary";
+}): Promise<ApiResult<{ requests: ReservationRequestRecord[] }>> {
   try {
-    const response = await fetch("/api/owner/reservation-requests?scope=all", {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
+    const params = new URLSearchParams({ scope: "all" });
+    if (options?.view) {
+      params.set("view", options.view);
+    }
+    const response = await fetch(
+      `/api/owner/reservation-requests?${params.toString()}`,
+      {
+        credentials: "same-origin",
+        cache: "no-store",
+      },
+    );
     return (await response.json()) as ApiResult<{
       requests: ReservationRequestRecord[];
     }>;
@@ -90,11 +98,14 @@ export async function fetchOwnerReservationRequestThreads(): Promise<
 }
 
 /** Active staff: store-side threads for accepted comanager spaces. */
-export async function fetchStaffReservationRequestThreads(): Promise<
-  ApiResult<{ requests: ReservationRequestRecord[] }>
-> {
+export async function fetchStaffReservationRequestThreads(options?: {
+  view?: "summary";
+}): Promise<ApiResult<{ requests: ReservationRequestRecord[] }>> {
   try {
-    const response = await fetch("/api/staff/reservation-requests", {
+    const query = options?.view
+      ? `?view=${encodeURIComponent(options.view)}`
+      : "";
+    const response = await fetch(`/api/staff/reservation-requests${query}`, {
       credentials: "same-origin",
       cache: "no-store",
     });
@@ -125,14 +136,26 @@ export async function fetchSpaceReservationOccupancy(
   }
 }
 
-export async function fetchGuestReservationRequestThreads(): Promise<
-  ApiResult<{ requests: ReservationRequestRecord[] }>
-> {
+export async function fetchGuestReservationRequestThreads(options?: {
+  view?: "summary";
+  spaceId?: string;
+}): Promise<ApiResult<{ requests: ReservationRequestRecord[] }>> {
   try {
-    const response = await fetch("/api/reservation-requests", {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
+    const params = new URLSearchParams();
+    if (options?.view) {
+      params.set("view", options.view);
+    }
+    if (options?.spaceId) {
+      params.set("spaceId", options.spaceId);
+    }
+    const query = params.toString();
+    const response = await fetch(
+      query ? `/api/reservation-requests?${query}` : "/api/reservation-requests",
+      {
+        credentials: "same-origin",
+        cache: "no-store",
+      },
+    );
     return (await response.json()) as ApiResult<{
       requests: ReservationRequestRecord[];
     }>;

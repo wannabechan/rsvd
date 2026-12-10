@@ -4,8 +4,13 @@
  */
 
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
-import { reservationSlotStartsAt } from "@/domain/reservation-chat";
+import {
+  isReservationCancelOrRejectDoneMessageId,
+  isReservationCycleStartMessage,
+  reservationSlotStartsAt,
+} from "@/domain/reservation-chat";
 import { listOwnerStoreReservationHolds } from "@/domain/profile-calendar";
+import { parseVisitReviewReplyId } from "@/domain/visit-review";
 
 /** Owner decision on a submitted reservation request. */
 export type ReservationOwnerDecision = "approved" | "rejected";
@@ -122,4 +127,79 @@ export function listUnreadOwnerNotices(
     .filter((record) => !record.ownerSeenAt)
     .sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt))
     .map(toOwnerReservationRequestNotice);
+}
+
+/**
+ * Strips free-text chat history from `thread.messages` for list/summary views
+ * (home, space detail, calendar, bookmark, chat dashboard) while keeping:
+ * - reservation lifecycle events (confirmed/submitted/cycle/cancel/visit-review)
+ * - the last message overall (for preview & lastMessageAt)
+ * - the latest guest & restaurant messages (for unread peer checks)
+ */
+export function summarizeReservationRequestRecord(
+  record: ReservationRequestRecord,
+): ReservationRequestRecord {
+  const messages = record.thread.messages ?? [];
+  if (messages.length <= 2) {
+    return record;
+  }
+
+  let lastGuestIndex = -1;
+  let lastRestaurantIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const role = messages[i]?.role;
+    if (lastGuestIndex < 0 && role === "guest") {
+      lastGuestIndex = i;
+    } else if (lastRestaurantIndex < 0 && role === "restaurant") {
+      lastRestaurantIndex = i;
+    }
+    if (lastGuestIndex >= 0 && lastRestaurantIndex >= 0) {
+      break;
+    }
+  }
+
+  const lastIndex = messages.length - 1;
+  const kept = messages.filter((message, index) => {
+    if (
+      index === lastIndex ||
+      index === lastGuestIndex ||
+      index === lastRestaurantIndex
+    ) {
+      return true;
+    }
+    if (
+      message.showReservationSummary ||
+      message.showReservationConfirmedSummary
+    ) {
+      return true;
+    }
+    if (
+      typeof message.id === "string" &&
+      message.id.startsWith("reservation-sent-")
+    ) {
+      return true;
+    }
+    if (isReservationCycleStartMessage(message)) {
+      return true;
+    }
+    if (isReservationCancelOrRejectDoneMessageId(message.id)) {
+      return true;
+    }
+    if (parseVisitReviewReplyId(message.id) !== null) {
+      return true;
+    }
+    return false;
+  });
+
+  if (kept.length === messages.length) {
+    return record;
+  }
+
+  return {
+    ...record,
+    thread: {
+      ...record.thread,
+      messages: kept,
+    },
+  };
 }

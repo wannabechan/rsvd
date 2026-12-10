@@ -795,9 +795,9 @@ export async function listGuestReservationRequests(
   guestEmail: string,
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
-  // Thread keys can exist while guest-inbox ids were wiped / skipped — repair.
-  await ensureGuestInboxForEmail(guestEmail);
-  const records = await listGuestInboxRecords(guestEmail);
+  // Scan + repair guest-inbox and reuse the already-hydrated records directly
+  // (avoids a second MGET + hydrate pass via listGuestInboxRecords).
+  const records = await ensureGuestInboxForEmail(guestEmail);
   return records
     .map((record) => presentReservationRequestForViewer(record, "guest"))
     .sort((a, b) => {
@@ -876,39 +876,39 @@ export async function listApprovedReservationsOnDate(
  * Ensure every live thread for this guest is indexed in their guest inbox
  * (list UI reads the inbox; space detail reads the thread key directly).
  */
-async function ensureGuestInboxForEmail(guestEmail: string): Promise<void> {
+async function ensureGuestInboxForEmail(
+  guestEmail: string,
+): Promise<ReservationRequestRecord[]> {
   const normalized = normalizeEmail(guestEmail);
   if (!normalized) {
-    return;
+    return [];
   }
   // Thread keys are `rsvd:rr:thread:{spaceId}:{email}` — discover by email suffix
   // instead of listing every catalog space (O(spaces) Redis MGET on every read).
   const keys = await scanRedisKeys(`${THREAD_PREFIX}*:${normalized}`);
   if (keys.length === 0) {
-    return;
+    return [];
   }
   const raws = await mgetThreadRecords(keys);
-  const hydrated = await Promise.all(
-    raws.map((raw) => (raw ? hydrateThreadRecord(raw, normalized) : null)),
-  );
-  const missingIds = hydrated
-    .filter(
-      (record): record is ReservationRequestRecord =>
-        Boolean(record) && (record!.thread.messages?.length ?? 0) > 0,
+  const hydrated = (
+    await Promise.all(
+      raws.map((raw) => (raw ? hydrateThreadRecord(raw, normalized) : null)),
     )
+  ).filter((record): record is ReservationRequestRecord => Boolean(record));
+  const missingIds = hydrated
+    .filter((record) => (record.thread.messages?.length ?? 0) > 0)
     .map((record) => record.id);
-  if (missingIds.length === 0) {
-    return;
+  if (missingIds.length > 0) {
+    const inbox = guestInboxKey(normalized);
+    const redis = getRedis();
+    const current = (await redis.get<string[] | null>(inbox)) ?? [];
+    const currentSet = new Set(current);
+    const toAdd = missingIds.filter((id) => !currentSet.has(id));
+    if (toAdd.length > 0) {
+      await redis.set(inbox, [...toAdd, ...current].slice(0, 100));
+    }
   }
-  const inbox = guestInboxKey(normalized);
-  const redis = getRedis();
-  const current = (await redis.get<string[] | null>(inbox)) ?? [];
-  const currentSet = new Set(current);
-  const toAdd = missingIds.filter((id) => !currentSet.has(id));
-  if (toAdd.length === 0) {
-    return;
-  }
-  await redis.set(inbox, [...toAdd, ...current].slice(0, 100));
+  return hydrated;
 }
 
 /** Hide counterpart-private cancel/reject mid-wizard rows in API payloads. */

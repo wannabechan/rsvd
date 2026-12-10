@@ -127,12 +127,12 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     async function load() {
       setLoading(true);
       const storeThreadsTask = user?.ownerVerified
-        ? fetchOwnerReservationRequestThreads()
+        ? fetchOwnerReservationRequestThreads({ view: "summary" })
         : user?.hasActiveStaffDesk
-          ? fetchStaffReservationRequestThreads()
+          ? fetchStaffReservationRequestThreads({ view: "summary" })
           : Promise.resolve(null);
       const [guestResult, storeResult] = await Promise.all([
-        fetchGuestReservationRequestThreads(),
+        fetchGuestReservationRequestThreads({ view: "summary" }),
         storeThreadsTask,
       ]);
       if (cancelled) {

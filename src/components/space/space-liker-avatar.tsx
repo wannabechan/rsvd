@@ -30,6 +30,8 @@ export function SpaceLikerAvatar({
       <img
         src={reserver.imageUrl}
         alt=""
+        loading="lazy"
+        decoding="async"
         className={`rounded-full object-cover ${className}`}
         style={style}
       />

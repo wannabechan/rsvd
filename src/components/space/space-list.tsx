@@ -62,7 +62,9 @@ export function SpaceList({ spaces }: SpaceListProps) {
     let cancelled = false;
 
     async function loadFavoriteReservations() {
-      const result = await fetchGuestReservationRequestThreads();
+      const result = await fetchGuestReservationRequestThreads({
+        view: "summary",
+      });
       if (cancelled) {
         return;
       }
@@ -266,7 +268,7 @@ function SpaceGrid({
 }) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-[26px]">
-      {spaces.map((space) => (
+      {spaces.map((space, index) => (
         <SpaceCard
           key={space.id}
           space={space}
@@ -274,6 +276,7 @@ function SpaceGrid({
           showMessenger={showMessenger && !space.viewerOwnsSpace}
           slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
           slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
+          priority={index < 4}
           showReservedMark={Boolean(slotLabelsBySpaceId?.[space.id])}
         />
       ))}

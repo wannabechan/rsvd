@@ -140,7 +140,7 @@ export function spaceRegularsToAvatarStack(
 
 /** Logged-in home: empty “내가 애정하는 단골집” body copy. */
 export const MY_LIKED_SPACES_EMPTY_MESSAGE =
-  "아직 애정하는 단골집이 없네요.\n'+' 버튼으로 단골 맺기를 요청하세요.";
+  "아직 애정하는 단골집이 없네요.\n매장을 검색하여 ‘♡’ 버튼을 누르거나\n'+' 버튼으로 단골 맺기를 요청하세요.";
 
 /**
  * Heart count shown in UI — the actual number of approved likers (단골).

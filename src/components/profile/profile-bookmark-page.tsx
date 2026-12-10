@@ -93,7 +93,7 @@ export function ProfileBookmarkPage({
     let cancelled = false;
     async function load() {
       const [result, ranksResult] = await Promise.all([
-        fetchGuestReservationRequestThreads(),
+        fetchGuestReservationRequestThreads({ view: "summary" }),
         fetchBookmarkLoyaltyRanks(),
       ]);
       if (!cancelled) {

@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { notifyNewReservationRequest } from "@/lib/reservation-chat-push";
 import { normalizeEmail } from "@/domain/auth";
+import { summarizeReservationRequestRecord } from "@/domain/reservation-request";
 import {
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -15,7 +16,7 @@ import {
 import { requireSessionUser } from "@/lib/session";
 
 /** Applicant inbox — all reservation-request threads for the signed-in guest. */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     if (!isReservationRequestStoreConfigured()) {
       return NextResponse.json(
@@ -29,7 +30,17 @@ export async function GET() {
       return auth.response;
     }
 
-    const requests = await listGuestReservationRequests(auth.email);
+    const { searchParams } = new URL(request.url);
+    const spaceId = searchParams.get("spaceId")?.trim() || "";
+    const isSummary = searchParams.get("view") === "summary";
+
+    let requests = await listGuestReservationRequests(auth.email);
+    if (spaceId) {
+      requests = requests.filter((record) => record.spaceId === spaceId);
+    }
+    if (isSummary) {
+      requests = requests.map(summarizeReservationRequestRecord);
+    }
     return NextResponse.json({ ok: true, requests });
   } catch (error) {
     console.error("reservation-requests GET failed", error);

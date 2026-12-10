@@ -68,6 +68,8 @@ export function UserAvatar({
       <img
         src={user.avatarUrl}
         alt=""
+        loading="lazy"
+        decoding="async"
         className={`shrink-0 rounded-full object-cover ${sizeClassName} ${ringClass}`}
       />
     );
