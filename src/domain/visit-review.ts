@@ -260,13 +260,21 @@ export function visitReviewSlotStartMs(
   return Number.isNaN(ms) ? null : ms;
 }
 
-/** Instant (ms) the review prompt becomes due: slot start + 1h. */
+/** Instant (ms) the review prompt becomes due: next day 10:00 (Asia/Seoul). */
 export function visitReviewDueAtMs(
   dateKey: string | null | undefined,
   time: string | null | undefined,
 ): number | null {
-  const start = visitReviewSlotStartMs(dateKey, time);
-  return start == null ? null : start + VISIT_REVIEW_DELAY_MS;
+  if (visitReviewSlotStartMs(dateKey, time) == null) {
+    return null;
+  }
+  const [y, m, d] = (dateKey as string).trim().split("-").map(Number);
+  const nextDayUtc = new Date(Date.UTC(y, m - 1, d + 1));
+  const ny = nextDayUtc.getUTCFullYear();
+  const nm = String(nextDayUtc.getUTCMonth() + 1).padStart(2, "0");
+  const nd = String(nextDayUtc.getUTCDate()).padStart(2, "0");
+  const due = new Date(`${ny}-${nm}-${nd}T10:00:00+09:00`).getTime();
+  return Number.isNaN(due) ? null : due;
 }
 
 export function isVisitReviewDue(

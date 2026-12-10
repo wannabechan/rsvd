@@ -52,6 +52,7 @@ import {
   isReservationCancelOrRejectDoneMessageId,
   isReservationMessagingOpen,
   compareChatMessagesByTime,
+  formatFreeChatCountdownLabel,
   formatSharedReservationSlotChipLabel,
   isSharedReservationSlotChipDisabled,
   mergeChatMessagesById,
@@ -496,13 +497,23 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     sessionEndedAt,
   ]);
 
+  const freeChatCountdownLabel = formatFreeChatCountdownLabel({
+    ownerDecision,
+    selectedDate,
+    selectedTime,
+    sessionEndedAt,
+    now: new Date(nowMs),
+  });
+  const freeChatCountdownActive = freeChatCountdownLabel !== null;
+
   useEffect(() => {
     if (!threadReady || ownerDecision !== "approved" || sessionEndedAt) {
       return;
     }
-    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    const intervalMs = freeChatCountdownActive ? 1_000 : 15_000;
+    const timer = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(timer);
-  }, [threadReady, ownerDecision, sessionEndedAt]);
+  }, [threadReady, ownerDecision, sessionEndedAt, freeChatCountdownActive]);
 
   // Near-realtime: pull shared Redis thread while a server-backed chat is open.
   // Owner keeps polling after cancel-done (requestSubmitted false) so a new
@@ -1941,7 +1952,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         {messageInputEnabled ? (
           <div>
             {sharedSlotChipLabel ? (
-              <div className="mb-2 flex">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <button
                   type="button"
                   disabled={
@@ -1982,6 +1993,11 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                     <IconClose className="h-3 w-3 shrink-0 opacity-80" />
                   )}
                 </button>
+                {freeChatCountdownLabel ? (
+                  <span className="shrink-0 text-xs tabular-nums text-rsvd-text-muted">
+                    {freeChatCountdownLabel}
+                  </span>
+                ) : null}
               </div>
             ) : null}
             <label className="sr-only" htmlFor="reservation-chat-input">

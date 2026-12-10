@@ -217,7 +217,7 @@ export function reservationFreeChatOpenText(
 ): string {
   const name = nickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
-  return `${name} 님과 ${store} 매장의 예약이 완료되었습니다. 방문이 완료될 때까지 자유 대화가 가능합니다. 궁금한 질문이나 전달해야 할 사항이 있다면 편하게 이야기 나누세요.`;
+  return `${name} 님과 ${store} 매장의 예약이 완료되었습니다. 이제 예약일까지 자유 대화가 가능합니다. 궁금한 질문이나 전달해야 할 사항이 있다면 편하게 이야기 나누세요.`;
 }
 
 /** Stable id so Redis lazy-inject stays idempotent per reserved date. */
@@ -1655,9 +1655,12 @@ export function reservationSlotStartsAt(
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Free-chat grace window after the reserved slot start (3 hours). */
+export const RESERVATION_FREE_CHAT_POST_SLOT_MS = 3 * 60 * 60 * 1000;
+
 /**
- * First reservation-session end = reserved slot start (messaging stops then).
- * Returns existing sessionEndedAt, or the slot start once that time has passed.
+ * First reservation-session end = reserved slot start + 3h (messaging stops then).
+ * Returns existing sessionEndedAt, or slot start + 3h once that time has passed.
  */
 export function resolveReservationSessionEndedAt(input: {
   ownerDecision?: "approved" | "rejected" | null;
@@ -1688,14 +1691,54 @@ export function resolveReservationSessionEndedAt(input: {
   if (!slotStart) {
     return null;
   }
+  const freeChatEndsAt = new Date(
+    slotStart.getTime() + RESERVATION_FREE_CHAT_POST_SLOT_MS,
+  );
   const now = input.now ?? new Date();
-  if (now.getTime() >= slotStart.getTime()) {
-    return slotStart;
+  if (now.getTime() >= freeChatEndsAt.getTime()) {
+    return freeChatEndsAt;
   }
   return null;
 }
 
-/** Free-text chat after owner approve, until the reserved slot start. */
+/**
+ * Countdown label (`자유대화종료 hh:mm:ss`) shown beside the reservation date chip
+ * from the reserved slot start until slot start + 3h. Returns null outside that window.
+ */
+export function formatFreeChatCountdownLabel(input: {
+  ownerDecision?: "approved" | "rejected" | null;
+  selectedDate: string | null;
+  selectedTime: string | null;
+  sessionEndedAt?: Date | string | null;
+  now?: Date;
+}): string | null {
+  if (input.ownerDecision !== "approved" || input.sessionEndedAt) {
+    return null;
+  }
+  if (!input.selectedDate || !input.selectedTime) {
+    return null;
+  }
+  const slotStart = reservationSlotStartsAt(
+    input.selectedDate,
+    input.selectedTime,
+  );
+  if (!slotStart) {
+    return null;
+  }
+  const nowMs = (input.now ?? new Date()).getTime();
+  const startMs = slotStart.getTime();
+  const endMs = startMs + RESERVATION_FREE_CHAT_POST_SLOT_MS;
+  if (nowMs < startMs || nowMs >= endMs) {
+    return null;
+  }
+  const remainingSec = Math.max(1, Math.ceil((endMs - nowMs) / 1000));
+  const hh = String(Math.floor(remainingSec / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((remainingSec % 3600) / 60)).padStart(2, "0");
+  const ss = String(remainingSec % 60).padStart(2, "0");
+  return `자유대화종료 ${hh}:${mm}:${ss}`;
+}
+
+/** Free-text chat after owner approve, until reserved slot start + 3h. */
 export function isReservationMessagingOpen(input: {
   ownerDecision?: "approved" | "rejected" | null;
   selectedDate: string | null;
