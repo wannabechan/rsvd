@@ -51,6 +51,7 @@ import {
 import { candidateHandlesMatch } from "@/domain/admin-space-candidate";
 import type { BusinessRegistration } from "@/domain/business-registration";
 import {
+  computeViewerSpaceAffinityScores,
   createSpaceId,
   isSpacePublicId,
   spaceRegularsToAvatarStack,
@@ -2072,6 +2073,7 @@ async function publicItemForViewer(
   space: AdminSpace,
   viewerEmail?: string,
   avatarByEmail?: Map<string, string>,
+  viewerAffinityScore?: number,
 ): Promise<SpaceItem> {
   const members = await enrichRegularMembersForPublic(
     normalizeRegularMembers(space),
@@ -2104,6 +2106,9 @@ async function publicItemForViewer(
       ? false
       : members.some((member) => member.userId === viewerId),
     viewerOwnsSpace,
+    ...(!viewerOwnsSpace && viewerAffinityScore && viewerAffinityScore > 0
+      ? { viewerAffinityScore }
+      : {}),
   };
 }
 
@@ -2233,9 +2238,26 @@ export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[
   const spaces = await listCatalogSpaces();
   // Auth-agnostic: inactive stores stay hidden for guests and logged-in users.
   const active = spaces.filter((space) => space.active === true);
+  const normalizedViewerEmail = normalizeEmail(viewerEmail ?? "");
+  const viewerId = normalizedViewerEmail
+    ? userIdFromEmail(normalizedViewerEmail)
+    : "";
+  const activeMembers = active.map((space) => ({
+    space,
+    regularMembers: normalizeRegularMembers(space),
+  }));
+  const affinityScores = viewerId
+    ? computeViewerSpaceAffinityScores(
+        activeMembers.map(({ space, regularMembers }) => ({
+          id: space.id,
+          regularMembers,
+        })),
+        viewerId,
+      )
+    : {};
   const avatarEmails: string[] = [];
-  for (const space of active) {
-    for (const member of normalizeRegularMembers(space)) {
+  for (const { space, regularMembers } of activeMembers) {
+    for (const member of regularMembers) {
       const email = emailFromUserId(member.userId);
       if (email) {
         avatarEmails.push(email);
@@ -2248,7 +2270,14 @@ export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[
   }
   const avatarByEmail = await loadProfileAvatarUrlMap(avatarEmails);
   return Promise.all(
-    active.map((space) => publicItemForViewer(space, viewerEmail, avatarByEmail)),
+    active.map((space) =>
+      publicItemForViewer(
+        space,
+        viewerEmail,
+        avatarByEmail,
+        affinityScores[space.id],
+      ),
+    ),
   );
 }
 

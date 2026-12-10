@@ -92,6 +92,11 @@ export type SpaceItem = {
   storeAdminAvatarUrl?: string;
   /** 매장 프로필 이미지 (empty/undefined → follow the owner account's image). */
   storeProfileImageUrl?: string;
+  /**
+   * Server-computed collaborative affinity score for the current viewer
+   * (liked stores of correlated users, weighted by store overlap & loyalty).
+   */
+  viewerAffinityScore?: number;
 };
 
 /**
@@ -171,10 +176,135 @@ export function formatSpaceAddressClipboardText(input: {
   return `[${name}] ${address} - ${pageUrl}`;
 }
 
+const AFFINITY_RECENCY_WINDOW_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * Loyalty proxy for a regular member on a store (zero extra DB reads):
+ * like-only = 1.0, reservation history = 2.0, recent reservation (<=60d) up to 2.5.
+ */
+function regularMemberLoyaltyWeight(
+  member: Pick<SpaceRegularMember, "lastReservedAt">,
+  nowMs: number,
+): number {
+  const reservedMs = Date.parse(member.lastReservedAt);
+  if (!Number.isFinite(reservedMs)) {
+    return 1;
+  }
+  const ageMs = Math.max(0, nowMs - reservedMs);
+  const recencyBonus =
+    ageMs < AFFINITY_RECENCY_WINDOW_MS
+      ? 0.5 * (1 - ageMs / AFFINITY_RECENCY_WINDOW_MS)
+      : 0;
+  return 2 + recencyBonus;
+}
+
+/**
+ * Compute per-space collaborative affinity scores for `viewerUserId` using
+ * already-loaded `regularMembers`:
+ * - User correlation = store overlap similarity (Jaccard) × neighbor's loyalty
+ *   on the viewer's liked stores.
+ * - Candidate store score = sum of correlated neighbors' weights on that store,
+ *   dampened by sqrt(likeCount) to prevent pure popularity dominance.
+ * - Viewer's own liked stores are excluded (already shown in 내 단골집).
+ */
+export function computeViewerSpaceAffinityScores(
+  spaces: readonly {
+    id: string;
+    regularMembers: readonly SpaceRegularMember[];
+  }[],
+  viewerUserId: string,
+  nowMs: number = Date.now(),
+): Record<string, number> {
+  const viewerId = viewerUserId.trim();
+  if (!viewerId || spaces.length === 0) {
+    return {};
+  }
+
+  const viewerSpaceIds = new Set<string>();
+  const userTotalLikes = new Map<string, number>();
+
+  for (const space of spaces) {
+    for (const member of space.regularMembers) {
+      if (member.userId === viewerId) {
+        viewerSpaceIds.add(space.id);
+      } else {
+        userTotalLikes.set(
+          member.userId,
+          (userTotalLikes.get(member.userId) ?? 0) + 1,
+        );
+      }
+    }
+  }
+
+  if (viewerSpaceIds.size === 0) {
+    return {};
+  }
+
+  const neighborSharedCount = new Map<string, number>();
+  const neighborLoyaltyOnViewerSpaces = new Map<string, number>();
+
+  for (const space of spaces) {
+    if (!viewerSpaceIds.has(space.id)) {
+      continue;
+    }
+    for (const member of space.regularMembers) {
+      if (member.userId === viewerId) {
+        continue;
+      }
+      neighborSharedCount.set(
+        member.userId,
+        (neighborSharedCount.get(member.userId) ?? 0) + 1,
+      );
+      neighborLoyaltyOnViewerSpaces.set(
+        member.userId,
+        (neighborLoyaltyOnViewerSpaces.get(member.userId) ?? 0) +
+          regularMemberLoyaltyWeight(member, nowMs),
+      );
+    }
+  }
+
+  if (neighborSharedCount.size === 0) {
+    return {};
+  }
+
+  const neighborCorrelation = new Map<string, number>();
+  for (const [userId, sharedCount] of neighborSharedCount) {
+    const otherTotal = userTotalLikes.get(userId) ?? sharedCount;
+    const unionCount = viewerSpaceIds.size + otherTotal - sharedCount;
+    const jaccard = unionCount > 0 ? sharedCount / unionCount : 0;
+    const loyalty = neighborLoyaltyOnViewerSpaces.get(userId) ?? sharedCount;
+    neighborCorrelation.set(userId, (0.5 + jaccard) * loyalty);
+  }
+
+  const scores: Record<string, number> = {};
+  for (const space of spaces) {
+    if (viewerSpaceIds.has(space.id) || space.regularMembers.length === 0) {
+      continue;
+    }
+    let rawScore = 0;
+    for (const member of space.regularMembers) {
+      const corr = neighborCorrelation.get(member.userId);
+      if (!corr) {
+        continue;
+      }
+      // Slight extra weight when the correlated neighbor also reserves here.
+      const targetWeight = member.lastReservedAt ? 1.25 : 1;
+      rawScore += corr * targetWeight;
+    }
+    if (rawScore > 0) {
+      const normalized = rawScore / Math.sqrt(space.regularMembers.length);
+      scores[space.id] = Math.round(normalized * 10000) / 10000;
+    }
+  }
+
+  return scores;
+}
+
 function compareSpacesByHomeFeedTail(
   a: SpaceItem,
   b: SpaceItem,
   interestRegions: readonly string[],
+  includeAffinity: boolean = false,
 ): number {
   const regions = interestRegions.filter((label) => label.trim().length > 0);
   if (regions.length > 0) {
@@ -182,6 +312,14 @@ function compareSpacesByHomeFeedTail(
     const bMatch = spaceMatchesAnyInterestRegion(b.address, regions) ? 1 : 0;
     if (bMatch !== aMatch) {
       return bMatch - aMatch;
+    }
+  }
+
+  if (includeAffinity) {
+    const aAffinity = Number(a.viewerAffinityScore) || 0;
+    const bAffinity = Number(b.viewerAffinityScore) || 0;
+    if (bAffinity !== aAffinity) {
+      return bAffinity - aAffinity;
     }
   }
 
@@ -216,11 +354,12 @@ function compareSpacesByHomeFeedTail(
  * Home feed (below 내 단골) order:
  * 0) newly registered stores (within NEW_SPACE_PRIORITY_DAYS)
  * 1) interest-region match (skipped when regions empty)
- * 2) most recently reserved
- * 3) most recently liked
- * 4) cumulative reservations
- * 5) cumulative likes
- * 6) name
+ * 2) correlated users' liked stores (viewerAffinityScore, unliked stores only)
+ * 3) most recently reserved
+ * 4) most recently liked
+ * 5) cumulative reservations
+ * 6) cumulative likes
+ * 7) name
  */
 /** Newly registered stores get home-feed priority for this many days. */
 export const NEW_SPACE_PRIORITY_DAYS = 7;
@@ -245,13 +384,13 @@ export function sortSpacesForHomeFeed(
 ): SpaceItem[] {
   const nowMs = Date.now();
   return [...spaces].sort((a, b) => {
-    // Newest stores first; ties fall through to the 1–6 rules below.
+    // Newest stores first; ties fall through to the 1–7 rules below.
     const aNew = isNewSpaceForHomeFeed(a.createdAt, nowMs) ? 1 : 0;
     const bNew = isNewSpaceForHomeFeed(b.createdAt, nowMs) ? 1 : 0;
     if (aNew !== bNew) {
       return bNew - aNew;
     }
-    return compareSpacesByHomeFeedTail(a, b, interestRegions);
+    return compareSpacesByHomeFeedTail(a, b, interestRegions, true);
   });
 }
 
