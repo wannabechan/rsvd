@@ -17,7 +17,6 @@ import {
   STORE_STAFF_ROLE_MODAL_RELEASE_LABEL,
   STORE_STAFF_ROLE_MODAL_STAFF_BODY,
   STORE_STAFF_ROLE_MODAL_SUPERVISOR_BODY,
-  STORE_STAFF_ROLE_MODAL_TITLE,
   STORE_STAFF_ROLE_SUPERVISOR_LABEL,
   STORE_STAFF_SEARCH_PLACEHOLDER,
   STORE_STAFF_SELECT_UNAVAILABLE_LABEL,
@@ -26,6 +25,7 @@ import {
   normalizeStoreStaffRole,
   sortOwnerStoreStaffList,
   storeStaffCancelConfirmMessage,
+  storeStaffRoleModalTitle,
   type StoreStaffRole,
 } from "@/domain/store-staff";
 import type { StoreStaffListItem } from "@/lib/store-staff";
@@ -419,7 +419,9 @@ export function OwnerComanagerPanel() {
               id="staff-role-modal-title"
               className="text-center text-base font-medium text-rsvd-text"
             >
-              {STORE_STAFF_ROLE_MODAL_TITLE}
+              {storeStaffRoleModalTitle(
+                roleTarget.nickname || roleTarget.staffEmail,
+              )}
             </h4>
             <p className="mt-3 text-center text-sm leading-relaxed text-rsvd-text">
               {normalizeStoreStaffRole(roleTarget.role) === "supervisor"

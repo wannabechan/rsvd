@@ -8,8 +8,10 @@ import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-con
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   STORE_STAFF_DESK_TITLE,
+  STORE_STAFF_ROLE_SUPERVISOR_LABEL,
   STORE_STAFF_STATUS_ACTIVE_LABEL,
   STORE_STAFF_STATUS_PENDING_LABEL,
+  normalizeStoreStaffRole,
   storeStaffAcceptConfirmMessage,
   storeStaffDeskInviterLine,
   storeStaffDeskSpaceLine,
@@ -222,7 +224,9 @@ export function StaffDeskPage() {
                   disabled
                   className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
                 >
-                  {STORE_STAFF_STATUS_ACTIVE_LABEL}
+                  {normalizeStoreStaffRole(row.role) === "supervisor"
+                    ? STORE_STAFF_ROLE_SUPERVISOR_LABEL
+                    : STORE_STAFF_STATUS_ACTIVE_LABEL}
                 </button>
               )}
             </div>

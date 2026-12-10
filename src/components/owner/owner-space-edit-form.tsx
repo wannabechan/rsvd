@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -26,6 +26,7 @@ import {
   type WeekdaySchedule,
 } from "@/domain/admin-space";
 import { BusinessRegistrationField } from "@/components/space/business-registration-field";
+import { FormField as Field } from "@/components/ui/form-field";
 import {
   businessRegistrationFormFromStored,
   businessRegistrationPayload,
@@ -1041,40 +1042,3 @@ export function OwnerSpaceEditForm({ mode = "edit" }: { mode?: "edit" | "new" })
   );
 }
 
-function Field({
-  id,
-  label,
-  required = false,
-  error,
-  children,
-}: {
-  id?: string;
-  label: string;
-  required?: boolean;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div id={id} className="block">
-      <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
-          {label}
-          {required ? (
-            <>
-              {" "}
-              <span className="text-xs font-normal text-rsvd-text-muted">
-                *필수
-              </span>
-            </>
-          ) : null}
-        </span>
-        {children}
-      </label>
-      {error ? (
-        <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}

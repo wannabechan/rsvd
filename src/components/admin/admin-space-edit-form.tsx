@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { AdminAddressSearchField } from "@/components/admin/admin-address-search-field";
 import { AdminSpaceImageField } from "@/components/admin/admin-space-image-field";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
@@ -22,6 +22,7 @@ import {
   type AdminSpaceRequiredFieldKey,
 } from "@/domain/admin-space";
 import { BusinessRegistrationField } from "@/components/space/business-registration-field";
+import { FormField as Field } from "@/components/ui/form-field";
 import {
   businessRegistrationFormFromStored,
   businessRegistrationPayload,
@@ -541,30 +542,3 @@ export function AdminSpaceEditForm({ mode, space }: AdminSpaceEditFormProps) {
   );
 }
 
-function Field({
-  id,
-  label,
-  error,
-  children,
-}: {
-  id?: string;
-  label: string;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div id={id} className="block">
-      <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-rsvd-text">
-          {label}
-        </span>
-        {children}
-      </label>
-      {error ? (
-        <p className="mt-1.5 text-sm text-rsvd-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
