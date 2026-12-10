@@ -1256,8 +1256,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       nickname: displayNickname,
       contactPhone,
     });
-    const confirmedMessage =
-      createReservationConfirmedSummaryMessage(confirmedFields);
+    const confirmedMessage = {
+      ...createReservationConfirmedSummaryMessage(confirmedFields),
+      restaurantSender: (space.viewerOwnsSpace ? "owner" : "manager") as
+        | "owner"
+        | "manager",
+    };
     const freeChatMessage = createReservationFreeChatOpenMessage(
       displayNickname,
       space.name,

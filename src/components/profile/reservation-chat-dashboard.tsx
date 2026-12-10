@@ -27,6 +27,8 @@ import {
   type ReservationChatDashboardItem,
 } from "@/domain/reservation-chat";
 import {
+  getOperatorLastReadAt,
+  getOperatorSeenAt,
   isReservationRequestAwaitingOwnerDecision,
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
@@ -98,6 +100,34 @@ export function ReservationChatDashboard() {
         return "";
       })();
 
+      const staffedSpaceTask = (async () => {
+        if (!user.hasActiveStaffDesk) {
+          return new Set<string>();
+        }
+        try {
+          const response = await fetch("/api/staff/memberships", {
+            cache: "no-store",
+          });
+          const data = (await response.json()) as {
+            ok?: boolean;
+            memberships?: Array<{ spaceId?: string; status?: string }>;
+          };
+          if (response.ok && data.ok && Array.isArray(data.memberships)) {
+            return new Set(
+              data.memberships
+                .filter(
+                  (row) =>
+                    row.status === "active" && typeof row.spaceId === "string",
+                )
+                .map((row) => row.spaceId as string),
+            );
+          }
+        } catch {
+          // Ignore — fallback keeps guest list intact.
+        }
+        return new Set<string>();
+      })();
+
       const guestThreadsTask = fetchGuestReservationRequestThreads({
         view: "summary",
       });
@@ -106,11 +136,13 @@ export function ReservationChatDashboard() {
           ? fetchOwnerReservationRequestThreads({ view: "summary" })
           : Promise.resolve(null);
 
-      const [ownedSpaceIds, guestResult, ownerResult] = await Promise.all([
-        ownedSpaceTask,
-        guestThreadsTask,
-        ownerThreadsTask,
-      ]);
+      const [ownedSpaceIds, staffedSpaceIds, guestResult, ownerResult] =
+        await Promise.all([
+          ownedSpaceTask,
+          staffedSpaceTask,
+          guestThreadsTask,
+          ownerThreadsTask,
+        ]);
       if (cancelled) {
         return;
       }
@@ -120,7 +152,11 @@ export function ReservationChatDashboard() {
       // Redis guest inbox only (incl. draft threads with system history).
       if (guestResult.ok) {
         for (const request of guestResult.requests) {
-          if (ownedSpaceIds && ownedSpaceIds.split(",").includes(request.spaceId)) {
+          if (
+            (ownedSpaceIds &&
+              ownedSpaceIds.split(",").includes(request.spaceId)) ||
+            staffedSpaceIds.has(request.spaceId)
+          ) {
             continue;
           }
           const item = guestDashboardItemFromRequest(request);
@@ -157,15 +193,17 @@ export function ReservationChatDashboard() {
           const isOwnedByViewer = Boolean(
             ownedSpaceIds && ownedSpaceIds.split(",").includes(request.spaceId),
           );
-          const operatorSeenAt =
-            request.operatorSeenAtByEmail?.[viewerEmail] ??
-            (isOwnedByViewer ? request.ownerSeenAt : null);
-          const ownerLastRead =
-            request.operatorLastReadAtByEmail?.[viewerEmail] ??
-            operatorSeenAt ??
-            (isOwnedByViewer
-              ? (request.ownerLastReadAt ?? request.ownerSeenAt)
-              : null);
+          const ownerEmailFallback = isOwnedByViewer ? viewerEmail : undefined;
+          const operatorSeenAt = getOperatorSeenAt(
+            request,
+            viewerEmail,
+            ownerEmailFallback,
+          );
+          const ownerLastRead = getOperatorLastReadAt(
+            request,
+            viewerEmail,
+            ownerEmailFallback,
+          );
           const unreadPeerCount = listUnreadPeerMessagesFromThread({
             messages,
             peerRole: "guest",
@@ -246,7 +284,14 @@ export function ReservationChatDashboard() {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, [user?.email, user?.ownerVerified, user?.hasActiveSupervisorDesk, user?.canOwnerVerify, user?.nickname]);
+  }, [
+    user?.email,
+    user?.ownerVerified,
+    user?.hasActiveStaffDesk,
+    user?.hasActiveSupervisorDesk,
+    user?.canOwnerVerify,
+    user?.nickname,
+  ]);
 
   if (!isReady || !isLoggedIn || !showProfileBody) {
     return (

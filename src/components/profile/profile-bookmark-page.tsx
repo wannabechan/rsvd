@@ -251,6 +251,10 @@ function BookmarkSpaceCard({
   const { startChat } = useReservationChat();
   const detailHref = routes.spaceDetail(space.id);
   const isFavorite = Boolean(space.likedByCurrentUser);
+  const showMessenger =
+    !space.viewerOwnsSpace &&
+    !space.viewerStaffsSpace &&
+    !space.viewerSupervisesSpace;
   const unlikeLocked = isFavorite && lockHint !== null;
   const [busy, setBusy] = useState(false);
   const [blinking, setBlinking] = useState(false);
@@ -265,6 +269,9 @@ function BookmarkSpaceCard({
   }, []);
 
   function openMessenger() {
+    if (!showMessenger) {
+      return;
+    }
     startChat({
       spaceId: space.id,
       spaceName: space.name,
@@ -390,21 +397,23 @@ function BookmarkSpaceCard({
               {displayLikeCount(space.totalLikeCount)}
             </span>
           </div>
-          <button
-            type="button"
-            aria-label={`${space.name} 메신저 예약`}
-            className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
-            onClick={openMessenger}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={brandLogos.symbol}
-              alt=""
-              width={800}
-              height={800}
-              className="h-[2.0625rem] w-[2.0625rem]"
-            />
-          </button>
+          {showMessenger ? (
+            <button
+              type="button"
+              aria-label={`${space.name} 메신저 예약`}
+              className="inline-flex h-[2.8875rem] w-[2.8875rem] shrink-0 translate-x-[3px] items-center justify-center rounded-full transition hover:bg-rsvd-tint"
+              onClick={openMessenger}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={brandLogos.symbol}
+                alt=""
+                width={800}
+                height={800}
+                className="h-[2.0625rem] w-[2.0625rem]"
+              />
+            </button>
+          ) : null}
         </div>
       </div>
     </article>

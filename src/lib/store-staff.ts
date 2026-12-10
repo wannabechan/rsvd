@@ -123,19 +123,36 @@ export function membershipForSpaceAndStaff(
 export async function listActiveSupervisorSpaceIds(
   staffEmail: string,
 ): Promise<string[]> {
+  const map = await listActiveSupervisorSinceBySpaceId(staffEmail);
+  return [...map.keys()];
+}
+
+/**
+ * Map of spaceId → ISO timestamp when `staffEmail` became supervisor (책임자)
+ * on that space (fallback: acceptedAt ?? createdAt).
+ */
+export async function listActiveSupervisorSinceBySpaceId(
+  staffEmail: string,
+): Promise<Map<string, string>> {
   const email = normalizeEmail(staffEmail);
+  const out = new Map<string, string>();
   if (!email) {
-    return [];
+    return out;
   }
   const all = await readAll();
-  return all
-    .filter(
-      (row) =>
-        row.staffEmail === email &&
-        row.status === "active" &&
-        normalizeStoreStaffRole(row.role) === "supervisor",
-    )
-    .map((row) => row.spaceId);
+  for (const row of all) {
+    if (
+      row.staffEmail === email &&
+      row.status === "active" &&
+      normalizeStoreStaffRole(row.role) === "supervisor"
+    ) {
+      out.set(
+        row.spaceId,
+        row.promotedToSupervisorAt || row.acceptedAt || row.createdAt,
+      );
+    }
+  }
+  return out;
 }
 
 /** Normalized emails of active supervisors (책임자) for `spaceId`. */
@@ -413,12 +430,21 @@ export async function updateStoreStaffRole(input: {
     };
   }
   const nextRole = normalizeStoreStaffRole(input.role);
+  const wasSupervisor = normalizeStoreStaffRole(row.role) === "supervisor";
   const next: StoreStaffMembership = {
     ...row,
-    ...(nextRole === "supervisor" ? { role: "supervisor" } : {}),
+    ...(nextRole === "supervisor"
+      ? {
+          role: "supervisor",
+          promotedToSupervisorAt: wasSupervisor
+            ? (row.promotedToSupervisorAt ?? new Date().toISOString())
+            : new Date().toISOString(),
+        }
+      : {}),
   };
   if (nextRole !== "supervisor") {
     delete next.role;
+    delete next.promotedToSupervisorAt;
   }
   all[index] = next;
   await writeAll(all);

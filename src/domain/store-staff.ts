@@ -28,6 +28,8 @@ export type StoreStaffMembership = {
   role?: StoreStaffRole;
   createdAt: string;
   acceptedAt?: string;
+  /** ISO timestamp when this membership was promoted to supervisor (책임자). */
+  promotedToSupervisorAt?: string;
   /**
    * Catalog grade before promote-to-staff on accept.
    * Used later when the owner releases the staff seat (B2: restore UI later).
@@ -214,6 +216,10 @@ export function normalizeStoreStaffMembership(
       typeof raw.acceptedAt === "string" && raw.acceptedAt.trim()
         ? raw.acceptedAt.trim()
         : undefined,
+    ...(typeof raw.promotedToSupervisorAt === "string" &&
+    raw.promotedToSupervisorAt.trim()
+      ? { promotedToSupervisorAt: raw.promotedToSupervisorAt.trim() }
+      : {}),
     previousGrade,
   };
 }
