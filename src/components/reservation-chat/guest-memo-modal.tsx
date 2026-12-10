@@ -413,7 +413,7 @@ export function GuestMemoModal({
             </p>
           ) : null}
           {isEditMode || isDeleteMode ? (
-            <div className="mb-1.5 flex items-center justify-between text-xs">
+            <div className="mb-[9px] flex items-center gap-2 text-xs">
               <span
                 className={
                   isDeleteMode ? "text-rsvd-danger" : "text-rsvd-brand"
@@ -421,12 +421,15 @@ export function GuestMemoModal({
               >
                 {isDeleteMode ? "삭제할 메모 확인" : "메모 수정 중"}
               </span>
+              <span aria-hidden="true" className="text-rsvd-border">
+                |
+              </span>
               <button
                 type="button"
                 onClick={resetComposer}
                 className="text-rsvd-text-muted hover:text-rsvd-text"
               >
-                취소
+                취소하기
               </button>
             </div>
           ) : null}
@@ -439,14 +442,14 @@ export function GuestMemoModal({
               id="guest-memo-input"
               rows={1}
               value={draft}
-              readOnly={isDeleteMode}
+              disabled={isDeleteMode}
               onChange={(event) => {
                 if (!isDeleteMode) {
                   setDraft(event.target.value);
                 }
               }}
               placeholder={GUEST_MEMO_INPUT_PLACEHOLDER}
-              className="max-h-28 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-rsvd-border bg-rsvd-surface px-3 py-2 text-sm text-rsvd-text placeholder:text-rsvd-text-muted focus:outline-none focus:ring-1 focus:ring-rsvd-brand"
+              className="reservation-chat-input max-h-28 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-rsvd-border bg-rsvd-surface px-3 py-2 text-sm text-rsvd-text placeholder:text-rsvd-text-muted focus:border-rsvd-brand focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-rsvd-bg disabled:text-rsvd-text-muted"
             />
             <button
               type="button"
