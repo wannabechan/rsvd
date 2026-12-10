@@ -1791,12 +1791,21 @@ export function speakerLabelFor(
 export function isReservationChatSelfMessage(
   role: ChatRole,
   viewingAsOwner: boolean,
+  restaurantSender?: RestaurantSenderRole,
+  viewerOperatorRole?: RestaurantSenderRole,
 ): boolean {
   if (role === "system") {
     return false;
   }
   if (viewingAsOwner) {
-    return role === "restaurant";
+    if (role !== "restaurant") {
+      return false;
+    }
+    // Owner and 책임자 are different people: align by speaker, not by role.
+    if (viewerOperatorRole) {
+      return (restaurantSender ?? "owner") === viewerOperatorRole;
+    }
+    return true;
   }
   return role === "guest";
 }

@@ -83,6 +83,7 @@ import {
   speakerLabelFor,
   type ChatMessage,
   type ChatRole,
+  type RestaurantSenderRole,
   type GuestReservationCancelFlowKind,
   type OwnerReservationRejectFlowKind,
   type OwnerReservationRejectReason,
@@ -1791,6 +1792,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               ownerDecision={ownerDecision}
               emphasizeConfirmedSummary={emphasizeConfirmedSummary}
               viewingAsOwner={viewingAsOwner}
+              viewerOperatorRole={space.viewerOwnsSpace ? "owner" : "manager"}
               threadMessages={messages}
               cancelPromptStep={
                 activeCancelPromptMessageId === message.id
@@ -2138,6 +2140,7 @@ function ChatBubble({
   ownerDecision,
   emphasizeConfirmedSummary,
   viewingAsOwner,
+  viewerOperatorRole,
   threadMessages,
   cancelPromptStep = null,
   cancelFlowPending = false,
@@ -2181,6 +2184,8 @@ function ChatBubble({
   ownerDecision: ReservationOwnerDecision | null;
   emphasizeConfirmedSummary: boolean;
   viewingAsOwner: boolean;
+  /** Store-side viewer's own speaker role (owner vs 책임자), for bubble alignment. */
+  viewerOperatorRole?: RestaurantSenderRole;
   threadMessages: ChatMessage[];
   cancelPromptStep?: "confirm" | "final" | null;
   cancelFlowPending?: boolean;
@@ -2202,7 +2207,12 @@ function ChatBubble({
   const visitReviewSelected = visitReviewSlotKey
     ? findVisitReviewChoice(threadMessages, visitReviewSlotKey)
     : null;
-  const isSelf = isReservationChatSelfMessage(message.role, viewingAsOwner);
+  const isSelf = isReservationChatSelfMessage(
+    message.role,
+    viewingAsOwner,
+    message.restaurantSender,
+    viewerOperatorRole,
+  );
   const speakerLabel = speakerLabelFor(
     message.role,
     spaceName,
