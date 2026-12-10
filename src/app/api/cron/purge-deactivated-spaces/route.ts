@@ -25,9 +25,7 @@ export async function GET(request: Request) {
 
   try {
     const { purgedIds } = await purgeExpiredDeactivatedSpaces();
-    for (const spaceId of purgedIds) {
-      await purgeReservationChatsForSpace(spaceId);
-    }
+    await Promise.all(purgedIds.map((spaceId) => purgeReservationChatsForSpace(spaceId)));
     if (purgedIds.length > 0) {
       revalidatePath(routes.adminSpaces);
       revalidatePath(routes.spaceList);

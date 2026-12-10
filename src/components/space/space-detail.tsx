@@ -1,11 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
-import { ReservationChatPanel } from "@/components/reservation-chat/reservation-chat-panel";
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
@@ -33,6 +33,15 @@ import {
   replaceSpaceLike,
   usePatchedSpace,
 } from "@/lib/space-like-state";
+
+// Chat panel is heavy and only mounted after the user opens the messenger.
+const ReservationChatPanel = dynamic(
+  () =>
+    import("@/components/reservation-chat/reservation-chat-panel").then(
+      (mod) => mod.ReservationChatPanel,
+    ),
+  { ssr: false },
+);
 
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;

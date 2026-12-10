@@ -15,9 +15,6 @@
 export type VisitReviewChoice = "best" | "so_so" | "no_show";
 export type VisitReviewOutcome = "completed" | "no_show";
 
-/** Prompt is sent this long after the reserved slot start (Asia/Seoul). */
-export const VISIT_REVIEW_DELAY_MS = 60 * 60 * 1000;
-
 export const VISIT_REVIEW_CHOICES: ReadonlyArray<{
   id: VisitReviewChoice;
   label: string;

@@ -4,6 +4,7 @@ import {
   getGmailAuthUrl,
   isGmailOauthSetupAllowed,
 } from "@/lib/gmail-oauth";
+import { requireAdminSession } from "@/lib/session";
 
 export async function GET(request: Request) {
   if (!isGmailOauthSetupAllowed()) {
@@ -13,13 +14,18 @@ export async function GET(request: Request) {
     );
   }
 
+  const auth = await requireAdminSession();
+  if (!auth.ok) {
+    return auth.response;
+  }
+
   try {
     const origin = getAppOrigin(request);
     const redirectUri = `${origin}/api/auth/google/callback`;
     const authUrl = getGmailAuthUrl(redirectUri);
     return NextResponse.redirect(authUrl);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "OAuth start failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("gmail oauth start failed", error);
+    return NextResponse.json({ error: "OAuth start failed" }, { status: 500 });
   }
 }

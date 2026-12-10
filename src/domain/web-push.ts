@@ -26,6 +26,33 @@ export const WEB_PUSH_SETTINGS_TITLE = "예약챗 푸시 알림";
 
 const MAX_SUBSCRIPTIONS_PER_USER = 10;
 
+const INTERNAL_HOST_SUFFIXES = [".local", ".localhost", ".internal", ".localdomain"];
+
+/**
+ * Push endpoints are public browser push services (FCM, Mozilla, Apple, WNS, …).
+ * Reject anything that could point the server at private or internal targets:
+ * non-https, explicit ports, credentials, IP literals, single-label or internal hosts.
+ */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  if (!host.includes(".") || host.startsWith("[") || host.includes(":")) {
+    return false;
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+    return false;
+  }
+  return !INTERNAL_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
 export function normalizePushSubscriptionInput(
   raw: unknown,
   nowIso = new Date().toISOString(),
@@ -36,7 +63,7 @@ export function normalizePushSubscriptionInput(
   const obj = raw as Record<string, unknown>;
   const endpoint =
     typeof obj.endpoint === "string" ? obj.endpoint.trim() : "";
-  if (!endpoint || !endpoint.startsWith("https://")) {
+  if (!endpoint || !isAllowedPushEndpoint(endpoint)) {
     return null;
   }
   const keysRaw = obj.keys;

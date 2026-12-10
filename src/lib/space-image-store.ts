@@ -57,7 +57,3 @@ export async function getSpaceImageWebpBytes(
   }
   return new Uint8Array(Buffer.from(base64, "base64"));
 }
-
-export async function deleteSpaceImage(imageId: string): Promise<void> {
-  await getRedis().del(imageKey(imageId));
-}

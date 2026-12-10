@@ -324,18 +324,6 @@ export async function submitSpaceCandidateRequest(input: {
   return { candidate, created: true };
 }
 
-/** Find candidate linked to a catalog space id (for founding liker repair). */
-export async function findSpaceCandidateBySpaceId(
-  spaceId: string,
-): Promise<AdminSpaceCandidate | null> {
-  if (!isRedisConfigured() || !spaceId.trim()) {
-    return null;
-  }
-  const rows = (await getRedis().get<AdminSpaceCandidate[]>(CANDIDATES_KEY)) ?? [];
-  const found = rows.find((row) => row.spaceId === spaceId);
-  return found ? normalizeCandidate(found) : null;
-}
-
 export type SpaceCandidateEditableFields = {
   email: string;
   verifyCode: string;
@@ -457,30 +445,6 @@ export async function isEmailMatchedSpaceCandidate(
   return rows.some(
     (row) =>
       typeof row?.email === "string" && normalizeEmail(row.email) === normalized,
-  );
-}
-
-/**
- * True when email has an active (unexpired) candidate verify code that matches.
- */
-export async function matchesActiveOwnerVerifyCode(
-  email: string,
-  code: string,
-): Promise<boolean> {
-  if (!isRedisConfigured()) {
-    return false;
-  }
-  const normalized = normalizeEmail(email);
-  const trimmed = code.trim();
-  if (!normalized || !/^\d{6}$/.test(trimmed)) {
-    return false;
-  }
-  const rows = await listSpaceCandidates();
-  return rows.some(
-    (row) =>
-      normalizeEmail(row.email) === normalized &&
-      isVerifyCodeActive(row) &&
-      timingSafeStringEqual(row.verifyCode.trim(), trimmed),
   );
 }
 

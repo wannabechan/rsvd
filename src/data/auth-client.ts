@@ -15,31 +15,13 @@ import {
   type AuthUser,
 } from "@/domain/auth";
 import { normalizeInterestRegions } from "@/domain/interest-region";
+import { readJson, writeJson } from "@/lib/browser-storage";
 
 const SESSION_KEY = "rsvd:auth-session";
 
 type ApiResult<T> =
   | ({ ok: true } & T)
   | { ok: false; error: string; code?: string };
-
-function readJson<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") {
-    return fallback;
-  }
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(key: string, value: unknown) {
-  if (typeof window === "undefined") {
-    return;
-  }
-  window.localStorage.setItem(key, JSON.stringify(value));
-}
 
 function normalizeSessionUser(value: unknown): AuthUser | null {
   if (!value || typeof value !== "object") {

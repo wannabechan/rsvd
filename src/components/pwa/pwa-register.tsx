@@ -72,13 +72,22 @@ export function PwaRegister() {
 
     void refreshBadge();
     const timer = window.setInterval(() => {
+      if (document.hidden) {
+        return;
+      }
       void refreshBadge();
     }, BADGE_POLL_MS);
 
     function onFocus() {
       void refreshBadge();
     }
+    function onVisible() {
+      if (!document.hidden) {
+        void refreshBadge();
+      }
+    }
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
 
     // If user already granted notification permission on this device, keep subscription synced.
     if (isWebPushSupportedInBrowser() && Notification.permission === "granted") {
@@ -105,6 +114,7 @@ export function PwaRegister() {
       cancelled = true;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [isReady, isLoggedIn, user]);
 

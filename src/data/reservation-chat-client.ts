@@ -4,6 +4,7 @@
  */
 
 import { normalizeEmail } from "@/domain/auth";
+import { readJson, writeJson } from "@/lib/browser-storage";
 import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
@@ -18,25 +19,6 @@ const CLIENT_WIPE_FLAG_PREFIX = "rsvd:reservation-chat-client-wipe:";
 
 function storageKey(email: string, spaceId: string): string {
   return `${STORAGE_PREFIX}${normalizeEmail(email)}:${spaceId}`;
-}
-
-function readJson<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") {
-    return fallback;
-  }
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(key: string, value: unknown) {
-  if (typeof window === "undefined") {
-    return;
-  }
-  window.localStorage.setItem(key, JSON.stringify(value));
 }
 
 function listStorageKeys(prefix: string): string[] {

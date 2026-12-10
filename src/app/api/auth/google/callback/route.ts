@@ -4,6 +4,7 @@ import {
   getGmailOAuthClient,
   isGmailOauthSetupAllowed,
 } from "@/lib/gmail-oauth";
+import { requireAdminSession } from "@/lib/session";
 
 function escapeHtml(value: string): string {
   return value
@@ -17,6 +18,11 @@ function escapeHtml(value: string): string {
 export async function GET(request: Request) {
   if (!isGmailOauthSetupAllowed()) {
     return new NextResponse("Gmail OAuth setup is disabled.", { status: 403 });
+  }
+
+  const auth = await requireAdminSession();
+  if (!auth.ok) {
+    return auth.response;
   }
 
   const url = new URL(request.url);
@@ -82,7 +88,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Token exchange failed";
-    return new NextResponse(message, { status: 500 });
+    console.error("gmail oauth callback failed", error);
+    return new NextResponse("Token exchange failed", { status: 500 });
   }
 }

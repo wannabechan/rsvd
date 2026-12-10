@@ -187,7 +187,3 @@ export const SAMPLE_SPACES: SpaceItem[] = [
     booking: SAMPLE_BOOKING,
   },
 ];
-
-export function getSpaceById(id: string) {
-  return SAMPLE_SPACES.find((space) => space.id === id) ?? null;
-}

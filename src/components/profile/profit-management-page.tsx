@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { UserAvatar } from "@/components/auth/user-avatar";
@@ -17,7 +18,6 @@ import {
   useEndChromeBodyNavWhen,
 } from "@/components/layout/chrome-body-nav-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
-import { ProfitCostBulkPanel } from "@/components/profile/profit-cost-bulk-panel";
 import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import type { AdminSpace } from "@/domain/admin-space";
 import { avatarToneForEmail, normalizeEmail } from "@/domain/auth";
@@ -390,6 +390,15 @@ function emptyDraft(
     paymentCompleted: false,
   };
 }
+
+// Bulk import panel (with xlsx parsing) is only opened on demand.
+const ProfitCostBulkPanel = dynamic(
+  () =>
+    import("@/components/profile/profit-cost-bulk-panel").then(
+      (mod) => mod.ProfitCostBulkPanel,
+    ),
+  { ssr: false },
+);
 
 /** 손익관리 desk — owner cost register; staff stays empty. */
 export function ProfitManagementPage() {

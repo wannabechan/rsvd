@@ -145,12 +145,6 @@ export async function findStoredUserProfile(
   return toUserProfile(email, stored);
 }
 
-/** Current public avatar URL for an email; empty when none (chat speakers stay live). */
-export async function getProfileAvatarPublicUrl(email: string): Promise<string> {
-  const map = await getProfileAvatarPublicUrls([email]);
-  return map[normalizeEmail(email)] || "";
-}
-
 /** Batch current avatar URLs keyed by normalized email (one MGET). */
 export async function getProfileAvatarPublicUrls(
   emails: readonly string[],

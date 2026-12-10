@@ -69,14 +69,6 @@ export function normalizeBusinessRegistration(input: {
   };
 }
 
-export function isBusinessRegistrationEmpty(
-  value: BusinessRegistration,
-): boolean {
-  return (
-    !value.representativeName && !value.openDate && !value.registrationNumber
-  );
-}
-
 /** YYYYMMDD that is a real calendar date. */
 export function isValidOpenDate(openDate: string): boolean {
   if (!/^\d{8}$/.test(openDate)) {

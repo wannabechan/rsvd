@@ -111,18 +111,28 @@ export function SiteHeader() {
 
     void refreshChatNotice();
     const timer = window.setInterval(() => {
+      if (document.hidden) {
+        return;
+      }
       void refreshChatNotice();
     }, CHAT_NOTICE_POLL_MS);
 
     function onFocus() {
       void refreshChatNotice();
     }
+    function onVisible() {
+      if (!document.hidden) {
+        void refreshChatNotice();
+      }
+    }
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       cancelled = true;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [isLoggedIn, user, onProfileChrome, activeChat]);
 

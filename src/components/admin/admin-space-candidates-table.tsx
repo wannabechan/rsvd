@@ -96,10 +96,18 @@ export function AdminSpaceCandidatesTable({
     setDrafts({});
   }, [initialCandidates]);
 
+  // Tick once per second only while a verification code countdown is running.
+  const hasActiveVerifyCode = [...savedCandidates, ...Object.values(drafts)].some(
+    (row) => isVerifyCodeActive(row, nowMs),
+  );
+
   useEffect(() => {
+    if (!hasActiveVerifyCode) {
+      return;
+    }
     const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [hasActiveVerifyCode]);
 
   useEffect(() => {
     setDrafts((current) => {

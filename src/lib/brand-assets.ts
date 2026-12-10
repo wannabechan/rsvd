@@ -47,18 +47,3 @@ export const brandPwaIcons = {
 } as const;
 
 export type BrandFaviconSize = keyof typeof brandFavicons;
-
-/** Pick the smallest favicon that is >= requested CSS px (fallback: largest). */
-export function faviconForSize(px: number): string {
-  const sizes = Object.keys(brandFavicons)
-    .map(Number)
-    .sort((a, b) => a - b) as BrandFaviconSize[];
-
-  for (const size of sizes) {
-    if (size >= px) {
-      return brandFavicons[size];
-    }
-  }
-
-  return brandFavicons[sizes[sizes.length - 1]];
-}

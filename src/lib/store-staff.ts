@@ -73,13 +73,6 @@ export async function listStoreStaffForStaffEmail(
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function hasAnyStoreStaffDesk(
-  staffEmail: string,
-): Promise<boolean> {
-  const rows = await listStoreStaffForStaffEmail(staffEmail);
-  return rows.length > 0;
-}
-
 /** Space ids where this account is an accepted (active) comanager. */
 export async function listActiveStoreStaffSpaceIds(
   staffEmail: string,
@@ -88,13 +81,6 @@ export async function listActiveStoreStaffSpaceIds(
   return rows
     .filter((row) => row.status === "active")
     .map((row) => row.spaceId);
-}
-
-export async function hasAnyActiveStoreStaffDesk(
-  staffEmail: string,
-): Promise<boolean> {
-  const rows = await listStoreStaffForStaffEmail(staffEmail);
-  return rows.some((row) => row.status === "active");
 }
 
 /** Drop all memberships for spaces (owner demotion / purge). */
@@ -114,17 +100,6 @@ export async function deleteStoreStaffForSpaceIds(
     await writeAll(next);
   }
   return removed;
-}
-
-export async function findStoreStaffMembership(
-  membershipId: string,
-): Promise<StoreStaffMembership | null> {
-  const id = membershipId.trim();
-  if (!id) {
-    return null;
-  }
-  const all = await readAll();
-  return all.find((row) => row.id === id) ?? null;
 }
 
 export function membershipForSpaceAndStaff(

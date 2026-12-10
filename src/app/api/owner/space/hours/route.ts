@@ -1,9 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
+  isWeekdayKey,
   parseWeeklyHourSlots,
-  WEEKDAY_KEYS,
-  type WeekdayKey,
 } from "@/domain/admin-space";
 import {
   getCatalogSpaceByAdminEmail,
@@ -13,10 +12,6 @@ import {
 import { routes } from "@/lib/routes";
 import { requireOwnerSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
-
-function isWeekdayKey(value: unknown): value is WeekdayKey {
-  return typeof value === "string" && (WEEKDAY_KEYS as readonly string[]).includes(value);
-}
 
 export async function PUT(request: Request) {
   try {

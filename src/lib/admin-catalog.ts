@@ -1076,10 +1076,6 @@ export async function getOwnedCatalogSpaceById(
   );
 }
 
-export async function saveCatalogSpaces(spaces: AdminSpace[]): Promise<void> {
-  await getRedis().set(SPACES_KEY, spaces);
-}
-
 export type AdminSpaceEditableFields = Pick<
   AdminSpace,
   | "name"
@@ -1599,10 +1595,6 @@ export async function listCatalogUsers(): Promise<AdminUser[]> {
   await backfillCatalogUsersFromAuthStore();
   const users = await getRedis().get<AdminUser[]>(USERS_KEY);
   return sortCatalogUsers((users ?? []).map(normalizeAdminUser));
-}
-
-export async function saveCatalogUsers(users: AdminUser[]): Promise<void> {
-  await getRedis().set(USERS_KEY, users);
 }
 
 function onboardGradeForEmail(email: string): PlatformUserGrade {

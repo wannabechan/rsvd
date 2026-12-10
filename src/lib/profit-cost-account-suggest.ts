@@ -3,7 +3,6 @@
  * High-confidence LLM hits are written back to the cache.
  */
 
-import { normalizeEmail } from "@/domain/auth";
 import {
   isKnownProfitCostAccount,
   listProfitCostAccounts,
@@ -12,17 +11,16 @@ import {
   PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS,
   type ProfitCostAccountSuggestResult,
 } from "@/domain/profit-management";
+import {
+  profitCostSuggestCacheKey,
+  requestProfitCostSuggestJson,
+} from "@/lib/profit-cost-suggest-openai";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const CACHE_KEY_PREFIX = "rsvd:profit:account-suggest:v1:";
 
 function cacheKey(ownerEmail: string, normalizedName: string): string {
-  return `${CACHE_KEY_PREFIX}${normalizeEmail(ownerEmail)}:${normalizedName}`;
-}
-
-function resolveModel(): string {
-  const fromEnv = process.env.OPENAI_COST_ACCOUNT_MODEL?.trim();
-  return fromEnv || "gpt-6-luna";
+  return profitCostSuggestCacheKey(CACHE_KEY_PREFIX, ownerEmail, normalizedName);
 }
 
 export async function getCachedProfitCostAccount(
@@ -89,40 +87,13 @@ async function suggestWithOpenAi(
     `Allowed accounts: ${JSON.stringify(accounts)}`,
   ].join("\n");
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
+  const parsed = (await requestProfitCostSuggestJson({
+    apiKey,
+    system,
+    user,
     signal,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: resolveModel(),
-      temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    return { account: null, confidence: 0 };
-  }
-
-  const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content?.trim() ?? "";
-  if (!content) {
-    return { account: null, confidence: 0 };
-  }
-
-  let parsed: LlmSuggestJson;
-  try {
-    parsed = JSON.parse(content) as LlmSuggestJson;
-  } catch {
+  })) as LlmSuggestJson | null;
+  if (!parsed) {
     return { account: null, confidence: 0 };
   }
 

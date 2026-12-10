@@ -4,7 +4,6 @@
  * Never invents a number without high confidence; prefer null.
  */
 
-import { normalizeEmail } from "@/domain/auth";
 import {
   normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForSuggest,
@@ -14,18 +13,17 @@ import {
   type ProfitCostBizRegSuggestResult,
 } from "@/domain/profit-management";
 import { listProfitCostNameMatchSpaceIds } from "@/lib/profit-cost-access";
+import {
+  profitCostSuggestCacheKey,
+  requestProfitCostSuggestJson,
+} from "@/lib/profit-cost-suggest-openai";
 import { findProfitCostBizRegNoForName } from "@/lib/profit-cost-store";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const CACHE_KEY_PREFIX = "rsvd:profit:bizreg-suggest:v1:";
 
 function cacheKey(ownerEmail: string, normalizedName: string): string {
-  return `${CACHE_KEY_PREFIX}${normalizeEmail(ownerEmail)}:${normalizedName}`;
-}
-
-function resolveModel(): string {
-  const fromEnv = process.env.OPENAI_COST_ACCOUNT_MODEL?.trim();
-  return fromEnv || "gpt-6-luna";
+  return profitCostSuggestCacheKey(CACHE_KEY_PREFIX, ownerEmail, normalizedName);
 }
 
 function isStoredBizReg(value: string): boolean {
@@ -96,40 +94,13 @@ async function suggestWithOpenAi(
   ].join(" ");
   const user = `Cost / vendor name: ${costName}`;
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
+  const parsed = (await requestProfitCostSuggestJson({
+    apiKey,
+    system,
+    user,
     signal,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: resolveModel(),
-      temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    return { businessRegistrationNumber: null, confidence: 0 };
-  }
-
-  const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content?.trim() ?? "";
-  if (!content) {
-    return { businessRegistrationNumber: null, confidence: 0 };
-  }
-
-  let parsed: LlmSuggestJson;
-  try {
-    parsed = JSON.parse(content) as LlmSuggestJson;
-  } catch {
+  })) as LlmSuggestJson | null;
+  if (!parsed) {
     return { businessRegistrationNumber: null, confidence: 0 };
   }
 

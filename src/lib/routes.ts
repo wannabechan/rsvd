@@ -1,8 +1,3 @@
-import type {
-  OwnerPageMode,
-  SettingPageMode,
-} from "@/domain/profile-header-modes";
-
 /**
  * Canonical in-app paths. Use these for navigation and future deep links
  * (Universal Links / App Links) so web and native stay aligned.
@@ -99,55 +94,6 @@ export function ownerSubBackPath(pathname: string): string | null {
     return routes.ownerExceptions;
   }
   return routes.owner;
-}
-
-export function ownerPathForMode(mode: OwnerPageMode): string {
-  if (mode === "edit") {
-    return routes.ownerEdit;
-  }
-  if (mode === "open") {
-    return routes.ownerHours;
-  }
-  if (mode === "exception") {
-    return routes.ownerExceptions;
-  }
-  return routes.owner;
-}
-
-export function settingPathForMode(mode: SettingPageMode): string {
-  return mode === "bookmark" ? routes.profileBookmark : routes.profileInfo;
-}
-
-function withOptionalSpaceId(basePath: string, spaceId?: string | null): string {
-  const trimmed = typeof spaceId === "string" ? spaceId.trim() : "";
-  if (!trimmed) {
-    return basePath;
-  }
-  return `${basePath}?spaceId=${encodeURIComponent(trimmed)}`;
-}
-
-export function profileProfitForSpace(spaceId?: string | null): string {
-  return withOptionalSpaceId(routes.profileProfit, spaceId);
-}
-
-export function profileProfitPlForSpace(spaceId?: string | null): string {
-  return withOptionalSpaceId(routes.profileProfitPl, spaceId);
-}
-
-export function profileProfitTaxInvoiceForSpace(
-  spaceId?: string | null,
-): string {
-  return withOptionalSpaceId(routes.profileProfitTaxInvoice, spaceId);
-}
-
-export function settingModeForPath(pathname: string): SettingPageMode | null {
-  if (pathname === routes.profileBookmark) {
-    return "bookmark";
-  }
-  if (pathname === routes.profileInfo) {
-    return "info";
-  }
-  return null;
 }
 
 /** Owner subpage URL, pinned to one of the owner's stores. */
@@ -252,13 +198,4 @@ export function pathWithSearchParams(
   }
   const suffix = query.toString();
   return suffix ? `${path}?${suffix}` : path;
-}
-
-/** True for `/space/:id` (not the public list `/home`). */
-export function isSpaceDetailPathname(pathname: string): boolean {
-  if (!pathname.startsWith("/space/")) {
-    return false;
-  }
-  const rest = pathname.slice("/space/".length);
-  return rest.length > 0 && !rest.includes("/");
 }

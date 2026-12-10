@@ -767,8 +767,12 @@ export async function listStaffManagedReservationRequests(
     return [];
   }
   const byId = new Map<string, ReservationRequestRecord>();
-  for (const owner of ownerEmails) {
-    const records = await listInboxRecords(owner);
+  // Read every owner inbox in parallel; merge in the original owner order.
+  const inboxes = await Promise.all(
+    [...ownerEmails].map((owner) => listInboxRecords(owner)),
+  );
+  for (const [index, owner] of [...ownerEmails].entries()) {
+    const records = inboxes[index];
     for (const record of records) {
       if (!liveManagedIds.has(record.spaceId)) {
         continue;
@@ -2468,14 +2472,6 @@ export async function getHeaderChatNoticeSummaryForUser(input: {
   const unreadChatCount =
     unreadReservationRequests.length + unreadPeerMessages.length;
   return { notice, unreadChatCount };
-}
-
-export async function getHeaderChatNoticeForUser(input: {
-  email: string;
-  ownerVerified: boolean;
-}): Promise<HeaderChatNotice | null> {
-  const summary = await getHeaderChatNoticeSummaryForUser(input);
-  return summary.notice;
 }
 
 /**

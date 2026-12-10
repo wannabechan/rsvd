@@ -1,11 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginBoot } from "@/components/auth/login-boot-context";
-import { SpaceCandidateRequestModal } from "@/components/space/space-candidate-request-modal";
 import { routes } from "@/lib/routes";
+
+// Modal pulls in the QR code library; load it only when the user taps "+".
+const SpaceCandidateRequestModal = dynamic(
+  () =>
+    import("@/components/space/space-candidate-request-modal").then(
+      (mod) => mod.SpaceCandidateRequestModal,
+    ),
+  { ssr: false },
+);
 
 type FloatingAddButtonProps = {
   /** Logged out, or logged in with no favorite shops yet. */

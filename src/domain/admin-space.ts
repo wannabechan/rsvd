@@ -18,6 +18,10 @@ export const WEEKDAY_KEYS = [
 
 export type WeekdayKey = (typeof WEEKDAY_KEYS)[number];
 
+export function isWeekdayKey(value: unknown): value is WeekdayKey {
+  return typeof value === "string" && (WEEKDAY_KEYS as readonly string[]).includes(value);
+}
+
 export const WEEKDAY_LABELS: Record<WeekdayKey, string> = {
   mon: "월요일",
   tue: "화요일",
@@ -157,13 +161,6 @@ export type AdminSpace = {
 
 export const SPACE_NAME_PLACEHOLDER = "매장 이름을 적어주세요.";
 export const SPACE_NOTICE_PLACEHOLDER = "손님들께 알려드릴 사항을 적어주세요.";
-
-/** Auto-created candidate store still inactive — required-field waiver. */
-export function isCandidateOnboardingDraft(
-  space: Pick<AdminSpace, "active" | "createdFromCandidate">,
-): boolean {
-  return Boolean(space.createdFromCandidate) && space.active === false;
-}
 
 /** 30 days after owner-demotion deactivation → hard-delete catalog row. */
 export const SPACE_PURGE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;

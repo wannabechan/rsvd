@@ -6,7 +6,6 @@ import type { HeaderChatNotice } from "@/domain/header-chat-notices";
 import type { ReservationOccupancyMap } from "@/domain/reservation-availability";
 import type { PersistedReservationChatThread } from "@/domain/reservation-chat-persistence";
 import type {
-  OwnerReservationRequestNotice,
   ReservationOwnerDecision,
   ReservationRequestRecord,
 } from "@/domain/reservation-request";
@@ -55,22 +54,6 @@ export async function saveGuestReservationChatDraft(input: {
     }>;
   } catch {
     return { ok: false, error: "예약챗 임시 저장에 실패했습니다." };
-  }
-}
-
-export async function fetchOwnerUnreadReservationRequests(): Promise<
-  ApiResult<{ requests: OwnerReservationRequestNotice[] }>
-> {
-  try {
-    const response = await fetch("/api/owner/reservation-requests", {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-    return (await response.json()) as ApiResult<{
-      requests: OwnerReservationRequestNotice[];
-    }>;
-  } catch {
-    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
   }
 }
 
