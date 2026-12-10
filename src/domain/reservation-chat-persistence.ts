@@ -43,6 +43,8 @@ export type PersistedChatMessage = {
   text: string;
   /** ISO timestamp */
   createdAt: string;
+  /** Store-side speaker role for restaurant bubbles ("owner" | "manager"). */
+  restaurantSender?: "owner" | "manager";
   showDatePicker?: boolean;
   showContactForm?: boolean;
   showReservationSummary?: boolean;
@@ -286,6 +288,9 @@ function serializeChatMessage(message: ChatMessage): PersistedChatMessage {
     role: message.role,
     text: message.text,
     createdAt: message.createdAt.toISOString(),
+    ...(message.restaurantSender
+      ? { restaurantSender: message.restaurantSender }
+      : {}),
     showDatePicker: message.showDatePicker,
     showContactForm: message.showContactForm,
     showReservationSummary: message.showReservationSummary,
@@ -334,6 +339,9 @@ function reviveChatMessage(raw: unknown): ChatMessage | null {
         : value.role,
     text: value.text,
     createdAt,
+    ...(value.restaurantSender === "owner" || value.restaurantSender === "manager"
+      ? { restaurantSender: value.restaurantSender }
+      : {}),
     showDatePicker: value.showDatePicker ? true : undefined,
     showContactForm,
     showReservationSummary: value.showReservationSummary ? true : undefined,

@@ -190,6 +190,27 @@ export async function requireOwnerSession(): Promise<
   return auth;
 }
 
+/** Verified owner or active supervisor (책임자) for store-side reservation chat. */
+export async function requireStoreOperatorSession(): Promise<
+  | { ok: true; email: string; user: Awaited<ReturnType<typeof buildAuthUser>> }
+  | { ok: false; response: NextResponse }
+> {
+  const auth = await requireSessionUser();
+  if (!auth.ok) {
+    return auth;
+  }
+  if (!auth.user.ownerVerified && !auth.user.hasActiveSupervisorDesk) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "사장님 또는 책임자 권한이 필요합니다." },
+        { status: 403 },
+      ),
+    };
+  }
+  return auth;
+}
+
 /** Admin console or verified owner (e.g. shared image upload). */
 export async function requireAdminOrOwnerSession(): Promise<
   | { ok: true; email: string; user: Awaited<ReturnType<typeof buildAuthUser>> }

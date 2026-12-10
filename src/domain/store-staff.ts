@@ -72,7 +72,7 @@ export function storeStaffAcceptConfirmMessage(spaceName: string): string {
 
 export function storeStaffRoleModalTitle(nicknameOrEmail: string): string {
   const name = nicknameOrEmail.trim() || "해당 사용자";
-  return `${name} 스태프 등급 변경`;
+  return `${name} 직원 등급 변경`;
 }
 export const STORE_STAFF_ROLE_MODAL_STAFF_BODY =
   "스태프를 책임자로 지정할 경우, 책임자로 지정된 직원은 손님들과의 예약챗에 참여하며 예약을 직접 관리할 수 있게 됩니다.";

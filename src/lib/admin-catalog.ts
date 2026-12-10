@@ -2074,6 +2074,8 @@ async function publicItemForViewer(
   viewerEmail?: string,
   avatarByEmail?: Map<string, string>,
   viewerAffinityScore?: number,
+  viewerSupervisesSpace?: boolean,
+  viewerStaffsSpace?: boolean,
 ): Promise<SpaceItem> {
   const members = await enrichRegularMembersForPublic(
     normalizeRegularMembers(space),
@@ -2106,6 +2108,12 @@ async function publicItemForViewer(
       ? false
       : members.some((member) => member.userId === viewerId),
     viewerOwnsSpace,
+    ...(viewerStaffsSpace && !viewerOwnsSpace
+      ? { viewerStaffsSpace: true }
+      : {}),
+    ...(viewerSupervisesSpace && !viewerOwnsSpace
+      ? { viewerSupervisesSpace: true }
+      : {}),
     ...(!viewerOwnsSpace && viewerAffinityScore && viewerAffinityScore > 0
       ? { viewerAffinityScore }
       : {}),
@@ -2246,6 +2254,16 @@ export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[
     space,
     regularMembers: normalizeRegularMembers(space),
   }));
+  const [supervisedSpaceIds, staffedSpaceIds] = normalizedViewerEmail
+    ? await (async () => {
+        const storeStaff = await import("@/lib/store-staff");
+        const [sup, stf] = await Promise.all([
+          storeStaff.listActiveSupervisorSpaceIds(normalizedViewerEmail),
+          storeStaff.listActiveStoreStaffSpaceIds(normalizedViewerEmail),
+        ]);
+        return [new Set(sup), new Set(stf)] as const;
+      })()
+    : [new Set<string>(), new Set<string>()];
   const affinityScores = viewerId
     ? computeViewerSpaceAffinityScores(
         activeMembers.map(({ space, regularMembers }) => ({
@@ -2276,6 +2294,8 @@ export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[
         viewerEmail,
         avatarByEmail,
         affinityScores[space.id],
+        supervisedSpaceIds.has(space.id),
+        staffedSpaceIds.has(space.id),
       ),
     ),
   );
@@ -2297,6 +2317,26 @@ export async function getPublicSpaceById(
   if (adminEmail) {
     avatarEmails.push(adminEmail);
   }
-  const avatarByEmail = await loadProfileAvatarUrlMap(avatarEmails);
-  return publicItemForViewer(space, viewerEmail, avatarByEmail);
+  const normalizedViewer = normalizeEmail(viewerEmail ?? "");
+  const [avatarByEmail, staffFlags] = await Promise.all([
+    loadProfileAvatarUrlMap(avatarEmails),
+    normalizedViewer
+      ? (async () => {
+          const storeStaff = await import("@/lib/store-staff");
+          const [supervises, staffs] = await Promise.all([
+            storeStaff.isActiveSupervisorForSpace(space.id, normalizedViewer),
+            storeStaff.isActiveStaffForSpace(space.id, normalizedViewer),
+          ]);
+          return { supervises, staffs };
+        })()
+      : Promise.resolve({ supervises: false, staffs: false }),
+  ]);
+  return publicItemForViewer(
+    space,
+    viewerEmail,
+    avatarByEmail,
+    undefined,
+    staffFlags.supervises,
+    staffFlags.staffs,
+  );
 }

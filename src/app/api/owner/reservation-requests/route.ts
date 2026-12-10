@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { summarizeReservationRequestRecord } from "@/domain/reservation-request";
 import {
   isReservationRequestStoreConfigured,
-  listOwnerReservationRequests,
-  listOwnerUnreadReservationNotices,
+  listStoreOperatorReservationRequests,
+  listStoreOperatorUnreadReservationNotices,
 } from "@/lib/reservation-request-store";
-import { requireOwnerSession } from "@/lib/session";
+import { requireStoreOperatorSession } from "@/lib/session";
 
 export async function GET(request: Request) {
   try {
@@ -16,14 +16,14 @@ export async function GET(request: Request) {
       );
     }
 
-    const auth = await requireOwnerSession();
+    const auth = await requireStoreOperatorSession();
     if (!auth.ok) {
       return auth.response;
     }
 
     const { searchParams } = new URL(request.url);
     if (searchParams.get("scope") === "all") {
-      const raw = await listOwnerReservationRequests(auth.email);
+      const raw = await listStoreOperatorReservationRequests(auth.email);
       const requests =
         searchParams.get("view") === "summary"
           ? raw.map(summarizeReservationRequestRecord)
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: true, requests });
     }
 
-    const requests = await listOwnerUnreadReservationNotices(auth.email);
+    const requests = await listStoreOperatorUnreadReservationNotices(auth.email);
     return NextResponse.json({ ok: true, requests });
   } catch (error) {
     console.error("owner reservation-requests GET failed", error);

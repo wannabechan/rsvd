@@ -1586,7 +1586,12 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     }
 
     const nextMessage = viewingAsOwner
-      ? createRestaurantMessage(text)
+      ? {
+          ...createRestaurantMessage(text),
+          restaurantSender: (space.viewerOwnsSpace ? "owner" : "manager") as
+            | "owner"
+            | "manager",
+        }
       : createGuestMessage(text);
     sendingRef.current = true;
     // Swallow trailing IME commit into the cleared field (e.g. leftover "ㅏ").
@@ -2194,7 +2199,12 @@ function ChatBubble({
     ? findVisitReviewChoice(threadMessages, visitReviewSlotKey)
     : null;
   const isSelf = isReservationChatSelfMessage(message.role, viewingAsOwner);
-  const speakerLabel = speakerLabelFor(message.role, spaceName, nickname);
+  const speakerLabel = speakerLabelFor(
+    message.role,
+    spaceName,
+    nickname,
+    message.restaurantSender,
+  );
   const speakerAvatar = speakerAvatarPropsFor(message.role, {
     guestEmail,
     guestAvatarUrl,

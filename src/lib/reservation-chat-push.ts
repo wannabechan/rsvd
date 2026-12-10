@@ -11,14 +11,22 @@ import {
 } from "@/domain/web-push";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import { getHeaderChatNoticeSummaryForUser } from "@/lib/reservation-request-store";
+import {
+  listActiveSupervisorEmailsForSpace,
+  listActiveSupervisorSpaceIds,
+} from "@/lib/store-staff";
 import { getUserProfile } from "@/lib/user-store";
 import { isWebPushConfigured, sendWebPushToUser } from "@/lib/web-push-sender";
 
 async function resolveUnreadCountForRecipient(email: string): Promise<number> {
-  const user = await getUserProfile(email);
+  const [user, supervisorSpaceIds] = await Promise.all([
+    getUserProfile(email),
+    listActiveSupervisorSpaceIds(email),
+  ]);
   const { unreadChatCount } = await getHeaderChatNoticeSummaryForUser({
     email,
     ownerVerified: Boolean(user?.ownerVerified),
+    hasActiveSupervisorDesk: supervisorSpaceIds.length > 0,
   });
   return unreadChatCount;
 }
@@ -35,26 +43,42 @@ export async function notifyReservationChatMessage(input: {
     if (!isWebPushConfigured()) {
       return;
     }
-    let recipientEmail = "";
+    const recipients = new Set<string>();
     if (input.asOwner) {
-      recipientEmail = normalizeEmail(input.guestEmail);
+      const guest = normalizeEmail(input.guestEmail);
+      if (guest) {
+        recipients.add(guest);
+      }
     } else {
-      const space = await getCatalogSpaceById(input.spaceId);
-      recipientEmail = normalizeEmail(space?.adminEmail ?? "");
+      const [space, supervisorEmails] = await Promise.all([
+        getCatalogSpaceById(input.spaceId),
+        listActiveSupervisorEmailsForSpace(input.spaceId),
+      ]);
+      const owner = normalizeEmail(space?.adminEmail ?? "");
+      if (owner) {
+        recipients.add(owner);
+      }
+      for (const email of supervisorEmails) {
+        recipients.add(email);
+      }
     }
-    if (!recipientEmail) {
+    if (recipients.size === 0) {
       return;
     }
-    const badgeCount = await resolveUnreadCountForRecipient(recipientEmail);
-    const payload = buildNewChatMessagePushPayload({
-      spaceName: input.spaceName,
-      senderNickname: input.senderNickname,
-      messagePreview: input.messagePreview,
-      url: "/profile/chat",
-      tag: `rsvd-chat-${input.spaceId}`,
-      badgeCount: Math.max(1, badgeCount),
-    });
-    await sendWebPushToUser(recipientEmail, payload);
+    await Promise.all(
+      [...recipients].map(async (recipientEmail) => {
+        const badgeCount = await resolveUnreadCountForRecipient(recipientEmail);
+        const payload = buildNewChatMessagePushPayload({
+          spaceName: input.spaceName,
+          senderNickname: input.senderNickname,
+          messagePreview: input.messagePreview,
+          url: "/profile/chat",
+          tag: `rsvd-chat-${input.spaceId}`,
+          badgeCount: Math.max(1, badgeCount),
+        });
+        await sendWebPushToUser(recipientEmail, payload);
+      }),
+    );
   } catch (error) {
     console.error("notifyReservationChatMessage failed", error);
   }
@@ -69,20 +93,34 @@ export async function notifyNewReservationRequest(input: {
     if (!isWebPushConfigured()) {
       return;
     }
-    const space = await getCatalogSpaceById(input.spaceId);
+    const [space, supervisorEmails] = await Promise.all([
+      getCatalogSpaceById(input.spaceId),
+      listActiveSupervisorEmailsForSpace(input.spaceId),
+    ]);
+    const recipients = new Set<string>();
     const ownerEmail = normalizeEmail(space?.adminEmail ?? "");
-    if (!ownerEmail) {
+    if (ownerEmail) {
+      recipients.add(ownerEmail);
+    }
+    for (const email of supervisorEmails) {
+      recipients.add(email);
+    }
+    if (recipients.size === 0) {
       return;
     }
-    const badgeCount = await resolveUnreadCountForRecipient(ownerEmail);
-    const payload = buildNewReservationRequestPushPayload({
-      spaceName: input.spaceName,
-      guestNickname: input.guestNickname,
-      url: "/profile/chat",
-      tag: `rsvd-req-${input.spaceId}`,
-      badgeCount: Math.max(1, badgeCount),
-    });
-    await sendWebPushToUser(ownerEmail, payload);
+    await Promise.all(
+      [...recipients].map(async (recipientEmail) => {
+        const badgeCount = await resolveUnreadCountForRecipient(recipientEmail);
+        const payload = buildNewReservationRequestPushPayload({
+          spaceName: input.spaceName,
+          guestNickname: input.guestNickname,
+          url: "/profile/chat",
+          tag: `rsvd-req-${input.spaceId}`,
+          badgeCount: Math.max(1, badgeCount),
+        });
+        await sendWebPushToUser(recipientEmail, payload);
+      }),
+    );
   } catch (error) {
     console.error("notifyNewReservationRequest failed", error);
   }

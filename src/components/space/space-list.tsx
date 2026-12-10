@@ -273,7 +273,12 @@ function SpaceGrid({
           key={space.id}
           space={space}
           heartOutline={heartOutline}
-          showMessenger={showMessenger && !space.viewerOwnsSpace}
+          showMessenger={
+            showMessenger &&
+            !space.viewerOwnsSpace &&
+            !space.viewerStaffsSpace &&
+            !space.viewerSupervisesSpace
+          }
           slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
           slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
           priority={index < 4}

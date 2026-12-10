@@ -101,8 +101,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     }
   }, [pathname, user?.ownerVerified, user?.hasActiveStaffDesk]);
   const showOwnerStoreCalendar = canToggleOwnerCalendar && ownerCalendarOn;
-  /** Staff-only viewers cannot open store chat from the day modal. */
-  const storeDayShowMessenger = Boolean(user?.ownerVerified);
+  /** Staff-only viewers cannot open store chat; owners & supervisors can on their spaces. */
+  const storeDayShowMessenger = Boolean(
+    user?.ownerVerified || user?.hasActiveSupervisorDesk,
+  );
 
   const spacesById = useMemo(() => {
     const map = new Map<string, SpaceItem>();
@@ -215,16 +217,20 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const dayModalReservations = dayModalDateKey
     ? listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey)
     : [];
-  const dayModalRows: DayReservationRow[] = dayModalReservations.map(
-    (row) => ({
+  const dayModalRows: DayReservationRow[] = dayModalReservations.map((row) => {
+    const space = spacesById.get(row.spaceId);
+    return {
       key: `${row.spaceId}:${row.guestEmail}:${row.time}`,
       time: row.time,
       // 사장님 모달: 메인(첫줄) 예약자 닉네임, 보조(둘째줄) 매장명칭.
       spaceName: row.spaceName,
       nickname: row.guestNickname,
       partySize: row.partySize,
-    }),
-  );
+      showMessenger: Boolean(
+        space?.viewerOwnsSpace || space?.viewerSupervisesSpace,
+      ),
+    };
+  });
   const guestDayRows: DayReservationRow[] = guestDayModalDateKey
     ? listGuestDayReservations(guestUpcoming, guestDayModalDateKey).map(
         (row) => ({

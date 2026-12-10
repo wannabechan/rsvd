@@ -86,6 +86,16 @@ export type SpaceItem = {
    * Cannot 단골-register; heart stays outline like a non-liked state.
    */
   viewerOwnsSpace?: boolean;
+  /**
+   * Session viewer is an active staff or supervisor on this space.
+   * Cannot open guest booking chat while holding a staff seat on this space.
+   */
+  viewerStaffsSpace?: boolean;
+  /**
+   * Session viewer is an active supervisor (책임자) for this space.
+   * Participates in store-side reservation chat; cannot open guest booking chat here.
+   */
+  viewerSupervisesSpace?: boolean;
   /** Matched store-admin email — chat speaker avatar / initial fallback. */
   storeAdminEmail?: string;
   /** Matched store-admin profile image URL for reservation-chat speaker glyph. */

@@ -20,11 +20,15 @@ export type ReservationSummaryFields = {
   contactPhone: string;
 };
 
+export type RestaurantSenderRole = "owner" | "manager";
+
 export type ChatMessage = {
   id: string;
   role: ChatRole;
   text: string;
   createdAt: Date;
+  /** Store-side speaker role for restaurant bubbles ("owner" | "manager"). */
+  restaurantSender?: RestaurantSenderRole;
   showDatePicker?: boolean;
   /** Contact input after party selection. */
   showContactForm?: boolean;
@@ -1763,12 +1767,15 @@ export function speakerLabelFor(
   role: ChatRole,
   spaceName: string,
   guestNickname = "",
+  restaurantSender?: RestaurantSenderRole,
 ): string | null {
   if (role === "system") {
     return SYSTEM_SPEAKER;
   }
   if (role === "restaurant") {
-    return spaceName.trim() || "매장";
+    const base = spaceName.trim() || "매장";
+    const suffix = restaurantSender === "manager" ? "manager" : "owner";
+    return `${base} - ${suffix}`;
   }
   if (role === "guest") {
     const nick = guestNickname.trim();

@@ -12,6 +12,8 @@ export type DayReservationRow = {
   /** Main line when present (owner rows); null for guest rows. */
   nickname: string | null;
   partySize: number | null;
+  /** Per-row override for messenger icon visibility (e.g. mixed supervisor/staff). */
+  showMessenger?: boolean;
 };
 
 type OwnerDayReservationsModalProps = {
@@ -84,7 +86,7 @@ export function OwnerDayReservationsModal({
               <span className="shrink-0 text-sm tabular-nums text-rsvd-text-muted">
                 {row.partySize != null ? `${row.partySize}명` : "-"}
               </span>
-              {showMessenger ? (
+              {row.showMessenger ?? showMessenger ? (
                 <button
                   type="button"
                   aria-label={`${row.spaceName} 메신저`}

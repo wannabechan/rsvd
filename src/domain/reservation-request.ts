@@ -26,12 +26,58 @@ export type ReservationRequestRecord = {
   ownerSeenAt: string | null;
   /** Owner last-read watermark for peer (guest) messages. */
   ownerLastReadAt: string | null;
+  /** Per-operator (owner & supervisor) seen watermarks keyed by normalized email. */
+  operatorSeenAtByEmail?: Record<string, string>;
+  /** Per-operator (owner & supervisor) last-read watermarks keyed by normalized email. */
+  operatorLastReadAtByEmail?: Record<string, string>;
   /** Guest last-read watermark for peer (restaurant) messages. */
   guestLastReadAt: string | null;
   /** Null while approve/reject is still pending. */
   ownerDecision: ReservationOwnerDecision | null;
   thread: PersistedReservationChatThread;
 };
+
+/** Resolve per-user seen watermark for an owner or supervisor viewing store-side chats. */
+export function getOperatorSeenAt(
+  record: Pick<ReservationRequestRecord, "ownerSeenAt" | "operatorSeenAtByEmail">,
+  operatorEmail: string,
+  ownerAdminEmail?: string,
+): string | null {
+  const email = operatorEmail.trim().toLowerCase();
+  if (email && record.operatorSeenAtByEmail?.[email]) {
+    return record.operatorSeenAtByEmail[email];
+  }
+  const owner = ownerAdminEmail?.trim().toLowerCase() ?? "";
+  if (owner && email === owner) {
+    return record.ownerSeenAt;
+  }
+  return null;
+}
+
+/** Resolve per-user last-read watermark for an owner or supervisor viewing store-side chats. */
+export function getOperatorLastReadAt(
+  record: Pick<
+    ReservationRequestRecord,
+    "ownerSeenAt" | "ownerLastReadAt" | "operatorSeenAtByEmail" | "operatorLastReadAtByEmail"
+  >,
+  operatorEmail: string,
+  ownerAdminEmail?: string,
+): string | null {
+  const email = operatorEmail.trim().toLowerCase();
+  if (email) {
+    const perUser =
+      record.operatorLastReadAtByEmail?.[email] ??
+      record.operatorSeenAtByEmail?.[email];
+    if (perUser) {
+      return perUser;
+    }
+  }
+  const owner = ownerAdminEmail?.trim().toLowerCase() ?? "";
+  if (owner && email === owner) {
+    return record.ownerLastReadAt ?? record.ownerSeenAt;
+  }
+  return null;
+}
 
 /** Submitted request still waiting for owner approve/reject. */
 export function isReservationRequestAwaitingOwnerDecision(

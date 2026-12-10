@@ -70,7 +70,10 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   const isFavorite = Boolean(patchedSpace.likedByCurrentUser) && canRegisterLike;
   // Logged-out: filled tease. Owner-of-space: same outline as non-liked.
   const showFilledHeart = (!isLoggedIn && canRegisterLike) || isFavorite;
-  const showMessenger = canRegisterLike;
+  const showMessenger =
+    canRegisterLike &&
+    !patchedSpace.viewerStaffsSpace &&
+    !patchedSpace.viewerSupervisesSpace;
   const ownerViewingRequest = Boolean(
     activeChat?.asOwner && activeChat.spaceId === patchedSpace.id,
   );

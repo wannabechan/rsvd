@@ -22,6 +22,7 @@ export async function GET() {
     const { notice, unreadChatCount } = await getHeaderChatNoticeSummaryForUser({
       email: auth.email,
       ownerVerified: Boolean(auth.user.ownerVerified),
+      hasActiveSupervisorDesk: Boolean(auth.user.hasActiveSupervisorDesk),
     });
 
     return NextResponse.json({ ok: true, notice, unreadChatCount });

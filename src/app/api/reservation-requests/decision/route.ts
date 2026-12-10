@@ -11,7 +11,7 @@ import {
   presentReservationRequestForViewer,
   setReservationOwnerDecision,
 } from "@/lib/reservation-request-store";
-import { requireOwnerSession } from "@/lib/session";
+import { requireStoreOperatorSession } from "@/lib/session";
 
 export async function POST(request: Request) {
   try {
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const auth = await requireOwnerSession();
+    const auth = await requireStoreOperatorSession();
     if (!auth.ok) {
       return auth.response;
     }

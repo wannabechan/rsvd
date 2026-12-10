@@ -119,6 +119,87 @@ export function membershipForSpaceAndStaff(
   );
 }
 
+/** Space IDs where `staffEmail` is an active supervisor (책임자). */
+export async function listActiveSupervisorSpaceIds(
+  staffEmail: string,
+): Promise<string[]> {
+  const email = normalizeEmail(staffEmail);
+  if (!email) {
+    return [];
+  }
+  const all = await readAll();
+  return all
+    .filter(
+      (row) =>
+        row.staffEmail === email &&
+        row.status === "active" &&
+        normalizeStoreStaffRole(row.role) === "supervisor",
+    )
+    .map((row) => row.spaceId);
+}
+
+/** Normalized emails of active supervisors (책임자) for `spaceId`. */
+export async function listActiveSupervisorEmailsForSpace(
+  spaceId: string,
+): Promise<string[]> {
+  const sid = spaceId.trim();
+  if (!sid) {
+    return [];
+  }
+  const all = await readAll();
+  const seen = new Set<string>();
+  for (const row of all) {
+    if (
+      row.spaceId === sid &&
+      row.status === "active" &&
+      normalizeStoreStaffRole(row.role) === "supervisor"
+    ) {
+      const email = normalizeEmail(row.staffEmail);
+      if (email) {
+        seen.add(email);
+      }
+    }
+  }
+  return [...seen];
+}
+
+export async function isActiveStaffForSpace(
+  spaceId: string,
+  staffEmail: string,
+): Promise<boolean> {
+  const sid = spaceId.trim();
+  const email = normalizeEmail(staffEmail);
+  if (!sid || !email) {
+    return false;
+  }
+  const all = await readAll();
+  return all.some(
+    (row) =>
+      row.spaceId === sid &&
+      row.staffEmail === email &&
+      row.status === "active",
+  );
+}
+
+export async function isActiveSupervisorForSpace(
+  spaceId: string,
+  staffEmail: string,
+): Promise<boolean> {
+  const sid = spaceId.trim();
+  const email = normalizeEmail(staffEmail);
+  if (!sid || !email) {
+    return false;
+  }
+  const all = await readAll();
+  return all.some(
+    (row) =>
+      row.spaceId === sid &&
+      row.staffEmail === email &&
+      row.status === "active" &&
+      normalizeStoreStaffRole(row.role) === "supervisor",
+  );
+}
+
 export type StoreStaffSearchHit = {
   email: string;
   nickname: string;

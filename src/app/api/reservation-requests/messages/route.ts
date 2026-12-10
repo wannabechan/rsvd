@@ -22,7 +22,7 @@ import {
   presentReservationRequestForViewer,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
-import { requireOwnerSession, requireSessionUser } from "@/lib/session";
+import { requireSessionUser, requireStoreOperatorSession } from "@/lib/session";
 
 function presentForActor(
   record: ReservationRequestRecord,
@@ -93,7 +93,7 @@ export async function POST(request: Request) {
 
     let actorEmail = "";
     if (asOwner) {
-      const auth = await requireOwnerSession();
+      const auth = await requireStoreOperatorSession();
       if (!auth.ok) {
         return auth.response;
       }

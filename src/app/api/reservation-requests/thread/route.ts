@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { normalizeEmail } from "@/domain/auth";
-import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   getReservationRequest,
   isReservationRequestStoreConfigured,
   markReservationRequestReadByGuest,
   markReservationRequestSeen,
   presentReservationRequestForViewer,
+  resolveStoreOperatorAuth,
 } from "@/lib/reservation-request-store";
-import { requireOwnerSession, requireSessionUser } from "@/lib/session";
+import { requireSessionUser, requireStoreOperatorSession } from "@/lib/session";
 
 export async function GET(request: Request) {
   try {
@@ -32,16 +32,13 @@ export async function GET(request: Request) {
     }
 
     if (asOwner) {
-      const auth = await requireOwnerSession();
+      const auth = await requireStoreOperatorSession();
       if (!auth.ok) {
         return auth.response;
       }
       if (!markRead) {
-        const space = await getCatalogSpaceById(spaceId);
-        if (
-          !space ||
-          normalizeEmail(space.adminEmail) !== normalizeEmail(auth.email)
-        ) {
+        const opAuth = await resolveStoreOperatorAuth(spaceId, auth.email);
+        if (!opAuth) {
           return NextResponse.json(
             { ok: false, error: "예약 요청을 찾을 수 없습니다." },
             { status: 404 },

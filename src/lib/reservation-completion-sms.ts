@@ -12,6 +12,7 @@ import {
   reservationSmsPhoneOrNull,
 } from "@/domain/reservation-sms";
 import { isNhnSmsConfigured, sendNhnSmsText } from "@/lib/nhn-sms";
+import { listActiveSupervisorEmailsForSpace } from "@/lib/store-staff";
 import { getUserProfile, isUserStoreConfigured } from "@/lib/user-store";
 
 const LMS_TITLE_COMPLETED = "rsvd. 예약 완료 안내";
@@ -58,6 +59,7 @@ async function deliverReservationSms(input: {
 }
 
 type ReservationNoticeInput = {
+  spaceId?: string;
   guestEmail: string;
   ownerEmail: string;
   /** Number saved on the reservation itself, used when the profile has none. */
@@ -92,12 +94,46 @@ async function sendReservationDualNotices(
     time: input.time,
     partySize: input.partySize,
   };
-  const [guestProfilePhone, ownerPhone] = await Promise.all([
+  const supervisorEmails = input.spaceId
+    ? await listActiveSupervisorEmailsForSpace(input.spaceId)
+    : [];
+  const [guestProfilePhone, ownerPhone, supervisorPhones] = await Promise.all([
     savedProfilePhone(input.guestEmail),
     savedProfilePhone(input.ownerEmail),
+    Promise.all(supervisorEmails.map((email) => savedProfilePhone(email))),
   ]);
   const guestPhone =
     guestProfilePhone ?? reservationSmsPhoneOrNull(input.guestContactPhone);
+
+  const storePhones = new Set<string>();
+  if (ownerPhone) {
+    storePhones.add(ownerPhone);
+  }
+  for (const phone of supervisorPhones) {
+    if (phone) {
+      storePhones.add(phone);
+    }
+  }
+
+  const ownerBody = config.ownerBody(facts);
+  const storeDeliveries =
+    storePhones.size > 0
+      ? [...storePhones].map((phone) =>
+          deliverReservationSms({
+            phone,
+            body: ownerBody,
+            title: config.title,
+            who: "owner",
+          }),
+        )
+      : [
+          deliverReservationSms({
+            phone: null,
+            body: ownerBody,
+            title: config.title,
+            who: "owner",
+          }),
+        ];
 
   await Promise.all([
     deliverReservationSms({
@@ -106,12 +142,7 @@ async function sendReservationDualNotices(
       title: config.title,
       who: "guest",
     }),
-    deliverReservationSms({
-      phone: ownerPhone,
-      body: config.ownerBody(facts),
-      title: config.title,
-      who: "owner",
-    }),
+    ...storeDeliveries,
   ]);
 }
 

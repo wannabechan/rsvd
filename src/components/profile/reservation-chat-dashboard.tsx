@@ -101,9 +101,10 @@ export function ReservationChatDashboard() {
       const guestThreadsTask = fetchGuestReservationRequestThreads({
         view: "summary",
       });
-      const ownerThreadsTask = user.ownerVerified
-        ? fetchOwnerReservationRequestThreads({ view: "summary" })
-        : Promise.resolve(null);
+      const ownerThreadsTask =
+        user.ownerVerified || user.hasActiveSupervisorDesk
+          ? fetchOwnerReservationRequestThreads({ view: "summary" })
+          : Promise.resolve(null);
 
       const [ownedSpaceIds, guestResult, ownerResult] = await Promise.all([
         ownedSpaceTask,
@@ -153,8 +154,18 @@ export function ReservationChatDashboard() {
               lastMessage?.showReservationConfirmedSummary,
             ),
           });
+          const isOwnedByViewer = Boolean(
+            ownedSpaceIds && ownedSpaceIds.split(",").includes(request.spaceId),
+          );
+          const operatorSeenAt =
+            request.operatorSeenAtByEmail?.[viewerEmail] ??
+            (isOwnedByViewer ? request.ownerSeenAt : null);
           const ownerLastRead =
-            request.ownerLastReadAt ?? request.ownerSeenAt;
+            request.operatorLastReadAtByEmail?.[viewerEmail] ??
+            operatorSeenAt ??
+            (isOwnedByViewer
+              ? (request.ownerLastReadAt ?? request.ownerSeenAt)
+              : null);
           const unreadPeerCount = listUnreadPeerMessagesFromThread({
             messages,
             peerRole: "guest",
@@ -177,7 +188,7 @@ export function ReservationChatDashboard() {
           const hasUnread =
             !hasUnreadMessaging &&
             request.ownerDecision !== "approved" &&
-            ((!request.ownerSeenAt && awaiting) ||
+            ((!operatorSeenAt && awaiting) ||
               (awaiting && unreadPeerCount > 0));
           const item: ReservationChatDashboardItem = {
             id: `owner:${request.id}`,
@@ -235,7 +246,7 @@ export function ReservationChatDashboard() {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, [user?.email, user?.ownerVerified, user?.canOwnerVerify, user?.nickname]);
+  }, [user?.email, user?.ownerVerified, user?.hasActiveSupervisorDesk, user?.canOwnerVerify, user?.nickname]);
 
   if (!isReady || !isLoggedIn || !showProfileBody) {
     return (
