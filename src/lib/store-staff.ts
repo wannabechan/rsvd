@@ -2,19 +2,24 @@
  * Redis store for per-space comanager (스태프) memberships.
  */
 
-import { normalizePlatformUserGrade } from "@/domain/admin-user";
+import {
+  normalizePlatformUserGrade,
+  type PlatformUserGrade,
+} from "@/domain/admin-user";
 import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
 import { avatarPublicPath, normalizeEmail } from "@/domain/auth";
 import {
   gradeChangeOnStaffAccept,
   isStoreStaffInviteExcludedGrade,
   normalizeStoreStaffMembership,
+  normalizeStoreStaffRole,
   storeStaffInviteExcludedGradeMessage,
   STORE_STAFF_INVITE_OWNER_MESSAGE,
   STORE_STAFF_INVITE_SELF_MESSAGE,
   STORE_STAFF_INVITE_STORE_OWNER_MESSAGE,
   STORE_STAFF_NOT_FOUND_MESSAGE,
   type StoreStaffMembership,
+  type StoreStaffRole,
   type StoreStaffStatus,
 } from "@/domain/store-staff";
 import {
@@ -258,6 +263,88 @@ export async function cancelPendingStoreStaff(input: {
   return { ok: true };
 }
 
+async function syncStaffPlatformGrade(
+  staffEmail: string,
+  allMemberships: readonly StoreStaffMembership[],
+  fallbackPreviousGrade?: PlatformUserGrade,
+): Promise<void> {
+  const normalized = normalizeEmail(staffEmail);
+  const activeRows = allMemberships.filter(
+    (item) =>
+      normalizeEmail(item.staffEmail) === normalized &&
+      item.status === "active",
+  );
+  const users = await listCatalogUsers();
+  const catalogUser = users.find(
+    (user) => normalizeEmail(user.email) === normalized,
+  );
+  const currentGrade = normalizePlatformUserGrade(catalogUser?.grade);
+  if (currentGrade === "admin" || currentGrade === "owner") {
+    return;
+  }
+  const hasSupervisor = activeRows.some(
+    (item) => normalizeStoreStaffRole(item.role) === "supervisor",
+  );
+  if (hasSupervisor) {
+    if (currentGrade !== "supervisor") {
+      await setCatalogUserGradeAbsolute(normalized, "supervisor");
+    }
+    return;
+  }
+  if (activeRows.length > 0) {
+    if (currentGrade !== "staff") {
+      await setCatalogUserGradeAbsolute(normalized, "staff");
+    }
+    return;
+  }
+  if (currentGrade === "staff" || currentGrade === "supervisor") {
+    const restoreGrade = fallbackPreviousGrade ?? "user3";
+    await setCatalogUserGradeAbsolute(normalized, restoreGrade);
+  }
+}
+
+/**
+ * Owner promotes an active staff member to supervisor (책임자) on their space,
+ * or demotes a supervisor back to staff on that space.
+ */
+export async function updateStoreStaffRole(input: {
+  membershipId: string;
+  ownerEmail: string;
+  role: StoreStaffRole;
+}): Promise<
+  | { ok: true; membership: StoreStaffMembership }
+  | { ok: false; error: string }
+> {
+  const owner = normalizeEmail(input.ownerEmail);
+  const all = await readAll();
+  const index = all.findIndex((row) => row.id === input.membershipId.trim());
+  if (index < 0) {
+    return { ok: false, error: "스태프 정보를 찾을 수 없습니다." };
+  }
+  const row = all[index]!;
+  if (row.ownerEmail !== owner) {
+    return { ok: false, error: "권한이 없습니다." };
+  }
+  if (row.status !== "active") {
+    return {
+      ok: false,
+      error: "등록 완료된 스태프만 책임자로 지정할 수 있습니다.",
+    };
+  }
+  const nextRole = normalizeStoreStaffRole(input.role);
+  const next: StoreStaffMembership = {
+    ...row,
+    ...(nextRole === "supervisor" ? { role: "supervisor" } : {}),
+  };
+  if (nextRole !== "supervisor") {
+    delete next.role;
+  }
+  all[index] = next;
+  await writeAll(all);
+  await syncStaffPlatformGrade(row.staffEmail, all, row.previousGrade);
+  return { ok: true, membership: next };
+}
+
 /**
  * Owner releases an active store-staff membership.
  * Restores the user's previousGrade (default user3) when no other active
@@ -283,23 +370,7 @@ export async function releaseActiveStoreStaff(input: {
   all.splice(index, 1);
   await writeAll(all);
 
-  const staffEmail = normalizeEmail(row.staffEmail);
-  const hasOtherActive = all.some(
-    (item) =>
-      normalizeEmail(item.staffEmail) === staffEmail &&
-      item.status === "active",
-  );
-  if (!hasOtherActive) {
-    const users = await listCatalogUsers();
-    const catalogUser = users.find(
-      (user) => normalizeEmail(user.email) === staffEmail,
-    );
-    const currentGrade = normalizePlatformUserGrade(catalogUser?.grade);
-    if (currentGrade === "staff") {
-      const restoreGrade = row.previousGrade ?? "user3";
-      await setCatalogUserGradeAbsolute(staffEmail, restoreGrade);
-    }
-  }
+  await syncStaffPlatformGrade(row.staffEmail, all, row.previousGrade);
   return { ok: true };
 }
 

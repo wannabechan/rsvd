@@ -10,12 +10,18 @@ import {
   STORE_STAFF_CONFIRM_INVITE_LABEL,
   STORE_STAFF_NOT_FOUND_MESSAGE,
   STORE_STAFF_OWNER_SECTION_TITLE,
+  STORE_STAFF_ROLE_SUPERVISOR_LABEL,
   STORE_STAFF_SEARCH_PLACEHOLDER,
   STORE_STAFF_SELECT_UNAVAILABLE_LABEL,
   STORE_STAFF_STATUS_ACTIVE_LABEL,
   STORE_STAFF_STATUS_PENDING_LABEL,
+  normalizeStoreStaffRole,
+  sortOwnerStoreStaffList,
   storeStaffCancelConfirmMessage,
+  storeStaffDemoteConfirmMessage,
+  storeStaffPromoteConfirmMessage,
   storeStaffReleaseConfirmMessage,
+  type StoreStaffRole,
 } from "@/domain/store-staff";
 import type { StoreStaffListItem } from "@/lib/store-staff";
 
@@ -44,6 +50,8 @@ export function OwnerComanagerPanel() {
     null,
   );
   const [releasing, setReleasing] = useState(false);
+  const [roleTarget, setRoleTarget] = useState<StoreStaffListItem | null>(null);
+  const [updatingRole, setUpdatingRole] = useState(false);
 
   useEffect(() => {
     if (!spaceId) {
@@ -183,6 +191,46 @@ export function OwnerComanagerPanel() {
     }
   }
 
+  async function handleRoleChange() {
+    if (!roleTarget || updatingRole) {
+      return;
+    }
+    const nextRole: StoreStaffRole =
+      normalizeStoreStaffRole(roleTarget.role) === "supervisor"
+        ? "staff"
+        : "supervisor";
+    setUpdatingRole(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/owner/staff/role", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ membershipId: roleTarget.id, role: nextRole }),
+      });
+      const data = (await response.json()) as { ok: boolean; error?: string };
+      if (!response.ok || !data.ok) {
+        setError(data.error ?? "스태프 역할 변경에 실패했습니다.");
+      } else {
+        setStaff((current) =>
+          current.map((row) =>
+            row.id === roleTarget.id
+              ? {
+                  ...row,
+                  role: nextRole === "supervisor" ? "supervisor" : undefined,
+                }
+              : row,
+          ),
+        );
+        setRoleTarget(null);
+      }
+    } catch {
+      setError("네트워크 오류가 발생했습니다.");
+    } finally {
+      setUpdatingRole(false);
+    }
+  }
+
   async function handleCancel() {
     if (!cancelTarget) {
       return;
@@ -300,58 +348,122 @@ export function OwnerComanagerPanel() {
             {STORE_STAFF_OWNER_SECTION_TITLE}
           </h3>
           <ul className="mt-3 space-y-2">
-            {staff.map((row) => (
-              <li
-                key={row.id}
-                className="flex items-center gap-3 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3 py-3"
-              >
-                <UserAvatar
-                  user={{
-                    email: row.staffEmail,
-                    avatarUrl: row.avatarUrl || null,
-                    role: "member",
-                    ownerVerified: false,
-                    hasActiveStaffDesk: row.status === "active",
-                  }}
-                  sizeClassName="h-10 w-10"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-rsvd-text">
-                    {row.nickname}
-                  </p>
-                  <p className="truncate text-xs text-rsvd-text-muted">
-                    {row.staffEmail}
-                  </p>
-                </div>
-                {row.status === "pending" ? (
-                  <button
-                    type="button"
-                    onClick={() => setCancelTarget(row)}
-                    className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-text transition hover:bg-rsvd-bg"
-                  >
-                    {STORE_STAFF_STATUS_PENDING_LABEL}
-                  </button>
-                ) : (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
-                    >
-                      {STORE_STAFF_STATUS_ACTIVE_LABEL}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReleaseTarget(row)}
-                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
-                    >
-                      삭제
-                    </button>
+            {sortOwnerStoreStaffList(staff).map((row) => {
+              const isSupervisor =
+                row.status === "active" &&
+                normalizeStoreStaffRole(row.role) === "supervisor";
+              return (
+                <li
+                  key={row.id}
+                  className="flex items-center gap-3 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3 py-3"
+                >
+                  <UserAvatar
+                    user={{
+                      email: row.staffEmail,
+                      avatarUrl: row.avatarUrl || null,
+                      role: "member",
+                      ownerVerified: false,
+                      hasActiveStaffDesk: row.status === "active",
+                    }}
+                    sizeClassName="h-10 w-10"
+                  />
+                  <div className="min-w-0 flex-1">
+                    {row.status === "active" ? (
+                      <button
+                        type="button"
+                        onClick={() => setRoleTarget(row)}
+                        className="block max-w-full truncate text-left text-sm font-medium text-rsvd-text transition hover:text-rsvd-brand"
+                      >
+                        {row.nickname}
+                      </button>
+                    ) : (
+                      <p className="truncate text-sm font-medium text-rsvd-text">
+                        {row.nickname}
+                      </p>
+                    )}
+                    <p className="truncate text-xs text-rsvd-text-muted">
+                      {row.staffEmail}
+                    </p>
                   </div>
-                )}
-              </li>
-            ))}
+                  {row.status === "pending" ? (
+                    <button
+                      type="button"
+                      onClick={() => setCancelTarget(row)}
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-text transition hover:bg-rsvd-bg"
+                    >
+                      {STORE_STAFF_STATUS_PENDING_LABEL}
+                    </button>
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled
+                        className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
+                      >
+                        {isSupervisor
+                          ? STORE_STAFF_ROLE_SUPERVISOR_LABEL
+                          : STORE_STAFF_STATUS_ACTIVE_LABEL}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReleaseTarget(row)}
+                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
+        </div>
+      ) : null}
+
+      {roleTarget ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+            <p className="text-center text-sm text-rsvd-text">
+              {normalizeStoreStaffRole(roleTarget.role) === "supervisor"
+                ? storeStaffDemoteConfirmMessage(
+                    roleTarget.nickname || roleTarget.staffEmail,
+                  )
+                : storeStaffPromoteConfirmMessage(
+                    roleTarget.nickname || roleTarget.staffEmail,
+                  )}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={updatingRole}
+                onClick={() => setRoleTarget(null)}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={updatingRole}
+                aria-busy={updatingRole}
+                onClick={() => {
+                  void handleRoleChange();
+                }}
+                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+              >
+                {updatingRole ? (
+                  <ButtonSpinner />
+                ) : normalizeStoreStaffRole(roleTarget.role) === "supervisor" ? (
+                  "해제"
+                ) : (
+                  "지정"
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -365,6 +477,7 @@ export function OwnerComanagerPanel() {
             <p className="text-center text-sm text-rsvd-text">
               {storeStaffReleaseConfirmMessage(
                 releaseTarget.nickname || releaseTarget.staffEmail,
+                releaseTarget.role,
               )}
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2">

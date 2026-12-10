@@ -13,6 +13,9 @@ import { normalizeEmail } from "@/domain/auth";
 export const STORE_STAFF_STATUSES = ["pending", "active"] as const;
 export type StoreStaffStatus = (typeof STORE_STAFF_STATUSES)[number];
 
+export const STORE_STAFF_ROLES = ["staff", "supervisor"] as const;
+export type StoreStaffRole = (typeof STORE_STAFF_ROLES)[number];
+
 export type StoreStaffMembership = {
   id: string;
   spaceId: string;
@@ -21,6 +24,8 @@ export type StoreStaffMembership = {
   ownerEmail: string;
   staffEmail: string;
   status: StoreStaffStatus;
+  /** Per-space role once active; omitted/undefined defaults to "staff". */
+  role?: StoreStaffRole;
   createdAt: string;
   acceptedAt?: string;
   /**
@@ -46,6 +51,7 @@ export function storeStaffDeskInviterLine(ownerEmail: string): string {
 export const STORE_STAFF_CONFIRM_INVITE_LABEL = "초대";
 export const STORE_STAFF_STATUS_PENDING_LABEL = "승인대기";
 export const STORE_STAFF_STATUS_ACTIVE_LABEL = "스태프";
+export const STORE_STAFF_ROLE_SUPERVISOR_LABEL = "책임자";
 export const STORE_STAFF_SELECT_UNAVAILABLE_LABEL = "선택 불가";
 export const STORE_STAFF_NOT_FOUND_MESSAGE = "사용자를 찾을 수 없습니다.";
 export const STORE_STAFF_INVITE_SELF_MESSAGE =
@@ -64,9 +70,65 @@ export function storeStaffAcceptConfirmMessage(spaceName: string): string {
   return `${name} 스태프로 등록하시겠습니까?`;
 }
 
-export function storeStaffReleaseConfirmMessage(nicknameOrEmail: string): string {
+export function storeStaffPromoteConfirmMessage(nicknameOrEmail: string): string {
   const name = nicknameOrEmail.trim() || "해당 사용자";
+  return `${name} : 책임자로 지정?`;
+}
+
+export function storeStaffDemoteConfirmMessage(nicknameOrEmail: string): string {
+  const name = nicknameOrEmail.trim() || "해당 사용자";
+  return `${name} : 책임자 해제?`;
+}
+
+export function storeStaffReleaseConfirmMessage(
+  nicknameOrEmail: string,
+  role?: StoreStaffRole,
+): string {
+  const name = nicknameOrEmail.trim() || "해당 사용자";
+  if (role === "supervisor") {
+    return `${name} 책임자 역할 해제?`;
+  }
   return `${name} 스태프 역할 해제?`;
+}
+
+export function normalizeStoreStaffRole(
+  value: string | null | undefined,
+): StoreStaffRole {
+  return value === "supervisor" ? "supervisor" : "staff";
+}
+
+function ownerStaffSortRank(row: {
+  status: StoreStaffStatus;
+  role?: StoreStaffRole;
+}): number {
+  if (row.status === "pending") {
+    return 2;
+  }
+  return normalizeStoreStaffRole(row.role) === "supervisor" ? 0 : 1;
+}
+
+/**
+ * Owner staff list order:
+ * 1) higher role first: supervisor (책임자) → staff (스태프) → pending (승인대기)
+ * 2) Korean alphabetical order by display name (가나다순)
+ */
+export function sortOwnerStoreStaffList<
+  T extends {
+    status: StoreStaffStatus;
+    role?: StoreStaffRole;
+    nickname?: string;
+    staffEmail: string;
+  },
+>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => {
+    const rankDiff = ownerStaffSortRank(a) - ownerStaffSortRank(b);
+    if (rankDiff !== 0) {
+      return rankDiff;
+    }
+    const aName = (a.nickname || a.staffEmail).trim();
+    const bName = (b.nickname || b.staffEmail).trim();
+    return aName.localeCompare(bName, "ko");
+  });
 }
 
 export function storeStaffCancelConfirmMessage(nicknameOrEmail: string): string {
@@ -150,6 +212,7 @@ export function normalizeStoreStaffMembership(
     ownerEmail,
     staffEmail,
     status: raw.status,
+    ...(raw.role === "supervisor" ? { role: "supervisor" as const } : {}),
     createdAt:
       typeof raw.createdAt === "string" && raw.createdAt.trim()
         ? raw.createdAt.trim()

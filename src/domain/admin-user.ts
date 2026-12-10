@@ -12,6 +12,7 @@
 export const PLATFORM_USER_GRADES = [
   "admin",
   "owner",
+  "supervisor",
   "staff",
   "user1",
   "user2",
