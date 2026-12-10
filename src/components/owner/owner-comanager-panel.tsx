@@ -8,8 +8,16 @@ import { ButtonSpinner } from "@/components/ui/button-spinner";
 import { normalizeEmail } from "@/domain/auth";
 import {
   STORE_STAFF_CONFIRM_INVITE_LABEL,
+  STORE_STAFF_EDIT_LABEL,
   STORE_STAFF_NOT_FOUND_MESSAGE,
   STORE_STAFF_OWNER_SECTION_TITLE,
+  STORE_STAFF_ROLE_MODAL_CANCEL_LABEL,
+  STORE_STAFF_ROLE_MODAL_DEMOTE_LABEL,
+  STORE_STAFF_ROLE_MODAL_PROMOTE_LABEL,
+  STORE_STAFF_ROLE_MODAL_RELEASE_LABEL,
+  STORE_STAFF_ROLE_MODAL_STAFF_BODY,
+  STORE_STAFF_ROLE_MODAL_SUPERVISOR_BODY,
+  STORE_STAFF_ROLE_MODAL_TITLE,
   STORE_STAFF_ROLE_SUPERVISOR_LABEL,
   STORE_STAFF_SEARCH_PLACEHOLDER,
   STORE_STAFF_SELECT_UNAVAILABLE_LABEL,
@@ -18,9 +26,6 @@ import {
   normalizeStoreStaffRole,
   sortOwnerStoreStaffList,
   storeStaffCancelConfirmMessage,
-  storeStaffDemoteConfirmMessage,
-  storeStaffPromoteConfirmMessage,
-  storeStaffReleaseConfirmMessage,
   type StoreStaffRole,
 } from "@/domain/store-staff";
 import type { StoreStaffListItem } from "@/lib/store-staff";
@@ -46,9 +51,6 @@ export function OwnerComanagerPanel() {
     null,
   );
   const [cancelling, setCancelling] = useState(false);
-  const [releaseTarget, setReleaseTarget] = useState<StoreStaffListItem | null>(
-    null,
-  );
   const [releasing, setReleasing] = useState(false);
   const [roleTarget, setRoleTarget] = useState<StoreStaffListItem | null>(null);
   const [updatingRole, setUpdatingRole] = useState(false);
@@ -162,8 +164,8 @@ export function OwnerComanagerPanel() {
     }
   }
 
-  async function handleRelease() {
-    if (!releaseTarget || releasing) {
+  async function handleRelease(target: StoreStaffListItem) {
+    if (releasing) {
       return;
     }
     setReleasing(true);
@@ -173,16 +175,14 @@ export function OwnerComanagerPanel() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ membershipId: releaseTarget.id }),
+        body: JSON.stringify({ membershipId: target.id }),
       });
       const data = (await response.json()) as { ok: boolean; error?: string };
       if (!response.ok || !data.ok) {
         setError(data.error ?? "스태프 역할 해제에 실패했습니다.");
       } else {
-        setStaff((current) =>
-          current.filter((row) => row.id !== releaseTarget.id),
-        );
-        setReleaseTarget(null);
+        setStaff((current) => current.filter((row) => row.id !== target.id));
+        setRoleTarget(null);
       }
     } catch {
       setError("네트워크 오류가 발생했습니다.");
@@ -191,14 +191,10 @@ export function OwnerComanagerPanel() {
     }
   }
 
-  async function handleRoleChange() {
-    if (!roleTarget || updatingRole) {
+  async function handleRoleChange(target: StoreStaffListItem, nextRole: StoreStaffRole) {
+    if (updatingRole) {
       return;
     }
-    const nextRole: StoreStaffRole =
-      normalizeStoreStaffRole(roleTarget.role) === "supervisor"
-        ? "staff"
-        : "supervisor";
     setUpdatingRole(true);
     setError(null);
     try {
@@ -206,7 +202,7 @@ export function OwnerComanagerPanel() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ membershipId: roleTarget.id, role: nextRole }),
+        body: JSON.stringify({ membershipId: target.id, role: nextRole }),
       });
       const data = (await response.json()) as { ok: boolean; error?: string };
       if (!response.ok || !data.ok) {
@@ -214,7 +210,7 @@ export function OwnerComanagerPanel() {
       } else {
         setStaff((current) =>
           current.map((row) =>
-            row.id === roleTarget.id
+            row.id === target.id
               ? {
                   ...row,
                   role: nextRole === "supervisor" ? "supervisor" : undefined,
@@ -364,23 +360,14 @@ export function OwnerComanagerPanel() {
                       role: "member",
                       ownerVerified: false,
                       hasActiveStaffDesk: row.status === "active",
+                      hasActiveSupervisorDesk: isSupervisor,
                     }}
                     sizeClassName="h-10 w-10"
                   />
                   <div className="min-w-0 flex-1">
-                    {row.status === "active" ? (
-                      <button
-                        type="button"
-                        onClick={() => setRoleTarget(row)}
-                        className="block max-w-full truncate text-left text-sm font-medium text-rsvd-text transition hover:text-rsvd-brand"
-                      >
-                        {row.nickname}
-                      </button>
-                    ) : (
-                      <p className="truncate text-sm font-medium text-rsvd-text">
-                        {row.nickname}
-                      </p>
-                    )}
+                    <p className="truncate text-sm font-medium text-rsvd-text">
+                      {row.nickname}
+                    </p>
                     <p className="truncate text-xs text-rsvd-text-muted">
                       {row.staffEmail}
                     </p>
@@ -406,10 +393,10 @@ export function OwnerComanagerPanel() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setReleaseTarget(row)}
-                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
+                        onClick={() => setRoleTarget(row)}
+                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface px-3 text-xs font-medium text-rsvd-text transition hover:bg-rsvd-bg"
                       >
-                        삭제
+                        {STORE_STAFF_EDIT_LABEL}
                       </button>
                     </div>
                   )}
@@ -425,80 +412,65 @@ export function OwnerComanagerPanel() {
           className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="staff-role-modal-title"
         >
           <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
-            <p className="text-center text-sm text-rsvd-text">
+            <h4
+              id="staff-role-modal-title"
+              className="text-center text-base font-medium text-rsvd-text"
+            >
+              {STORE_STAFF_ROLE_MODAL_TITLE}
+            </h4>
+            <p className="mt-3 text-center text-sm leading-relaxed text-rsvd-text">
               {normalizeStoreStaffRole(roleTarget.role) === "supervisor"
-                ? storeStaffDemoteConfirmMessage(
-                    roleTarget.nickname || roleTarget.staffEmail,
-                  )
-                : storeStaffPromoteConfirmMessage(
-                    roleTarget.nickname || roleTarget.staffEmail,
-                  )}
+                ? STORE_STAFF_ROLE_MODAL_SUPERVISOR_BODY
+                : STORE_STAFF_ROLE_MODAL_STAFF_BODY}
             </p>
-            <div className="mt-5 grid grid-cols-2 gap-2">
+            <div className="mt-5 grid grid-cols-4 gap-2">
               <button
                 type="button"
-                disabled={updatingRole}
+                disabled={updatingRole || releasing}
                 onClick={() => setRoleTarget(null)}
-                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
+                className="col-span-1 inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
               >
-                취소
+                {STORE_STAFF_ROLE_MODAL_CANCEL_LABEL}
               </button>
               <button
                 type="button"
-                disabled={updatingRole}
+                disabled={updatingRole || releasing}
+                aria-busy={releasing}
+                onClick={() => {
+                  void handleRelease(roleTarget);
+                }}
+                className="col-span-1 inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-danger"
+              >
+                {releasing ? (
+                  <ButtonSpinner />
+                ) : (
+                  STORE_STAFF_ROLE_MODAL_RELEASE_LABEL
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={updatingRole || releasing}
                 aria-busy={updatingRole}
                 onClick={() => {
-                  void handleRoleChange();
+                  void handleRoleChange(
+                    roleTarget,
+                    normalizeStoreStaffRole(roleTarget.role) === "supervisor"
+                      ? "staff"
+                      : "supervisor",
+                  );
                 }}
-                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong"
+                className="col-span-2 inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
               >
                 {updatingRole ? (
                   <ButtonSpinner />
                 ) : normalizeStoreStaffRole(roleTarget.role) === "supervisor" ? (
-                  "해제"
+                  STORE_STAFF_ROLE_MODAL_DEMOTE_LABEL
                 ) : (
-                  "지정"
+                  STORE_STAFF_ROLE_MODAL_PROMOTE_LABEL
                 )}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {releaseTarget ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
-            <p className="text-center text-sm text-rsvd-text">
-              {storeStaffReleaseConfirmMessage(
-                releaseTarget.nickname || releaseTarget.staffEmail,
-                releaseTarget.role,
-              )}
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={releasing}
-                onClick={() => setReleaseTarget(null)}
-                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                disabled={releasing}
-                aria-busy={releasing}
-                onClick={() => {
-                  void handleRelease();
-                }}
-                className="inline-flex h-11 items-center justify-center rounded-full bg-rsvd-danger text-sm font-medium text-rsvd-on-brand"
-              >
-                해제
               </button>
             </div>
           </div>

@@ -249,10 +249,12 @@ export async function buildAuthUser(email: string): Promise<AuthUser> {
     listStoreStaffForStaffEmail(email),
   ]);
   const hasStaffDesk = staffRows.length > 0;
-  const activeStaffSpaceIds = staffRows
-    .filter((row) => row.status === "active")
-    .map((row) => row.spaceId);
+  const activeStaffRows = staffRows.filter((row) => row.status === "active");
+  const activeStaffSpaceIds = activeStaffRows.map((row) => row.spaceId);
   const hasActiveStaffDesk = activeStaffSpaceIds.length > 0;
+  const hasActiveSupervisorDesk = activeStaffRows.some(
+    (row) => row.role === "supervisor",
+  );
   const hasProfitManagement = await userHasProfitManagementAccess(email, {
     activeStaffSpaceIds,
   });
@@ -260,6 +262,7 @@ export async function buildAuthUser(email: string): Promise<AuthUser> {
     canOwnerVerify,
     hasStaffDesk,
     hasActiveStaffDesk,
+    hasActiveSupervisorDesk,
     hasProfitManagement,
   });
 }

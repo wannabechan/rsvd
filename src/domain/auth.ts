@@ -33,6 +33,10 @@ export type AuthUser = {
    */
   hasActiveStaffDesk: boolean;
   /**
+   * Active supervisor (책임자) membership on at least one store — supervisor avatar ring.
+   */
+  hasActiveSupervisorDesk?: boolean;
+  /**
    * Owns or actively staffs a store with admin 손익관리 enabled —
    * shows the profit header symbol.
    */
@@ -209,6 +213,7 @@ export function authUserFromProfile(
     canOwnerVerify?: boolean;
     hasStaffDesk?: boolean;
     hasActiveStaffDesk?: boolean;
+    hasActiveSupervisorDesk?: boolean;
     hasProfitManagement?: boolean;
   },
 ): AuthUser {
@@ -227,6 +232,7 @@ export function authUserFromProfile(
     canOwnerVerify: Boolean(options?.canOwnerVerify) || ownerVerified,
     hasStaffDesk: Boolean(options?.hasStaffDesk),
     hasActiveStaffDesk: Boolean(options?.hasActiveStaffDesk),
+    hasActiveSupervisorDesk: Boolean(options?.hasActiveSupervisorDesk),
     hasProfitManagement: Boolean(options?.hasProfitManagement),
     avatarUrl: profile.hasAvatar
       ? avatarPublicPath(normalized, profile.avatarVersion)

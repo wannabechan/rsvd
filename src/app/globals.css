@@ -13,6 +13,7 @@
   --rsvd-border: #dfe5df;
   --rsvd-tint: #e3eee6;
   --rsvd-accent: #f1d2bf;
+  --rsvd-supervisor: #b88b4a;
   --rsvd-success: #28724f;
   --rsvd-danger: #b4433d;
   --rsvd-on-brand: #ffffff;
@@ -49,6 +50,7 @@
   --color-rsvd-border: var(--rsvd-border);
   --color-rsvd-tint: var(--rsvd-tint);
   --color-rsvd-accent: var(--rsvd-accent);
+  --color-rsvd-supervisor: var(--rsvd-supervisor);
   --color-rsvd-success: var(--rsvd-success);
   --color-rsvd-danger: var(--rsvd-danger);
   --color-rsvd-on-brand: var(--rsvd-on-brand);

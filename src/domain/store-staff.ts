@@ -70,26 +70,16 @@ export function storeStaffAcceptConfirmMessage(spaceName: string): string {
   return `${name} 스태프로 등록하시겠습니까?`;
 }
 
-export function storeStaffPromoteConfirmMessage(nicknameOrEmail: string): string {
-  const name = nicknameOrEmail.trim() || "해당 사용자";
-  return `${name} : 책임자로 지정?`;
-}
-
-export function storeStaffDemoteConfirmMessage(nicknameOrEmail: string): string {
-  const name = nicknameOrEmail.trim() || "해당 사용자";
-  return `${name} : 책임자 해제?`;
-}
-
-export function storeStaffReleaseConfirmMessage(
-  nicknameOrEmail: string,
-  role?: StoreStaffRole,
-): string {
-  const name = nicknameOrEmail.trim() || "해당 사용자";
-  if (role === "supervisor") {
-    return `${name} 책임자 역할 해제?`;
-  }
-  return `${name} 스태프 역할 해제?`;
-}
+export const STORE_STAFF_ROLE_MODAL_TITLE = "스태프 등급 변경";
+export const STORE_STAFF_ROLE_MODAL_STAFF_BODY =
+  "스태프를 책임자로 지정할 경우, 책임자로 지정된 직원은 손님들과의 예약챗에 참여하며 예약을 직접 관리할 수 있게 됩니다.";
+export const STORE_STAFF_ROLE_MODAL_SUPERVISOR_BODY =
+  "책임자가 스태프로 변경될 경우, 스태프로 지정된 직원은 손님들과의 예약챗에 직접 참여할 수 없습니다. 예약 상황 조회 및 비용 요청 등의 일반 직원 역할을 수행하게 됩니다.";
+export const STORE_STAFF_ROLE_MODAL_CANCEL_LABEL = "취소";
+export const STORE_STAFF_ROLE_MODAL_RELEASE_LABEL = "직원 해제";
+export const STORE_STAFF_ROLE_MODAL_PROMOTE_LABEL = "책임자 지정";
+export const STORE_STAFF_ROLE_MODAL_DEMOTE_LABEL = "스태프로 변경";
+export const STORE_STAFF_EDIT_LABEL = "수정";
 
 export function normalizeStoreStaffRole(
   value: string | null | undefined,

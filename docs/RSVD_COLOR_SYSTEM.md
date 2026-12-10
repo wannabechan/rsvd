@@ -23,6 +23,7 @@
 | `--rsvd-border` | 라이트그레이 | `#DFE5DF` | 장식 구분선, 카드 및 입력창 기본 테두리 |
 | `--rsvd-tint` | 페일그린 | `#E3EEE6` | 내 말풍선, 선택된 날짜·시간 배경 |
 | `--rsvd-accent` | 소프트피치 | `#F1D2BF` | 단골 배지, 환영 메시지의 작은 강조 영역, 사장님(ownerVerified) 프로필 링 |
+| `--rsvd-supervisor` | 웜앰버 | `#B88B4A` | 책임자(supervisor) 프로필 링 |
 | `--rsvd-success` | 포레스트그린 | `#28724F` | 예약 확정 텍스트 및 아이콘, admin 프로필 링 |
 | `--rsvd-danger` | 뮤트레드 | `#B4433D` | 입력 오류, 취소·실패 안내 |
 | `--rsvd-on-brand` | 화이트 | `#FFFFFF` | 딥그린 버튼 및 어두운 영역 위 텍스트·로고 |
@@ -47,6 +48,7 @@
   --rsvd-border: #DFE5DF;
   --rsvd-tint: #E3EEE6;
   --rsvd-accent: #F1D2BF;
+  --rsvd-supervisor: #B88B4A;
   --rsvd-success: #28724F;
   --rsvd-danger: #B4433D;
   --rsvd-on-brand: #FFFFFF;
