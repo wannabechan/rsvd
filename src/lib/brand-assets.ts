@@ -8,7 +8,7 @@ export const brandLogos = {
   symbol: "/img/rsvd_logo_symbol.png",
   /** Link-preview / Open Graph share thumbnail. */
   thumbnail: "/img/rsvd_logo_thumbnail.png",
-  /** Reservation-chat system speaker (rsvd.manager). */
+  /** Reservation-chat system speaker (rsvd.). */
   symbolProfile: "/img/rsvd_logo_symbol_profile.png",
   symbolCalendar: "/img/rsvd_logo_symbol_calendar.png",
   symbolSetting: "/img/rsvd_logo_symbol_setting.png",

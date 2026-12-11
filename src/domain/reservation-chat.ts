@@ -93,7 +93,7 @@ export function stampReservationSummaryOnMessages<
 }
 
 /** System speaker label for automated messages. */
-export const SYSTEM_SPEAKER = "rsvd.manager";
+export const SYSTEM_SPEAKER = "rsvd.";
 
 const WEEKDAY_SHORT = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
