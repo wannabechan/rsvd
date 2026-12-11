@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL,
-  PROFIT_TAX_INVOICE_REQUIRED_PLACEHOLDER,
   PROFIT_TAX_INVOICE_REUPLOAD_BUTTON_LABEL,
   PROFIT_TAX_INVOICE_UPLOAD_BUTTON_LABEL,
   PROFIT_TAX_INVOICE_UPLOAD_CANCEL_LABEL,
@@ -12,14 +11,39 @@ import {
   PROFIT_TAX_INVOICE_UPLOAD_SLOTS,
   type ProfitTaxInvoiceUploadSlotKey,
 } from "@/domain/profit-management";
+import { validateHometaxEvidenceRows } from "@/domain/profit-tax-invoice";
 
 type ProfitTaxInvoiceUploadModalProps = {
   open: boolean;
   onClose: () => void;
 };
 
+type SlotStatus = "idle" | "missing" | "invalid";
+
 const EXCEL_ACCEPT =
   ".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+async function readFirstSheetRows(file: File): Promise<unknown[][] | null> {
+  try {
+    const buffer = await file.arrayBuffer();
+    const XLSX = await import("xlsx");
+    const workbook = XLSX.read(buffer, { type: "array" });
+    const firstSheetName = workbook.SheetNames[0];
+    if (!firstSheetName) {
+      return null;
+    }
+    const sheet = workbook.Sheets[firstSheetName];
+    if (!sheet) {
+      return null;
+    }
+    return XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      defval: "",
+    });
+  } catch {
+    return null;
+  }
+}
 
 export function ProfitTaxInvoiceUploadModal({
   open,
@@ -32,12 +56,12 @@ export function ProfitTaxInvoiceUploadModal({
     invoice: null,
     cashReceipt: null,
   });
-  const [missingSlots, setMissingSlots] = useState<
-    Record<ProfitTaxInvoiceUploadSlotKey, boolean>
+  const [slotStatus, setSlotStatus] = useState<
+    Record<ProfitTaxInvoiceUploadSlotKey, SlotStatus>
   >({
-    taxInvoice: false,
-    invoice: false,
-    cashReceipt: false,
+    taxInvoice: "idle",
+    invoice: "idle",
+    cashReceipt: "idle",
   });
   const [analyzing, setAnalyzing] = useState(false);
 
@@ -77,29 +101,39 @@ export function ProfitTaxInvoiceUploadModal({
     return null;
   }
 
-  function handleFileChange(key: ProfitTaxInvoiceUploadSlotKey, file: File | null) {
+  async function handleFileChange(
+    key: ProfitTaxInvoiceUploadSlotKey,
+    file: File | null,
+  ) {
     if (!file) {
       return;
     }
+    const rows = await readFirstSheetRows(file);
+    const valid = rows !== null && validateHometaxEvidenceRows(rows, key);
+    if (!valid) {
+      setFiles((prev) => ({ ...prev, [key]: null }));
+      setSlotStatus((prev) => ({ ...prev, [key]: "invalid" }));
+      return;
+    }
     setFiles((prev) => ({ ...prev, [key]: file }));
-    setMissingSlots((prev) => ({ ...prev, [key]: false }));
+    setSlotStatus((prev) => ({ ...prev, [key]: "idle" }));
   }
 
   function handleAnalyze() {
     if (analyzing) {
       return;
     }
-    const nextMissing: Record<ProfitTaxInvoiceUploadSlotKey, boolean> = {
-      taxInvoice: !files.taxInvoice,
-      invoice: !files.invoice,
-      cashReceipt: !files.cashReceipt,
+    const nextStatus: Record<ProfitTaxInvoiceUploadSlotKey, SlotStatus> = {
+      taxInvoice: files.taxInvoice ? "idle" : "missing",
+      invoice: files.invoice ? "idle" : "missing",
+      cashReceipt: files.cashReceipt ? "idle" : "missing",
     };
     if (
-      nextMissing.taxInvoice ||
-      nextMissing.invoice ||
-      nextMissing.cashReceipt
+      nextStatus.taxInvoice === "missing" ||
+      nextStatus.invoice === "missing" ||
+      nextStatus.cashReceipt === "missing"
     ) {
-      setMissingSlots(nextMissing);
+      setSlotStatus(nextStatus);
       return;
     }
 
@@ -131,7 +165,14 @@ export function ProfitTaxInvoiceUploadModal({
         <div className="flex flex-col gap-2">
           {PROFIT_TAX_INVOICE_UPLOAD_SLOTS.map((slot) => {
             const file = files[slot.key];
-            const isMissing = missingSlots[slot.key];
+            const status = slotStatus[slot.key];
+            const isError = status === "missing" || status === "invalid";
+            const placeholder =
+              status === "invalid"
+                ? slot.errorPlaceholder
+                : status === "missing"
+                  ? slot.requiredPlaceholder
+                  : slot.placeholder;
             return (
               <div key={slot.key} className="flex items-center gap-2">
                 <input
@@ -139,14 +180,10 @@ export function ProfitTaxInvoiceUploadModal({
                   disabled
                   readOnly
                   value={file ? file.name : ""}
-                  placeholder={
-                    isMissing
-                      ? PROFIT_TAX_INVOICE_REQUIRED_PLACEHOLDER
-                      : slot.placeholder
-                  }
+                  placeholder={placeholder}
                   aria-label={slot.placeholder}
                   className={`box-border h-10 min-w-0 flex-1 truncate rounded-xl border border-rsvd-border bg-rsvd-bg px-3 text-sm text-rsvd-text disabled:opacity-100 ${
-                    isMissing
+                    isError
                       ? "placeholder:text-rsvd-danger"
                       : "placeholder:text-rsvd-text-muted"
                   }`}
@@ -160,7 +197,7 @@ export function ProfitTaxInvoiceUploadModal({
                   disabled={analyzing}
                   onChange={(event) => {
                     const picked = event.target.files?.[0] ?? null;
-                    handleFileChange(slot.key, picked);
+                    void handleFileChange(slot.key, picked);
                     event.target.value = "";
                   }}
                   className="hidden"

@@ -42,8 +42,8 @@ export function ProfitCostPaymentMethodSymbol({
         role="img"
         aria-label={method}
       >
-        <rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1.25" />
-        <circle cx="8" cy="8" r="1.85" />
+        <circle cx="8" cy="8" r="6" />
+        <circle cx="8" cy="8" r="3.2" />
       </svg>
     );
   }

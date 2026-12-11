@@ -182,9 +182,24 @@ export const PROFIT_TAX_INVOICE_UPLOAD_MODAL_TITLE =
   "증빙 자료를 업로드하세요.";
 
 export const PROFIT_TAX_INVOICE_UPLOAD_SLOTS = [
-  { key: "taxInvoice", placeholder: "세금계산서 등록" },
-  { key: "invoice", placeholder: "계산서 등록" },
-  { key: "cashReceipt", placeholder: "매입지출증빙 등록" },
+  {
+    key: "taxInvoice",
+    placeholder: "세금계산서 등록",
+    requiredPlaceholder: "세금계산서 등록 필수",
+    errorPlaceholder: "세금계산서 파일 오류",
+  },
+  {
+    key: "invoice",
+    placeholder: "계산서 등록",
+    requiredPlaceholder: "계산서 등록 필수",
+    errorPlaceholder: "계산서 파일 오류",
+  },
+  {
+    key: "cashReceipt",
+    placeholder: "매입지출증빙 등록",
+    requiredPlaceholder: "매입지출증빙 등록 필수",
+    errorPlaceholder: "매입지출증빙 파일 오류",
+  },
 ] as const;
 
 export type ProfitTaxInvoiceUploadSlotKey =
@@ -192,7 +207,6 @@ export type ProfitTaxInvoiceUploadSlotKey =
 
 export const PROFIT_TAX_INVOICE_UPLOAD_BUTTON_LABEL = "업로드";
 export const PROFIT_TAX_INVOICE_REUPLOAD_BUTTON_LABEL = "다시 업로드";
-export const PROFIT_TAX_INVOICE_REQUIRED_PLACEHOLDER = "필수 항목입니다";
 export const PROFIT_TAX_INVOICE_UPLOAD_CANCEL_LABEL = "취소";
 export const PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL = "증빙자료분석";
 
