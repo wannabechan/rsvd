@@ -15,7 +15,7 @@ export function SpaceHoursBox({ lines, loyaltyIndexLine = null }: SpaceHoursBoxP
 
   return (
     <section
-      className="mt-4 rounded-xl bg-[#F3F3F3] px-4 py-3"
+      className="mt-4 rounded-xl border border-rsvd-border px-4 py-3"
       aria-label="영업 시간"
     >
       <ul className="space-y-1">

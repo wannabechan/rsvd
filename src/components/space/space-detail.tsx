@@ -319,7 +319,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
 
       {patchedSpace.notice.trim().length > 0 ? (
         <section
-          className="mt-4 rounded-xl border border-[#F3F3F3] px-4 py-3"
+          className="mt-4 rounded-xl bg-[#F3F3F3] px-4 py-3"
           aria-label="매장 공지사항"
         >
           <SpaceNoticeText

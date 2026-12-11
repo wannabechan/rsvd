@@ -10,7 +10,7 @@ export function SpaceReservationHoursBox({
 }: SpaceReservationHoursBoxProps) {
   return (
     <section
-      className="mt-4 rounded-xl bg-[#F3F3F3] px-4 py-3"
+      className="mt-4 rounded-xl border border-rsvd-border px-4 py-3"
       aria-label="예약 현황"
     >
       <ul className="space-y-1">
