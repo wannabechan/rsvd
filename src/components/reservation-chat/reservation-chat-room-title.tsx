@@ -62,10 +62,16 @@ export function ReservationChatRoomTitle({
             event.stopPropagation();
             onApplicantClick();
           }}
-          className="min-w-0 truncate underline decoration-rsvd-border underline-offset-2 transition hover:text-rsvd-text"
+          className="inline-flex min-w-0 items-baseline transition hover:text-rsvd-text"
           aria-label={`${name} 님 메모 열기`}
         >
-          {name}
+          <span className="truncate">{name}</span>
+          <sup
+            className="ml-0.5 shrink-0 text-[0.65em] leading-none"
+            aria-hidden="true"
+          >
+            *
+          </sup>
         </button>
       ) : (
         <span className="min-w-0 truncate">{name}</span>

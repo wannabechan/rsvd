@@ -70,10 +70,16 @@ export function OwnerDayReservationsModal({
                   <button
                     type="button"
                     onClick={() => onSelectNickname(row)}
-                    className="block max-w-full truncate text-left text-sm text-rsvd-text underline decoration-rsvd-border underline-offset-2 transition hover:text-rsvd-brand"
+                    className="inline-flex max-w-full items-baseline text-left text-sm text-rsvd-text transition hover:text-rsvd-brand"
                     aria-label={`${row.nickname} 님 메모 열기`}
                   >
-                    {row.nickname}
+                    <span className="truncate">{row.nickname}</span>
+                    <sup
+                      className="ml-0.5 shrink-0 text-[0.65em] leading-none"
+                      aria-hidden="true"
+                    >
+                      *
+                    </sup>
                   </button>
                 ) : (
                   <span className="block truncate text-sm text-rsvd-text">
