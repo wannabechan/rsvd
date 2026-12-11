@@ -14,6 +14,7 @@ import {
 } from "@/domain/profit-management";
 import {
   analyzeProfitCostEvidencePass1,
+  filterHometaxRecordsForAiAssist,
   formatProfitEvidenceAiProgressLabel,
   formatProfitEvidencePrimaryProgressLabel,
   mergeProfitCostEvidenceAiMatches,
@@ -26,6 +27,7 @@ import {
 type ProfitTaxInvoiceUploadModalProps = {
   open: boolean;
   entries: readonly ProfitCostEntry[];
+  targetPeriod?: string;
   onClose: () => void;
   onAnalysisComplete: (result: ProfitCostEvidenceAnalysisResult) => void;
 };
@@ -66,6 +68,7 @@ function nextFrame(): Promise<void> {
 export function ProfitTaxInvoiceUploadModal({
   open,
   entries,
+  targetPeriod,
   onClose,
   onAnalysisComplete,
 }: ProfitTaxInvoiceUploadModalProps) {
@@ -211,10 +214,15 @@ export function ProfitTaxInvoiceUploadModal({
     await nextFrame();
 
     let finalResult = pass1.result;
+    const aiCandidateRecords = filterHometaxRecordsForAiAssist(
+      pass1.unusedRecords,
+      pass1.unmatchedEntries,
+      targetPeriod,
+    );
 
     if (
       pass1.unmatchedEntries.length > 0 &&
-      pass1.unusedRecords.length > 0
+      aiCandidateRecords.length > 0
     ) {
       setAnalysisPhase("ai");
       setProgress(10);
@@ -238,7 +246,7 @@ export function ProfitTaxInvoiceUploadModal({
               appliedPeriod: entry.appliedPeriod,
               businessRegistrationNumber: entry.businessRegistrationNumber,
             })),
-            records: pass1.unusedRecords.map((rec) => ({
+            records: aiCandidateRecords.map((rec) => ({
               recordId: rec.id,
               kind: rec.kind,
               appliedPeriod: rec.appliedPeriod,

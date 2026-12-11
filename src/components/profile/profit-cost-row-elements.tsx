@@ -42,12 +42,9 @@ export function ProfitCostPaymentMethodSymbol({
         role="img"
         aria-label={method}
       >
-        <rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1.25" />
-        <g strokeWidth="1.05">
-          <path d="M5.8 6.05 6.9 9.55 8 7.2 9.1 9.55 10.2 6.05" />
-          <path d="M5.6 7.35H10.4" />
-          <path d="M5.6 8.65H10.4" />
-        </g>
+        <ellipse cx="8" cy="4.25" rx="4.75" ry="2.1" />
+        <path d="M3.25 4.25v3.1c0 1.16 2.13 2.1 4.75 2.1s4.75-.94 4.75-2.1v-3.1" />
+        <path d="M3.25 7.35v3.1c0 1.16 2.13 2.1 4.75 2.1s4.75-.94 4.75-2.1v-3.1" />
       </svg>
     );
   }

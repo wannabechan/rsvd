@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { ProfitEvidenceAiMatch } from "@/domain/profit-tax-invoice";
 import { requestProfitCostSuggestJson } from "@/lib/profit-cost-suggest-openai";
+import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import { requireSessionUser } from "@/lib/session";
 
 const AI_TIMEOUT_MS = 25_000;
@@ -126,6 +127,10 @@ export async function POST(request: Request) {
 
     const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
     if (!apiKey) {
+      return NextResponse.json({ ok: true, matches: [] });
+    }
+
+    if (!(await consumeProfitCostSuggestQuota(auth.email))) {
       return NextResponse.json({ ok: true, matches: [] });
     }
 

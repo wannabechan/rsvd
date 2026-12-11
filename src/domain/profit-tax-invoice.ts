@@ -688,3 +688,47 @@ export function analyzeProfitCostEvidence(
 ): ProfitCostEvidenceAnalysisResult {
   return analyzeProfitCostEvidencePass1(entries, records).result;
 }
+
+function monthIndexFromYYYYMM(period: string): number | null {
+  const m = period.match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (!Number.isFinite(year) || month < 1 || month > 12) return null;
+  return year * 12 + (month - 1);
+}
+
+/**
+ * Narrows unused Hometax records before sending to Pass 2 AI assist:
+ * - Restricts to `targetPeriod` ± 1 month when `targetPeriod` (`YYYY-MM`) is given.
+ * - Drops records whose amount is neither an exact match for an unmatched entry
+ *   nor within the total sum of unmatched entries (for monthly consolidated invoices).
+ */
+export function filterHometaxRecordsForAiAssist(
+  unusedRecords: readonly HometaxEvidenceRecord[],
+  unmatchedEntries: readonly ProfitCostEntry[],
+  targetPeriod?: string,
+): HometaxEvidenceRecord[] {
+  if (unusedRecords.length === 0 || unmatchedEntries.length === 0) {
+    return [];
+  }
+  const targetIdx = targetPeriod ? monthIndexFromYYYYMM(targetPeriod) : null;
+  const entryAmounts = new Set(unmatchedEntries.map((e) => e.amount));
+  const totalUnmatchedAmount = unmatchedEntries.reduce(
+    (acc, e) => acc + e.amount,
+    0,
+  );
+
+  return unusedRecords.filter((rec) => {
+    if (targetIdx !== null) {
+      const recIdx = monthIndexFromYYYYMM(rec.appliedPeriod);
+      if (recIdx === null || Math.abs(recIdx - targetIdx) > 1) {
+        return false;
+      }
+    }
+    if (entryAmounts.has(rec.amount)) {
+      return true;
+    }
+    return unmatchedEntries.length >= 2 && rec.amount <= totalUnmatchedAmount;
+  });
+}

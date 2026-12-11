@@ -26,8 +26,6 @@ import {
   listProfitCostStoreOptions,
   PROFIT_COST_APPLIED_PERIOD_PREFIX,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
-  PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
-  PROFIT_COST_LIST_FILTER_FROM_3M_LABEL,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   PROFIT_RESULT_EMPTY_MESSAGE,
@@ -454,48 +452,6 @@ export function ProfitTaxInvoicePage() {
                   aria-label={PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL}
                   className="absolute right-0 z-20 mt-1 max-h-[19.2rem] w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
                 >
-                  {(
-                    [
-                      {
-                        value: "from-3m" as const,
-                        label: PROFIT_COST_LIST_FILTER_FROM_3M_LABEL,
-                      },
-                      {
-                        value: "from-1y" as const,
-                        label: PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
-                      },
-                    ] as const
-                  ).map((option) => {
-                    const selected = listPeriodFilter === option.value;
-                    return (
-                      <li
-                        key={option.value}
-                        role="option"
-                        aria-selected={selected}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setListPeriodFilter(option.value);
-                            setListFilterOpen(false);
-                            setAnalysisResult(null);
-                          }}
-                          className={`flex w-full px-3 py-2 text-left text-[0.9rem] transition ${
-                            selected
-                              ? "bg-rsvd-tint text-rsvd-text"
-                              : "text-rsvd-text hover:bg-rsvd-bg"
-                          }`}
-                        >
-                          {option.label}
-                        </button>
-                      </li>
-                    );
-                  })}
-                  <li
-                    role="separator"
-                    aria-hidden="true"
-                    className="my-1 border-0 border-t border-rsvd-border"
-                  />
                   {listFilterMonthOptions.map((option) => {
                     const value =
                       `month:${option.value}` as ProfitCostListPeriodFilter;
@@ -636,6 +592,11 @@ export function ProfitTaxInvoicePage() {
         <ProfitTaxInvoiceUploadModal
           open={uploadModalOpen}
           entries={visibleEntries}
+          targetPeriod={
+            listPeriodFilter.startsWith("month:")
+              ? listPeriodFilter.slice("month:".length)
+              : undefined
+          }
           onClose={() => {
             setUploadModalOpen(false);
           }}
