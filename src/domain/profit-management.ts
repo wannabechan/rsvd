@@ -172,9 +172,9 @@ export const PROFIT_SIMPLE_PL_FILTER_BASIS_LABEL = "적용연월";
 
 export const PROFIT_SIMPLE_PL_FILTER_ARIA_LABEL = "적용연월 필터";
 
-export const PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL = "분석대상비용";
+export const PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL = "확인대상기간";
 
-export const PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL = "분석대상비용 필터";
+export const PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL = "확인대상기간 필터";
 
 export const PROFIT_TAX_INVOICE_CHECK_BUTTON_LABEL = "증빙 자료 확인";
 
