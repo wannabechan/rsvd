@@ -8,19 +8,35 @@ import {
   useChromeBodyNav,
   useEndChromeBodyNavWhen,
 } from "@/components/layout/chrome-body-nav-context";
-import type { AdminSpace } from "@/domain/admin-space";
 import {
+  ProfitCostAuthorAvatar,
+  ProfitCostPaymentMethodSymbol,
+} from "@/components/profile/profit-cost-row-elements";
+import { ProfitTaxInvoiceUploadModal } from "@/components/profile/profit-tax-invoice-upload-modal";
+import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
+import type { AdminSpace } from "@/domain/admin-space";
+import { normalizeEmail } from "@/domain/auth";
+import {
+  entryMatchesProfitCostListPeriodFilter,
+  formatProfitCostAmountDisplay,
+  formatProfitCostAppliedYyMm,
+  formatProfitCostRegisteredYyMmDd,
   labelForProfitCostListPeriodFilter,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
+  PROFIT_COST_APPLIED_PERIOD_PREFIX,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
   PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
   PROFIT_COST_LIST_FILTER_FROM_3M_LABEL,
+  PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   PROFIT_RESULT_EMPTY_MESSAGE,
+  PROFIT_TAX_INVOICE_CHECK_BUTTON_LABEL,
   PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL,
   PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL,
   PROFIT_TAX_INVOICE_TITLE,
+  sortProfitCostEntriesByRegisteredAtDesc,
+  type ProfitCostEntry,
   type ProfitCostListPeriodFilter,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
@@ -56,12 +72,18 @@ export function ProfitTaxInvoicePage() {
   const [loadingStores, setLoadingStores] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [authorAvatarUrls, setAuthorAvatarUrls] = useState<
+    Record<string, string>
+  >({});
+
   const listFilterMonthOptions = useMemo(
     () => listProfitCostListFilterMonthOptions(),
     [],
   );
 
   const [listFilterOpen, setListFilterOpen] = useState(false);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [listPeriodFilter, setListPeriodFilter] =
     useState<ProfitCostListPeriodFilter>(
       () => `month:${listFilterMonthOptions[0]!.value}`,
@@ -167,6 +189,86 @@ export function ProfitTaxInvoicePage() {
     };
   }, [isReady, isLoggedIn, canAccess]);
 
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !canAccess || !selectedSpaceId) {
+      return;
+    }
+    const spaceId = selectedSpaceId;
+    const controller = new AbortController();
+    async function loadEntries() {
+      try {
+        const response = await fetch(
+          `/api/owner/profit-costs?spaceId=${encodeURIComponent(spaceId)}`,
+          { credentials: "same-origin", signal: controller.signal },
+        );
+        const data = (await response.json()) as {
+          ok: boolean;
+          entries?: ProfitCostEntry[];
+          error?: string;
+        };
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (!response.ok || !data.ok || !data.entries) {
+          setError(data.error ?? "비용 목록을 불러오지 못했습니다.");
+          return;
+        }
+        setError(null);
+        setEntries(data.entries);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setError("비용 목록을 불러오지 못했습니다.");
+        }
+      }
+    }
+    void loadEntries();
+    return () => {
+      controller.abort();
+    };
+  }, [isReady, isLoggedIn, canAccess, selectedSpaceId]);
+
+  useEffect(() => {
+    const emails = [
+      ...new Set(
+        entries
+          .map((row) => normalizeEmail(row.authorEmail))
+          .filter((email) => email.includes("@")),
+      ),
+    ];
+    if (emails.length === 0) {
+      return;
+    }
+    let cancelled = false;
+    void fetchProfileAvatarUrls(emails).then((urls) => {
+      if (!cancelled) {
+        setAuthorAvatarUrls(urls);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [entries]);
+
+  const visibleEntries = useMemo(
+    () =>
+      selectedSpaceId == null
+        ? []
+        : sortProfitCostEntriesByRegisteredAtDesc(
+            entries.filter(
+              (row) =>
+                row.spaceId === selectedSpaceId &&
+                entryMatchesProfitCostListPeriodFilter(
+                  row.appliedPeriod,
+                  listPeriodFilter,
+                ),
+            ),
+          ),
+    [entries, listPeriodFilter, selectedSpaceId],
+  );
+
   if (!isReady || !isLoggedIn || !canAccess) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -255,7 +357,18 @@ export function ProfitTaxInvoicePage() {
           />
         </div>
 
-        <div className="mt-4 flex min-h-[2.375rem] items-center justify-end gap-2">
+        <div className="mt-4 flex min-h-[2.375rem] items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setUploadModalOpen(true);
+              }}
+              className="inline-flex h-[2.375rem] shrink-0 items-center justify-center whitespace-nowrap text-sm font-medium text-rsvd-text underline underline-offset-2"
+            >
+              {PROFIT_TAX_INVOICE_CHECK_BUTTON_LABEL}
+            </button>
+          </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <span className="text-[0.6875rem] leading-none text-rsvd-text">
               {PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL}
@@ -366,15 +479,88 @@ export function ProfitTaxInvoicePage() {
             className="m-0 w-full border-0 border-t border-rsvd-border"
             aria-hidden="true"
           />
-          <p
-            className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
-            role="status"
-            aria-live="polite"
-          >
-            {PROFIT_RESULT_EMPTY_MESSAGE}
-          </p>
+          {visibleEntries.length === 0 ? (
+            <p
+              className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
+              role="status"
+              aria-live="polite"
+            >
+              {PROFIT_RESULT_EMPTY_MESSAGE}
+            </p>
+          ) : (
+            <ul
+              className="mt-4 flex flex-col gap-3 px-4"
+              aria-label="분석 대상 비용"
+            >
+              {visibleEntries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
+                >
+                  <div className="min-w-0 flex-1 text-left">
+                    <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text">
+                      <span className="min-w-0 truncate">{entry.name}</span>
+                      <span className="shrink-0 tabular-nums">
+                        ₩{formatProfitCostAmountDisplay(entry.amount)}
+                      </span>
+                      <span
+                        className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
+                          entry.taxType === "비과세" ? "line-through" : ""
+                        }`}
+                      >
+                        vat
+                      </span>
+                      <ProfitCostPaymentMethodSymbol
+                        method={entry.paymentMethod}
+                      />
+                    </span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-rsvd-text-muted">
+                      <span
+                        className="inline-flex shrink-0"
+                        aria-label={entry.authorNickname}
+                      >
+                        <ProfitCostAuthorAvatar
+                          email={entry.authorEmail}
+                          nickname={entry.authorNickname}
+                          avatarUrl={
+                            authorAvatarUrls[
+                              normalizeEmail(entry.authorEmail)
+                            ] || null
+                          }
+                        />
+                      </span>
+                      <span className="min-w-0 truncate">
+                        <span>
+                          {PROFIT_COST_APPLIED_PERIOD_PREFIX}
+                          <span className="tabular-nums">
+                            {formatProfitCostAppliedYyMm(entry.appliedPeriod)}
+                          </span>
+                        </span>
+                        <span> | </span>
+                        <span>
+                          {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
+                          <span className="tabular-nums">
+                            {formatProfitCostRegisteredYyMmDd(entry.stampedAt)}
+                          </span>
+                        </span>
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
+
+      {uploadModalOpen ? (
+        <ProfitTaxInvoiceUploadModal
+          open={uploadModalOpen}
+          onClose={() => {
+            setUploadModalOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

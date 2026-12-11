@@ -176,6 +176,31 @@ export const PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL = "분석대상비용";
 
 export const PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL = "분석대상비용 필터";
 
+export const PROFIT_TAX_INVOICE_CHECK_BUTTON_LABEL = "증빙 자료 확인";
+
+export const PROFIT_TAX_INVOICE_UPLOAD_MODAL_TITLE =
+  "증빙 자료를 업로드하세요.";
+
+export const PROFIT_TAX_INVOICE_UPLOAD_SLOTS = [
+  { key: "taxInvoice", placeholder: "세금계산서 등록" },
+  { key: "invoice", placeholder: "계산서 등록" },
+  { key: "cashReceipt", placeholder: "매입지출증빙 등록" },
+] as const;
+
+export type ProfitTaxInvoiceUploadSlotKey =
+  (typeof PROFIT_TAX_INVOICE_UPLOAD_SLOTS)[number]["key"];
+
+export const PROFIT_TAX_INVOICE_UPLOAD_BUTTON_LABEL = "업로드";
+export const PROFIT_TAX_INVOICE_REUPLOAD_BUTTON_LABEL = "다시 업로드";
+export const PROFIT_TAX_INVOICE_REQUIRED_PLACEHOLDER = "필수 항목입니다";
+export const PROFIT_TAX_INVOICE_UPLOAD_CANCEL_LABEL = "취소";
+export const PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL = "증빙자료분석";
+
+export const PROFIT_TAX_INVOICE_UPLOAD_NOTES = [
+  "반드시 홈택스에서 내려받은 엑셀 파일을 업로드하세요.",
+  "3개 자료를 모두 정확히 업로드해야 분석이 가능합니다.",
+] as const;
+
 /** Default list filter — resets on desk re-entry. */
 export const PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT = "from-3m" as const;
 
