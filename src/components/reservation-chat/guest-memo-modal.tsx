@@ -22,19 +22,21 @@ type GuestMemoModalProps = {
 
 type ComposerMode =
   | { kind: "create" }
-  | { kind: "edit"; memoId: string }
-  | { kind: "delete"; memoId: string };
+  | { kind: "edit"; memoId: string; memoSpaceId: string }
+  | { kind: "delete"; memoId: string; memoSpaceId: string };
 
-function formatMemoTime(iso: string): string {
+function formatMemoTime(iso: string, spaceName?: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
-  return `${m}/${d} ${hh}:${mm}`;
+  const timePart = `${m}/${d} ${hh}:${mm}`;
+  const store = spaceName?.trim();
+  return store ? `${timePart} at ${store}` : timePart;
 }
 
 function MemoPlusIcon() {
@@ -189,14 +191,22 @@ export function GuestMemoModal({
   }
 
   function startEdit(memo: GuestMemoEntry) {
-    setMode({ kind: "edit", memoId: memo.id });
+    setMode({
+      kind: "edit",
+      memoId: memo.id,
+      memoSpaceId: memo.spaceId || spaceId,
+    });
     setDraft(memo.text);
     setError(null);
     window.setTimeout(() => inputRef.current?.focus(), 0);
   }
 
   function startDelete(memo: GuestMemoEntry) {
-    setMode({ kind: "delete", memoId: memo.id });
+    setMode({
+      kind: "delete",
+      memoId: memo.id,
+      memoSpaceId: memo.spaceId || spaceId,
+    });
     setDraft(memo.text);
     setError(null);
   }
@@ -216,6 +226,7 @@ export function GuestMemoModal({
           credentials: "same-origin",
           body: JSON.stringify({
             spaceId,
+            memoSpaceId: mode.memoSpaceId,
             guestEmail,
             memoId: mode.memoId,
           }),
@@ -253,7 +264,13 @@ export function GuestMemoModal({
         credentials: "same-origin",
         body: JSON.stringify(
           isEdit
-            ? { spaceId, guestEmail, memoId: mode.memoId, text: trimmed }
+            ? {
+                spaceId,
+                memoSpaceId: mode.memoSpaceId,
+                guestEmail,
+                memoId: mode.memoId,
+                text: trimmed,
+              }
             : { spaceId, guestEmail, text: trimmed },
         ),
       });
@@ -398,7 +415,7 @@ export function GuestMemoModal({
                     )}
                   </div>
                   <span className="mt-1 px-1 text-[0.6875rem] text-rsvd-text-muted">
-                    {formatMemoTime(memo.createdAt)}
+                    {formatMemoTime(memo.createdAt, memo.spaceName)}
                   </span>
                 </div>
               );

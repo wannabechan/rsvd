@@ -42,6 +42,48 @@ export async function listGuestMemos(
   );
 }
 
+/**
+ * Load & merge guest memos across multiple spaces (e.g. all stores of an owner,
+ * or all authorized stores of a staff/supervisor for that owner), sorted oldest first.
+ */
+export async function listGuestMemosForSpaces(
+  spaceIds: readonly string[],
+  guestEmail: string,
+  spaceNameById?: ReadonlyMap<string, string>,
+): Promise<GuestMemoEntry[]> {
+  if (!isRedisConfigured()) {
+    return [];
+  }
+  const guest = normalizeEmail(guestEmail);
+  const uniqueIds = [...new Set(spaceIds.map((id) => id.trim()).filter(Boolean))];
+  if (!guest || uniqueIds.length === 0) {
+    return [];
+  }
+  const lists = await Promise.all(
+    uniqueIds.map((sid) => listGuestMemos(sid, guest)),
+  );
+  const merged: GuestMemoEntry[] = [];
+  for (let i = 0; i < uniqueIds.length; i += 1) {
+    const sid = uniqueIds[i]!;
+    const resolvedName = spaceNameById?.get(sid);
+    for (const row of lists[i] ?? []) {
+      const entrySpaceId = row.spaceId?.trim() || sid;
+      const spaceName =
+        spaceNameById?.get(entrySpaceId) ?? resolvedName ?? row.spaceName;
+      merged.push({
+        ...row,
+        spaceId: entrySpaceId,
+        ...(spaceName ? { spaceName } : {}),
+      });
+    }
+  }
+  merged.sort((a, b) => {
+    const diff = (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0);
+    return diff !== 0 ? diff : a.id.localeCompare(b.id);
+  });
+  return merged;
+}
+
 async function writeGuestMemos(
   spaceId: string,
   guestEmail: string,

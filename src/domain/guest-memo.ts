@@ -6,6 +6,8 @@
 export type GuestMemoEntry = {
   id: string;
   spaceId: string;
+  /** Resolved store name attached on read for cross-store memo feeds. */
+  spaceName?: string;
   guestEmail: string;
   authorEmail: string;
   authorNickname: string;

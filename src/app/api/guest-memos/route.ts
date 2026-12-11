@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
 import { normalizeEmail } from "@/domain/auth";
 import { normalizeGuestMemoText } from "@/domain/guest-memo";
-import { getCatalogSpaceById } from "@/lib/admin-catalog";
+import { listCatalogSpaces } from "@/lib/admin-catalog";
 import {
   createGuestMemo,
-  listGuestMemos,
+  listGuestMemosForSpaces,
   softDeleteGuestMemo,
   updateGuestMemo,
 } from "@/lib/guest-memo-store";
@@ -12,24 +13,59 @@ import { isRedisConfigured } from "@/lib/redis";
 import { requireSessionUser } from "@/lib/session";
 import { listActiveStoreStaffSpaceIds } from "@/lib/store-staff";
 
-async function authorizeSpaceOperator(
+type GuestMemoScope = {
+  visibleSpaceIds: string[];
+  spaceNameById: Map<string, string>;
+};
+
+/**
+ * Resolve memo visibility scope for `(spaceId, userEmail)`:
+ * - Owner / Admin: all spaces owned by `targetSpace.adminEmail`.
+ * - Active staff / supervisor: all spaces owned by `targetSpace.adminEmail`
+ *   where the user holds active staff/supervisor permission (must include `spaceId`).
+ */
+async function resolveGuestMemoScope(
   spaceId: string,
   userEmail: string,
   isAdmin: boolean,
-): Promise<boolean> {
-  if (isAdmin) {
-    return true;
+): Promise<GuestMemoScope | null> {
+  const sid = spaceId.trim();
+  if (!sid) {
+    return null;
   }
-  const space = await getCatalogSpaceById(spaceId);
-  if (!space) {
-    return false;
+  const spaces = await listCatalogSpaces();
+  const targetSpace = spaces.find((row) => row.id === sid);
+  if (!targetSpace) {
+    return null;
   }
+  const ownerEmail = normalizeEmail(targetSpace.adminEmail);
+  const ownerSpaces = ownerEmail
+    ? spaces.filter(
+        (row) =>
+          normalizeEmail(row.adminEmail) === ownerEmail &&
+          (!isOwnerDemotionDeactivated(row) || row.id === targetSpace.id),
+      )
+    : [targetSpace];
   const normalizedUser = normalizeEmail(userEmail);
-  if (normalizeEmail(space.adminEmail) === normalizedUser) {
-    return true;
+
+  let visibleSpaces = ownerSpaces;
+  if (!isAdmin && (!ownerEmail || ownerEmail !== normalizedUser)) {
+    const staffSpaceIds = new Set(
+      await listActiveStoreStaffSpaceIds(normalizedUser),
+    );
+    if (!staffSpaceIds.has(targetSpace.id)) {
+      return null;
+    }
+    visibleSpaces = ownerSpaces.filter((row) => staffSpaceIds.has(row.id));
   }
-  const staffSpaceIds = await listActiveStoreStaffSpaceIds(normalizedUser);
-  return staffSpaceIds.includes(space.id);
+
+  const spaceNameById = new Map<string, string>();
+  const visibleSpaceIds: string[] = [];
+  for (const row of visibleSpaces) {
+    visibleSpaceIds.push(row.id);
+    spaceNameById.set(row.id, row.name.trim() || "매장");
+  }
+  return { visibleSpaceIds, spaceNameById };
 }
 
 export async function GET(request: Request) {
@@ -53,18 +89,22 @@ export async function GET(request: Request) {
         { status: 400 },
       );
     }
-    const allowed = await authorizeSpaceOperator(
+    const scope = await resolveGuestMemoScope(
       spaceId,
       auth.email,
       auth.user.role === "admin",
     );
-    if (!allowed) {
+    if (!scope) {
       return NextResponse.json(
         { ok: false, error: "권한이 없습니다." },
         { status: 403 },
       );
     }
-    const memos = await listGuestMemos(spaceId, guestEmail);
+    const memos = await listGuestMemosForSpaces(
+      scope.visibleSpaceIds,
+      guestEmail,
+      scope.spaceNameById,
+    );
     return NextResponse.json({ ok: true, memos });
   } catch (error) {
     console.error("guest-memos GET failed", error);
@@ -103,12 +143,12 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    const allowed = await authorizeSpaceOperator(
+    const scope = await resolveGuestMemoScope(
       spaceId,
       auth.email,
       auth.user.role === "admin",
     );
-    if (!allowed) {
+    if (!scope) {
       return NextResponse.json(
         { ok: false, error: "권한이 없습니다." },
         { status: 403 },
@@ -127,10 +167,18 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
+    const memos = await listGuestMemosForSpaces(
+      scope.visibleSpaceIds,
+      guestEmail,
+      scope.spaceNameById,
+    );
     return NextResponse.json({
       ok: true,
-      memo: created.memo,
-      memos: created.memos,
+      memo: {
+        ...created.memo,
+        spaceName: scope.spaceNameById.get(spaceId) ?? "매장",
+      },
+      memos,
     });
   } catch (error) {
     console.error("guest-memos POST failed", error);
@@ -155,11 +203,16 @@ export async function PATCH(request: Request) {
     }
     const body = (await request.json()) as {
       spaceId?: unknown;
+      memoSpaceId?: unknown;
       guestEmail?: unknown;
       memoId?: unknown;
       text?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
+    const memoSpaceId =
+      typeof body.memoSpaceId === "string" && body.memoSpaceId.trim()
+        ? body.memoSpaceId.trim()
+        : spaceId;
     const guestEmail = normalizeEmail(
       typeof body.guestEmail === "string" ? body.guestEmail : "",
     );
@@ -171,19 +224,19 @@ export async function PATCH(request: Request) {
         { status: 400 },
       );
     }
-    const allowed = await authorizeSpaceOperator(
+    const scope = await resolveGuestMemoScope(
       spaceId,
       auth.email,
       auth.user.role === "admin",
     );
-    if (!allowed) {
+    if (!scope || !scope.visibleSpaceIds.includes(memoSpaceId)) {
       return NextResponse.json(
         { ok: false, error: "권한이 없습니다." },
         { status: 403 },
       );
     }
     const updated = await updateGuestMemo({
-      spaceId,
+      spaceId: memoSpaceId,
       guestEmail,
       memoId,
       authorEmail: auth.email,
@@ -195,10 +248,18 @@ export async function PATCH(request: Request) {
         { status: 403 },
       );
     }
+    const memos = await listGuestMemosForSpaces(
+      scope.visibleSpaceIds,
+      guestEmail,
+      scope.spaceNameById,
+    );
     return NextResponse.json({
       ok: true,
-      memo: updated.memo,
-      memos: updated.memos,
+      memo: {
+        ...updated.memo,
+        spaceName: scope.spaceNameById.get(memoSpaceId) ?? "매장",
+      },
+      memos,
     });
   } catch (error) {
     console.error("guest-memos PATCH failed", error);
@@ -223,10 +284,15 @@ export async function DELETE(request: Request) {
     }
     const body = (await request.json()) as {
       spaceId?: unknown;
+      memoSpaceId?: unknown;
       guestEmail?: unknown;
       memoId?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
+    const memoSpaceId =
+      typeof body.memoSpaceId === "string" && body.memoSpaceId.trim()
+        ? body.memoSpaceId.trim()
+        : spaceId;
     const guestEmail = normalizeEmail(
       typeof body.guestEmail === "string" ? body.guestEmail : "",
     );
@@ -237,19 +303,19 @@ export async function DELETE(request: Request) {
         { status: 400 },
       );
     }
-    const allowed = await authorizeSpaceOperator(
+    const scope = await resolveGuestMemoScope(
       spaceId,
       auth.email,
       auth.user.role === "admin",
     );
-    if (!allowed) {
+    if (!scope || !scope.visibleSpaceIds.includes(memoSpaceId)) {
       return NextResponse.json(
         { ok: false, error: "권한이 없습니다." },
         { status: 403 },
       );
     }
     const deleted = await softDeleteGuestMemo({
-      spaceId,
+      spaceId: memoSpaceId,
       guestEmail,
       memoId,
       authorEmail: auth.email,
@@ -260,10 +326,18 @@ export async function DELETE(request: Request) {
         { status: 403 },
       );
     }
+    const memos = await listGuestMemosForSpaces(
+      scope.visibleSpaceIds,
+      guestEmail,
+      scope.spaceNameById,
+    );
     return NextResponse.json({
       ok: true,
-      memo: deleted.memo,
-      memos: deleted.memos,
+      memo: {
+        ...deleted.memo,
+        spaceName: scope.spaceNameById.get(memoSpaceId) ?? "매장",
+      },
+      memos,
     });
   } catch (error) {
     console.error("guest-memos DELETE failed", error);
