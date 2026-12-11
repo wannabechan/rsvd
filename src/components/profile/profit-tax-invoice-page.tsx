@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
@@ -12,7 +13,6 @@ import {
   ProfitCostAuthorAvatar,
   ProfitCostPaymentMethodSymbol,
 } from "@/components/profile/profit-cost-row-elements";
-import { ProfitTaxInvoiceUploadModal } from "@/components/profile/profit-tax-invoice-upload-modal";
 import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import type { AdminSpace } from "@/domain/admin-space";
 import { normalizeEmail } from "@/domain/auth";
@@ -51,6 +51,14 @@ import {
 } from "@/lib/profit-selected-space";
 
 const FILTER_TRAILING_WIDTH_CLASS = "w-[8.125rem]";
+
+const ProfitTaxInvoiceUploadModal = dynamic(
+  () =>
+    import("@/components/profile/profit-tax-invoice-upload-modal").then(
+      (m) => m.ProfitTaxInvoiceUploadModal,
+    ),
+  { ssr: false },
+);
 
 function evidenceToneClassName(tone: ProfitEvidenceTone): string {
   switch (tone) {

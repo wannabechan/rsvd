@@ -104,3 +104,21 @@ export function ProfitCostAuthorAvatar({
     </span>
   );
 }
+
+/** Shared filled ▼ chevron for profit combo boxes. */
+export function ProfitCostComboChevron() {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-[0.75em] w-[0.75em] shrink-0 items-center justify-center"
+    >
+      <svg
+        viewBox="0 0 12 8"
+        className="absolute h-[0.75em] w-[0.75em] text-rsvd-text-muted"
+        aria-hidden="true"
+      >
+        <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
+      </svg>
+    </span>
+  );
+}

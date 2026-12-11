@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
@@ -9,9 +10,23 @@ import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loadin
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { GoogleCalendarSection } from "@/components/profile/google-calendar-section";
-import { InterestRegionPickerModal } from "@/components/profile/interest-region-picker-modal";
-import { PhoneVerifyModal } from "@/components/profile/phone-verify-modal";
 import { ProfileBookmarkPage } from "@/components/profile/profile-bookmark-page";
+
+const InterestRegionPickerModal = dynamic(
+  () =>
+    import("@/components/profile/interest-region-picker-modal").then(
+      (m) => m.InterestRegionPickerModal,
+    ),
+  { ssr: false },
+);
+
+const PhoneVerifyModal = dynamic(
+  () =>
+    import("@/components/profile/phone-verify-modal").then(
+      (m) => m.PhoneVerifyModal,
+    ),
+  { ssr: false },
+);
 import { PushNotificationToggle } from "@/components/pwa/push-notification-toggle";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {

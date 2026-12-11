@@ -46,6 +46,7 @@ import {
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import { brandLogos } from "@/lib/brand-assets";
+import { ProfitCostComboChevron } from "@/components/profile/profit-cost-row-elements";
 import { routes } from "@/lib/routes";
 import {
   getProfitSelectedSpaceId,
@@ -60,23 +61,6 @@ const INPUT_CLASS_BASE =
 
 function fieldInputClass(): string {
   return `${INPUT_CLASS_BASE} placeholder:text-rsvd-text-muted bg-rsvd-surface`;
-}
-
-function ProfitPlComboChevron() {
-  return (
-    <span
-      aria-hidden="true"
-      className="relative inline-flex h-[0.75em] w-[0.75em] shrink-0 items-center justify-center"
-    >
-      <svg
-        viewBox="0 0 12 8"
-        className="absolute h-[0.75em] w-[0.75em] text-rsvd-text-muted"
-        aria-hidden="true"
-      >
-        <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
-      </svg>
-    </span>
-  );
 }
 
 /** 간이손익표 — store strip + month filter; results TBD. Owner only. */
@@ -547,7 +531,7 @@ export function ProfitSimplePlPage() {
                 <span className="min-w-0 truncate tabular-nums text-rsvd-text">
                   {selectedPeriodLabel}
                 </span>
-                <ProfitPlComboChevron />
+                <ProfitCostComboChevron />
               </button>
               {periodFilterOpen ? (
                 <ul

@@ -11,17 +11,20 @@ import {
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
-import { UserAvatar } from "@/components/auth/user-avatar";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import {
   useChromeBodyNav,
   useEndChromeBodyNavWhen,
 } from "@/components/layout/chrome-body-nav-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
-import { ProfitCostPaymentMethodSymbol } from "@/components/profile/profit-cost-row-elements";
+import {
+  ProfitCostAuthorAvatar,
+  ProfitCostComboChevron,
+  ProfitCostPaymentMethodSymbol,
+} from "@/components/profile/profit-cost-row-elements";
 import { fetchProfileAvatarUrls } from "@/data/profile-avatar-client";
 import type { AdminSpace } from "@/domain/admin-space";
-import { avatarToneForEmail, normalizeEmail } from "@/domain/auth";
+import { normalizeEmail } from "@/domain/auth";
 import {
   formatProfitCostAppliedYyMm,
   formatProfitCostRegisteredYyMmDd,
@@ -160,23 +163,6 @@ function requiredHintsFromMissing(
   return next;
 }
 
-/** Filled ▼ — half the previous 1.5em size. */
-function ProfitCostComboChevron() {
-  return (
-    <span
-      aria-hidden="true"
-      className="relative inline-flex h-[0.75em] w-[0.75em] shrink-0 items-center justify-center"
-    >
-      <svg
-        viewBox="0 0 12 8"
-        className="absolute h-[0.75em] w-[0.75em] text-rsvd-text-muted"
-      >
-        <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
-      </svg>
-    </span>
-  );
-}
-
 const CANCEL_BTN_CLASS =
   "inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg";
 
@@ -251,44 +237,6 @@ function ProfitCostCartIcon() {
       <circle cx="9.5" cy="19" r="1.25" fill="currentColor" stroke="none" />
       <circle cx="16.5" cy="19" r="1.25" fill="currentColor" stroke="none" />
     </svg>
-  );
-}
-
-/** Circular registrant mark ahead of the cost name (no privilege ring). */
-function ProfitCostAuthorAvatar({
-  email,
-  nickname,
-  avatarUrl,
-}: {
-  email: string;
-  nickname: string;
-  avatarUrl: string | null;
-}) {
-  const normalized = normalizeEmail(email);
-  if (normalized.includes("@")) {
-    return (
-      <UserAvatar
-        user={{
-          email: normalized,
-          avatarUrl,
-          role: "member",
-          ownerVerified: false,
-        }}
-        sizeClassName="h-5 w-5"
-        textClassName="text-[0.625rem]"
-      />
-    );
-  }
-  const initial = (nickname.trim().charAt(0) || "?").toUpperCase();
-  const tone = avatarToneForEmail(nickname.trim() || "member");
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-medium leading-none"
-      style={{ backgroundColor: tone.background, color: tone.foreground }}
-    >
-      {initial}
-    </span>
   );
 }
 

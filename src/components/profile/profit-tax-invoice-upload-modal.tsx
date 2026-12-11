@@ -36,8 +36,12 @@ type SlotStatus = "idle" | "missing" | "invalid";
 
 const EXCEL_ACCEPT =
   ".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
 
 async function readFirstSheetRows(file: File): Promise<unknown[][] | null> {
+  if (file.size <= 0 || file.size > MAX_UPLOAD_FILE_BYTES) {
+    return null;
+  }
   try {
     const buffer = await file.arrayBuffer();
     const XLSX = await import("xlsx");

@@ -3,6 +3,7 @@ import type { ProfitEvidenceAiMatch } from "@/domain/profit-tax-invoice";
 import { requestProfitCostSuggestJson } from "@/lib/profit-cost-suggest-openai";
 import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import { requireSessionUser } from "@/lib/session";
+import { isUserStoreConfigured } from "@/lib/user-store";
 
 const AI_TIMEOUT_MS = 25_000;
 const MAX_ENTRIES = 80;
@@ -117,11 +118,14 @@ function sanitizeRecords(raw: unknown): CandidateRecordInput[] {
  */
 export async function POST(request: Request) {
   try {
+    if (!isUserStoreConfigured()) {
+      return NextResponse.json({ ok: true, matches: [] });
+    }
     const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
     }
-    if (!auth.user.hasProfitManagement) {
+    if (!auth.user.hasProfitManagement || !auth.user.ownerVerified) {
       return NextResponse.json({ ok: true, matches: [] });
     }
 

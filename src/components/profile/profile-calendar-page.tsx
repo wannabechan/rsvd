@@ -1,16 +1,29 @@
 "use client";
 
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
-import {
-  OwnerDayReservationsModal,
-  type DayReservationRow,
-} from "@/components/profile/owner-day-reservations-modal";
-import { GuestMemoModal } from "@/components/reservation-chat/guest-memo-modal";
+import type { DayReservationRow } from "@/components/profile/owner-day-reservations-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
+
+const OwnerDayReservationsModal = dynamic(
+  () =>
+    import("@/components/profile/owner-day-reservations-modal").then(
+      (m) => m.OwnerDayReservationsModal,
+    ),
+  { ssr: false },
+);
+
+const GuestMemoModal = dynamic(
+  () =>
+    import("@/components/reservation-chat/guest-memo-modal").then(
+      (m) => m.GuestMemoModal,
+    ),
+  { ssr: false },
+);
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
