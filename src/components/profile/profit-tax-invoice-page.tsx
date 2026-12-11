@@ -214,11 +214,11 @@ export function ProfitTaxInvoicePage() {
             aria-label="증빙 자료 확인 매장"
           >
             {stores.length === 0 ? (
-              <p className="py-2 text-sm text-rsvd-text-muted">
+              <p className="whitespace-nowrap text-sm text-rsvd-text-muted">
                 {PROFIT_COST_STORES_EMPTY_MESSAGE}
               </p>
             ) : (
-              <div className="flex w-max items-center gap-2 pb-1">
+              <div className="flex w-max flex-nowrap items-center gap-2">
                 {stores.map((store) => {
                   const selected = selectedSpaceId === store.id;
                   return (
@@ -233,9 +233,9 @@ export function ProfitTaxInvoicePage() {
                         setSelectedSpaceId(next);
                         setProfitSelectedSpaceId(next);
                       }}
-                      className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border px-4 text-sm font-medium transition ${
+                      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
                         selected
-                          ? "border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand"
+                          ? "border-rsvd-brand bg-rsvd-brand text-rsvd-on-brand hover:bg-rsvd-brand-strong"
                           : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
                       }`}
                     >

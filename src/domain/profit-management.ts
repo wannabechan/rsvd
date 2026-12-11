@@ -167,6 +167,11 @@ export const PROFIT_COST_LIST_FILTER_BASIS_LABEL = "비용조회기간";
 
 export const PROFIT_COST_LIST_FILTER_ARIA_LABEL = "비용조회기간 필터";
 
+/** 간이손익 페이지 기간 필터 라벨 (비용등록과 별도). */
+export const PROFIT_SIMPLE_PL_FILTER_BASIS_LABEL = "적용연월";
+
+export const PROFIT_SIMPLE_PL_FILTER_ARIA_LABEL = "적용연월 필터";
+
 export const PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL = "분석대상비용";
 
 export const PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL = "분석대상비용 필터";

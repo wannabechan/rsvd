@@ -26,9 +26,9 @@ import {
   parseProfitCostAmount,
   PROFIT_COST_CONFIRM_LABEL,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
-  PROFIT_COST_LIST_FILTER_ARIA_LABEL,
-  PROFIT_COST_LIST_FILTER_BASIS_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
+  PROFIT_SIMPLE_PL_FILTER_ARIA_LABEL,
+  PROFIT_SIMPLE_PL_FILTER_BASIS_LABEL,
   PROFIT_PL_COST_TABLE_DISCLAIMERS,
   PROFIT_PL_DETAIL_TABLE_HEADERS,
   PROFIT_PL_SALES_EDIT_ARIA_LABEL,
@@ -527,7 +527,7 @@ export function ProfitSimplePlPage() {
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
             <span className="text-[0.6875rem] leading-none text-rsvd-text">
-              {PROFIT_COST_LIST_FILTER_BASIS_LABEL}
+              {PROFIT_SIMPLE_PL_FILTER_BASIS_LABEL}
             </span>
             <div
               ref={periodFilterWrapRef}
@@ -538,7 +538,7 @@ export function ProfitSimplePlPage() {
                 aria-haspopup="listbox"
                 aria-expanded={periodFilterOpen}
                 aria-controls={periodFilterListId}
-                aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
+                aria-label={PROFIT_SIMPLE_PL_FILTER_ARIA_LABEL}
                 onClick={() => {
                   setPeriodFilterOpen((open) => !open);
                 }}
@@ -553,7 +553,7 @@ export function ProfitSimplePlPage() {
                 <ul
                   id={periodFilterListId}
                   role="listbox"
-                  aria-label={PROFIT_COST_LIST_FILTER_ARIA_LABEL}
+                  aria-label={PROFIT_SIMPLE_PL_FILTER_ARIA_LABEL}
                   className="absolute right-0 z-20 mt-1 max-h-[19.2rem] w-full overflow-y-auto rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
                 >
                   {periodFilterOptions.map((option) => {
