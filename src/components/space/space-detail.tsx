@@ -317,6 +317,18 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         </div>
       </div>
 
+      {patchedSpace.notice.trim().length > 0 ? (
+        <section
+          className="mt-4 rounded-xl border border-[#F3F3F3] px-4 py-3"
+          aria-label="매장 공지사항"
+        >
+          <SpaceNoticeText
+            text={patchedSpace.notice}
+            className="text-sm leading-[1.4625] text-rsvd-text-muted"
+          />
+        </section>
+      ) : null}
+
       {reservationHoursSummary ? (
         <SpaceReservationHoursBox summary={reservationHoursSummary} />
       ) : (
@@ -332,13 +344,6 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         address={patchedSpace.address}
         className="mt-[22px] text-[0.84rem] font-bold break-words text-rsvd-text"
       />
-
-      <section className="mt-5" aria-label="매장 공지사항">
-        <SpaceNoticeText
-          text={patchedSpace.notice}
-          className="text-sm leading-[1.4625] text-rsvd-text-muted"
-        />
-      </section>
 
       <div
         className="mt-5 flex min-w-0 flex-wrap items-center gap-1.5"
