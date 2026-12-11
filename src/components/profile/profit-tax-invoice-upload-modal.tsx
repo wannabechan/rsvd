@@ -9,13 +9,25 @@ import {
   PROFIT_TAX_INVOICE_UPLOAD_MODAL_TITLE,
   PROFIT_TAX_INVOICE_UPLOAD_NOTES,
   PROFIT_TAX_INVOICE_UPLOAD_SLOTS,
+  type ProfitCostEntry,
   type ProfitTaxInvoiceUploadSlotKey,
 } from "@/domain/profit-management";
-import { validateHometaxEvidenceRows } from "@/domain/profit-tax-invoice";
+import {
+  analyzeProfitCostEvidencePass1,
+  formatProfitEvidenceAiProgressLabel,
+  formatProfitEvidencePrimaryProgressLabel,
+  mergeProfitCostEvidenceAiMatches,
+  parseHometaxEvidenceRows,
+  validateHometaxEvidenceRows,
+  type ProfitCostEvidenceAnalysisResult,
+  type ProfitEvidenceAiMatch,
+} from "@/domain/profit-tax-invoice";
 
 type ProfitTaxInvoiceUploadModalProps = {
   open: boolean;
+  entries: readonly ProfitCostEntry[];
   onClose: () => void;
+  onAnalysisComplete: (result: ProfitCostEvidenceAnalysisResult) => void;
 };
 
 type SlotStatus = "idle" | "missing" | "invalid";
@@ -45,9 +57,17 @@ async function readFirstSheetRows(file: File): Promise<unknown[][] | null> {
   }
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => resolve());
+  });
+}
+
 export function ProfitTaxInvoiceUploadModal({
   open,
+  entries,
   onClose,
+  onAnalysisComplete,
 }: ProfitTaxInvoiceUploadModalProps) {
   const [files, setFiles] = useState<
     Record<ProfitTaxInvoiceUploadSlotKey, File | null>
@@ -63,8 +83,19 @@ export function ProfitTaxInvoiceUploadModal({
     invoice: "idle",
     cashReceipt: "idle",
   });
-  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisPhase, setAnalysisPhase] = useState<"idle" | "primary" | "ai">(
+    "idle",
+  );
+  const [progress, setProgress] = useState(0);
+  const analyzing = analysisPhase !== "idle";
 
+  const rowsBySlotRef = useRef<
+    Record<ProfitTaxInvoiceUploadSlotKey, unknown[][] | null>
+  >({
+    taxInvoice: null,
+    invoice: null,
+    cashReceipt: null,
+  });
   const inputRefs = useRef<
     Record<ProfitTaxInvoiceUploadSlotKey, HTMLInputElement | null>
   >({
@@ -72,12 +103,15 @@ export function ProfitTaxInvoiceUploadModal({
     invoice: null,
     cashReceipt: null,
   });
-  const timerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  const aiProgressIntervalRef = useRef<number | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
+      mountedRef.current = false;
+      if (aiProgressIntervalRef.current !== null) {
+        window.clearInterval(aiProgressIntervalRef.current);
       }
     };
   }, []);
@@ -111,15 +145,17 @@ export function ProfitTaxInvoiceUploadModal({
     const rows = await readFirstSheetRows(file);
     const valid = rows !== null && validateHometaxEvidenceRows(rows, key);
     if (!valid) {
+      rowsBySlotRef.current[key] = null;
       setFiles((prev) => ({ ...prev, [key]: null }));
       setSlotStatus((prev) => ({ ...prev, [key]: "invalid" }));
       return;
     }
+    rowsBySlotRef.current[key] = rows;
     setFiles((prev) => ({ ...prev, [key]: file }));
     setSlotStatus((prev) => ({ ...prev, [key]: "idle" }));
   }
 
-  function handleAnalyze() {
+  async function handleAnalyze() {
     if (analyzing) {
       return;
     }
@@ -137,12 +173,107 @@ export function ProfitTaxInvoiceUploadModal({
       return;
     }
 
-    setAnalyzing(true);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      setAnalyzing(false);
-      onClose();
-    }, 2000);
+    setAnalysisPhase("primary");
+    setProgress(0);
+    await nextFrame();
+
+    const taxRows =
+      rowsBySlotRef.current.taxInvoice ??
+      (await readFirstSheetRows(files.taxInvoice!)) ??
+      [];
+    const taxRecords = parseHometaxEvidenceRows(taxRows, "taxInvoice");
+    if (!mountedRef.current) return;
+    setProgress(25);
+    await nextFrame();
+
+    const invoiceRows =
+      rowsBySlotRef.current.invoice ??
+      (await readFirstSheetRows(files.invoice!)) ??
+      [];
+    const invoiceRecords = parseHometaxEvidenceRows(invoiceRows, "invoice");
+    if (!mountedRef.current) return;
+    setProgress(50);
+    await nextFrame();
+
+    const cashRows =
+      rowsBySlotRef.current.cashReceipt ??
+      (await readFirstSheetRows(files.cashReceipt!)) ??
+      [];
+    const cashRecords = parseHometaxEvidenceRows(cashRows, "cashReceipt");
+    if (!mountedRef.current) return;
+    setProgress(75);
+    await nextFrame();
+
+    const allRecords = [...taxRecords, ...invoiceRecords, ...cashRecords];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, allRecords);
+    if (!mountedRef.current) return;
+    setProgress(100);
+    await nextFrame();
+
+    let finalResult = pass1.result;
+
+    if (
+      pass1.unmatchedEntries.length > 0 &&
+      pass1.unusedRecords.length > 0
+    ) {
+      setAnalysisPhase("ai");
+      setProgress(10);
+      await nextFrame();
+
+      aiProgressIntervalRef.current = window.setInterval(() => {
+        setProgress((prev) => (prev < 88 ? prev + 6 : prev));
+      }, 400);
+
+      try {
+        const res = await fetch("/api/owner/profit-costs/analyze-evidence", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entries: pass1.unmatchedEntries.map((entry) => ({
+              entryId: entry.id,
+              name: entry.name,
+              amount: entry.amount,
+              taxType: entry.taxType,
+              paymentMethod: entry.paymentMethod,
+              appliedPeriod: entry.appliedPeriod,
+              businessRegistrationNumber: entry.businessRegistrationNumber,
+            })),
+            records: pass1.unusedRecords.map((rec) => ({
+              recordId: rec.id,
+              kind: rec.kind,
+              appliedPeriod: rec.appliedPeriod,
+              amount: rec.amount,
+              vendorName: rec.vendorName,
+              businessRegistrationNumber: rec.businessRegistrationNumber,
+            })),
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            ok?: boolean;
+            matches?: ProfitEvidenceAiMatch[];
+          };
+          if (Array.isArray(data.matches) && data.matches.length > 0) {
+            finalResult = mergeProfitCostEvidenceAiMatches(pass1, data.matches);
+          }
+        }
+      } catch {
+        // Keep Pass 1 result intact on network/AI errors
+      } finally {
+        if (aiProgressIntervalRef.current !== null) {
+          window.clearInterval(aiProgressIntervalRef.current);
+          aiProgressIntervalRef.current = null;
+        }
+      }
+
+      if (!mountedRef.current) return;
+      setProgress(100);
+      await nextFrame();
+    }
+
+    setAnalysisPhase("idle");
+    onAnalysisComplete(finalResult);
+    onClose();
   }
 
   return (
@@ -242,16 +373,23 @@ export function ProfitTaxInvoiceUploadModal({
           <button
             type="button"
             disabled={analyzing}
-            onClick={handleAnalyze}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            onClick={() => {
+              void handleAnalyze();
+            }}
+            aria-busy={analyzing}
+            className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
           >
-            {analyzing ? (
-              <span
-                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-                aria-hidden="true"
-              />
-            ) : null}
-            <span>{PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL}</span>
+            {analysisPhase === "primary" ? (
+              <span className="tabular-nums">
+                {formatProfitEvidencePrimaryProgressLabel(progress)}
+              </span>
+            ) : analysisPhase === "ai" ? (
+              <span className="tabular-nums">
+                {formatProfitEvidenceAiProgressLabel(progress)}
+              </span>
+            ) : (
+              <span>{PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL}</span>
+            )}
           </button>
         </div>
       </div>

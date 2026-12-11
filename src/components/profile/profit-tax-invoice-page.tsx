@@ -40,6 +40,12 @@ import {
   type ProfitCostListPeriodFilter,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
+import {
+  formatProfitEvidenceAnalysisSummary,
+  PROFIT_TAX_INVOICE_ANALYSIS_DISCLAIMER,
+  type ProfitCostEvidenceAnalysisResult,
+  type ProfitEvidenceTone,
+} from "@/domain/profit-tax-invoice";
 import { routes } from "@/lib/routes";
 import {
   getProfitSelectedSpaceId,
@@ -47,6 +53,20 @@ import {
 } from "@/lib/profit-selected-space";
 
 const FILTER_TRAILING_WIDTH_CLASS = "w-[8.125rem]";
+
+function evidenceToneClassName(tone: ProfitEvidenceTone): string {
+  switch (tone) {
+    case "success":
+      return "text-rsvd-success";
+    case "warning":
+      return "text-rsvd-brand";
+    case "danger":
+      return "text-rsvd-danger";
+    case "muted":
+    default:
+      return "text-rsvd-text-muted";
+  }
+}
 
 function FilterComboChevron() {
   return (
@@ -84,6 +104,8 @@ export function ProfitTaxInvoicePage() {
 
   const [listFilterOpen, setListFilterOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [analysisResult, setAnalysisResult] =
+    useState<ProfitCostEvidenceAnalysisResult | null>(null);
   const [listPeriodFilter, setListPeriodFilter] =
     useState<ProfitCostListPeriodFilter>(
       () => `month:${listFilterMonthOptions[0]!.value}`,
@@ -334,6 +356,7 @@ export function ProfitTaxInvoicePage() {
                           selectedSpaceId === store.id ? null : store.id;
                         setSelectedSpaceId(next);
                         setProfitSelectedSpaceId(next);
+                        setAnalysisResult(null);
                       }}
                       className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border px-3.5 text-sm font-medium transition ${
                         selected
@@ -359,15 +382,46 @@ export function ProfitTaxInvoicePage() {
 
         <div className="mt-4 flex min-h-[2.375rem] items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setUploadModalOpen(true);
-              }}
-              className="inline-flex h-[2.375rem] shrink-0 items-center justify-center whitespace-nowrap text-sm font-medium text-rsvd-text underline underline-offset-2"
-            >
-              {PROFIT_TAX_INVOICE_CHECK_BUTTON_LABEL}
-            </button>
+            {analysisResult ? (
+              <>
+                <span className="min-w-0 truncate text-xs font-medium text-rsvd-text tabular-nums">
+                  {formatProfitEvidenceAnalysisSummary(analysisResult)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadModalOpen(true);
+                  }}
+                  aria-label="증빙 자료 다시 분석"
+                  title="증빙 자료 다시 분석"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-rsvd-text-muted transition hover:bg-rsvd-bg hover:text-rsvd-text"
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                  >
+                    <path d="M13.25 8a5.25 5.25 0 1 1-1.35-3.52" />
+                    <path d="M13.25 2.75v2.75h-2.75" />
+                  </svg>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadModalOpen(true);
+                }}
+                className="inline-flex h-[2.375rem] shrink-0 items-center justify-center whitespace-nowrap text-sm font-medium text-rsvd-text underline underline-offset-2"
+              >
+                {PROFIT_TAX_INVOICE_CHECK_BUTTON_LABEL}
+              </button>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <span className="text-[0.6875rem] leading-none text-rsvd-text">
@@ -424,6 +478,7 @@ export function ProfitTaxInvoicePage() {
                           onClick={() => {
                             setListPeriodFilter(option.value);
                             setListFilterOpen(false);
+                            setAnalysisResult(null);
                           }}
                           className={`flex w-full px-3 py-2 text-left text-[0.9rem] transition ${
                             selected
@@ -456,6 +511,7 @@ export function ProfitTaxInvoicePage() {
                           onClick={() => {
                             setListPeriodFilter(value);
                             setListFilterOpen(false);
+                            setAnalysisResult(null);
                           }}
                           className={`flex w-full px-3 py-2 text-left text-[0.9rem] tabular-nums transition ${
                             selected
@@ -492,72 +548,99 @@ export function ProfitTaxInvoicePage() {
               className="mt-4 flex flex-col gap-3 px-4"
               aria-label="분석 대상 비용"
             >
-              {visibleEntries.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
-                >
-                  <div className="min-w-0 flex-1 text-left">
-                    <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text">
-                      <span className="min-w-0 truncate">{entry.name}</span>
-                      <span className="shrink-0 tabular-nums">
-                        ₩{formatProfitCostAmountDisplay(entry.amount)}
-                      </span>
-                      <span
-                        className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
-                          entry.taxType === "비과세" ? "line-through" : ""
-                        }`}
-                      >
-                        vat
-                      </span>
-                      <ProfitCostPaymentMethodSymbol
-                        method={entry.paymentMethod}
-                      />
-                    </span>
-                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-rsvd-text-muted">
-                      <span
-                        className="inline-flex shrink-0"
-                        aria-label={entry.authorNickname}
-                      >
-                        <ProfitCostAuthorAvatar
-                          email={entry.authorEmail}
-                          nickname={entry.authorNickname}
-                          avatarUrl={
-                            authorAvatarUrls[
-                              normalizeEmail(entry.authorEmail)
-                            ] || null
-                          }
+              {visibleEntries.map((entry) => {
+                const analysisItem = analysisResult?.byEntryId[entry.id] ?? null;
+                return (
+                  <li
+                    key={entry.id}
+                    className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
+                  >
+                    <div className="min-w-0 flex-1 text-left">
+                      <span className="flex min-w-0 items-baseline gap-[7px] font-medium text-rsvd-text">
+                        <span className="min-w-0 truncate">{entry.name}</span>
+                        <span className="shrink-0 tabular-nums">
+                          ₩{formatProfitCostAmountDisplay(entry.amount)}
+                        </span>
+                        <span
+                          className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
+                            entry.taxType === "비과세" ? "line-through" : ""
+                          }`}
+                        >
+                          vat
+                        </span>
+                        <ProfitCostPaymentMethodSymbol
+                          method={entry.paymentMethod}
                         />
                       </span>
-                      <span className="min-w-0 truncate">
-                        <span>
-                          {PROFIT_COST_APPLIED_PERIOD_PREFIX}
-                          <span className="tabular-nums">
-                            {formatProfitCostAppliedYyMm(entry.appliedPeriod)}
-                          </span>
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-rsvd-text-muted">
+                        <span
+                          className="inline-flex shrink-0"
+                          aria-label={entry.authorNickname}
+                        >
+                          <ProfitCostAuthorAvatar
+                            email={entry.authorEmail}
+                            nickname={entry.authorNickname}
+                            avatarUrl={
+                              authorAvatarUrls[
+                                normalizeEmail(entry.authorEmail)
+                              ] || null
+                            }
+                          />
                         </span>
-                        <span> | </span>
-                        <span>
-                          {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
-                          <span className="tabular-nums">
-                            {formatProfitCostRegisteredYyMmDd(entry.stampedAt)}
+                        <span className="min-w-0 truncate">
+                          <span>
+                            {PROFIT_COST_APPLIED_PERIOD_PREFIX}
+                            <span className="tabular-nums">
+                              {formatProfitCostAppliedYyMm(entry.appliedPeriod)}
+                            </span>
+                          </span>
+                          <span> | </span>
+                          <span>
+                            {PROFIT_COST_REGISTERED_PERIOD_PREFIX}
+                            <span className="tabular-nums">
+                              {formatProfitCostRegisteredYyMmDd(entry.stampedAt)}
+                            </span>
                           </span>
                         </span>
                       </span>
-                    </span>
-                  </div>
-                </li>
-              ))}
+                    </div>
+                    {analysisItem ? (
+                      <span
+                        className={`shrink-0 whitespace-nowrap text-right text-xs font-medium ${evidenceToneClassName(
+                          analysisItem.tone,
+                        )}`}
+                      >
+                        {analysisItem.label}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
+          {analysisResult ? (
+            <>
+              <hr
+                className="m-0 mt-4 w-full border-0 border-t border-rsvd-border"
+                aria-hidden="true"
+              />
+              <p className="mt-3 px-4 text-xs leading-relaxed text-rsvd-text-muted">
+                {PROFIT_TAX_INVOICE_ANALYSIS_DISCLAIMER}
+              </p>
+            </>
+          ) : null}
         </div>
       </div>
 
       {uploadModalOpen ? (
         <ProfitTaxInvoiceUploadModal
           open={uploadModalOpen}
+          entries={visibleEntries}
           onClose={() => {
             setUploadModalOpen(false);
+          }}
+          onAnalysisComplete={(result) => {
+            setAnalysisResult(result);
           }}
         />
       ) : null}

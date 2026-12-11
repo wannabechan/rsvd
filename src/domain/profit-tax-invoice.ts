@@ -3,7 +3,10 @@
  * Keep free of React/Next/DOM.
  */
 
-import type { ProfitTaxInvoiceUploadSlotKey } from "@/domain/profit-management";
+import type {
+  ProfitCostEntry,
+  ProfitTaxInvoiceUploadSlotKey,
+} from "@/domain/profit-management";
 
 function normalizeHeaderCell(value: unknown): string {
   return String(value ?? "")
@@ -131,4 +134,557 @@ export function validateHometaxEvidenceRows(
     return false;
   }
   return true;
+}
+
+const TAX_VENDOR_HEADERS = ["상호", "공급자상호", "거래처명"] as const;
+const CASH_VENDOR_HEADERS = ["가맹점명", "상호", "거래처명"] as const;
+
+export type HometaxEvidenceRecord = {
+  id: string;
+  kind: ProfitTaxInvoiceUploadSlotKey;
+  /** `YYYY-MM` derived from 작성일자 (taxInvoice/invoice) or 매입일시 (cashReceipt). */
+  appliedPeriod: string;
+  /** Digits only (empty if unavailable). */
+  businessRegistrationNumber: string;
+  /** Integer KRW total amount. */
+  amount: number;
+  /** Vendor / merchant name for disambiguation when bizreg is omitted. */
+  vendorName: string;
+};
+
+export type ProfitEvidenceMatchStatus =
+  | "card"
+  | "taxInvoice"
+  | "invoice"
+  | "cashReceipt"
+  | "taxInvoiceTaxMismatch"
+  | "invoiceTaxMismatch"
+  | "missing";
+
+export type ProfitEvidenceTone = "muted" | "success" | "warning" | "danger";
+
+export type ProfitCostEvidenceAnalysisItem = {
+  entryId: string;
+  status: ProfitEvidenceMatchStatus;
+  label: string;
+  tone: ProfitEvidenceTone;
+  passed: boolean;
+};
+
+export type ProfitCostEvidenceAnalysisResult = {
+  totalCount: number;
+  passedCount: number;
+  failedCount: number;
+  byEntryId: Record<string, ProfitCostEvidenceAnalysisItem>;
+};
+
+const EVIDENCE_STATUS_META: Record<
+  ProfitEvidenceMatchStatus,
+  { label: string; tone: ProfitEvidenceTone; passed: boolean }
+> = {
+  card: { label: "카드결제 건", tone: "muted", passed: true },
+  taxInvoice: { label: "세금계산서 발행", tone: "success", passed: true },
+  invoice: { label: "계산서 발행", tone: "success", passed: true },
+  cashReceipt: { label: "매입지출증빙 발행", tone: "success", passed: true },
+  taxInvoiceTaxMismatch: {
+    label: "세금계산서 확인 (과세/비과세 불일치)",
+    tone: "warning",
+    passed: true,
+  },
+  invoiceTaxMismatch: {
+    label: "계산서 확인 (과세/비과세 불일치)",
+    tone: "warning",
+    passed: true,
+  },
+  missing: { label: "증빙 누락", tone: "danger", passed: false },
+};
+
+export const PROFIT_TAX_INVOICE_ANALYSIS_DISCLAIMER =
+  "※ 입력 내용 및 자료의 정확도에 따라 분석 결과에 오차가 있을 수 있습니다.";
+
+export function formatProfitEvidencePrimaryProgressLabel(
+  percent: number,
+): string {
+  return `1차분석 (${Math.max(0, Math.min(100, Math.round(percent)))}%)`;
+}
+
+export function formatProfitEvidenceAiProgressLabel(percent: number): string {
+  return `AI분석 (${Math.max(0, Math.min(100, Math.round(percent)))}%)`;
+}
+
+export type ProfitEvidenceAiMatch = {
+  entryId: string;
+  recordId: string;
+  confidence?: number;
+};
+
+export type ProfitCostEvidencePass1Output = {
+  result: ProfitCostEvidenceAnalysisResult;
+  unmatchedEntries: ProfitCostEntry[];
+  unusedRecords: HometaxEvidenceRecord[];
+};
+
+export function formatProfitEvidenceAnalysisSummary(
+  result: Pick<
+    ProfitCostEvidenceAnalysisResult,
+    "totalCount" | "passedCount" | "failedCount"
+  >,
+): string {
+  return `비용 ${result.totalCount}건 분석 : 분석 ${result.passedCount}건, 실패 ${result.failedCount}건`;
+}
+
+function normalizeBizRegDigits(value: unknown): string {
+  return String(value ?? "").replace(/\D/g, "");
+}
+
+function parseAmountKrw(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.round(value);
+  }
+  const cleaned = String(value ?? "")
+    .replace(/[^\d.-]/g, "")
+    .trim();
+  if (!cleaned) {
+    return 0;
+  }
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+}
+
+function parseAppliedPeriodYYYYMM(value: unknown): string {
+  if (typeof value === "number" && Number.isFinite(value) && value > 20000) {
+    // Excel serial date (days since 1899-12-30)
+    const utcMs = Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000;
+    const d = new Date(utcMs);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return `${y}-${m}`;
+  }
+  const text = String(value ?? "").trim();
+  if (!text) {
+    return "";
+  }
+  const sepMatch = text.match(/(20\d{2})[-./](\d{1,2})/);
+  if (sepMatch) {
+    return `${sepMatch[1]}-${sepMatch[2]!.padStart(2, "0")}`;
+  }
+  const compactMatch = text.match(/(20\d{2})(0[1-9]|1[0-2])\d{2}/);
+  if (compactMatch) {
+    return `${compactMatch[1]}-${compactMatch[2]}`;
+  }
+  return "";
+}
+
+function normalizeNameForMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\s()[\]{}.,\-_/·주식회사(주)]+/g, "")
+    .trim();
+}
+
+function namesLikelyMatch(entryName: string, vendorName: string): boolean {
+  const a = normalizeNameForMatch(entryName);
+  const b = normalizeNameForMatch(vendorName);
+  if (a.length < 2 || b.length < 2) {
+    return false;
+  }
+  return a.includes(b) || b.includes(a);
+}
+
+/**
+ * Parses normalized evidence records from a validated Hometax spreadsheet's rows.
+ */
+export function parseHometaxEvidenceRows(
+  rows: readonly (readonly unknown[])[],
+  kind: ProfitTaxInvoiceUploadSlotKey,
+): HometaxEvidenceRecord[] {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return [];
+  }
+
+  const scanLimit = Math.min(rows.length, 20);
+  const dateHeaders =
+    kind === "cashReceipt" ? CASH_DATE_HEADERS : TAX_DATE_HEADERS;
+  const bizRegHeaders =
+    kind === "cashReceipt"
+      ? CASH_MERCHANT_BIZREG_HEADERS
+      : TAX_SUPPLIER_BIZREG_HEADERS;
+  const amountHeaders =
+    kind === "cashReceipt" ? CASH_AMOUNT_HEADERS : TAX_AMOUNT_HEADERS;
+  const vendorHeaders =
+    kind === "cashReceipt" ? CASH_VENDOR_HEADERS : TAX_VENDOR_HEADERS;
+
+  let headerRowIndex = -1;
+  let headerCells: string[] = [];
+  for (let r = 0; r < scanLimit; r += 1) {
+    const cells = (rows[r] ?? []).map(normalizeHeaderCell);
+    if (
+      rowHasAny(cells, dateHeaders) &&
+      rowHasAny(cells, bizRegHeaders) &&
+      rowHasAny(cells, amountHeaders)
+    ) {
+      headerRowIndex = r;
+      headerCells = cells;
+      break;
+    }
+  }
+
+  if (headerRowIndex < 0) {
+    return [];
+  }
+
+  const dateIdx = findColumnIndex(headerCells, dateHeaders);
+  const bizRegIdx = findColumnIndex(headerCells, bizRegHeaders);
+  const amountIdx = findColumnIndex(headerCells, amountHeaders);
+  const vendorIdx = findColumnIndex(headerCells, vendorHeaders);
+
+  const records: HometaxEvidenceRecord[] = [];
+  for (let r = headerRowIndex + 1; r < rows.length; r += 1) {
+    const row = rows[r];
+    if (!row || row.length === 0) {
+      continue;
+    }
+    const appliedPeriod = parseAppliedPeriodYYYYMM(row[dateIdx]);
+    if (!appliedPeriod) {
+      continue;
+    }
+    const amount = parseAmountKrw(row[amountIdx]);
+    if (amount <= 0) {
+      continue;
+    }
+    const businessRegistrationNumber = normalizeBizRegDigits(row[bizRegIdx]);
+    const vendorName =
+      vendorIdx >= 0 ? String(row[vendorIdx] ?? "").trim() : "";
+
+    records.push({
+      id: `${kind}:${r}`,
+      kind,
+      appliedPeriod,
+      businessRegistrationNumber,
+      amount,
+      vendorName,
+    });
+  }
+
+  return records;
+}
+
+function buildAnalysisItem(
+  entryId: string,
+  status: ProfitEvidenceMatchStatus,
+): ProfitCostEvidenceAnalysisItem {
+  const meta = EVIDENCE_STATUS_META[status];
+  return {
+    entryId,
+    status,
+    label: meta.label,
+    tone: meta.tone,
+    passed: meta.passed,
+  };
+}
+
+function resolveStatusForMatchedRecord(
+  entry: ProfitCostEntry,
+  recordKind: ProfitTaxInvoiceUploadSlotKey,
+): ProfitEvidenceMatchStatus {
+  if (recordKind === "cashReceipt") {
+    return "cashReceipt";
+  }
+  if (recordKind === "taxInvoice") {
+    return entry.taxType === "비과세" ? "taxInvoiceTaxMismatch" : "taxInvoice";
+  }
+  // recordKind === "invoice"
+  return entry.taxType === "과세" ? "invoiceTaxMismatch" : "invoice";
+}
+
+function preferredKindsForEntry(
+  entry: ProfitCostEntry,
+): readonly ProfitTaxInvoiceUploadSlotKey[] {
+  if (entry.taxType === "과세") {
+    return ["taxInvoice", "cashReceipt", "invoice"];
+  }
+  if (entry.taxType === "비과세") {
+    return ["invoice", "cashReceipt", "taxInvoice"];
+  }
+  return ["taxInvoice", "invoice", "cashReceipt"];
+}
+
+/**
+ * Pass 1 (deterministic code logic) matching.
+ * Returns the Pass 1 analysis result along with remaining unmatched entries
+ * and unused Hometax records that can optionally be sent to Pass 2 (AI).
+ */
+export function analyzeProfitCostEvidencePass1(
+  entries: readonly ProfitCostEntry[],
+  records: readonly HometaxEvidenceRecord[],
+): ProfitCostEvidencePass1Output {
+  const byEntryId: Record<string, ProfitCostEvidenceAnalysisItem> = {};
+  const usedRecordIds = new Set<string>();
+
+  const pendingWithBizReg: ProfitCostEntry[] = [];
+  const pendingWithoutBizReg: ProfitCostEntry[] = [];
+
+  // 1. Card payments
+  for (const entry of entries) {
+    if (entry.paymentMethod === "카드결제") {
+      byEntryId[entry.id] = buildAnalysisItem(entry.id, "card");
+      continue;
+    }
+    const bizReg = normalizeBizRegDigits(entry.businessRegistrationNumber);
+    if (bizReg.length > 0) {
+      pendingWithBizReg.push(entry);
+    } else {
+      pendingWithoutBizReg.push(entry);
+    }
+  }
+
+  // 2A. 1:1 exact match (bizreg + appliedPeriod + amount)
+  const unmatchedWithBizReg: ProfitCostEntry[] = [];
+  for (const entry of pendingWithBizReg) {
+    const bizReg = normalizeBizRegDigits(entry.businessRegistrationNumber);
+    const kindOrder = preferredKindsForEntry(entry);
+    let matched: HometaxEvidenceRecord | null = null;
+
+    for (const kind of kindOrder) {
+      const candidate = records.find(
+        (rec) =>
+          !usedRecordIds.has(rec.id) &&
+          rec.kind === kind &&
+          rec.businessRegistrationNumber === bizReg &&
+          rec.appliedPeriod === entry.appliedPeriod &&
+          rec.amount === entry.amount,
+      );
+      if (candidate) {
+        matched = candidate;
+        break;
+      }
+    }
+
+    if (matched) {
+      usedRecordIds.add(matched.id);
+      byEntryId[entry.id] = buildAnalysisItem(
+        entry.id,
+        resolveStatusForMatchedRecord(entry, matched.kind),
+      );
+    } else {
+      unmatchedWithBizReg.push(entry);
+    }
+  }
+
+  // 2B. Monthly sum match for same (bizreg, appliedPeriod) with >= 2 entries
+  const groupedByBizPeriod = new Map<string, ProfitCostEntry[]>();
+  for (const entry of unmatchedWithBizReg) {
+    const bizReg = normalizeBizRegDigits(entry.businessRegistrationNumber);
+    const key = `${bizReg}::${entry.appliedPeriod}`;
+    const list = groupedByBizPeriod.get(key);
+    if (list) {
+      list.push(entry);
+    } else {
+      groupedByBizPeriod.set(key, [entry]);
+    }
+  }
+
+  for (const group of groupedByBizPeriod.values()) {
+    if (group.length < 2) {
+      continue;
+    }
+    const bizReg = normalizeBizRegDigits(group[0]!.businessRegistrationNumber);
+    const period = group[0]!.appliedPeriod;
+    const sumAmount = group.reduce((acc, item) => acc + item.amount, 0);
+    const candidate = records.find(
+      (rec) =>
+        !usedRecordIds.has(rec.id) &&
+        rec.businessRegistrationNumber === bizReg &&
+        rec.appliedPeriod === period &&
+        rec.amount === sumAmount,
+    );
+    if (candidate) {
+      usedRecordIds.add(candidate.id);
+      for (const entry of group) {
+        byEntryId[entry.id] = buildAnalysisItem(
+          entry.id,
+          resolveStatusForMatchedRecord(entry, candidate.kind),
+        );
+      }
+    }
+  }
+
+  // 3. High-confidence match for entries without bizreg
+  for (const entry of pendingWithoutBizReg) {
+    const candidates = records.filter(
+      (rec) =>
+        !usedRecordIds.has(rec.id) &&
+        rec.appliedPeriod === entry.appliedPeriod &&
+        rec.amount === entry.amount,
+    );
+
+    let chosen: HometaxEvidenceRecord | null = null;
+    if (candidates.length === 1) {
+      chosen = candidates[0]!;
+    } else if (candidates.length > 1) {
+      // Narrow by expected evidence kind first
+      const expectedKinds: ProfitTaxInvoiceUploadSlotKey[] =
+        entry.taxType === "과세"
+          ? entry.paymentMethod === "현금결제"
+            ? ["taxInvoice", "cashReceipt"]
+            : ["taxInvoice"]
+          : entry.taxType === "비과세"
+            ? entry.paymentMethod === "현금결제"
+              ? ["invoice", "cashReceipt"]
+              : ["invoice"]
+            : [];
+      const byKind =
+        expectedKinds.length > 0
+          ? candidates.filter((rec) => expectedKinds.includes(rec.kind))
+          : [];
+      if (byKind.length === 1) {
+        chosen = byKind[0]!;
+      } else {
+        const pool = byKind.length > 0 ? byKind : candidates;
+        const byName = pool.filter((rec) =>
+          namesLikelyMatch(entry.name, rec.vendorName),
+        );
+        if (byName.length === 1) {
+          chosen = byName[0]!;
+        }
+      }
+    }
+
+    if (chosen) {
+      usedRecordIds.add(chosen.id);
+      byEntryId[entry.id] = buildAnalysisItem(
+        entry.id,
+        resolveStatusForMatchedRecord(entry, chosen.kind),
+      );
+    }
+  }
+
+  // 4. Mark any remaining entries as missing
+  let passedCount = 0;
+  let failedCount = 0;
+  const unmatchedEntries: ProfitCostEntry[] = [];
+  for (const entry of entries) {
+    if (!byEntryId[entry.id]) {
+      byEntryId[entry.id] = buildAnalysisItem(entry.id, "missing");
+      unmatchedEntries.push(entry);
+    }
+    if (byEntryId[entry.id]!.passed) {
+      passedCount += 1;
+    } else {
+      failedCount += 1;
+    }
+  }
+
+  const unusedRecords = records.filter((rec) => !usedRecordIds.has(rec.id));
+
+  return {
+    result: {
+      totalCount: entries.length,
+      passedCount,
+      failedCount,
+      byEntryId,
+    },
+    unmatchedEntries,
+    unusedRecords,
+  };
+}
+
+/**
+ * Merges validated Pass 2 AI matches into a Pass 1 result.
+ * Only upgrades entries that are currently `"missing"` and match an unused record.
+ */
+export function mergeProfitCostEvidenceAiMatches(
+  pass1: ProfitCostEvidencePass1Output,
+  aiMatches: readonly ProfitEvidenceAiMatch[],
+): ProfitCostEvidenceAnalysisResult {
+  if (aiMatches.length === 0) {
+    return pass1.result;
+  }
+
+  const unmatchedById = new Map<string, ProfitCostEntry>(
+    pass1.unmatchedEntries.map((entry) => [entry.id, entry]),
+  );
+  const unusedById = new Map<string, HometaxEvidenceRecord>(
+    pass1.unusedRecords.map((rec) => [rec.id, rec]),
+  );
+
+  // Group proposed entries per recordId so we can validate 1:1 or sum matches safely
+  const entriesByRecordId = new Map<string, ProfitCostEntry[]>();
+  const claimedEntryIds = new Set<string>();
+
+  for (const match of aiMatches) {
+    if (
+      typeof match.entryId !== "string" ||
+      typeof match.recordId !== "string"
+    ) {
+      continue;
+    }
+    if (claimedEntryIds.has(match.entryId)) {
+      continue;
+    }
+    const entry = unmatchedById.get(match.entryId);
+    const record = unusedById.get(match.recordId);
+    if (!entry || !record) {
+      continue;
+    }
+    claimedEntryIds.add(entry.id);
+    const list = entriesByRecordId.get(record.id);
+    if (list) {
+      list.push(entry);
+    } else {
+      entriesByRecordId.set(record.id, [entry]);
+    }
+  }
+
+  const nextByEntryId: Record<string, ProfitCostEvidenceAnalysisItem> = {
+    ...pass1.result.byEntryId,
+  };
+
+  for (const [recordId, group] of entriesByRecordId.entries()) {
+    const record = unusedById.get(recordId);
+    if (!record) {
+      continue;
+    }
+    if (group.length === 1) {
+      const entry = group[0]!;
+      nextByEntryId[entry.id] = buildAnalysisItem(
+        entry.id,
+        resolveStatusForMatchedRecord(entry, record.kind),
+      );
+    } else if (group.length >= 2) {
+      const sum = group.reduce((acc, item) => acc + item.amount, 0);
+      if (sum === record.amount) {
+        for (const entry of group) {
+          nextByEntryId[entry.id] = buildAnalysisItem(
+            entry.id,
+            resolveStatusForMatchedRecord(entry, record.kind),
+          );
+        }
+      }
+    }
+  }
+
+  let passedCount = 0;
+  let failedCount = 0;
+  for (const item of Object.values(nextByEntryId)) {
+    if (item.passed) {
+      passedCount += 1;
+    } else {
+      failedCount += 1;
+    }
+  }
+
+  return {
+    totalCount: pass1.result.totalCount,
+    passedCount,
+    failedCount,
+    byEntryId: nextByEntryId,
+  };
+}
+
+export function analyzeProfitCostEvidence(
+  entries: readonly ProfitCostEntry[],
+  records: readonly HometaxEvidenceRecord[],
+): ProfitCostEvidenceAnalysisResult {
+  return analyzeProfitCostEvidencePass1(entries, records).result;
 }

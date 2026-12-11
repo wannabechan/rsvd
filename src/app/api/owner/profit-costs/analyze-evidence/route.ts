@@ -1,0 +1,195 @@
+import { NextResponse } from "next/server";
+import type { ProfitEvidenceAiMatch } from "@/domain/profit-tax-invoice";
+import { requestProfitCostSuggestJson } from "@/lib/profit-cost-suggest-openai";
+import { requireSessionUser } from "@/lib/session";
+
+const AI_TIMEOUT_MS = 25_000;
+const MAX_ENTRIES = 80;
+const MAX_RECORDS = 200;
+const MIN_CONFIDENCE = 0.85;
+
+type CandidateEntryInput = {
+  entryId: string;
+  name: string;
+  amount: number;
+  taxType: string;
+  paymentMethod: string;
+  appliedPeriod: string;
+  businessRegistrationNumber: string;
+};
+
+type CandidateRecordInput = {
+  recordId: string;
+  kind: "taxInvoice" | "invoice" | "cashReceipt";
+  appliedPeriod: string;
+  amount: number;
+  vendorName: string;
+  businessRegistrationNumber: string;
+};
+
+const SYSTEM_PROMPT = [
+  "You are a Korean accounting assistant matching remaining unmatched business cost entries against unused Hometax purchase evidence records (세금계산서, 계산서, 매입지출증빙).",
+  "Deterministic 1:1 exact matches were already handled. Your job is ONLY to find high-confidence remaining matches that code logic missed:",
+  "- Missing or mistyped business registration numbers where vendorName clearly corresponds to the cost entry name (e.g., brand/colloquial name vs legal entity name).",
+  "- Multi-entry monthly consolidated invoices where 2+ entries from the same vendor in the same appliedPeriod sum to a single record's exact amount.",
+  "- Same vendor & exact amount where the taxType was entered differently (e.g., 과세 vs 비과세).",
+  "Strict rules:",
+  "- Only return matches with confidence >= 0.85.",
+  "- Never guess when amounts do not match (either exact 1:1 or exact sum of multiple entries for one record) or when multiple candidates are equally plausible.",
+  "- Each entryId may appear at most once.",
+  '- Return ONLY a JSON object with shape: { "matches": [{ "entryId": string, "recordId": string, "confidence": number }] }.',
+].join("\n");
+
+function sanitizeEntries(raw: unknown): CandidateEntryInput[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: CandidateEntryInput[] = [];
+  for (const item of raw.slice(0, MAX_ENTRIES)) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const entryId = typeof obj.entryId === "string" ? obj.entryId.trim() : "";
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    const amount = typeof obj.amount === "number" ? Math.round(obj.amount) : 0;
+    const appliedPeriod =
+      typeof obj.appliedPeriod === "string" ? obj.appliedPeriod.trim() : "";
+    if (!entryId || amount <= 0 || !appliedPeriod) continue;
+    out.push({
+      entryId,
+      name: name.slice(0, 80),
+      amount,
+      taxType: typeof obj.taxType === "string" ? obj.taxType.trim() : "",
+      paymentMethod:
+        typeof obj.paymentMethod === "string" ? obj.paymentMethod.trim() : "",
+      appliedPeriod,
+      businessRegistrationNumber:
+        typeof obj.businessRegistrationNumber === "string"
+          ? obj.businessRegistrationNumber.replace(/\D/g, "").slice(0, 12)
+          : "",
+    });
+  }
+  return out;
+}
+
+function sanitizeRecords(raw: unknown): CandidateRecordInput[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: CandidateRecordInput[] = [];
+  for (const item of raw.slice(0, MAX_RECORDS)) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const recordId =
+      typeof obj.recordId === "string" ? obj.recordId.trim() : "";
+    const kind = obj.kind;
+    if (
+      !recordId ||
+      (kind !== "taxInvoice" && kind !== "invoice" && kind !== "cashReceipt")
+    ) {
+      continue;
+    }
+    const amount = typeof obj.amount === "number" ? Math.round(obj.amount) : 0;
+    const appliedPeriod =
+      typeof obj.appliedPeriod === "string" ? obj.appliedPeriod.trim() : "";
+    if (amount <= 0 || !appliedPeriod) continue;
+    out.push({
+      recordId,
+      kind,
+      appliedPeriod,
+      amount,
+      vendorName:
+        typeof obj.vendorName === "string"
+          ? obj.vendorName.trim().slice(0, 80)
+          : "",
+      businessRegistrationNumber:
+        typeof obj.businessRegistrationNumber === "string"
+          ? obj.businessRegistrationNumber.replace(/\D/g, "").slice(0, 12)
+          : "",
+    });
+  }
+  return out;
+}
+
+/**
+ * POST — Pass 2 AI assist for unmatched profit cost entries vs unused Hometax evidence.
+ * Always fails soft with `{ ok: true, matches: [] }` so Pass 1 results remain intact.
+ */
+export async function POST(request: Request) {
+  try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) {
+      return auth.response;
+    }
+    if (!auth.user.hasProfitManagement) {
+      return NextResponse.json({ ok: true, matches: [] });
+    }
+
+    const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
+    if (!apiKey) {
+      return NextResponse.json({ ok: true, matches: [] });
+    }
+
+    const body = (await request.json()) as {
+      entries?: unknown;
+      records?: unknown;
+    };
+    const entries = sanitizeEntries(body.entries);
+    const records = sanitizeRecords(body.records);
+
+    if (entries.length === 0 || records.length === 0) {
+      return NextResponse.json({ ok: true, matches: [] });
+    }
+
+    const validEntryIds = new Set(entries.map((e) => e.entryId));
+    const validRecordIds = new Set(records.map((r) => r.recordId));
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+
+    let parsed: unknown = null;
+    try {
+      parsed = await requestProfitCostSuggestJson({
+        apiKey,
+        system: SYSTEM_PROMPT,
+        user: JSON.stringify({ entries, records }),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const rawMatches =
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as { matches?: unknown }).matches)
+        ? ((parsed as { matches: unknown[] }).matches ?? [])
+        : [];
+
+    const matches: ProfitEvidenceAiMatch[] = [];
+    const seenEntries = new Set<string>();
+    for (const item of rawMatches) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as Record<string, unknown>;
+      const entryId = typeof obj.entryId === "string" ? obj.entryId.trim() : "";
+      const recordId =
+        typeof obj.recordId === "string" ? obj.recordId.trim() : "";
+      const confidence =
+        typeof obj.confidence === "number" ? obj.confidence : 0;
+      if (
+        !validEntryIds.has(entryId) ||
+        !validRecordIds.has(recordId) ||
+        seenEntries.has(entryId) ||
+        confidence < MIN_CONFIDENCE
+      ) {
+        continue;
+      }
+      seenEntries.add(entryId);
+      matches.push({ entryId, recordId, confidence });
+    }
+
+    return NextResponse.json({ ok: true, matches });
+  } catch (error) {
+    console.error("owner profit-costs analyze-evidence failed", error);
+    return NextResponse.json({ ok: true, matches: [] });
+  }
+}
