@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm test && next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test src/domain/**/*.test.ts",
     "gmail:token": "node scripts/get-gmail-refresh-token.mjs"
   },
   "dependencies": {
