@@ -1,6 +1,9 @@
 "use client";
 
-import { formatOwnerDayReservationsTitle } from "@/domain/profile-calendar";
+import {
+  OWNER_DAY_MODAL_SPACE_NAME_PREFIX,
+  formatOwnerDayReservationsTitle,
+} from "@/domain/profile-calendar";
 import { brandLogos } from "@/lib/brand-assets";
 
 /** One row of a day-reservations modal (owner or guest calendar). */
@@ -79,7 +82,7 @@ export function OwnerDayReservationsModal({
                 )}
                 {row.nickname ? (
                   <span className="block truncate text-xs text-rsvd-text-muted">
-                    {row.spaceName}
+                    {`${OWNER_DAY_MODAL_SPACE_NAME_PREFIX}${row.spaceName}`}
                   </span>
                 ) : null}
               </span>

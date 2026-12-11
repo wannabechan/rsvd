@@ -214,6 +214,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     );
   }
 
+  const isDayModalPast = Boolean(dayModalDateKey && dayModalDateKey < todayKey);
   const dayModalReservations = dayModalDateKey
     ? listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey)
     : [];
@@ -227,7 +228,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       nickname: row.guestNickname,
       partySize: row.partySize,
       showMessenger: Boolean(
-        space?.viewerOwnsSpace || space?.viewerSupervisesSpace,
+        !isDayModalPast &&
+          (space?.viewerOwnsSpace || space?.viewerSupervisesSpace),
       ),
     };
   });
@@ -415,7 +417,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           onOpenMessenger={openOwnerMessenger}
           onSelectNickname={openOwnerGuestMemo}
           onClose={() => setDayModalDateKey(null)}
-          showMessenger={storeDayShowMessenger}
+          showMessenger={!isDayModalPast && storeDayShowMessenger}
         />
       ) : null}
       {guestDayModalDateKey && guestDayRows.length > 0 ? (
@@ -528,6 +530,7 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
           }
           const dateKey = toDateKey(day);
           const isToday = dateKey === todayKey;
+          const isPast = dateKey < todayKey;
           const isVisitReserved = reservedDateKeys.has(dateKey);
           const teamCount = ownerTeamCountsByDate[dateKey] ?? 0;
           const showTeams = teamCount > 0;
@@ -548,11 +551,15 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
             <div
               key={dateKey}
               className={`flex h-9 items-center justify-center overflow-visible text-sm ${
-                showTeams || isVisitReserved
-                  ? "text-rsvd-danger"
-                  : isToday
-                    ? "font-medium text-rsvd-brand"
-                    : "text-rsvd-text-muted"
+                showTeams
+                  ? isPast
+                    ? "text-rsvd-text-muted"
+                    : "text-rsvd-danger"
+                  : isVisitReserved
+                    ? "text-rsvd-danger"
+                    : isToday
+                      ? "font-medium text-rsvd-brand"
+                      : "text-rsvd-text-muted"
               }`}
               aria-label={ariaParts.join(", ")}
             >
@@ -561,7 +568,11 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
                   type="button"
                   onClick={() => onSelectTeamDate(dateKey)}
                   aria-label={`${label} ${day.getDate()}일 단골 ${teamCount}팀 예약 현황`}
-                  className="h-full w-full text-center text-[0.605rem] font-bold leading-none tracking-tight text-rsvd-danger"
+                  className={`h-full w-full text-center text-[0.605rem] font-bold leading-none tracking-tight ${
+                    isPast
+                      ? "text-rsvd-text-muted line-through"
+                      : "text-rsvd-danger"
+                  }`}
                 >
                   단골 {teamCount}팀
                 </button>

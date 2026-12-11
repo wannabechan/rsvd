@@ -25,7 +25,7 @@ export const GUEST_MEMO_MAX_LENGTH = 1000;
 
 export function guestMemoModalTitle(guestNickname: string): string {
   const name = guestNickname.trim() || "회원";
-  return `${name} 님 메모`;
+  return `${name} 님에 대한 메모`;
 }
 
 export function normalizeGuestMemoText(raw: unknown): string | null {

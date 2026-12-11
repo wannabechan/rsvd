@@ -22,6 +22,8 @@ export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
 export const OWNER_CALENDAR_TOGGLE_ON_LABEL = "사장님 달력";
 export const OWNER_CALENDAR_TOGGLE_OFF_LABEL = "손님 달력";
 export const OWNER_CALENDAR_TOGGLE_ARIA_LABEL = "달력 표시 모드";
+/** 사장님 날짜 모달(단골 N팀): 둘째줄 매장명칭 앞 라벨. */
+export const OWNER_DAY_MODAL_SPACE_NAME_PREFIX = "예약매장: ";
 
 export type UpcomingGuestReservation = {
   spaceId: string;
@@ -221,14 +223,17 @@ export type OwnerStoreDayReservation = {
 };
 
 /**
- * Owner-approved bookings on/after today for the profile store calendar.
+ * Owner-approved bookings for the profile store calendar.
+ * Defaults to on/after today; pass `{ includePast: true }` to keep past dates.
  * Pending submitted requests are omitted until the owner completes approval.
- * Shared by the per-day team count and the day reservation modal.
+ * Shared by the per-day team count, day reservation modal, and demotion check.
  */
 export function listOwnerStoreReservationHolds(
   records: readonly ReservationRequestRecord[],
   now: Date = new Date(),
+  options?: { includePast?: boolean },
 ): OwnerStoreDayReservation[] {
+  const includePast = options?.includePast ?? false;
   const todayKey = toDateKey(now);
   const rows: OwnerStoreDayReservation[] = [];
   for (const record of records) {
@@ -251,7 +256,7 @@ export function listOwnerStoreReservationHolds(
       typeof record.thread.selectedDate === "string"
         ? record.thread.selectedDate.trim()
         : "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < todayKey) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || (!includePast && dateKey < todayKey)) {
       continue;
     }
     const time =
@@ -309,19 +314,21 @@ export function ownerStoreReservationTeamCountsByDate(
   now: Date = new Date(),
 ): Record<string, number> {
   const counts: Record<string, number> = {};
-  for (const row of listOwnerStoreReservationHolds(records, now)) {
+  for (const row of listOwnerStoreReservationHolds(records, now, {
+    includePast: true,
+  })) {
     counts[row.dateKey] = (counts[row.dateKey] ?? 0) + 1;
   }
   return counts;
 }
 
-/** Day modal rows: that date's holds, earliest time first. */
+/** Day modal rows: that date's holds (including past dates), earliest time first. */
 export function listOwnerStoreReservationsForDate(
   records: readonly ReservationRequestRecord[],
   dateKey: string,
   now: Date = new Date(),
 ): OwnerStoreDayReservation[] {
-  return listOwnerStoreReservationHolds(records, now)
+  return listOwnerStoreReservationHolds(records, now, { includePast: true })
     .filter((row) => row.dateKey === dateKey)
     .sort(
       (a, b) =>
