@@ -298,17 +298,16 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
 
-      {bottomLeftActions ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex h-10 items-center">
-          {bottomLeftActions}
-        </div>
-      ) : null}
-
-      {badgeLabel ? (
-        <div className="pointer-events-none absolute bottom-3 right-3">
-          <span className="text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
-            {badgeLabel}
-          </span>
+      {bottomLeftActions || badgeLabel ? (
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center">{bottomLeftActions}</div>
+          {badgeLabel ? (
+            <span className="shrink-0 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+              {badgeLabel}
+            </span>
+          ) : (
+            <span aria-hidden="true" />
+          )}
         </div>
       ) : null}
 
