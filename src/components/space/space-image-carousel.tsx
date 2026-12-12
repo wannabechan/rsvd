@@ -35,6 +35,8 @@ type SpaceImageCarouselProps = {
   emptyClassName?: string;
   /** Controls pinned to the top-left of the thumbnail (owner home actions). */
   topLeftActions?: ReactNode;
+  /** Controls pinned to the bottom-left of the thumbnail (owner home sort). */
+  bottomLeftActions?: ReactNode;
   /** Controlled slide index (owner-home store carousel). */
   activeIndex?: number;
   onActiveIndexChange?: (index: number) => void;
@@ -57,6 +59,7 @@ export function SpaceImageCarousel({
   showPhone = true,
   emptyClassName = "bg-rsvd-tint",
   topLeftActions = null,
+  bottomLeftActions = null,
   activeIndex: controlledIndex,
   onActiveIndexChange,
   onPrevSlide,
@@ -292,6 +295,12 @@ export function SpaceImageCarousel({
       {topLeftActions ? (
         <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex h-10 items-center justify-between">
           {topLeftActions}
+        </div>
+      ) : null}
+
+      {bottomLeftActions ? (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex h-10 items-center">
+          {bottomLeftActions}
         </div>
       ) : null}
 

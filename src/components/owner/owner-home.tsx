@@ -134,16 +134,11 @@ function OwnerHomeActions({
   complete,
   spaceId,
   showAddStore,
-  showSortStores,
-  onSortStores,
 }: {
   complete: boolean;
   spaceId: string;
   // + 버튼은 정상 등록된 매장이 1개 이상일 때만 보입니다.
   showAddStore: boolean;
-  // 정렬 버튼은 매장이 2개 이상일 때 모든 매장에서 동일하게 보입니다.
-  showSortStores: boolean;
-  onSortStores: () => void;
 }) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
@@ -186,16 +181,6 @@ function OwnerHomeActions({
             <OwnerHomeSymbol src={brandLogos.symbolCowork} />
           </Link>
         ) : null}
-        {showSortStores ? (
-          <button
-            type="button"
-            aria-label={OWNER_SPACE_ORDER_BUTTON_LABEL}
-            onClick={onSortStores}
-            className={OWNER_HOME_ACTION_CLASS}
-          >
-            <OwnerHomeSortIcon />
-          </button>
-        ) : null}
       </div>
       {showAddStore ? (
         <Link
@@ -229,24 +214,23 @@ function OwnerHomePlusIcon() {
   );
 }
 
-/** Minimal sort / reorder glyph (same visual size as other action symbols). */
+/** Minimal sort glyph: up + down arrows side by side (same tone as +). */
 function OwnerHomeSortIcon() {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="h-[1.45rem] w-[1.45rem] text-rsvd-on-brand opacity-75 drop-shadow"
+      className="h-[2.375rem] w-[2.375rem]"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth="1"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M7 7h10" />
-      <path d="M7 12h7" />
-      <path d="M7 17h4" />
-      <path d="M17 14.5v5" />
-      <path d="M15.25 17.75 17 19.5 18.75 17.75" />
+      <path d="M8 16.5V7.5" />
+      <path d="M5.5 10 8 7.5 10.5 10" />
+      <path d="M16 7.5v9" />
+      <path d="M13.5 14 16 16.5 18.5 14" />
     </svg>
   );
 }
@@ -405,11 +389,21 @@ export function OwnerHome() {
             complete={view.complete}
             spaceId={view.id}
             showAddStore={hasCompleteStore}
-            showSortStores={showSortStores}
-            onSortStores={() => {
-              setOrderModalOpen(true);
-            }}
           />
+        }
+        bottomLeftActions={
+          showSortStores ? (
+            <button
+              type="button"
+              aria-label={OWNER_SPACE_ORDER_BUTTON_LABEL}
+              onClick={() => {
+                setOrderModalOpen(true);
+              }}
+              className={`pointer-events-auto ${OWNER_HOME_PHONE_TONE}`}
+            >
+              <OwnerHomeSortIcon />
+            </button>
+          ) : null
         }
         activeIndex={selectedIndex}
         onActiveIndexChange={(nextIndex) => {
@@ -469,21 +463,24 @@ export function OwnerHome() {
         </div>
       </div>
 
+      {view.complete && view.notice.trim().length > 0 ? (
+        <section
+          className="mt-4 rounded-xl bg-[#F3F3F3] px-4 py-3"
+          aria-label="매장 공지사항"
+        >
+          <SpaceNoticeText
+            text={view.notice}
+            className="text-sm leading-[1.4625] text-rsvd-text-muted"
+          />
+        </section>
+      ) : null}
+
       <SpaceHoursBox lines={view.weeklyHoursLines} />
 
       {view.complete && view.address ? (
         <p className="mt-[22px] text-[0.84rem] font-bold break-words text-rsvd-text">
           {view.address}
         </p>
-      ) : null}
-
-      {view.complete && view.notice ? (
-        <section className="mt-5" aria-label="매장 공지사항">
-          <SpaceNoticeText
-            text={view.notice}
-            className="text-sm leading-[1.4625] text-rsvd-text-muted"
-          />
-        </section>
       ) : null}
 
       {view.recentReservers.length > 0 ? (
