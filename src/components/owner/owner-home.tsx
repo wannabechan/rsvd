@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
@@ -18,6 +19,10 @@ import {
   normalizeNoticesText,
   type AdminSpace,
 } from "@/domain/admin-space";
+import {
+  applyOwnerSpaceOrder,
+  OWNER_SPACE_ORDER_BUTTON_LABEL,
+} from "@/domain/owner-space-order";
 import {
   displayLikeCount,
   spaceRegularsToAvatarStack,
@@ -40,6 +45,14 @@ import {
   ownerHoursForSpace,
   routes,
 } from "@/lib/routes";
+
+const OwnerSpaceOrderModal = dynamic(
+  () =>
+    import("@/components/owner/owner-space-order-modal").then(
+      (m) => m.OwnerSpaceOrderModal,
+    ),
+  { ssr: false },
+);
 
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;
@@ -81,77 +94,25 @@ const OWNER_HOME_PHONE_TONE = `${OWNER_HOME_CONTROL} text-rsvd-on-brand opacity-
 /** Faint disc so the white glyph stays readable on the photo. */
 const OWNER_HOME_ACTION_CLASS = `${OWNER_HOME_CONTROL} rounded-full bg-rsvd-surface/25 backdrop-blur-sm`;
 
-/** White glyph; near-white fills (clock hands) become transparent. */
-function usePhoneToneSymbol(src: string): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl = "";
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext("2d");
-      if (!context) {
-        return;
-      }
-      context.drawImage(image, 0, 0);
-      const frame = context.getImageData(0, 0, canvas.width, canvas.height);
-      const pixels = frame.data;
-      for (let index = 0; index < pixels.length; index += 4) {
-        const alpha = pixels[index + 3];
-        if (alpha < 16) {
-          pixels[index + 3] = 0;
-          continue;
-        }
-        const luma =
-          (pixels[index] + pixels[index + 1] + pixels[index + 2]) / 3;
-        if (luma > 96) {
-          pixels[index + 3] = 0;
-          continue;
-        }
-        pixels[index] = 255;
-        pixels[index + 1] = 255;
-        pixels[index + 2] = 255;
-      }
-      context.putImageData(frame, 0, 0);
-      canvas.toBlob((blob) => {
-        if (!blob || cancelled) {
-          return;
-        }
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      });
-    };
-    image.src = src;
-    return () => {
-      cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
-  }, [src]);
-
-  return url;
-}
-
+/**
+ * White overlay glyph via CSS mask — paints on first frame (no canvas/blob).
+ * Same approach as the profit P&L edit pencil.
+ */
 function OwnerHomeSymbol({ src }: { src: string }) {
-  const tinted = usePhoneToneSymbol(src);
-  if (!tinted) {
-    return null;
-  }
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={tinted}
-      alt=""
-      width={800}
-      height={800}
-      className="h-[1.45rem] w-auto drop-shadow opacity-75"
-      draggable={false}
+    <span
       aria-hidden="true"
+      className="h-[1.45rem] w-[1.45rem] bg-rsvd-on-brand opacity-75 drop-shadow"
+      style={{
+        WebkitMaskImage: `url(${src})`,
+        WebkitMaskRepeat: "no-repeat",
+        WebkitMaskPosition: "center",
+        WebkitMaskSize: "contain",
+        maskImage: `url(${src})`,
+        maskRepeat: "no-repeat",
+        maskPosition: "center",
+        maskSize: "contain",
+      }}
     />
   );
 }
@@ -173,11 +134,16 @@ function OwnerHomeActions({
   complete,
   spaceId,
   showAddStore,
+  showSortStores,
+  onSortStores,
 }: {
   complete: boolean;
   spaceId: string;
   // + 버튼은 정상 등록된 매장이 1개 이상일 때만 보입니다.
   showAddStore: boolean;
+  // 정렬 버튼은 매장이 2개 이상일 때 모든 매장에서 동일하게 보입니다.
+  showSortStores: boolean;
+  onSortStores: () => void;
 }) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
@@ -220,6 +186,16 @@ function OwnerHomeActions({
             <OwnerHomeSymbol src={brandLogos.symbolCowork} />
           </Link>
         ) : null}
+        {showSortStores ? (
+          <button
+            type="button"
+            aria-label={OWNER_SPACE_ORDER_BUTTON_LABEL}
+            onClick={onSortStores}
+            className={OWNER_HOME_ACTION_CLASS}
+          >
+            <OwnerHomeSortIcon />
+          </button>
+        ) : null}
       </div>
       {showAddStore ? (
         <Link
@@ -249,6 +225,28 @@ function OwnerHomePlusIcon() {
       strokeLinecap="round"
     >
       <path d="M12 5.5v13M5.5 12h13" />
+    </svg>
+  );
+}
+
+/** Minimal sort / reorder glyph (same visual size as other action symbols). */
+function OwnerHomeSortIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-[1.45rem] w-[1.45rem] text-rsvd-on-brand opacity-75 drop-shadow"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M7 7h10" />
+      <path d="M7 12h7" />
+      <path d="M7 17h4" />
+      <path d="M17 14.5v5" />
+      <path d="M15.25 17.75 17 19.5 18.75 17.75" />
     </svg>
   );
 }
@@ -307,6 +305,7 @@ export function OwnerHome() {
   // Thumbnail carousel = one slide per store; this index is the subject
   // store for the detail sections and the edit/hours/exceptions actions.
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
 
   useEffect(() => {
     // Server decides owner session (403 → error shown); gating on the local
@@ -370,6 +369,7 @@ export function OwnerHome() {
   const view = views[Math.min(selectedIndex, views.length - 1)] ?? null;
   // 새 매장 추가(+)는 정상 등록된 매장이 1개 이상일 때만 표시합니다.
   const hasCompleteStore = views.some((row) => row.complete);
+  const showSortStores = views.length >= 2;
   if (!error && !loading && views.length === 0) {
     // 정상 등록된 매장이 없으면 새 매장을 추가할 수 없습니다.
     return (
@@ -405,6 +405,10 @@ export function OwnerHome() {
             complete={view.complete}
             spaceId={view.id}
             showAddStore={hasCompleteStore}
+            showSortStores={showSortStores}
+            onSortStores={() => {
+              setOrderModalOpen(true);
+            }}
           />
         }
         activeIndex={selectedIndex}
@@ -495,6 +499,29 @@ export function OwnerHome() {
             />
           ))}
         </div>
+      ) : null}
+
+      {orderModalOpen ? (
+        <OwnerSpaceOrderModal
+          open={orderModalOpen}
+          spaces={views.map((row) => ({
+            id: row.id,
+            name: row.name,
+            complete: row.complete,
+          }))}
+          onClose={() => {
+            setOrderModalOpen(false);
+          }}
+          onSaved={(orderedIds) => {
+            const nextViews = applyOwnerSpaceOrder(views, orderedIds);
+            setViews(nextViews);
+            setSelectedIndex(0);
+            const first = nextViews[0];
+            if (first) {
+              setOwnerSelectedSpaceId(first.id);
+            }
+          }}
+        />
       ) : null}
     </article>
   );

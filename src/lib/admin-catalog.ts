@@ -58,7 +58,9 @@ import {
   type SpaceItem,
   type SpaceRegularMember,
 } from "@/domain/space";
+import { applyOwnerSpaceOrder } from "@/domain/owner-space-order";
 import { resolveUserRole } from "@/lib/admin";
+import { getOwnerSpaceOrderIds } from "@/lib/owner-space-order-store";
 import { processSpaceImageToWebp } from "@/lib/process-space-image";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 import {
@@ -894,8 +896,13 @@ export async function listCatalogSpacesByAdminEmail(
     const bMs = Date.parse(normalizeSpaceCreatedAt(b)) || 0;
     return bMs - aMs;
   });
+  // Owner-chosen thumbnail order (when set) overrides newest-first default.
+  const orderedMatches = applyOwnerSpaceOrder(
+    matches,
+    await getOwnerSpaceOrderIds(normalized),
+  );
   const persistedSpaces = await Promise.all(
-    matches.map((space) => ensureApplicantLikerPersisted(space)),
+    orderedMatches.map((space) => ensureApplicantLikerPersisted(space)),
   );
   const allMemberEmails = persistedSpaces.flatMap((space) =>
     normalizeRegularMembers(space)
