@@ -24,6 +24,7 @@ import {
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
   parseProfitCostAmount,
+  PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
   PROFIT_COST_CONFIRM_LABEL,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
@@ -31,6 +32,7 @@ import {
   PROFIT_SIMPLE_PL_FILTER_BASIS_LABEL,
   PROFIT_PL_COST_TABLE_DISCLAIMERS,
   PROFIT_PL_DETAIL_TABLE_HEADERS,
+  PROFIT_PL_OUTSIDE_TRANSFER_LINK_LABEL,
   PROFIT_PL_SALES_EDIT_ARIA_LABEL,
   PROFIT_PL_SALES_INPUT_LABEL,
   PROFIT_PL_SALES_PLACEHOLDER,
@@ -325,15 +327,19 @@ export function ProfitSimplePlPage() {
     );
   })();
 
+  function flashSelectStoreHint() {
+    setSelectStoreHint(true);
+    if (selectStoreHintTimerRef.current !== null) {
+      window.clearTimeout(selectStoreHintTimerRef.current);
+    }
+    selectStoreHintTimerRef.current = window.setTimeout(() => {
+      setSelectStoreHint(false);
+    }, 2000);
+  }
+
   function openSalesModal() {
     if (!selectedStore) {
-      setSelectStoreHint(true);
-      if (selectStoreHintTimerRef.current !== null) {
-        window.clearTimeout(selectStoreHintTimerRef.current);
-      }
-      selectStoreHintTimerRef.current = window.setTimeout(() => {
-        setSelectStoreHint(false);
-      }, 2000);
+      flashSelectStoreHint();
       return;
     }
     setSalesError(null);
@@ -343,6 +349,10 @@ export function ProfitSimplePlPage() {
         : "",
     );
     setSalesModalOpen(true);
+  }
+
+  function openOutsideTransferDetail() {
+    setSelectedAccount(PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER);
   }
 
   async function saveSales() {
@@ -709,6 +719,15 @@ export function ProfitSimplePlPage() {
                 {PROFIT_PL_COST_TABLE_DISCLAIMERS.map((line) => (
                   <p key={line}>· {line}</p>
                 ))}
+              </div>
+              <div className="flex items-center gap-4 pb-[5px] pt-10">
+                <button
+                  type="button"
+                  onClick={openOutsideTransferDetail}
+                  className="px-0 text-left text-xs font-normal text-rsvd-text-muted"
+                >
+                  {PROFIT_PL_OUTSIDE_TRANSFER_LINK_LABEL}
+                </button>
               </div>
             </div>
           )}

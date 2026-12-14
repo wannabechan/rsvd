@@ -1246,6 +1246,9 @@ export const PROFIT_PL_COST_TABLE_DISCLAIMERS = [
   "손익 파악을 위한 간이 자료입니다. 참고 자료로만 활용하세요.",
 ] as const;
 
+/** Bottom-left text control → account detail for remittance-only costs. */
+export const PROFIT_PL_OUTSIDE_TRANSFER_LINK_LABEL = `*${PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER}`;
+
 export function formatProfitPlCostTableTitle(
   storeName: string,
   periodLabel: string,
