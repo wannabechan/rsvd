@@ -822,6 +822,26 @@ export function resolveProfitSelectedSpaceId(input: {
   return null;
 }
 
+/**
+ * Chip toggle for profit desk store pickers.
+ * When `lockWhenSingle` and only one store, selecting it again keeps it selected.
+ */
+export function nextProfitSelectedSpaceId(input: {
+  selectedId: string | null;
+  spaceId: string;
+  storeCount: number;
+  lockWhenSingle?: boolean;
+}): string | null {
+  const spaceId = input.spaceId.trim();
+  if (!spaceId) {
+    return input.selectedId;
+  }
+  if (input.lockWhenSingle && input.storeCount === 1) {
+    return spaceId;
+  }
+  return input.selectedId === spaceId ? null : spaceId;
+}
+
 /** `yymmdd hh:mm` in local time. */
 export function formatProfitCostStamp(date: Date): string {
   const yy = String(date.getFullYear()).slice(-2);

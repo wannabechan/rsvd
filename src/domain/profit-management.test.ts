@@ -6,6 +6,7 @@ import {
   formatProfitCostAppliedYyMm,
   isProfitCostEntryOwnedByEmail,
   isValidOptionalPurchaseLink,
+  nextProfitSelectedSpaceId,
   normalizeProfitCostNameForStorage,
   resolveProfitSelectedSpaceId,
 } from "./profit-management.ts";
@@ -83,6 +84,24 @@ describe("profit-management pure helpers", () => {
       resolveProfitSelectedSpaceId({
         storeIds: ["a", "b"],
         preferredId: "missing",
+      }),
+      null,
+    );
+    assert.equal(
+      nextProfitSelectedSpaceId({
+        selectedId: "only",
+        spaceId: "only",
+        storeCount: 1,
+        lockWhenSingle: true,
+      }),
+      "only",
+    );
+    assert.equal(
+      nextProfitSelectedSpaceId({
+        selectedId: "a",
+        spaceId: "a",
+        storeCount: 2,
+        lockWhenSingle: true,
       }),
       null,
     );

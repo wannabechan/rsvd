@@ -71,5 +71,7 @@ describe("admin-reservation-register", () => {
     assert.equal(filterAdminReservationUsers(users, "b@example").length, 1);
     assert.equal(filterAdminReservationUsers(users, "0103333").length, 1);
     assert.equal(filterAdminReservationUsers(users, "").length, 0);
+    assert.equal(filterAdminReservationUsers(users, "민").length, 0);
+    assert.equal(filterAdminReservationUsers(users, "01").length, 0);
   });
 });

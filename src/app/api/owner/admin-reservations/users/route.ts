@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import { filterAdminReservationUsers } from "@/domain/admin-reservation-register";
 import { normalizeEmail } from "@/domain/auth";
 import { listCatalogUsers } from "@/lib/admin-catalog";
+import { consumeAdminReservationUserSearchQuota } from "@/lib/admin-reservation-user-search-rate-limit";
+import { resolveStoreOperatorAuth } from "@/lib/reservation-request-store";
 import { requireStoreOperatorSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
-/** GET ?q= — platform-wide live search for 관리자 예약 등록 (nickname/phone/email). */
+/**
+ * GET ?spaceId=&q= — live search for 관리자 예약 등록 (nickname/phone/email).
+ * Requires operator rights on the given space (not any store operator globally).
+ */
 export async function GET(request: Request) {
   try {
     if (!isUserStoreConfigured()) {
@@ -20,7 +25,32 @@ export async function GET(request: Request) {
       return auth.response;
     }
 
-    const q = new URL(request.url).searchParams.get("q") ?? "";
+    const params = new URL(request.url).searchParams;
+    const spaceId = params.get("spaceId")?.trim() ?? "";
+    const q = params.get("q") ?? "";
+    if (!spaceId) {
+      return NextResponse.json(
+        { ok: false, error: "매장 정보가 필요합니다." },
+        { status: 400 },
+      );
+    }
+
+    const operator = await resolveStoreOperatorAuth(spaceId, auth.email);
+    if (!operator) {
+      return NextResponse.json(
+        { ok: false, error: "해당 매장에 대한 권한이 없습니다." },
+        { status: 403 },
+      );
+    }
+
+    const allowed = await consumeAdminReservationUserSearchQuota(auth.email);
+    if (!allowed) {
+      return NextResponse.json(
+        { ok: false, error: "검색 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
+      );
+    }
+
     const actor = normalizeEmail(auth.email);
     const users = await listCatalogUsers();
     const filtered = filterAdminReservationUsers(users, q)

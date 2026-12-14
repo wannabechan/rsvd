@@ -40,6 +40,7 @@ import {
   listProfitCostListFilterMonthOptions,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
+  nextProfitSelectedSpaceId,
   resolveProfitSelectedSpaceId,
   missingProfitCostRequiredFields,
   normalizeProfitCostNameForStorage,
@@ -326,7 +327,7 @@ export function ProfitManagementPage() {
     if (!isReady || !isLoggedIn || !canAccess) {
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoadingStores(true);
       setError(null);
@@ -334,13 +335,14 @@ export function ProfitManagementPage() {
         if (isOwnerDesk) {
           const response = await fetch("/api/owner/spaces", {
             credentials: "same-origin",
+            signal: controller.signal,
           });
           const data = (await response.json()) as {
             ok: boolean;
             spaces?: AdminSpace[];
             error?: string;
           };
-          if (cancelled) {
+          if (controller.signal.aborted) {
             return;
           }
           if (!response.ok || !data.ok || !data.spaces) {
@@ -362,13 +364,14 @@ export function ProfitManagementPage() {
         }
         const response = await fetch("/api/staff/profit-spaces", {
           credentials: "same-origin",
+          signal: controller.signal,
         });
         const data = (await response.json()) as {
           ok: boolean;
           spaces?: ProfitCostStoreOption[];
           error?: string;
         };
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
         if (!response.ok || !data.ok || !data.spaces) {
@@ -386,8 +389,11 @@ export function ProfitManagementPage() {
         setSelectedSpaceId(resolved);
         setProfitSelectedSpaceId(resolved);
         setLoadingStores(false);
-      } catch {
-        if (!cancelled) {
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
           setError("매장 정보를 불러오지 못했습니다.");
           setStores([]);
           setLoadingStores(false);
@@ -396,7 +402,7 @@ export function ProfitManagementPage() {
     }
     void load();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
@@ -459,28 +465,38 @@ export function ProfitManagementPage() {
     };
   }, []);
 
+  const authorEmailKey = useMemo(
+    () =>
+      [
+        ...new Set(
+          entries
+            .map((row) => normalizeEmail(row.authorEmail))
+            .filter((email) => email.includes("@")),
+        ),
+      ]
+        .sort()
+        .join("|"),
+    [entries],
+  );
+
   useEffect(() => {
-    const emails = [
-      ...new Set(
-        entries
-          .map((row) => normalizeEmail(row.authorEmail))
-          .filter((email) => email.includes("@")),
-      ),
-    ];
-    if (emails.length === 0) {
+    if (!authorEmailKey) {
       setAuthorAvatarUrls({});
       return;
     }
-    let cancelled = false;
-    void fetchProfileAvatarUrls(emails).then((urls) => {
-      if (!cancelled) {
-        setAuthorAvatarUrls(urls);
-      }
-    });
+    const emails = authorEmailKey.split("|");
+    const controller = new AbortController();
+    void fetchProfileAvatarUrls(emails, { signal: controller.signal }).then(
+      (urls) => {
+        if (!controller.signal.aborted) {
+          setAuthorAvatarUrls(urls);
+        }
+      },
+    );
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [entries]);
+  }, [authorEmailKey]);
 
   useEffect(() => {
     if (
@@ -900,16 +916,12 @@ export function ProfitManagementPage() {
   }
 
   function selectStore(spaceId: string) {
-    // Only one managed store → keep it selected (no toggle-off).
-    if (stores.length === 1 && stores[0]?.id === spaceId) {
-      if (selectedSpaceId !== spaceId) {
-        discardUnsavedCostProgress();
-        setSelectedSpaceId(spaceId);
-        setProfitSelectedSpaceId(spaceId);
-      }
-      return;
-    }
-    const next = selectedSpaceId === spaceId ? null : spaceId;
+    const next = nextProfitSelectedSpaceId({
+      selectedId: selectedSpaceId,
+      spaceId,
+      storeCount: stores.length,
+      lockWhenSingle: true,
+    });
     if (next !== selectedSpaceId) {
       discardUnsavedCostProgress();
     }

@@ -88,23 +88,31 @@ export function isAdminGuestEmail(email: string | null | undefined): boolean {
 }
 
 /** Platform search: nickname / 성함(=nickname) / phone / email substring. */
+/** Minimum text length for nickname/email substring search. */
+export const ADMIN_RESERVATION_USER_SEARCH_MIN_CHARS = 2;
+/** Minimum digit length for phone substring search. */
+export const ADMIN_RESERVATION_USER_SEARCH_MIN_PHONE_DIGITS = 3;
+
 export function filterAdminReservationUsers(
   users: readonly AdminUser[],
   query: string,
 ): AdminUser[] {
   const needle = query.trim().toLowerCase();
   const phoneNeedle = normalizePhone(query);
-  if (!needle && !phoneNeedle) {
+  const textOk = needle.length >= ADMIN_RESERVATION_USER_SEARCH_MIN_CHARS;
+  const phoneOk =
+    phoneNeedle.length >= ADMIN_RESERVATION_USER_SEARCH_MIN_PHONE_DIGITS;
+  if (!textOk && !phoneOk) {
     return [];
   }
   return users.filter((user) => {
     const email = normalizeEmail(user.email);
     const nickname = (user.nickname || "").trim().toLowerCase();
     const phone = normalizePhone(user.phone || "");
-    if (needle && (email.includes(needle) || nickname.includes(needle))) {
+    if (textOk && (email.includes(needle) || nickname.includes(needle))) {
       return true;
     }
-    if (phoneNeedle && phone.includes(phoneNeedle)) {
+    if (phoneOk && phone.includes(phoneNeedle)) {
       return true;
     }
     return false;

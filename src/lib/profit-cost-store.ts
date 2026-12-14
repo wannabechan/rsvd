@@ -6,6 +6,7 @@ import { normalizeEmail } from "@/domain/auth";
 import {
   createProfitCostId,
   isKnownProfitCostPaymentMethod,
+  isProfitCostEntryOwnedByEmail,
   normalizeProfitCostEntry,
   normalizeProfitCostNameForStorage,
   sortProfitCostEntriesByRegisteredAtDesc,
@@ -351,12 +352,18 @@ export async function renameProfitCostNameAcrossSpaces(input: {
   spaceIds: readonly string[];
   fromName: string;
   toName: string;
+  /**
+   * Staff actors: only rename own unpaid rows (matches PATCH/DELETE locks).
+   * Owners omit this and may rename any matching accessible rows.
+   */
+  staffActorEmail?: string;
 }): Promise<ProfitCostEntry[]> {
   const fromKey = normalizeProfitCostNameForStorage(input.fromName);
   const toName = normalizeProfitCostNameForStorage(input.toName);
   if (!fromKey || !toName || fromKey === toName) {
     return [];
   }
+  const staffActor = normalizeEmail(input.staffActorEmail ?? "");
   const ids = input.spaceIds.map((id) => id.trim()).filter(Boolean);
   const results = await Promise.all(
     ids.map(async (sid) => {
@@ -366,6 +373,14 @@ export async function renameProfitCostNameAcrossSpaces(input: {
       const next = rows.map((row) => {
         if (normalizeProfitCostNameForStorage(row.name) !== fromKey) {
           return row;
+        }
+        if (staffActor) {
+          if (!isProfitCostEntryOwnedByEmail(row, staffActor)) {
+            return row;
+          }
+          if (row.paymentCompleted) {
+            return row;
+          }
         }
         const renamed = normalizeProfitCostEntry({
           ...row,

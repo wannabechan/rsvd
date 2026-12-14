@@ -1,14 +1,28 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import {
   IconLock,
   IconPlus,
   IconSearch,
 } from "@/components/admin/admin-icons";
-import { AdminSpaceCandidateRequestsModal } from "@/components/admin/admin-space-candidate-requests-modal";
-import { AdminUserMatchModal } from "@/components/admin/admin-user-match-modal";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
+
+const AdminSpaceCandidateRequestsModal = dynamic(
+  () =>
+    import("@/components/admin/admin-space-candidate-requests-modal").then(
+      (m) => m.AdminSpaceCandidateRequestsModal,
+    ),
+  { ssr: false },
+);
+const AdminUserMatchModal = dynamic(
+  () =>
+    import("@/components/admin/admin-user-match-modal").then(
+      (m) => m.AdminUserMatchModal,
+    ),
+  { ssr: false },
+);
 import {
   candidateHasSavedEmail,
   candidateRequestCount,

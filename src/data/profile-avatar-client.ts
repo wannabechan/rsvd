@@ -7,6 +7,7 @@ import { normalizeEmail } from "@/domain/auth";
 /** Current avatar public paths keyed by normalized email (empty string = none). */
 export async function fetchProfileAvatarUrls(
   emails: readonly string[],
+  options?: { signal?: AbortSignal },
 ): Promise<Record<string, string>> {
   const unique = [
     ...new Set(
@@ -27,6 +28,7 @@ export async function fetchProfileAvatarUrls(
     const response = await fetch(`/api/profile/avatar-urls?${params}`, {
       credentials: "same-origin",
       cache: "no-store",
+      signal: options?.signal,
     });
     const data = (await response.json()) as {
       ok?: boolean;
@@ -41,7 +43,10 @@ export async function fetchProfileAvatarUrls(
         typeof url === "string" && url.trim() ? url.trim() : "";
     }
     return out;
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return {};
+    }
     return {};
   }
 }

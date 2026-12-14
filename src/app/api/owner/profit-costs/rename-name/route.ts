@@ -55,10 +55,14 @@ export async function POST(request: Request) {
       auth.email,
       auth.user.ownerVerified,
     );
+    // Staff: only own unpaid rows (same locks as PATCH/DELETE). Owners: all matches.
     const entries = await renameProfitCostNameAcrossSpaces({
       spaceIds,
       fromName,
       toName,
+      ...(auth.user.ownerVerified
+        ? {}
+        : { staffActorEmail: auth.email }),
     });
     await rememberProfitCostNameMatch(auth.email, fromName, toName);
 

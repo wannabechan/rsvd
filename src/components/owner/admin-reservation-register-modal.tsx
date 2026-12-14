@@ -1,10 +1,10 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IconClose } from "@/components/admin/admin-icons";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
-import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
 import {
   ADMIN_RESERVATION_CHIP_LABEL,
   ADMIN_RESERVATION_CONFIRM_BUTTON,
@@ -16,23 +16,34 @@ import {
   ADMIN_RESERVATION_PHONE_PROMPT,
   ADMIN_RESERVATION_SUBMIT_BUTTON,
   ADMIN_RESERVATION_SUBMITTING_LABEL,
+  ADMIN_RESERVATION_USER_SEARCH_MIN_CHARS,
+  ADMIN_RESERVATION_USER_SEARCH_MIN_PHONE_DIGITS,
   identityFromAdminGuestInput,
   identityFromCatalogMember,
   type AdminReservationGuestIdentity,
   type AdminReservationRegisterStep,
 } from "@/domain/admin-reservation-register";
+import type { AdminUser } from "@/domain/admin-user";
 import {
   formatPhoneDisplay,
   isValidPhone,
   normalizeEmail,
+  normalizePhone,
 } from "@/domain/auth";
-import type { AdminUser } from "@/domain/admin-user";
 import {
   createEmptySpaceBooking,
   type ReservationOccupancyMap,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
 import { routes } from "@/lib/routes";
+
+const ReservationDateCalendar = dynamic(
+  () =>
+    import("@/components/reservation-chat/reservation-date-calendar").then(
+      (m) => m.ReservationDateCalendar,
+    ),
+  { ssr: false },
+);
 
 type AdminReservationRegisterModalProps = {
   open: boolean;
@@ -141,56 +152,62 @@ export function AdminReservationRegisterModal({
       return;
     }
     const q = searchQuery.trim();
-    if (!q) {
+    const phoneDigits = normalizePhone(q);
+    const queryReady =
+      q.length >= ADMIN_RESERVATION_USER_SEARCH_MIN_CHARS ||
+      phoneDigits.length >= ADMIN_RESERVATION_USER_SEARCH_MIN_PHONE_DIGITS;
+    if (!queryReady) {
       setSearchHits([]);
       setSearching(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setSearching(true);
       void (async () => {
         try {
+          const params = new URLSearchParams({
+            spaceId,
+            q,
+          });
           const response = await fetch(
-            `/api/owner/admin-reservations/users?q=${encodeURIComponent(q)}`,
-            { credentials: "same-origin" },
+            `/api/owner/admin-reservations/users?${params}`,
+            { credentials: "same-origin", signal: controller.signal },
           );
           const data = (await response.json()) as {
             ok?: boolean;
             users?: SearchHit[];
           };
-          if (cancelled) {
+          setSearchHits(response.ok && data.ok && data.users ? data.users : []);
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") {
             return;
           }
-          setSearchHits(response.ok && data.ok && data.users ? data.users : []);
-        } catch {
-          if (!cancelled) {
-            setSearchHits([]);
-          }
+          setSearchHits([]);
         } finally {
-          if (!cancelled) {
+          if (!controller.signal.aborted) {
             setSearching(false);
           }
         }
       })();
     }, 200);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
-  }, [open, searchOpen, searchQuery, step]);
+  }, [open, searchOpen, searchQuery, step, spaceId]);
 
   useEffect(() => {
     if (!open || step !== "slot") {
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setContextLoading(true);
     void (async () => {
       try {
         const response = await fetch(
           `/api/owner/admin-reservations/context?spaceId=${encodeURIComponent(spaceId)}`,
-          { credentials: "same-origin" },
+          { credentials: "same-origin", signal: controller.signal },
         );
         const data = (await response.json()) as {
           ok?: boolean;
@@ -199,7 +216,7 @@ export function AdminReservationRegisterModal({
           occupancy?: ReservationOccupancyMap;
           error?: string;
         };
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
         if (!response.ok || !data.ok || !data.booking) {
@@ -213,15 +230,18 @@ export function AdminReservationRegisterModal({
           setContextSpaceName(data.spaceName);
         }
         setContextLoading(false);
-      } catch {
-        if (!cancelled) {
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
           setError("예약 일시를 불러오지 못했습니다.");
           setContextLoading(false);
         }
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [open, step, spaceId]);
 
