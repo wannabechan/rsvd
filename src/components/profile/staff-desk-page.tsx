@@ -1,11 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
+import { ADMIN_RESERVATION_BUTTON_LABEL } from "@/domain/admin-reservation-register";
 import {
   STORE_STAFF_DESK_TITLE,
   STORE_STAFF_ROLE_SUPERVISOR_LABEL,
@@ -19,6 +21,14 @@ import {
 import type { StoreStaffListItem } from "@/lib/store-staff";
 import { routes } from "@/lib/routes";
 
+const AdminReservationRegisterModal = dynamic(
+  () =>
+    import("@/components/owner/admin-reservation-register-modal").then(
+      (m) => m.AdminReservationRegisterModal,
+    ),
+  { ssr: false },
+);
+
 export function StaffDeskPage() {
   const router = useRouter();
   const { user, isReady, isLoggedIn, refreshProfile } = useAuth();
@@ -27,6 +37,10 @@ export function StaffDeskPage() {
   const [error, setError] = useState<string | null>(null);
   const [modalRow, setModalRow] = useState<StoreStaffListItem | null>(null);
   const [pending, setPending] = useState<"accept" | "reject" | null>(null);
+  const [adminReservationSpace, setAdminReservationSpace] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
 
   useEffect(() => {
@@ -219,20 +233,49 @@ export function StaffDeskPage() {
                   {STORE_STAFF_STATUS_PENDING_LABEL}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
-                >
-                  {normalizeStoreStaffRole(row.role) === "supervisor"
-                    ? STORE_STAFF_ROLE_SUPERVISOR_LABEL
-                    : STORE_STAFF_STATUS_ACTIVE_LABEL}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex h-9 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
+                  >
+                    {normalizeStoreStaffRole(row.role) === "supervisor"
+                      ? STORE_STAFF_ROLE_SUPERVISOR_LABEL
+                      : STORE_STAFF_STATUS_ACTIVE_LABEL}
+                  </button>
+                  {normalizeStoreStaffRole(row.role) === "supervisor" &&
+                  row.spaceComplete ? (
+                    <button
+                      type="button"
+                      aria-label={`${row.spaceName} ${ADMIN_RESERVATION_BUTTON_LABEL}`}
+                      onClick={() => {
+                        setAdminReservationSpace({
+                          id: row.spaceId,
+                          name: row.spaceName.trim() || "매장",
+                        });
+                      }}
+                      className="inline-flex h-9 items-center justify-center rounded-full border border-rsvd-danger bg-rsvd-surface px-3 text-xs font-medium text-rsvd-danger transition hover:bg-rsvd-bg"
+                    >
+                      {ADMIN_RESERVATION_BUTTON_LABEL}
+                    </button>
+                  ) : null}
+                </div>
               )}
             </div>
           </li>
         ))}
       </ul>
+
+      {adminReservationSpace ? (
+        <AdminReservationRegisterModal
+          open
+          spaceId={adminReservationSpace.id}
+          spaceName={adminReservationSpace.name}
+          onClose={() => {
+            setAdminReservationSpace(null);
+          }}
+        />
+      ) : null}
 
       {modalRow ? (
         <div

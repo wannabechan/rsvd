@@ -6,7 +6,10 @@ import {
   normalizePlatformUserGrade,
   type PlatformUserGrade,
 } from "@/domain/admin-user";
-import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
+import {
+  isOwnerDemotionDeactivated,
+  isOwnerSpaceInfoComplete,
+} from "@/domain/admin-space";
 import { avatarPublicPath, normalizeEmail } from "@/domain/auth";
 import {
   gradeChangeOnStaffAccept,
@@ -592,6 +595,8 @@ export type StoreStaffListItem = StoreStaffMembership & {
   nickname: string;
   avatarUrl: string;
   ownerNickname?: string;
+  /** Catalog completeness — gates supervisor 관리자예약 CTA. */
+  spaceComplete?: boolean;
 };
 
 export async function enrichOwnerStaffList(
@@ -614,14 +619,18 @@ export async function enrichOwnerStaffList(
 export async function enrichStaffDeskList(
   rows: StoreStaffMembership[],
 ): Promise<StoreStaffListItem[]> {
+  const spaces = await listCatalogSpaces();
+  const spaceById = new Map(spaces.map((space) => [space.id, space]));
   return Promise.all(
     rows.map(async (row) => {
       const ownerProfile = await getUserProfile(row.ownerEmail);
+      const space = spaceById.get(row.spaceId);
       return {
         ...row,
         nickname: "",
         avatarUrl: "",
         ownerNickname: ownerProfile.nickname || row.ownerEmail,
+        spaceComplete: space ? isOwnerSpaceInfoComplete(space) : false,
       };
     }),
   );

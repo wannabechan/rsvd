@@ -299,6 +299,8 @@ export async function submitGuestReservationCancelFlowStep(input: {
     | "done"
     | "day_blocked"
     | "request_cancel";
+  /** Store operator canceling an admin-registered booking. */
+  asOwner?: boolean;
 }): Promise<ApiResult<{ request: ReservationRequestRecord }>> {
   try {
     const response = await fetch("/api/reservation-requests/messages", {
@@ -308,7 +310,7 @@ export async function submitGuestReservationCancelFlowStep(input: {
       body: JSON.stringify({
         spaceId: input.spaceId,
         guestEmail: input.guestEmail,
-        asOwner: false,
+        asOwner: Boolean(input.asOwner),
         guestCancelFlowKind: input.kind,
       }),
     });

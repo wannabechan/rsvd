@@ -70,11 +70,17 @@ export function HeaderLogo() {
         width: HEADER_LOGO_SLOT_WIDTH,
       } as const);
 
+  // With 관리자예약 chip, widen the title slot by the chip so nickname/store
+  // keep the same truncation budget as non-admin threads.
+  const chatTitleMaxWidth = activeChat?.adminRegistered
+    ? "min(calc(18rem + 3.75rem), calc(100vw - 7.5rem + 3.75rem))"
+    : "min(18rem, calc(100vw - 7.5rem))";
   const visuals: ReactNode = activeChat ? (
     <span
-      className={`absolute inset-y-0 left-0 flex max-w-[min(18rem,calc(100vw-7.5rem))] items-center text-sm font-normal leading-none text-rsvd-text-muted ${
+      className={`absolute inset-y-0 left-0 flex items-center text-sm font-normal leading-none text-rsvd-text-muted ${
         canOpenGuestMemo ? "pointer-events-auto" : "pointer-events-none"
       }`}
+      style={{ maxWidth: chatTitleMaxWidth }}
     >
       <ReservationChatRoomTitle
         applicantNickname={applicantNickname}

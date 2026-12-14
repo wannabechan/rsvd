@@ -9,7 +9,7 @@ type ReservationChatRoomTitleProps = {
   iconClassName?: string;
   /** When set, clicking the applicant nickname triggers this handler (e.g. guest memo modal). */
   onApplicantClick?: () => void;
-  /** Prefixed red “관리자등록” chip for admin/supervisor emergency bookings. */
+  /** Prefixed red “관리자예약” chip for admin/supervisor emergency bookings. */
   adminRegistered?: boolean;
 };
 

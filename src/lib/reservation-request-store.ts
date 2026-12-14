@@ -1129,7 +1129,12 @@ export function presentReservationRequestForViewer(
   viewer: "guest" | "owner",
 ): ReservationRequestRecord {
   const messages = record.thread.messages ?? [];
-  const filtered = filterReservationChatMessagesForViewer(messages, viewer);
+  const adminRegistered = Boolean(
+    record.adminRegistered || record.thread.adminRegistered,
+  );
+  const filtered = filterReservationChatMessagesForViewer(messages, viewer, {
+    adminRegistered,
+  });
   if (filtered.length === messages.length) {
     return record;
   }
@@ -1644,10 +1649,16 @@ export async function markReservationRequestSeen(input: {
   if (!fresh) {
     return null;
   }
-  // Ignore guest-private cancel mid-wizard when advancing the operator watermark.
+  // Ignore guest-private cancel mid-wizard when advancing the operator watermark
+  // (admin-registered cancel mid-wizard is store-visible).
   const visibleMessages = filterReservationChatMessagesForViewer(
     fresh.thread.messages ?? [],
     "owner",
+    {
+      adminRegistered: Boolean(
+        fresh.adminRegistered || fresh.thread.adminRegistered,
+      ),
+    },
   );
   const latestMs = latestThreadMessageMs(visibleMessages);
   const watermarkMs = latestMs > 0 ? latestMs : Date.now();
@@ -1691,10 +1702,15 @@ export async function markReservationRequestReadByGuest(input: {
   if (!fresh || fresh.guestEmail !== guestEmail) {
     return null;
   }
-  // Ignore owner-private reject mid-wizard when advancing the guest watermark.
+  // Ignore owner-private reject mid-wizard (and store-only admin cancel mid steps).
   const visibleMessages = filterReservationChatMessagesForViewer(
     fresh.thread.messages ?? [],
     "guest",
+    {
+      adminRegistered: Boolean(
+        fresh.adminRegistered || fresh.thread.adminRegistered,
+      ),
+    },
   );
   const latestMs = latestThreadMessageMs(visibleMessages);
   const watermarkMs = latestMs > 0 ? latestMs : Date.now();
@@ -1877,30 +1893,43 @@ export async function appendApprovedReservationChatMessage(input: {
 }
 
 /**
- * Guest-only cancel wizard system rows (+ final reset to pre-request).
- * Owner actors are rejected.
+ * Guest cancel wizard (+ final reset), or store-operator cancel on
+ * admin-registered threads (same UI steps/copy; session closes on done).
  */
 export async function applyGuestReservationCancelFlowStep(input: {
   actorEmail: string;
   spaceId: string;
   guestEmail: string;
   kind: GuestReservationCancelFlowKind;
+  /** Store operator canceling an admin-registered booking (chip X). */
+  asStoreOperator?: boolean;
 }): Promise<ReservationRequestRecord | null> {
   if (input.kind === "request_cancel") {
+    if (input.asStoreOperator) {
+      return null;
+    }
     return applyGuestPendingRequestCancel(input);
   }
 
+  const asStoreOperator = Boolean(input.asStoreOperator);
   const authz = await assertApprovedThreadActor({
     actorEmail: input.actorEmail,
-    asOwner: false,
+    asOwner: asStoreOperator,
     spaceId: input.spaceId,
     guestEmail: input.guestEmail,
   });
   if (!authz) {
     return null;
   }
-  // Admin-registered threads have no guest speaker / cancel flow.
-  if (authz.record.adminRegistered || authz.record.thread.adminRegistered) {
+  const isAdminRegistered = Boolean(
+    authz.record.adminRegistered || authz.record.thread.adminRegistered,
+  );
+  if (asStoreOperator) {
+    if (!isAdminRegistered) {
+      return null;
+    }
+  } else if (isAdminRegistered) {
+    // Admin-registered threads have no guest speaker / cancel flow.
     return null;
   }
 
@@ -1981,13 +2010,36 @@ export async function applyGuestReservationCancelFlowStep(input: {
       ...authz.record,
       spaceName: authz.spaceName,
       ownerDecision: null,
-      guestLastReadAt: createdIso,
+      ...(asStoreOperator
+        ? {
+            ...operatorReadPatch(
+              authz.record,
+              authz.actorEmail,
+              authz.senderRole,
+              createdIso,
+            ),
+            // Guest sees shared cancel-done; keep prior guest read watermark.
+            guestLastReadAt: authz.record.guestLastReadAt,
+          }
+        : { guestLastReadAt: createdIso }),
+      ...(isAdminRegistered
+        ? {
+            adminRegistered: true,
+            ...(authz.record.adminRegisteredByEmail
+              ? {
+                  adminRegisteredByEmail: authz.record.adminRegisteredByEmail,
+                }
+              : {}),
+          }
+        : {}),
       thread: {
         ...authz.record.thread,
         spaceId: authz.spaceId,
         spaceName: authz.spaceName,
         lastActivityAt: createdIso,
-        sessionEndedAt: null,
+        // Admin-registered: close the session (no in-chat rebook).
+        // Guest cancel: leave open so the guest can start a new booking.
+        sessionEndedAt: asStoreOperator ? createdIso : null,
         messages: archivedMessages,
         selectedDate: null,
         selectedTime: null,
@@ -2000,11 +2052,17 @@ export async function applyGuestReservationCancelFlowStep(input: {
         isReservationActive: false,
         ownerDecision: null,
         applicantNickname: authz.record.thread.applicantNickname,
+        ...(isAdminRegistered ? { adminRegistered: true } : {}),
       },
     };
     await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
-    await addInboxId(authz.adminEmail, updated.id);
-    await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+    if (asStoreOperator) {
+      // Store already knows; notify guest inbox only.
+      await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+    } else {
+      await addInboxId(authz.adminEmail, updated.id);
+      await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+    }
     // Cancel is final: text both sides with the booking that was just cleared.
     await sendReservationCancelledNotices({
       spaceId: authz.spaceId,
@@ -2031,13 +2089,21 @@ export async function applyGuestReservationCancelFlowStep(input: {
     return updated;
   }
 
-  // Mid-wizard / keep-reservation rows stay on the shared Redis thread for the
-  // guest actor only — do not bump activity or the owner inbox.
+  // Mid-wizard / keep-reservation rows.
+  // Guest path: guest-private (no owner inbox bump).
+  // Store-operator admin path: operator-visible; mark operator read.
   const updated: ReservationRequestRecord = {
     ...authz.record,
     spaceName: authz.spaceName,
     ownerDecision: "approved",
-    guestLastReadAt: createdIso,
+    ...(asStoreOperator
+      ? operatorReadPatch(
+          authz.record,
+          authz.actorEmail,
+          authz.senderRole,
+          createdIso,
+        )
+      : { guestLastReadAt: createdIso }),
     thread: {
       ...authz.record.thread,
       spaceId: authz.spaceId,
@@ -2046,10 +2112,13 @@ export async function applyGuestReservationCancelFlowStep(input: {
       isReservationActive: false,
       ownerDecision: "approved",
       messages,
+      ...(isAdminRegistered ? { adminRegistered: true } : {}),
     },
   };
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
-  await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  if (!asStoreOperator) {
+    await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  }
   return updated;
 }
 

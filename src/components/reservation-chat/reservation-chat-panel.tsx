@@ -596,15 +596,16 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         return;
       }
       const viewer = viewingAsOwner ? "owner" : "guest";
-      // Drop counterpart-private cancel/reject mid-wizard rows (and sticky locals).
-      const visibleRemoteMessages = filterReservationChatMessagesForViewer(
-        serverThread.messages,
-        viewer,
-      );
       const decision =
         result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
       const registered = Boolean(
         result.request.adminRegistered || serverThread.adminRegistered,
+      );
+      // Drop counterpart-private cancel/reject mid-wizard rows (and sticky locals).
+      const visibleRemoteMessages = filterReservationChatMessagesForViewer(
+        serverThread.messages,
+        viewer,
+        { adminRegistered: registered },
       );
       setAdminRegistered(registered);
       if (registered) {
@@ -721,6 +722,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       const localVisible = filterReservationChatMessagesForViewer(
         messagesRef.current,
         viewer,
+        { adminRegistered: registered },
       );
       const localIds = new Set(localVisible.map((message) => message.id));
       const hasNewRemote = visibleRemoteMessages.some(
@@ -743,10 +745,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         });
       }
       setMessages((current) => {
-        const visible = filterReservationChatMessagesForViewer(
-          current,
-          viewer,
-        );
+        const visible = filterReservationChatMessagesForViewer(current, viewer, {
+          adminRegistered: registered,
+        });
         const visibleIds = new Set(visible.map((message) => message.id));
         const remoteHasNew = visibleRemoteMessages.some(
           (message) => !visibleIds.has(message.id),
@@ -1374,6 +1375,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     request: {
       ownerDecision?: ReservationOwnerDecision | null;
       guestNickname?: string | null;
+      adminRegistered?: boolean;
       thread: unknown;
     },
   ) {
@@ -1382,12 +1384,17 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       return;
     }
     const viewer = viewingAsOwner ? "owner" : "guest";
+    const registered = Boolean(
+      request.adminRegistered || serverThread.adminRegistered,
+    );
     const visibleMessages = filterReservationChatMessagesForViewer(
       serverThread.messages,
       viewer,
+      { adminRegistered: registered },
     );
     const decision =
       request.ownerDecision ?? serverThread.ownerDecision ?? null;
+    setAdminRegistered(registered);
     setOwnerDecision(decision);
     setRequestSubmitted(serverThread.requestSubmitted);
     setIsReservationActive(serverThread.isReservationActive);
@@ -1425,7 +1432,15 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   }
 
   async function runGuestCancelFlowStep(kind: GuestReservationCancelFlowKind) {
-    if (viewingAsOwner || cancelFlowPending || !user?.email) {
+    if (cancelFlowPending) {
+      return;
+    }
+    // Guest cancel, or store cancel on admin-registered threads only.
+    if (viewingAsOwner) {
+      if (!adminRegistered || !ownerGuestEmail) {
+        return;
+      }
+    } else if (!user?.email) {
       return;
     }
     if (!selectedDate || !selectedTime) {
@@ -1434,6 +1449,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     if (kind === "request_cancel") {
       return;
     }
+    const guestEmail = viewingAsOwner ? ownerGuestEmail : user!.email;
     const cutoffBlocked =
       kind !== "day_blocked" &&
       isSharedReservationSlotChipDisabled({
@@ -1456,8 +1472,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     );
     const result = await submitGuestReservationCancelFlowStep({
       spaceId: space.id,
-      guestEmail: user.email,
+      guestEmail,
       kind: effectiveKind,
+      asOwner: viewingAsOwner,
     });
     if (!result.ok) {
       setMessages((current) =>
@@ -1591,7 +1608,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
 
   function handleSharedSlotChipClick() {
     if (
-      viewingAsOwner ||
+      (viewingAsOwner && !adminRegistered) ||
       sharedSlotChipDisabled ||
       cancelUiStep ||
       cancelFlowPending ||
@@ -1712,6 +1729,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   /** Owner idle / session-ended: disabled composer until a new request arrives. */
   const showOwnerWaitingComposer =
     viewingAsOwner &&
+    !adminRegistered &&
     !messageInputEnabled &&
     !showOwnerRequestPresets &&
     !showOwnerRejectComposer;
@@ -1731,9 +1749,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     selectedDate,
     now: new Date(nowMs),
   });
+  /** Store can cancel admin-registered bookings via the same chip X + wizard. */
+  const storeCanCancelAdminReservation = viewingAsOwner && adminRegistered;
+  const slotChipCancelEnabled =
+    (!viewingAsOwner || storeCanCancelAdminReservation) &&
+    !sharedSlotChipDisabled;
   const composerInputLocked = cancelFlowActive;
   const activeCancelPromptMessageId =
-    !viewingAsOwner && cancelUiStep
+    (!viewingAsOwner || adminRegistered) && cancelUiStep
       ? [...messages]
           .reverse()
           .find((message) => {
@@ -1758,7 +1781,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   // Mid-cancel past day-of cutoff → notice + abort back to maintained booking.
   useEffect(() => {
     if (
-      viewingAsOwner ||
+      (viewingAsOwner && !adminRegistered) ||
       !cancelUiStep ||
       cancelFlowPending ||
       !sharedSlotChipDisabled
@@ -1769,6 +1792,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional cutoff gate
   }, [
     viewingAsOwner,
+    adminRegistered,
     cancelUiStep,
     cancelFlowPending,
     sharedSlotChipDisabled,
@@ -1997,19 +2021,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               <div className="mb-2 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  disabled={
-                    sharedSlotChipDisabled ||
-                    (!viewingAsOwner && cancelFlowPending)
-                  }
-                  aria-disabled={
-                    viewingAsOwner ||
-                    sharedSlotChipDisabled ||
-                    cancelFlowPending
-                  }
+                  disabled={!slotChipCancelEnabled || cancelFlowPending}
+                  aria-disabled={!slotChipCancelEnabled || cancelFlowPending}
                   aria-label={`공유 예약 ${sharedSlotChipLabel}`}
                   onClick={handleSharedSlotChipClick}
                   className={`inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition disabled:border-rsvd-border disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text ${
-                    viewingAsOwner ? "pointer-events-none" : ""
+                    viewingAsOwner && !adminRegistered
+                      ? "pointer-events-none"
+                      : ""
                   } ${
                     cancelFlowActive
                       ? "border-rsvd-danger bg-rsvd-surface text-rsvd-danger"
@@ -2031,9 +2050,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                     }}
                   />
                   <span className="truncate">{sharedSlotChipLabel}</span>
-                  {viewingAsOwner || sharedSlotChipDisabled ? null : (
+                  {slotChipCancelEnabled ? (
                     <IconClose className="h-3 w-3 shrink-0 opacity-80" />
-                  )}
+                  ) : null}
                 </button>
                 {freeChatCountdownLabel ? (
                   <span className="shrink-0 text-xs tabular-nums text-rsvd-text-muted">

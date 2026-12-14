@@ -549,6 +549,7 @@ export function isPrivateOwnerRejectFlowMessageId(
  * Strip counterpart-private rows for a viewer:
  * - owner: guest cancel mid-wizard + guest booking-input process
  * - guest: owner reject mid-wizard
+ * - adminRegistered: cancel mid-wizard is store-driven → owner sees, guest does not
  */
 export function filterReservationChatMessagesForViewer<
   T extends {
@@ -556,15 +557,23 @@ export function filterReservationChatMessagesForViewer<
     showDatePicker?: boolean;
     showContactForm?: boolean;
   },
->(messages: readonly T[], viewer: "guest" | "owner"): T[] {
+>(
+  messages: readonly T[],
+  viewer: "guest" | "owner",
+  options?: { adminRegistered?: boolean },
+): T[] {
+  const adminRegistered = Boolean(options?.adminRegistered);
   return messages.filter((message) => {
-    if (viewer === "owner") {
-      if (isPrivateGuestCancelFlowMessageId(message.id)) {
+    if (isPrivateGuestCancelFlowMessageId(message.id)) {
+      if (adminRegistered) {
+        return viewer === "owner";
+      }
+      if (viewer === "owner") {
         return false;
       }
-      if (isPrivateGuestBookingProcessMessage(message)) {
-        return false;
-      }
+    }
+    if (viewer === "owner" && isPrivateGuestBookingProcessMessage(message)) {
+      return false;
     }
     // 방문 평가 prompt/reply are owner-only.
     if (viewer === "guest" && isVisitReviewMessageId(message.id)) {
@@ -1186,7 +1195,7 @@ export type ReservationChatDashboardItem = {
   hasUnreadMessaging?: boolean;
   /** Submitted request still awaiting owner approve/reject. */
   isPendingDecision?: boolean;
-  /** Owner/supervisor “관리자 예약 등록” thread — show 관리자등록 chip. */
+  /** Owner/supervisor “관리자 예약 등록” thread — show 관리자예약 chip. */
   adminRegistered?: boolean;
 };
 

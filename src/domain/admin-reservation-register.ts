@@ -22,8 +22,10 @@ export const ADMIN_RESERVATION_NAME_PROMPT = "예약자 성함을 입력하세�
 export const ADMIN_RESERVATION_NAME_SEARCH_LABEL = "사용자 검색";
 export const ADMIN_RESERVATION_PHONE_PROMPT = "연락처를 입력하세요.";
 
-/** Chat room chip before the usual title. */
-export const ADMIN_RESERVATION_CHIP_LABEL = "관리자등록";
+/** Chat room chip / staff-desk CTA before the usual title. */
+export const ADMIN_RESERVATION_CHIP_LABEL = "관리자예약";
+/** Staff desk button next to the 책임자 badge. */
+export const ADMIN_RESERVATION_BUTTON_LABEL = "관리자예약";
 
 export const ADMIN_RESERVATION_CREATE_ERROR =
   "관리자 예약을 등록하지 못했습니다.";

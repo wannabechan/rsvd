@@ -140,17 +140,13 @@ export async function POST(request: Request) {
 
     const cancelKind = parseGuestCancelFlowKind(body.guestCancelFlowKind);
     if (cancelKind) {
-      if (asOwner) {
-        return NextResponse.json(
-          { ok: false, error: "권한이 필요합니다." },
-          { status: 403 },
-        );
-      }
+      // Guest cancel, or store-operator cancel on admin-registered threads only.
       const record = await applyGuestReservationCancelFlowStep({
         actorEmail,
         spaceId,
         guestEmail,
         kind: cancelKind,
+        asStoreOperator: asOwner,
       });
       if (!record) {
         return NextResponse.json(
