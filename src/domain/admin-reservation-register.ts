@@ -21,6 +21,10 @@ export const ADMIN_RESERVATION_CONFIRM_BUTTON = "예약진행";
 export const ADMIN_RESERVATION_NAME_PROMPT = "예약자 성함을 입력하세요.";
 export const ADMIN_RESERVATION_NAME_SEARCH_LABEL = "사용자 검색";
 export const ADMIN_RESERVATION_PHONE_PROMPT = "연락처를 입력하세요.";
+export const ADMIN_RESERVATION_PHONE_PLACEHOLDER = "연락처 입력 (숫자만)";
+/** Final submit after date/time/party are confirmed. */
+export const ADMIN_RESERVATION_SUBMIT_BUTTON = "최종 예약 확정";
+export const ADMIN_RESERVATION_SUBMITTING_LABEL = "등록 중…";
 
 /** Chat room chip / staff-desk CTA before the usual title. */
 export const ADMIN_RESERVATION_CHIP_LABEL = "관리자예약";

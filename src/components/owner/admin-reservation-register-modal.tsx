@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { IconClose } from "@/components/admin/admin-icons";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
 import {
@@ -11,7 +12,10 @@ import {
   ADMIN_RESERVATION_CREATE_ERROR,
   ADMIN_RESERVATION_NAME_PROMPT,
   ADMIN_RESERVATION_NAME_SEARCH_LABEL,
+  ADMIN_RESERVATION_PHONE_PLACEHOLDER,
   ADMIN_RESERVATION_PHONE_PROMPT,
+  ADMIN_RESERVATION_SUBMIT_BUTTON,
+  ADMIN_RESERVATION_SUBMITTING_LABEL,
   identityFromAdminGuestInput,
   identityFromCatalogMember,
   type AdminReservationGuestIdentity,
@@ -54,7 +58,12 @@ export function AdminReservationRegisterModal({
   const router = useRouter();
   const { startChat } = useReservationChat();
   const listRef = useRef<HTMLDivElement | null>(null);
+  const namePromptRef = useRef<HTMLDivElement | null>(null);
+  const slotSectionRef = useRef<HTMLDivElement | null>(null);
+  const slotActionRef = useRef<HTMLButtonElement | null>(null);
   const [step, setStep] = useState<AdminReservationRegisterStep>("confirm");
+  /** Extra list padding while the soft keyboard covers the modal bottom. */
+  const [keyboardInset, setKeyboardInset] = useState(0);
   const [nameInput, setNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -206,11 +215,84 @@ export function AdminReservationRegisterModal({
   }, [open, submitting, onClose]);
 
   useEffect(() => {
+    if (!open) {
+      setKeyboardInset(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) {
+      return;
+    }
+    function syncKeyboardInset() {
+      const viewport = window.visualViewport;
+      if (!viewport) {
+        return;
+      }
+      const inset = Math.max(
+        0,
+        window.innerHeight - viewport.height - viewport.offsetTop,
+      );
+      setKeyboardInset(inset > 48 ? inset : 0);
+    }
+    syncKeyboardInset();
+    vv.addEventListener("resize", syncKeyboardInset);
+    vv.addEventListener("scroll", syncKeyboardInset);
+    return () => {
+      vv.removeEventListener("resize", syncKeyboardInset);
+      vv.removeEventListener("scroll", syncKeyboardInset);
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!open || !listRef.current) {
       return;
     }
-    listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [open, step, searchOpen, searchHits.length, error, partyConfirmed]);
+    const list = listRef.current;
+    const frame = window.requestAnimationFrame(() => {
+      if (step === "phone") {
+        // Lift by the name-prompt row so the phone field + 확인 clear the keyboard.
+        const prompt = namePromptRef.current;
+        const lift = prompt ? prompt.offsetHeight + 12 : 48;
+        list.scrollTo({ top: lift, behavior: "smooth" });
+        return;
+      }
+      if (step === "slot" || step === "submitting") {
+        if (partyConfirmed && slotActionRef.current) {
+          slotActionRef.current.scrollIntoView({
+            block: "end",
+            behavior: "smooth",
+          });
+          return;
+        }
+        if (timeConfirmed && slotActionRef.current) {
+          slotActionRef.current.scrollIntoView({
+            block: "nearest",
+            behavior: "smooth",
+          });
+          return;
+        }
+        if (slotSectionRef.current) {
+          // Past name/phone history — show the booking step near the top.
+          slotSectionRef.current.scrollIntoView({
+            block: "start",
+            behavior: "smooth",
+          });
+          return;
+        }
+      }
+      list.scrollTop = list.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    open,
+    step,
+    searchOpen,
+    searchHits.length,
+    error,
+    timeConfirmed,
+    partyConfirmed,
+    keyboardInset,
+  ]);
 
   if (!open) {
     return null;
@@ -304,6 +386,32 @@ export function AdminReservationRegisterModal({
     setPhoneInput(formatPhoneDisplay(identity.contactPhone));
     setError(null);
     setStep("slot");
+  }
+
+  /** Phone step → name step (keep typed name / member selection). */
+  function handleBackFromPhone() {
+    if (submitting) {
+      return;
+    }
+    setConfirmedName(null);
+    setConfirmedPhone(null);
+    setError(null);
+    setStep("name");
+  }
+
+  /** Slot step → phone step (clear slot picks; keep phone input). */
+  function handleBackFromSlot() {
+    if (submitting) {
+      return;
+    }
+    setConfirmedPhone(null);
+    setSelectedDate(null);
+    setSelectedTime(null);
+    setSelectedPartySize(null);
+    setTimeConfirmed(false);
+    setPartyConfirmed(false);
+    setError(null);
+    setStep("phone");
   }
 
   async function handleSubmit() {
@@ -413,6 +521,13 @@ export function AdminReservationRegisterModal({
         <div
           ref={listRef}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
+          style={{
+            // Room to scroll older prompts off-screen while the keyboard overlays.
+            paddingBottom:
+              step === "phone" || step === "slot" || step === "submitting"
+                ? `max(1rem, ${keyboardInset || 160}px)`
+                : undefined,
+          }}
         >
           {step === "confirm" ? (
             <div className="flex flex-col gap-3">
@@ -440,7 +555,9 @@ export function AdminReservationRegisterModal({
 
           {step !== "confirm" ? (
             <>
-              <SystemPrompt text={ADMIN_RESERVATION_NAME_PROMPT} />
+              <div ref={namePromptRef}>
+                <SystemPrompt text={ADMIN_RESERVATION_NAME_PROMPT} />
+              </div>
               {confirmedName ? (
                 <CompletedValue label="예약자" value={confirmedName} />
               ) : step === "name" ? (
@@ -542,7 +659,13 @@ export function AdminReservationRegisterModal({
 
               {confirmedName ? (
                 <>
-                  <SystemPrompt text={ADMIN_RESERVATION_PHONE_PROMPT} />
+                  <SystemPrompt
+                    text={ADMIN_RESERVATION_PHONE_PROMPT}
+                    onDismiss={
+                      step === "phone" ? handleBackFromPhone : undefined
+                    }
+                    dismissLabel="성함 입력으로 돌아가기"
+                  />
                   {confirmedPhone ? (
                     <CompletedValue label="연락처" value={confirmedPhone} />
                   ) : step === "phone" ? (
@@ -553,9 +676,20 @@ export function AdminReservationRegisterModal({
                         autoComplete="tel"
                         value={phoneInput}
                         onChange={(event) => setPhoneInput(event.target.value)}
+                        onFocus={() => {
+                          window.requestAnimationFrame(() => {
+                            const list = listRef.current;
+                            const prompt = namePromptRef.current;
+                            if (!list) {
+                              return;
+                            }
+                            const lift = prompt ? prompt.offsetHeight + 12 : 48;
+                            list.scrollTo({ top: lift, behavior: "smooth" });
+                          });
+                        }}
                         className={FIELD_INPUT_CLASS}
                         aria-label="연락처"
-                        placeholder={ADMIN_RESERVATION_PHONE_PROMPT}
+                        placeholder={ADMIN_RESERVATION_PHONE_PLACEHOLDER}
                       />
                       <button
                         type="button"
@@ -571,8 +705,14 @@ export function AdminReservationRegisterModal({
               ) : null}
 
               {confirmedPhone && (step === "slot" || step === "submitting") ? (
-                <>
-                  <SystemPrompt text={`${contextSpaceName} 예약 일시를 선택하세요.`} />
+                <div ref={slotSectionRef} className="flex flex-col gap-3">
+                  <SystemPrompt
+                    text={`${contextSpaceName} 예약 일시를 선택하세요.`}
+                    onDismiss={
+                      step === "slot" ? handleBackFromSlot : undefined
+                    }
+                    dismissLabel="연락처 입력으로 돌아가기"
+                  />
                   <div className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3">
                     {contextLoading ? (
                       <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
@@ -613,6 +753,7 @@ export function AdminReservationRegisterModal({
                       />
                     )}
                     <button
+                      ref={slotActionRef}
                       type="button"
                       disabled={
                         submitting ||
@@ -626,10 +767,12 @@ export function AdminReservationRegisterModal({
                       }}
                       className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
                     >
-                      {submitting ? "등록 중…" : "예약 등록"}
+                      {submitting
+                        ? ADMIN_RESERVATION_SUBMITTING_LABEL
+                        : ADMIN_RESERVATION_SUBMIT_BUTTON}
                     </button>
                   </div>
-                </>
+                </div>
               ) : null}
             </>
           ) : null}
@@ -645,10 +788,28 @@ export function AdminReservationRegisterModal({
   );
 }
 
-function SystemPrompt({ text }: { text: string }) {
+function SystemPrompt({
+  text,
+  onDismiss,
+  dismissLabel = "이전 단계로",
+}: {
+  text: string;
+  onDismiss?: () => void;
+  dismissLabel?: string;
+}) {
   return (
-    <div className="max-w-[90%] rounded-2xl rounded-bl-md border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-relaxed text-rsvd-text">
-      {text}
+    <div className="flex max-w-[90%] items-start gap-2 rounded-2xl rounded-bl-md border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-relaxed text-rsvd-text">
+      <span className="min-w-0 flex-1">{text}</span>
+      {onDismiss ? (
+        <button
+          type="button"
+          aria-label={dismissLabel}
+          onClick={onDismiss}
+          className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-rsvd-text-muted transition hover:bg-rsvd-bg hover:text-rsvd-text"
+        >
+          <IconClose className="h-3 w-3" />
+        </button>
+      ) : null}
     </div>
   );
 }

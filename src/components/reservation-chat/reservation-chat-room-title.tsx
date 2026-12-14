@@ -55,7 +55,7 @@ export function ReservationChatRoomTitle({
 
   return (
     <span
-      className={`inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}
+      className={`inline-flex min-w-0 max-w-full flex-nowrap items-center gap-1 overflow-hidden ${className}`}
     >
       {adminRegistered ? (
         <span className="shrink-0 rounded-[2px] bg-rsvd-danger px-1 py-px text-[0.65rem] font-medium leading-none text-rsvd-on-brand">
