@@ -1321,7 +1321,10 @@ export async function updateCatalogSpaceRsvClubIntegration(
     rsvClubSpaceId?: string;
     rsvClubSpaceName?: string;
   },
-): Promise<{ ok: true; space: AdminSpace } | { ok: false }> {
+): Promise<
+  | { ok: true; space: AdminSpace }
+  | { ok: false; reason?: "not-found" | "already-linked" }
+> {
   await ensureAdminCatalogSeeded();
   if (!isRedisConfigured()) {
     throw new Error("Catalog store is not configured.");
@@ -1331,7 +1334,7 @@ export async function updateCatalogSpaceRsvClubIntegration(
   const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
   const index = spaces.findIndex((space) => space.id === id);
   if (index < 0) {
-    return { ok: false };
+    return { ok: false, reason: "not-found" };
   }
 
   const current = syncAdminSpaceStats(spaces[index]);
@@ -1348,6 +1351,21 @@ export async function updateCatalogSpaceRsvClubIntegration(
     current.rsvClubSpaceName === nextSpaceName
   ) {
     return { ok: true, space: current };
+  }
+  if (nextEnabled && nextSpaceId) {
+    const taken = spaces.some((row, rowIndex) => {
+      if (rowIndex === index) {
+        return false;
+      }
+      const other = syncAdminSpaceStats(row);
+      return (
+        other.rsvClubIntegrationEnabled &&
+        other.rsvClubSpaceId === nextSpaceId
+      );
+    });
+    if (taken) {
+      return { ok: false, reason: "already-linked" };
+    }
   }
   const next = syncAdminSpaceStats({
     ...current,

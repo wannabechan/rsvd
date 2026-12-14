@@ -40,6 +40,8 @@ export const RSV_CLUB_SPACE_REQUIRED_ERROR =
   "RSV Club 연계 매장을 선택해야 합니다.";
 export const RSV_CLUB_SPACE_NOT_FOUND_ERROR =
   "선택한 RSV Club 매장을 찾을 수 없습니다.";
+export const RSV_CLUB_SPACE_ALREADY_LINKED_ERROR =
+  "이미 다른 매장에 연동된 RSV Club 매장입니다.";
 export const RSV_CLUB_SPACE_CONFIG_ERROR =
   "RSV Club API 연동 설정(RSVCLUB_API_BASE_URL / RSVCLUB_INTEGRATION_SECRET)이 필요합니다.";
 
@@ -47,6 +49,12 @@ export const RSV_CLUB_SPACE_CONFIG_ERROR =
 export type RsvClubSpaceOption = {
   id: string;
   name: string;
+};
+
+export type RsvClubLinkSpaceRef = {
+  id: string;
+  rsvClubIntegrationEnabled?: boolean;
+  rsvClubSpaceId?: string;
 };
 
 export function normalizeRsvClubSpaceId(raw: unknown): string {
@@ -79,6 +87,37 @@ export function parseRsvClubSpaceOptions(raw: unknown): RsvClubSpaceOption[] {
     options.push({ id, name });
   }
   return sortRsvClubSpaceOptions(options);
+}
+
+/** Club space ids already linked on other RSVD stores (exclude current). */
+export function collectLinkedRsvClubSpaceIds(
+  spaces: readonly RsvClubLinkSpaceRef[],
+  exceptSpaceId?: string,
+): Set<string> {
+  const linked = new Set<string>();
+  for (const space of spaces) {
+    if (exceptSpaceId && space.id === exceptSpaceId) {
+      continue;
+    }
+    if (!space.rsvClubIntegrationEnabled) {
+      continue;
+    }
+    const clubId = normalizeRsvClubSpaceId(space.rsvClubSpaceId);
+    if (clubId) {
+      linked.add(clubId);
+    }
+  }
+  return linked;
+}
+
+export function filterAvailableRsvClubSpaceOptions(
+  options: readonly RsvClubSpaceOption[],
+  linkedIds: ReadonlySet<string>,
+): RsvClubSpaceOption[] {
+  if (linkedIds.size === 0) {
+    return [...options];
+  }
+  return options.filter((option) => !linkedIds.has(option.id));
 }
 
 export type RsvClubIntegrationSettings = {

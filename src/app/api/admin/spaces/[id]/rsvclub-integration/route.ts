@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
   normalizeRsvClubSpaceId,
+  RSV_CLUB_SPACE_ALREADY_LINKED_ERROR,
   RSV_CLUB_SPACE_NOT_FOUND_ERROR,
   RSV_CLUB_SPACE_PLATFORM_OFF_ERROR,
   RSV_CLUB_SPACE_REQUIRED_ERROR,
@@ -92,6 +93,12 @@ export async function PUT(request: Request, context: RouteContext) {
       rsvClubSpaceName,
     });
     if (!result.ok) {
+      if (result.reason === "already-linked") {
+        return NextResponse.json(
+          { ok: false, error: RSV_CLUB_SPACE_ALREADY_LINKED_ERROR },
+          { status: 409 },
+        );
+      }
       return NextResponse.json(
         { ok: false, error: "공간을 찾을 수 없습니다." },
         { status: 404 },

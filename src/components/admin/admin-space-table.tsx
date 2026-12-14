@@ -26,6 +26,8 @@ import {
   type AdminSpaceSortKey,
 } from "@/domain/admin-space";
 import {
+  collectLinkedRsvClubSpaceIds,
+  filterAvailableRsvClubSpaceOptions,
   formatRsvClubSpaceConfirmEnable,
   RSV_CLUB_INTEGRATION_CONFIRM_CANCEL,
   RSV_CLUB_INTEGRATION_CONFIRM_SWITCH,
@@ -154,10 +156,23 @@ export function AdminSpaceTable({
     [spaces, sortKey, sortDir],
   );
 
+  const availableRsvClubOptions = useMemo(() => {
+    if (!dialog || dialog.kind !== "rsvclub" || !dialog.nextEnabled) {
+      return rsvClubOptions;
+    }
+    return filterAvailableRsvClubSpaceOptions(
+      rsvClubOptions,
+      collectLinkedRsvClubSpaceIds(spaces, dialog.space.id),
+    );
+  }, [dialog, rsvClubOptions, spaces]);
+
   const canConfirmRsvClubEnable =
     dialog?.kind === "rsvclub" &&
     dialog.nextEnabled &&
     Boolean(selectedRsvClubSpaceId) &&
+    availableRsvClubOptions.some(
+      (option) => option.id === selectedRsvClubSpaceId,
+    ) &&
     !rsvClubOptionsLoading &&
     !rsvClubOptionsError;
 
@@ -579,7 +594,7 @@ export function AdminSpaceTable({
                       </button>
                       {rsvClubOn && space.rsvClubSpaceName.trim() ? (
                         <span
-                          className="max-w-[9rem] truncate text-xs text-rsvd-text-muted md:max-w-[12rem] md:text-sm"
+                          className="max-w-[9rem] truncate text-[0.85em] text-rsvd-text-muted md:max-w-[12rem]"
                           title={space.rsvClubSpaceName}
                         >
                           {space.rsvClubSpaceName}
@@ -678,7 +693,7 @@ export function AdminSpaceTable({
                       ? "불러오는 중…"
                       : RSV_CLUB_SPACE_SELECT_PLACEHOLDER}
                   </option>
-                  {rsvClubOptions.map((option) => (
+                  {availableRsvClubOptions.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.name}
                     </option>

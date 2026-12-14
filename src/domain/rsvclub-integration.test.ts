@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  collectLinkedRsvClubSpaceIds,
   createDefaultRsvClubIntegrationSettings,
+  filterAvailableRsvClubSpaceOptions,
   parseRsvClubIntegrationSettings,
   parseRsvClubSpaceOptions,
   RSV_CLUB_INTEGRATION_DEFAULT_ENABLED,
@@ -54,6 +56,44 @@ describe("rsvclub-integration settings", () => {
       [
         { id: "1", name: "가나" },
         { id: "2", name: "하나" },
+      ],
+    );
+  });
+
+  it("hides club spaces already linked on other RSVD stores", () => {
+    const linked = collectLinkedRsvClubSpaceIds(
+      [
+        {
+          id: "a",
+          rsvClubIntegrationEnabled: true,
+          rsvClubSpaceId: "club-1",
+        },
+        {
+          id: "b",
+          rsvClubIntegrationEnabled: false,
+          rsvClubSpaceId: "club-2",
+        },
+        {
+          id: "c",
+          rsvClubIntegrationEnabled: true,
+          rsvClubSpaceId: "club-3",
+        },
+      ],
+      "a",
+    );
+    assert.deepEqual([...linked].sort(), ["club-3"]);
+    assert.deepEqual(
+      filterAvailableRsvClubSpaceOptions(
+        [
+          { id: "club-1", name: "하나" },
+          { id: "club-3", name: "셋" },
+          { id: "club-9", name: "아홉" },
+        ],
+        linked,
+      ),
+      [
+        { id: "club-1", name: "하나" },
+        { id: "club-9", name: "아홉" },
       ],
     );
   });
