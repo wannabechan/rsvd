@@ -55,6 +55,8 @@ export const STORE_STAFF_STATUS_PENDING_LABEL = "승인대기";
 export const STORE_STAFF_STATUS_ACTIVE_LABEL = "스태프";
 export const STORE_STAFF_ROLE_SUPERVISOR_LABEL = "책임자";
 export const STORE_STAFF_SELECT_UNAVAILABLE_LABEL = "선택 불가";
+/** Search hit has a live approved reservation — invite button disabled. */
+export const STORE_STAFF_INVITE_RESERVATION_BUSY_LABEL = "예약중";
 export const STORE_STAFF_NOT_FOUND_MESSAGE = "사용자를 찾을 수 없습니다.";
 export const STORE_STAFF_INVITE_SELF_MESSAGE =
   "본인 계정은 스태프로 지정할 수 없습니다.";
@@ -66,6 +68,8 @@ export const STORE_STAFF_INVITE_SAMPLE_MESSAGE =
   "샘플 계정은 스태프로 지정할 수 없습니다.";
 export const STORE_STAFF_INVITE_STORE_OWNER_MESSAGE =
   "다른 매장의 사장님 계정은 스태프로 지정할 수 없습니다.";
+export const STORE_STAFF_INVITE_RESERVATION_BUSY_MESSAGE =
+  "진행 중 예약이 있는 계정은 스태프로 지정할 수 없습니다.";
 
 export function storeStaffAcceptConfirmMessage(spaceName: string): string {
   const name = spaceName.trim() || "매장";

@@ -9,6 +9,7 @@ import { normalizeEmail } from "@/domain/auth";
 import {
   STORE_STAFF_CONFIRM_INVITE_LABEL,
   STORE_STAFF_EDIT_LABEL,
+  STORE_STAFF_INVITE_RESERVATION_BUSY_LABEL,
   STORE_STAFF_NOT_FOUND_MESSAGE,
   STORE_STAFF_OWNER_SECTION_TITLE,
   STORE_STAFF_ROLE_MODAL_CANCEL_LABEL,
@@ -35,6 +36,7 @@ type SearchHit = {
   nickname: string;
   avatarUrl: string;
   unavailable: boolean;
+  reservationBusy: boolean;
 };
 
 export function OwnerComanagerPanel() {
@@ -124,7 +126,11 @@ export function OwnerComanagerPanel() {
         setSearching(false);
         return;
       }
-      setHit(data.user);
+      setHit({
+        ...data.user,
+        unavailable: Boolean(data.user.unavailable),
+        reservationBusy: Boolean(data.user.reservationBusy),
+      });
       setSearching(false);
     } catch {
       setError("네트워크 오류가 발생했습니다.");
@@ -133,7 +139,7 @@ export function OwnerComanagerPanel() {
   }
 
   async function handleInvite() {
-    if (!hit || hit.unavailable || !spaceId) {
+    if (!hit || hit.unavailable || hit.reservationBusy || !spaceId) {
       return;
     }
     setInviting(true);
@@ -321,6 +327,14 @@ export function OwnerComanagerPanel() {
             <span className="shrink-0 text-xs font-medium text-rsvd-text-muted">
               {STORE_STAFF_SELECT_UNAVAILABLE_LABEL}
             </span>
+          ) : hit.reservationBusy ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full bg-rsvd-disabled-bg px-3 text-xs font-medium text-rsvd-disabled-text"
+            >
+              {STORE_STAFF_INVITE_RESERVATION_BUSY_LABEL}
+            </button>
           ) : (
             <button
               type="button"

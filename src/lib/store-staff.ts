@@ -18,6 +18,7 @@ import {
   normalizeStoreStaffRole,
   storeStaffInviteExcludedGradeMessage,
   STORE_STAFF_INVITE_OWNER_MESSAGE,
+  STORE_STAFF_INVITE_RESERVATION_BUSY_MESSAGE,
   STORE_STAFF_INVITE_SELF_MESSAGE,
   STORE_STAFF_INVITE_STORE_OWNER_MESSAGE,
   STORE_STAFF_NOT_FOUND_MESSAGE,
@@ -262,6 +263,11 @@ export type StoreStaffSearchHit = {
   avatarUrl: string;
   /** Already pending/active on this space — show 선택 불가. */
   unavailable: boolean;
+  /**
+   * Guest has any live approved reservation (slot start still in the future).
+   * Invite CTA becomes disabled 예약중.
+   */
+  reservationBusy: boolean;
 };
 
 /**
@@ -329,6 +335,7 @@ export async function searchStoreStaffCandidate(input: {
   const avatarUrl = profile.hasAvatar
     ? avatarPublicPath(email, profile.avatarVersion)
     : "";
+  const reservationBusy = await guestHasAnyInProgressReservation(email);
   return {
     ok: true,
     user: {
@@ -336,8 +343,28 @@ export async function searchStoreStaffCandidate(input: {
       nickname: profile.nickname || catalogUser?.nickname || email,
       avatarUrl,
       unavailable: Boolean(existing),
+      reservationBusy,
     },
   };
+}
+
+/** True when the guest has any future owner-approved visit (any space). */
+async function guestHasAnyInProgressReservation(
+  guestEmail: string,
+): Promise<boolean> {
+  try {
+    const { listGuestReservationRequests } = await import(
+      "@/lib/reservation-request-store"
+    );
+    const { hasInProgressReservation } = await import(
+      "@/domain/reservation-request"
+    );
+    const records = await listGuestReservationRequests(guestEmail);
+    return records.some((record) => hasInProgressReservation(record));
+  } catch (error) {
+    console.error("guestHasAnyInProgressReservation failed", error);
+    return false;
+  }
 }
 
 export async function inviteStoreStaff(input: {
@@ -361,6 +388,9 @@ export async function inviteStoreStaff(input: {
   }
   if (hit.user.unavailable) {
     return { ok: false, error: "이미 초대되었거나 스태프인 계정입니다." };
+  }
+  if (hit.user.reservationBusy) {
+    return { ok: false, error: STORE_STAFF_INVITE_RESERVATION_BUSY_MESSAGE };
   }
 
   const membership: StoreStaffMembership = {
