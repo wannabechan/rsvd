@@ -40,6 +40,7 @@ import {
   listProfitCostListFilterMonthOptions,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
+  resolveProfitSelectedSpaceId,
   missingProfitCostRequiredFields,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
@@ -350,11 +351,10 @@ export function ProfitManagementPage() {
           }
           const next = listProfitCostStoreOptions(data.spaces);
           setStores(next);
-          const preferred = getProfitSelectedSpaceId();
-          const resolved =
-            preferred && next.some((row) => row.id === preferred)
-              ? preferred
-              : null;
+          const resolved = resolveProfitSelectedSpaceId({
+            storeIds: next.map((row) => row.id),
+            preferredId: getProfitSelectedSpaceId(),
+          });
           setSelectedSpaceId(resolved);
           setProfitSelectedSpaceId(resolved);
           setLoadingStores(false);
@@ -379,11 +379,10 @@ export function ProfitManagementPage() {
         }
         const next = data.spaces;
         setStores(next);
-        const preferred = getProfitSelectedSpaceId();
-        const resolved =
-          preferred && next.some((row) => row.id === preferred)
-            ? preferred
-            : null;
+        const resolved = resolveProfitSelectedSpaceId({
+          storeIds: next.map((row) => row.id),
+          preferredId: getProfitSelectedSpaceId(),
+        });
         setSelectedSpaceId(resolved);
         setProfitSelectedSpaceId(resolved);
         setLoadingStores(false);
@@ -901,6 +900,15 @@ export function ProfitManagementPage() {
   }
 
   function selectStore(spaceId: string) {
+    // Only one managed store → keep it selected (no toggle-off).
+    if (stores.length === 1 && stores[0]?.id === spaceId) {
+      if (selectedSpaceId !== spaceId) {
+        discardUnsavedCostProgress();
+        setSelectedSpaceId(spaceId);
+        setProfitSelectedSpaceId(spaceId);
+      }
+      return;
+    }
     const next = selectedSpaceId === spaceId ? null : spaceId;
     if (next !== selectedSpaceId) {
       discardUnsavedCostProgress();
@@ -1555,12 +1563,15 @@ export function ProfitManagementPage() {
               <div className="flex w-max flex-nowrap items-center gap-2">
                 {stores.map((store) => {
                   const selected = store.id === selectedSpaceId;
+                  const lockedSingle =
+                    stores.length === 1 && selected;
                   return (
                     <button
                       key={store.id}
                       type="button"
                       role="option"
                       aria-selected={selected}
+                      aria-disabled={lockedSingle || undefined}
                       onClick={() => {
                         selectStore(store.id);
                       }}

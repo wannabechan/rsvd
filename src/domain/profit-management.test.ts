@@ -7,6 +7,7 @@ import {
   isProfitCostEntryOwnedByEmail,
   isValidOptionalPurchaseLink,
   normalizeProfitCostNameForStorage,
+  resolveProfitSelectedSpaceId,
 } from "./profit-management.ts";
 
 describe("profit-management pure helpers", () => {
@@ -60,6 +61,30 @@ describe("profit-management pure helpers", () => {
     assert.equal(
       isProfitCostEntryOwnedByEmail({ authorEmail: "" }, "owner@example.com"),
       false,
+    );
+  });
+
+  it("locks selection to the only eligible store", () => {
+    assert.equal(
+      resolveProfitSelectedSpaceId({
+        storeIds: ["only"],
+        preferredId: null,
+      }),
+      "only",
+    );
+    assert.equal(
+      resolveProfitSelectedSpaceId({
+        storeIds: ["a", "b"],
+        preferredId: "b",
+      }),
+      "b",
+    );
+    assert.equal(
+      resolveProfitSelectedSpaceId({
+        storeIds: ["a", "b"],
+        preferredId: "missing",
+      }),
+      null,
     );
   });
 });

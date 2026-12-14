@@ -803,6 +803,25 @@ export function listProfitCostStoreOptions(
   return out;
 }
 
+/**
+ * Initial store chip selection for 비용/손익 desk.
+ * Single eligible store → always that id (locked in UI). Otherwise keep preferred if still listed.
+ */
+export function resolveProfitSelectedSpaceId(input: {
+  storeIds: readonly string[];
+  preferredId: string | null | undefined;
+}): string | null {
+  if (input.storeIds.length === 1) {
+    return input.storeIds[0] ?? null;
+  }
+  const preferred =
+    typeof input.preferredId === "string" ? input.preferredId.trim() : "";
+  if (preferred && input.storeIds.includes(preferred)) {
+    return preferred;
+  }
+  return null;
+}
+
 /** `yymmdd hh:mm` in local time. */
 export function formatProfitCostStamp(date: Date): string {
   const yy = String(date.getFullYear()).slice(-2);
