@@ -1989,8 +1989,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
                     aria-hidden="true"
                     className="inline-block h-4 w-4 shrink-0 bg-current"
                     style={{
-                      maskImage: `url(${brandLogos.symbolCalendar})`,
-                      WebkitMaskImage: `url(${brandLogos.symbolCalendar})`,
+                      maskImage: `url(${brandLogos.symbolCalendarMask})`,
+                      WebkitMaskImage: `url(${brandLogos.symbolCalendarMask})`,
                       maskSize: "contain",
                       WebkitMaskSize: "contain",
                       maskRepeat: "no-repeat",

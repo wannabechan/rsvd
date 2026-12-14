@@ -78,11 +78,13 @@ const OWNER_HOME_ACTIONS: ReadonlyArray<{
   requiresComplete: boolean;
 }> = [
   { mode: "edit", icon: brandLogos.symbolEdit, requiresComplete: false },
-  { mode: "open", icon: brandLogos.symbolCalendar, requiresComplete: true },
+  { mode: "open", icon: brandLogos.symbolCalendarMask, requiresComplete: true },
   { mode: "exception", icon: brandLogos.symbolException, requiresComplete: true },
 ];
 
 const OWNER_HOME_COMANAGER_LABEL = "comanager";
+/** Placeholder control — owner & supervisor only; no action yet. */
+const OWNER_HOME_INFO_LABEL = "매장 정보";
 
 /** Same box as the detail-page phone control. */
 const OWNER_HOME_CONTROL =
@@ -134,11 +136,14 @@ function OwnerHomeActions({
   complete,
   spaceId,
   showAddStore,
+  showInfoButton,
 }: {
   complete: boolean;
   spaceId: string;
   // + 버튼은 정상 등록된 매장이 1개 이상일 때만 보입니다.
   showAddStore: boolean;
+  // 매장 정보 버튼은 사장님·supervisor에게만 보입니다 (기능 미연결).
+  showInfoButton: boolean;
 }) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
@@ -180,6 +185,15 @@ function OwnerHomeActions({
           >
             <OwnerHomeSymbol src={brandLogos.symbolCowork} />
           </Link>
+        ) : null}
+        {showInfoButton ? (
+          <button
+            type="button"
+            aria-label={OWNER_HOME_INFO_LABEL}
+            className={OWNER_HOME_ACTION_CLASS}
+          >
+            <OwnerHomeSymbol src={brandLogos.symbolInfo} />
+          </button>
         ) : null}
       </div>
       {showAddStore ? (
@@ -354,6 +368,10 @@ export function OwnerHome() {
   // 새 매장 추가(+)는 정상 등록된 매장이 1개 이상일 때만 표시합니다.
   const hasCompleteStore = views.some((row) => row.complete);
   const showSortStores = views.length >= 2;
+  // 매장 정보 버튼: 사장님 또는 supervisor만 (일반 staff 제외). 기능은 아직 없음.
+  const showInfoButton = Boolean(
+    user?.ownerVerified || user?.hasActiveSupervisorDesk,
+  );
   if (!error && !loading && views.length === 0) {
     // 정상 등록된 매장이 없으면 새 매장을 추가할 수 없습니다.
     return (
@@ -389,6 +407,7 @@ export function OwnerHome() {
             complete={view.complete}
             spaceId={view.id}
             showAddStore={hasCompleteStore}
+            showInfoButton={showInfoButton}
           />
         }
         bottomLeftActions={

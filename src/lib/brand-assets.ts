@@ -11,6 +11,11 @@ export const brandLogos = {
   /** Reservation-chat system speaker (rsvd.). */
   symbolProfile: "/img/rsvd_logo_symbol_profile.png",
   symbolCalendar: "/img/rsvd_logo_symbol_calendar.png",
+  /**
+   * Calendar glyph for CSS masks / white overlays: light clock-hand fills
+   * punched to transparent so hands stay visible on on-brand fills.
+   */
+  symbolCalendarMask: "/img/rsvd_logo_symbol_calendar_mask.png",
   symbolSetting: "/img/rsvd_logo_symbol_setting.png",
   /** 설정 하위 1번째: 프로필 설정(정보). */
   symbolInfo: "/img/rsvd_logo_symbol_info.png",
