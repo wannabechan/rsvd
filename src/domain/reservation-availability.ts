@@ -12,7 +12,7 @@ import {
   type TimeSlot,
   type WeekdayKey,
   type WeekdaySchedule,
-} from "@/domain/admin-space";
+} from "./admin-space.ts";
 
 /** Public booking rules carried on SpaceItem for reservation chat. */
 export type SpaceBookingRules = {
@@ -30,6 +30,12 @@ export type SpaceBookingRules = {
  * Key: `${YYYY-MM-DD}T${HH:mm}` → reserved count.
  */
 export type ReservationOccupancyMap = Readonly<Record<string, number>>;
+
+/**
+ * External close overlay (e.g. linked RSV Club sold-out / closed starts).
+ * Key: `${YYYY-MM-DD}T${HH:mm}` → true when that start must not be bookable.
+ */
+export type ReservationSlotClosureMap = Readonly<Record<string, true>>;
 
 export type DayAvailability = "unavailable" | "soldOut" | "available";
 
@@ -184,6 +190,7 @@ export function listBookableTimeGroups(
   rules: SpaceBookingRules,
   dateKey: string,
   occupancy: ReservationOccupancyMap = {},
+  closures: ReservationSlotClosureMap = {},
 ): BookableTimeGroup[] {
   const slots = slotsForDate(rules, dateKey);
   const groups: BookableTimeGroup[] = [];
@@ -200,13 +207,16 @@ export function listBookableTimeGroups(
       groupReserved += occupancy[occupancyKey(dateKey, time)] ?? 0;
     }
     const groupSoldOut = groupReserved >= slot.maxReservations;
-    const times: BookableTimeOption[] = startTimes.map((time) => ({
-      time,
-      slotId: slot.id,
-      maxReservations: slot.maxReservations,
-      reservedCount: groupReserved,
-      soldOut: groupSoldOut,
-    }));
+    const times: BookableTimeOption[] = startTimes.map((time) => {
+      const closedExternally = closures[occupancyKey(dateKey, time)] === true;
+      return {
+        time,
+        slotId: slot.id,
+        maxReservations: slot.maxReservations,
+        reservedCount: groupReserved,
+        soldOut: groupSoldOut || closedExternally,
+      };
+    });
     if (times.length > 0) {
       groups.push({
         slotId: slot.id,
@@ -225,6 +235,7 @@ export function dayAvailability(
   dateKey: string,
   today: Date = new Date(),
   occupancy: ReservationOccupancyMap = {},
+  closures: ReservationSlotClosureMap = {},
 ): DayAvailability {
   const { start, end } = bookingWindowRange(rules, today);
   const day = parseDateKey(dateKey);
@@ -238,7 +249,7 @@ export function dayAvailability(
   }
 
   // Any remaining bookable start time → available; else sold out (X).
-  const groups = listBookableTimeGroups(rules, dateKey, occupancy);
+  const groups = listBookableTimeGroups(rules, dateKey, occupancy, closures);
   const hasOpen = groups.some((group) =>
     group.times.some((option) => !option.soldOut),
   );
@@ -325,13 +336,75 @@ export function isBookableStartTimeSoldOut(
   dateKey: string,
   time: string,
   occupancy: ReservationOccupancyMap = {},
+  closures: ReservationSlotClosureMap = {},
 ): boolean {
   const normalizedTime = time.trim();
   if (!dateKey.trim() || !normalizedTime) {
     return true;
   }
-  const option = listBookableTimeGroups(rules, dateKey, occupancy)
+  const option = listBookableTimeGroups(rules, dateKey, occupancy, closures)
     .flatMap((group) => group.times)
     .find((row) => row.time === normalizedTime);
   return !option || option.soldOut;
+}
+
+/**
+ * Build closures for RSVD starts that Club does not list as available.
+ * Missing dates (or empty lists) close every RSVD interval that day.
+ */
+export function buildClubSlotClosures(
+  rules: SpaceBookingRules,
+  availableByDate: Readonly<Record<string, readonly string[]>>,
+  fromDateKey: string,
+  untilDateKey: string,
+): ReservationSlotClosureMap {
+  const closures: Record<string, true> = {};
+  let cursor = parseDateKey(fromDateKey);
+  const end = parseDateKey(untilDateKey);
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) {
+    return closures;
+  }
+  while (cursor <= end) {
+    const dateKey = toDateKey(cursor);
+    const available = new Set(
+      (availableByDate[dateKey] ?? []).map((time) => time.trim()).filter(Boolean),
+    );
+    for (const slot of slotsForDate(rules, dateKey)) {
+      for (const time of generateIntervalTimes(
+        slot.start,
+        slot.end,
+        slot.intervalMinutes,
+      )) {
+        if (!available.has(time)) {
+          closures[occupancyKey(dateKey, time)] = true;
+        }
+      }
+    }
+    cursor = addDays(cursor, 1);
+  }
+  return closures;
+}
+
+export function parseClubAvailableByDate(
+  raw: unknown,
+): Record<string, string[]> {
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
+  const out: Record<string, string[]> = {};
+  for (const [dateKey, times] of Object.entries(
+    raw as Record<string, unknown>,
+  )) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      continue;
+    }
+    if (!Array.isArray(times)) {
+      out[dateKey] = [];
+      continue;
+    }
+    out[dateKey] = times
+      .map((time) => (typeof time === "string" ? time.trim() : ""))
+      .filter((time) => /^\d{2}:\d{2}$/.test(time));
+  }
+  return out;
 }

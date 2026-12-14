@@ -61,12 +61,18 @@ import {
   type VisitReviewChoice,
 } from "@/domain/visit-review";
 import {
+  bookingWindowRange,
+  buildClubSlotClosures,
   buildReservationOccupancyMap,
   isBookableStartTimeSoldOut,
   isBookableStartTimeTooSoon,
+  toDateKey,
   type ReservationOccupancyMap,
+  type ReservationSlotClosureMap,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
+import { fetchRsvClubSpaceAvailability } from "@/lib/rsvclub-client";
+import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
 import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
@@ -458,15 +464,17 @@ export async function upsertReservationRequest(input: {
     if (!dateKey || !time) {
       return null;
     }
-    const occupancy = await getSpaceReservationOccupancy(space.id, {
-      excludeGuestEmail: guestEmail,
-    });
+    const { occupancy, closures } = await getSpaceOccupancyWithClosures(
+      space.id,
+      { excludeGuestEmail: guestEmail },
+    );
     if (
       isBookableStartTimeSoldOut(
         spaceBookingRulesFromAdminSpace(space),
         dateKey,
         time,
         occupancy,
+        closures,
       ) ||
       isBookableStartTimeTooSoon(dateKey, time)
     ) {
@@ -799,6 +807,69 @@ export async function getSpaceReservationOccupancy(
       ownerDecision: record.ownerDecision ?? record.thread.ownerDecision,
     }));
   return buildReservationOccupancyMap(holds);
+}
+
+/**
+ * RSV Club linked-store closures for RSVD date/time close policy.
+ * Fail-open (empty) when platform/link off or Club API unavailable.
+ */
+export async function getSpaceExternalSlotClosures(
+  spaceId: string,
+): Promise<ReservationSlotClosureMap> {
+  const space = await getCatalogSpaceById(spaceId.trim());
+  if (!space) {
+    return {};
+  }
+  if (
+    !space.rsvClubIntegrationEnabled ||
+    !String(space.rsvClubSpaceId ?? "").trim()
+  ) {
+    return {};
+  }
+  if (!(await isRsvClubIntegrationEnabled())) {
+    return {};
+  }
+
+  const rules = spaceBookingRulesFromAdminSpace(space);
+  const { start, end } = bookingWindowRange(rules);
+  if (end < start) {
+    return {};
+  }
+  const fromDateKey = toDateKey(start);
+  const untilDateKey = toDateKey(end);
+  const club = await fetchRsvClubSpaceAvailability(
+    String(space.rsvClubSpaceId).trim(),
+    fromDateKey,
+    untilDateKey,
+  );
+  if (!club.ok) {
+    console.error(
+      "getSpaceExternalSlotClosures club fetch failed",
+      space.id,
+      club.error,
+    );
+    return {};
+  }
+  return buildClubSlotClosures(
+    rules,
+    club.availableByDate,
+    fromDateKey,
+    untilDateKey,
+  );
+}
+
+export async function getSpaceOccupancyWithClosures(
+  spaceId: string,
+  options?: { excludeGuestEmail?: string },
+): Promise<{
+  occupancy: ReservationOccupancyMap;
+  closures: ReservationSlotClosureMap;
+}> {
+  const [occupancy, closures] = await Promise.all([
+    getSpaceReservationOccupancy(spaceId, options),
+    getSpaceExternalSlotClosures(spaceId),
+  ]);
+  return { occupancy, closures };
 }
 
 function spaceBookingRulesFromAdminSpace(space: {
@@ -2524,15 +2595,17 @@ export async function createAdminRegisteredReservation(input: {
     }
   }
 
-  const occupancy = await getSpaceReservationOccupancy(space.id, {
-    excludeGuestEmail: guestEmail,
-  });
+  const { occupancy, closures } = await getSpaceOccupancyWithClosures(
+    space.id,
+    { excludeGuestEmail: guestEmail },
+  );
   if (
     isBookableStartTimeSoldOut(
       spaceBookingRulesFromAdminSpace(space),
       dateKey,
       time,
       occupancy,
+      closures,
     ) ||
     isBookableStartTimeTooSoon(dateKey, time)
   ) {

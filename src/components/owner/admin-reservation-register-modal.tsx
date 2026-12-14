@@ -33,6 +33,7 @@ import {
 import {
   createEmptySpaceBooking,
   type ReservationOccupancyMap,
+  type ReservationSlotClosureMap,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
 import { routes } from "@/lib/routes";
@@ -112,6 +113,7 @@ export function AdminReservationRegisterModal({
   const [confirmedPhone, setConfirmedPhone] = useState<string | null>(null);
   const [booking, setBooking] = useState<SpaceBookingRules>(createEmptySpaceBooking);
   const [occupancy, setOccupancy] = useState<ReservationOccupancyMap>({});
+  const [closures, setClosures] = useState<ReservationSlotClosureMap>({});
   const [contextSpaceName, setContextSpaceName] = useState(spaceName);
   const [contextLoading, setContextLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -214,6 +216,7 @@ export function AdminReservationRegisterModal({
           spaceName?: string;
           booking?: SpaceBookingRules;
           occupancy?: ReservationOccupancyMap;
+          closures?: ReservationSlotClosureMap;
           error?: string;
         };
         if (controller.signal.aborted) {
@@ -226,6 +229,7 @@ export function AdminReservationRegisterModal({
         }
         setBooking(data.booking);
         setOccupancy(data.occupancy ?? {});
+        setClosures(data.closures ?? {});
         if (data.spaceName) {
           setContextSpaceName(data.spaceName);
         }
@@ -800,6 +804,7 @@ export function AdminReservationRegisterModal({
                         spaceName={contextSpaceName}
                         booking={booking}
                         occupancy={occupancy}
+                        closures={closures}
                         selectedDate={selectedDate}
                         selectedTime={selectedTime}
                         selectedPartySize={selectedPartySize}

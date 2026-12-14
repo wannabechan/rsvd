@@ -15,6 +15,7 @@ import {
   toDateKey,
   type DayAvailability,
   type ReservationOccupancyMap,
+  type ReservationSlotClosureMap,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
 
@@ -25,6 +26,8 @@ type ReservationDateCalendarProps = {
   booking: SpaceBookingRules;
   /** Reserved counts keyed by `${date}T${HH:mm}`. Defaults to empty. */
   occupancy?: ReservationOccupancyMap;
+  /** External closes (RSV Club) keyed by `${date}T${HH:mm}`. */
+  closures?: ReservationSlotClosureMap;
   selectedDate: string | null;
   selectedTime: string | null;
   selectedPartySize: number | null;
@@ -43,6 +46,7 @@ export function ReservationDateCalendar({
   spaceName,
   booking,
   occupancy = {},
+  closures = {},
   selectedDate,
   selectedTime,
   selectedPartySize,
@@ -103,18 +107,24 @@ export function ReservationDateCalendar({
     if (!selectedDate) {
       return [];
     }
-    if (dayAvailability(booking, selectedDate, today, occupancy) !== "available") {
+    if (
+      dayAvailability(booking, selectedDate, today, occupancy, closures) !==
+      "available"
+    ) {
       return [];
     }
-    return listBookableTimeGroups(booking, selectedDate, occupancy);
-  }, [booking, occupancy, selectedDate, today]);
+    return listBookableTimeGroups(booking, selectedDate, occupancy, closures);
+  }, [booking, closures, occupancy, selectedDate, today]);
 
   // Drop a selection that became sold out while the picker is still open.
   useEffect(() => {
     if (!selectedDate || timeConfirmed) {
       return;
     }
-    if (dayAvailability(booking, selectedDate, today, occupancy) !== "available") {
+    if (
+      dayAvailability(booking, selectedDate, today, occupancy, closures) !==
+      "available"
+    ) {
       onSelectDate(null);
       return;
     }
@@ -134,7 +144,17 @@ export function ReservationDateCalendar({
     }
     // Parent handlers are recreated each render — gate on selection + occupancy only.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
-  }, [booking, occupancy, selectedDate, selectedTime, timeConfirmed, timeGroups, today, now]);
+  }, [
+    booking,
+    closures,
+    occupancy,
+    selectedDate,
+    selectedTime,
+    timeConfirmed,
+    timeGroups,
+    today,
+    now,
+  ]);
 
   const partySizes = useMemo(
     () => listAllowedPartySizes(booking),
@@ -203,6 +223,7 @@ export function ReservationDateCalendar({
             dateKey,
             today,
             occupancy,
+            closures,
           );
           const isSelected = selectedDate === dateKey;
           const isToday = toDateKey(today) === dateKey;

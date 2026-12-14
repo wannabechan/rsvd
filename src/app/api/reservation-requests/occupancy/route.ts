@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import {
-  getSpaceReservationOccupancy,
+  getSpaceOccupancyWithClosures,
   isReservationRequestStoreConfigured,
 } from "@/lib/reservation-request-store";
 import { requireSessionUser } from "@/lib/session";
 
-/** Public occupancy map for a space calendar (`${date}T${HH:mm}` → count). */
+/** Occupancy + external (RSV Club) closures for calendar close policy. */
 export async function GET(request: Request) {
   try {
     if (!isReservationRequestStoreConfigured()) {
@@ -29,8 +29,8 @@ export async function GET(request: Request) {
       );
     }
 
-    const occupancy = await getSpaceReservationOccupancy(spaceId);
-    return NextResponse.json({ ok: true, occupancy });
+    const { occupancy, closures } = await getSpaceOccupancyWithClosures(spaceId);
+    return NextResponse.json({ ok: true, occupancy, closures });
   } catch (error) {
     console.error("reservation-requests occupancy GET failed", error);
     return NextResponse.json(

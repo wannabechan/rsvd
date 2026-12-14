@@ -8,6 +8,7 @@ import {
   RSV_CLUB_SPACE_LIST_ERROR,
   type RsvClubSpaceOption,
 } from "@/domain/rsvclub-integration";
+import { parseClubAvailableByDate } from "@/domain/reservation-availability";
 
 function getRsvClubApiConfig():
   | { ok: true; baseUrl: string; secret: string }
@@ -84,4 +85,64 @@ export async function resolveRsvClubSpaceById(
     };
   }
   return { ok: true, space: matched };
+}
+
+/** Linked Club store available start times by date for RSVD close merge. */
+export async function fetchRsvClubSpaceAvailability(
+  clubSpaceId: string,
+  fromDateKey: string,
+  toDateKey: string,
+): Promise<
+  | { ok: true; availableByDate: Record<string, string[]> }
+  | { ok: false; error: string; status?: number }
+> {
+  const config = getRsvClubApiConfig();
+  if (!config.ok) {
+    return { ok: false, error: config.error, status: 503 };
+  }
+  const id = clubSpaceId.trim();
+  if (!id) {
+    return { ok: false, error: "RSV Club 매장 ID가 필요합니다.", status: 400 };
+  }
+
+  try {
+    const params = new URLSearchParams({
+      from: fromDateKey,
+      to: toDateKey,
+    });
+    const response = await fetch(
+      `${config.baseUrl}/api/partner/rsvd/spaces/${encodeURIComponent(id)}/availability?${params}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${config.secret}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      },
+    );
+    const data = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      availableByDate?: unknown;
+      error?: string;
+    } | null;
+    if (!response.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.error ?? "RSV Club 예약 현황을 불러오지 못했습니다.",
+        status: response.status,
+      };
+    }
+    return {
+      ok: true,
+      availableByDate: parseClubAvailableByDate(data.availableByDate),
+    };
+  } catch (error) {
+    console.error("fetchRsvClubSpaceAvailability failed", error);
+    return {
+      ok: false,
+      error: "RSV Club 예약 현황을 불러오지 못했습니다.",
+      status: 502,
+    };
+  }
 }

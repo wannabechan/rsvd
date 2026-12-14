@@ -26,7 +26,10 @@ import {
   submitReservationRequest,
   syncApprovedReservationMessages,
 } from "@/data/reservation-request-client";
-import type { ReservationOccupancyMap } from "@/domain/reservation-availability";
+import type {
+  ReservationOccupancyMap,
+  ReservationSlotClosureMap,
+} from "@/domain/reservation-availability";
 import {
   formatPhoneDisplay,
   isValidPhone,
@@ -154,6 +157,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     null,
   );
   const [occupancy, setOccupancy] = useState<ReservationOccupancyMap>({});
+  const [closures, setClosures] = useState<ReservationSlotClosureMap>({});
   const sendingRef = useRef(false);
   const imeComposingRef = useRef(false);
   const ignoreDraftUntilRef = useRef(0);
@@ -921,6 +925,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         return;
       }
       setOccupancy(result.occupancy);
+      setClosures(result.closures ?? {});
     }
     void refreshOccupancy();
     const timer = window.setInterval(() => {
@@ -1826,6 +1831,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
               spaceName={space.name}
               booking={space.booking}
               occupancy={occupancy}
+              closures={closures}
               nickname={displayNickname}
               guestEmail={guestEmail}
               guestAvatarUrl={guestAvatarUrl}
@@ -2169,6 +2175,7 @@ function ChatBubble({
   spaceName,
   booking,
   occupancy = {},
+  closures = {},
   nickname,
   guestEmail,
   guestAvatarUrl,
@@ -2213,6 +2220,7 @@ function ChatBubble({
   spaceName: string;
   booking: SpaceItem["booking"];
   occupancy?: ReservationOccupancyMap;
+  closures?: ReservationSlotClosureMap;
   nickname: string;
   guestEmail: string;
   guestAvatarUrl: string;
@@ -2444,6 +2452,7 @@ function ChatBubble({
             spaceName={spaceName}
             booking={booking}
             occupancy={occupancy}
+            closures={closures}
             selectedDate={selectedDate}
             selectedTime={selectedTime}
             selectedPartySize={selectedPartySize}

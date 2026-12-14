@@ -7,7 +7,7 @@ import {
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import {
-  getSpaceReservationOccupancy,
+  getSpaceOccupancyWithClosures,
   isReservationRequestStoreConfigured,
 } from "@/lib/reservation-request-store";
 import { requireStoreOperatorSession } from "@/lib/session";
@@ -77,13 +77,16 @@ export async function GET(request: Request) {
       );
     }
 
-    const occupancy = await getSpaceReservationOccupancy(space.id);
+    const { occupancy, closures } = await getSpaceOccupancyWithClosures(
+      space.id,
+    );
     return NextResponse.json({
       ok: true,
       spaceId: space.id,
       spaceName: space.name.trim() || "매장",
       booking: bookingFromSpace(space),
       occupancy,
+      closures,
     });
   } catch (error) {
     console.error("owner admin-reservations context GET failed", error);
