@@ -523,8 +523,8 @@ export const ADMIN_SPACE_SORT_KEYS = [
 /** Admin spaces table: 손익관리 column (settings neighbor). */
 export const ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL = "손익관리";
 
-/** Admin spaces table: RSV Club 연동 column (profit neighbor). */
-export const ADMIN_SPACE_RSV_CLUB_COLUMN_LABEL = "RSV Club 연동";
+/** Admin spaces table: RSV Club column (profit neighbor). */
+export const ADMIN_SPACE_RSV_CLUB_COLUMN_LABEL = "RSV Club";
 
 export type AdminSpaceSortKey = (typeof ADMIN_SPACE_SORT_KEYS)[number];
 export type AdminSpaceSortDir = "asc" | "desc";

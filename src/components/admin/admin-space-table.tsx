@@ -26,18 +26,21 @@ import {
   type AdminSpaceSortKey,
 } from "@/domain/admin-space";
 import {
+  formatRsvClubSpaceConfirmEnable,
   RSV_CLUB_INTEGRATION_CONFIRM_CANCEL,
   RSV_CLUB_INTEGRATION_CONFIRM_SWITCH,
   RSV_CLUB_SPACE_CONFIRM_DISABLE,
-  RSV_CLUB_SPACE_CONFIRM_ENABLE,
   RSV_CLUB_SPACE_LIST_ERROR,
   RSV_CLUB_SPACE_REQUIRED_ERROR,
   RSV_CLUB_SPACE_SAVE_ERROR,
-  RSV_CLUB_SPACE_SELECT_LABEL,
+  RSV_CLUB_SPACE_SELECT_ARIA_LABEL,
   RSV_CLUB_SPACE_SELECT_PLACEHOLDER,
   type RsvClubSpaceOption,
 } from "@/domain/rsvclub-integration";
 import { routes } from "@/lib/routes";
+
+const RSV_CLUB_SELECT_ARROW =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23242A27' d='M0 0h10L5 6z'/%3E%3C/svg%3E\")";
 
 type AdminSpaceTableProps = {
   initialSpaces: AdminSpace[];
@@ -649,17 +652,11 @@ export function AdminSpaceTable({
               className="text-center text-sm font-medium text-rsvd-text"
             >
               {dialog.nextEnabled
-                ? RSV_CLUB_SPACE_CONFIRM_ENABLE
+                ? formatRsvClubSpaceConfirmEnable(dialog.space.name)
                 : RSV_CLUB_SPACE_CONFIRM_DISABLE}
             </p>
             {dialog.nextEnabled ? (
               <div className="mt-4">
-                <label
-                  htmlFor="rsvclub-space-select"
-                  className="mb-1.5 block text-xs font-medium text-rsvd-text-muted"
-                >
-                  {RSV_CLUB_SPACE_SELECT_LABEL}
-                </label>
                 <select
                   id="rsvclub-space-select"
                   value={selectedRsvClubSpaceId}
@@ -668,8 +665,13 @@ export function AdminSpaceTable({
                     setSelectedRsvClubSpaceId(event.target.value);
                     setRsvClubOptionsError(null);
                   }}
-                  className="auth-input h-11 w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-                  aria-label={RSV_CLUB_SPACE_SELECT_LABEL}
+                  className="auth-input h-11 w-full appearance-none rounded-xl border border-rsvd-border bg-rsvd-surface bg-no-repeat py-0 pr-9 pl-3 text-sm text-rsvd-text disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                  style={{
+                    backgroundImage: RSV_CLUB_SELECT_ARROW,
+                    backgroundPosition: "right 10px center",
+                    backgroundSize: "10px 6px",
+                  }}
+                  aria-label={RSV_CLUB_SPACE_SELECT_ARIA_LABEL}
                 >
                   <option value="">
                     {rsvClubOptionsLoading

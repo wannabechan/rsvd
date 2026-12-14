@@ -22,15 +22,17 @@ export const RSV_CLUB_INTEGRATION_LOAD_ERROR =
   "RSV Club 연동 설정을 불러오지 못했습니다.";
 
 /** Per-store column confirm (매장목록). */
-export const RSV_CLUB_SPACE_CONFIRM_ENABLE =
-  "이 매장의 RSV Club 연동을 켜시겠습니까?";
+export function formatRsvClubSpaceConfirmEnable(storeName: string): string {
+  const name = storeName.trim() || "매장";
+  return `${name}의 RSV Club 연동 선택`;
+}
 export const RSV_CLUB_SPACE_CONFIRM_DISABLE =
   "이 매장의 RSV Club 연동을 끄시겠습니까?";
 export const RSV_CLUB_SPACE_SAVE_ERROR =
   "매장 RSV Club 연동 상태를 저장하지 못했습니다.";
 export const RSV_CLUB_SPACE_PLATFORM_OFF_ERROR =
   "기본설정의 RSV Club 연동이 꺼져 있어 매장 연동을 켤 수 없습니다.";
-export const RSV_CLUB_SPACE_SELECT_LABEL = "RSV Club 연계 매장";
+export const RSV_CLUB_SPACE_SELECT_ARIA_LABEL = "RSV Club 연계 매장";
 export const RSV_CLUB_SPACE_SELECT_PLACEHOLDER = "매장을 선택하세요";
 export const RSV_CLUB_SPACE_LIST_ERROR =
   "RSV Club 활성 매장 목록을 불러오지 못했습니다.";
