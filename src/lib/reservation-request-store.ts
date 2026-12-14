@@ -1794,6 +1794,13 @@ export async function appendApprovedReservationChatMessage(input: {
   if (input.message.role !== expectedRole) {
     return null;
   }
+  // Admin-registered chats have no guest speaker — store side only.
+  if (
+    !input.asOwner &&
+    (authz.record.adminRegistered || authz.record.thread.adminRegistered)
+  ) {
+    return null;
+  }
   const text =
     typeof input.message.text === "string" ? input.message.text.trim() : "";
   if (!input.message.id.trim() || !text || text.length > 4000) {
@@ -1890,6 +1897,10 @@ export async function applyGuestReservationCancelFlowStep(input: {
     guestEmail: input.guestEmail,
   });
   if (!authz) {
+    return null;
+  }
+  // Admin-registered threads have no guest speaker / cancel flow.
+  if (authz.record.adminRegistered || authz.record.thread.adminRegistered) {
     return null;
   }
 
@@ -2353,6 +2364,219 @@ export async function syncApprovedReservationChatThread(input: {
   return updated;
 }
 
+/**
+ * Owner/supervisor emergency register: create an already-approved thread
+ * (confirmed card only — no free-chat intro, no guest speaker).
+ */
+export async function createAdminRegisteredReservation(input: {
+  actorEmail: string;
+  spaceId: string;
+  guestEmail: string;
+  guestNickname: string;
+  contactPhone: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+}): Promise<
+  | { ok: true; record: ReservationRequestRecord }
+  | { ok: false; error: "unauthorized" | "invalid" | "conflict" | "sold_out" | "inactive" }
+> {
+  const actorEmail = normalizeEmail(input.actorEmail);
+  const guestEmail = normalizeEmail(input.guestEmail);
+  const auth = await resolveStoreOperatorAuth(input.spaceId, actorEmail);
+  if (!auth) {
+    return { ok: false, error: "unauthorized" };
+  }
+  const { space, adminEmail, senderRole } = auth;
+  if (!space.active || isOwnerDemotionDeactivated(space)) {
+    return { ok: false, error: "inactive" };
+  }
+  if (!guestEmail || guestEmail === adminEmail) {
+    return { ok: false, error: "invalid" };
+  }
+  const { isActiveStaffForSpace } = await import("@/lib/store-staff");
+  if (await isActiveStaffForSpace(space.id, guestEmail)) {
+    return { ok: false, error: "invalid" };
+  }
+
+  const dateKey = input.dateKey.trim();
+  const time = input.time.trim();
+  const partySize = Math.floor(Number(input.partySize));
+  const nickname = input.guestNickname.trim().slice(0, 40);
+  const contactPhone = formatPhoneDisplay(input.contactPhone);
+  if (
+    !dateKey ||
+    !time ||
+    !Number.isFinite(partySize) ||
+    partySize < 1 ||
+    !nickname ||
+    !contactPhone
+  ) {
+    return { ok: false, error: "invalid" };
+  }
+
+  const existing = await readThreadRecord(space.id, guestEmail);
+  if (existing) {
+    if (isReservationRequestAwaitingOwnerDecision(existing)) {
+      return { ok: false, error: "conflict" };
+    }
+    if (existing.ownerDecision === "approved") {
+      const messagingOpen = isReservationMessagingOpen({
+        ownerDecision: "approved",
+        selectedDate: existing.thread.selectedDate,
+        selectedTime: existing.thread.selectedTime,
+        sessionEndedAt: existing.thread.sessionEndedAt,
+      });
+      if (messagingOpen) {
+        return { ok: false, error: "conflict" };
+      }
+    }
+  }
+
+  const occupancy = await getSpaceReservationOccupancy(space.id, {
+    excludeGuestEmail: guestEmail,
+  });
+  if (
+    isBookableStartTimeSoldOut(
+      spaceBookingRulesFromAdminSpace(space),
+      dateKey,
+      time,
+      occupancy,
+    ) ||
+    isBookableStartTimeTooSoon(dateKey, time)
+  ) {
+    return { ok: false, error: "sold_out" };
+  }
+
+  const spaceName = space.name.trim() || existing?.spaceName || "매장";
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const confirmedFields = reservationSummaryFieldsFromBooking({
+    spaceName,
+    dateKey,
+    time,
+    partySize,
+    nickname,
+    contactPhone,
+  });
+  const confirmed = createReservationConfirmedSummaryMessage(confirmedFields);
+  const endedAt = resolveReservationSessionEndedAt({
+    ownerDecision: "approved",
+    selectedDate: dateKey,
+    selectedTime: time,
+    sessionEndedAt: null,
+  });
+  const priorMessages = existing?.thread.messages ?? [];
+  const messages = archivePastReservationCardWidgets(
+    trimReservationChatMessagesToCap([
+      ...priorMessages,
+      {
+        id: confirmed.id,
+        role: "restaurant" as const,
+        restaurantSender: senderRole,
+        text: confirmed.text,
+        createdAt: confirmed.createdAt.toISOString(),
+        showReservationConfirmedSummary: true,
+        ...(confirmed.reservationSummary
+          ? { reservationSummary: confirmed.reservationSummary }
+          : {}),
+      },
+    ]),
+  );
+
+  const id = reservationRequestId(space.id, guestEmail);
+  const thread: PersistedReservationChatThread = {
+    spaceId: space.id,
+    spaceName,
+    lastActivityAt: nowIso,
+    sessionEndedAt: endedAt ? endedAt.toISOString() : null,
+    messages: confirmedFields
+      ? stampReservationSummaryOnMessages(messages, confirmedFields)
+      : messages,
+    selectedDate: dateKey,
+    selectedTime: time,
+    selectedPartySize: partySize,
+    timeConfirmed: true,
+    partyConfirmed: true,
+    contactPhone,
+    contactConfirmed: true,
+    requestSubmitted: true,
+    isReservationActive: false,
+    applicantNickname: nickname,
+    ownerDecision: "approved",
+    adminRegistered: true,
+    ...(existing?.thread.visitOutcomes
+      ? { visitOutcomes: existing.thread.visitOutcomes }
+      : {}),
+  };
+
+  const readPatch = operatorReadPatch(
+    existing ?? {
+      id,
+      spaceId: space.id,
+      spaceName,
+      guestEmail,
+      guestNickname: nickname,
+      requestedAt: nowIso,
+      ownerSeenAt: null,
+      ownerLastReadAt: null,
+      guestLastReadAt: null,
+      ownerDecision: null,
+      thread,
+    },
+    actorEmail,
+    senderRole,
+    nowIso,
+  );
+  const record: ReservationRequestRecord = {
+    id,
+    spaceId: space.id,
+    spaceName,
+    guestEmail,
+    guestNickname: nickname,
+    requestedAt: nowIso,
+    guestLastReadAt: null,
+    ownerDecision: "approved",
+    adminRegistered: true,
+    adminRegisteredByEmail: actorEmail,
+    ...readPatch,
+    // Registering operator has already "seen" the confirmed thread.
+    ownerSeenAt: readPatch.ownerSeenAt ?? nowIso,
+    ownerLastReadAt:
+      senderRole === "owner" ? nowIso : (readPatch.ownerLastReadAt ?? null),
+    thread,
+  };
+
+  await getRedis().set(threadKey(space.id, guestEmail), record);
+  await addInboxId(adminEmail, record.id);
+  await addInboxIdToKey(guestInboxKey(guestEmail), record.id);
+
+  await sendReservationCompletedNotices({
+    spaceId: space.id,
+    guestEmail,
+    ownerEmail: adminEmail,
+    guestContactPhone: contactPhone,
+    spaceName,
+    guestNickname: nickname,
+    dateKey,
+    time,
+    partySize,
+  });
+  runAfterResponse(() =>
+    syncApprovedReservationToCalendar({
+      adminEmail,
+      recordId: record.id,
+      spaceName,
+      guestNickname: nickname,
+      dateKey,
+      time,
+      partySize,
+    }),
+  );
+
+  return { ok: true, record };
+}
+
 /** Owner approve/reject — updates decision + shared thread payload. */
 export async function setReservationOwnerDecision(input: {
   adminEmail: string;
@@ -2764,6 +2988,10 @@ export async function getHeaderChatNoticeSummaryForUser(input: {
 async function ensureReservationDayMorningMessage(
   record: ReservationRequestRecord,
 ): Promise<ReservationRequestRecord> {
+  // Admin-registered threads skip the day-of impending system message.
+  if (record.adminRegistered || record.thread.adminRegistered) {
+    return record;
+  }
   if (record.ownerDecision !== "approved") {
     return record;
   }
@@ -3155,6 +3383,94 @@ async function reconcileRecordSpaceName(
 }
 
 /**
+ * Propagate a profile nickname change to every reservation thread where this
+ * email is the guest (calendar titles, chat room title, applicantNickname).
+ * Also updates reservationSummary.nickname and "… 님" phrases in system copy.
+ */
+export async function syncGuestNicknameAcrossReservations(
+  guestEmail: string,
+  nickname: string,
+): Promise<number> {
+  if (!isReservationRequestStoreConfigured()) {
+    return 0;
+  }
+  const normalized = normalizeEmail(guestEmail);
+  const nextName = nickname.trim();
+  if (!normalized.includes("@") || !nextName) {
+    return 0;
+  }
+  const keys = await scanRedisKeys(`${THREAD_PREFIX}*:${normalized}`);
+  if (keys.length === 0) {
+    return 0;
+  }
+  const redis = getRedis();
+  let updatedCount = 0;
+  for (let offset = 0; offset < keys.length; offset += 25) {
+    const batch = keys.slice(offset, offset + 25);
+    await Promise.all(
+      batch.map(async (key) => {
+        const record = normalizeRecord(
+          await redis.get<ReservationRequestRecord | null>(key),
+        );
+        if (!record) {
+          return;
+        }
+        const previous =
+          record.thread.applicantNickname.trim() ||
+          record.guestNickname.trim() ||
+          "";
+        const nameStale =
+          record.guestNickname !== nextName ||
+          record.thread.applicantNickname !== nextName;
+        const sourceMessages = record.thread.messages ?? [];
+        const messages = sourceMessages.map((message) => {
+          let text = message.text;
+          if (
+            message.role === "system" &&
+            previous &&
+            previous !== nextName
+          ) {
+            text = text.split(`${previous} 님`).join(`${nextName} 님`);
+          }
+          const summary = message.reservationSummary;
+          const nextSummary =
+            summary && summary.nickname !== nextName
+              ? { ...summary, nickname: nextName }
+              : summary;
+          if (text === message.text && nextSummary === summary) {
+            return message;
+          }
+          return {
+            ...message,
+            text,
+            ...(nextSummary ? { reservationSummary: nextSummary } : {}),
+          };
+        });
+        const messagesChanged = messages.some(
+          (message, index) => message !== sourceMessages[index],
+        );
+        if (!nameStale && !messagesChanged) {
+          return;
+        }
+        const next: ReservationRequestRecord = {
+          ...record,
+          guestNickname: nextName,
+          thread: {
+            ...record.thread,
+            applicantNickname: nextName,
+            messages,
+          },
+        };
+        // `normalizeRecord` already returns a persisted thread shape.
+        await redis.set(key, next);
+        updatedCount += 1;
+      }),
+    );
+  }
+  return updatedCount;
+}
+
+/**
  * Call after a store's info changes: renames every reservation thread of the
  * space and moves owner-inbox rows when the matched owner account changed.
  */
@@ -3370,7 +3686,19 @@ function normalizeRecord(
         ? raw.guestLastReadAt
         : null,
     ownerDecision: parseOwnerDecision(raw.ownerDecision),
-    thread: serializeReservationChatThread(thread),
+    ...(raw.adminRegistered === true ? { adminRegistered: true } : {}),
+    ...(typeof raw.adminRegisteredByEmail === "string" &&
+    raw.adminRegisteredByEmail.trim()
+      ? {
+          adminRegisteredByEmail: normalizeEmail(raw.adminRegisteredByEmail),
+        }
+      : {}),
+    thread: serializeReservationChatThread({
+      ...thread,
+      ...(raw.adminRegistered === true || thread.adminRegistered
+        ? { adminRegistered: true }
+        : {}),
+    }),
   };
 }
 

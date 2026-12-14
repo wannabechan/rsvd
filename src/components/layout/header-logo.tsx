@@ -81,6 +81,7 @@ export function HeaderLogo() {
         spaceName={activeChat.spaceName}
         className="text-rsvd-text-muted"
         iconClassName="h-3.5 w-3.5"
+        adminRegistered={Boolean(activeChat.adminRegistered)}
         onApplicantClick={
           canOpenGuestMemo ? () => setMemoModalOpen(true) : undefined
         }

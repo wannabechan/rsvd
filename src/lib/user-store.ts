@@ -352,6 +352,25 @@ export async function updateNickname(
   await getRedis().set(profileKey(normalized), next);
   const profile = toUserProfile(normalized, next);
   await syncCatalogListing(normalized, profile);
+  // Fan out denormalized display names so calendars / chats / costs / memos match.
+  try {
+    const { syncGuestNicknameAcrossReservations } = await import(
+      "@/lib/reservation-request-store"
+    );
+    const { syncProfitCostAuthorNickname } = await import(
+      "@/lib/profit-cost-store"
+    );
+    const { syncGuestMemoAuthorNickname } = await import(
+      "@/lib/guest-memo-store"
+    );
+    await Promise.all([
+      syncGuestNicknameAcrossReservations(normalized, profile.nickname),
+      syncProfitCostAuthorNickname(normalized, profile.nickname),
+      syncGuestMemoAuthorNickname(normalized, profile.nickname),
+    ]);
+  } catch (error) {
+    console.error("nickname fan-out failed", normalized, error);
+  }
   return profile;
 }
 

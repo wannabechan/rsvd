@@ -240,6 +240,9 @@ export function ReservationChatDashboard() {
             hasUnread,
             hasUnreadMessaging,
             isPendingDecision: awaiting,
+            adminRegistered: Boolean(
+              request.adminRegistered || request.thread.adminRegistered,
+            ),
           };
           const existing = merged.get(item.id);
           if (
@@ -333,6 +336,7 @@ export function ReservationChatDashboard() {
                         ? item.guestNickname || ""
                         : user?.nickname || "",
                       fromDashboard: true,
+                      adminRegistered: item.adminRegistered,
                     });
                     router.push(routes.spaceDetail(item.spaceId));
                   }}
@@ -349,6 +353,7 @@ export function ReservationChatDashboard() {
                       <ReservationChatRoomTitle
                         applicantNickname={applicantNickname}
                         spaceName={item.spaceName}
+                        adminRegistered={item.adminRegistered}
                       />
                     </p>
                     <time
@@ -432,6 +437,9 @@ function guestDashboardItemFromRequest(
       decision !== "approved" &&
       unreadPeerCount > 0,
     isPendingDecision: isReservationRequestAwaitingOwnerDecision(request),
+    adminRegistered: Boolean(
+      request.adminRegistered || request.thread.adminRegistered,
+    ),
   };
 }
 

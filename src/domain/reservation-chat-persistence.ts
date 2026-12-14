@@ -77,6 +77,8 @@ export type PersistedReservationChatThread = {
   applicantNickname: string;
   /** Mirrored from the request record for guest local cache / dashboard. */
   ownerDecision?: "approved" | "rejected" | null;
+  /** Mirrored: admin/supervisor emergency register (chip + guest mute). */
+  adminRegistered?: boolean;
   /**
    * Owner 방문 평가 results keyed by slot (`YYYY-MM-DDTHH:mm`). Server-owned:
    * survives rebook and stays visible to the guest's loyalty index even though
@@ -104,6 +106,8 @@ export type ReservationChatThreadState = {
   applicantNickname: string;
   /** Mirrored from the request record for guest local cache / dashboard. */
   ownerDecision?: "approved" | "rejected" | null;
+  /** Mirrored: admin/supervisor emergency register (chip + guest mute). */
+  adminRegistered?: boolean;
   /**
    * Owner 방문 평가 results keyed by slot (`YYYY-MM-DDTHH:mm`). Server-owned:
    * survives rebook and stays visible to the guest's loyalty index even though
@@ -139,6 +143,7 @@ export function serializeReservationChatThread(
       thread.ownerDecision === "approved" || thread.ownerDecision === "rejected"
         ? thread.ownerDecision
         : null,
+    ...(thread.adminRegistered ? { adminRegistered: true } : {}),
     ...(hasVisitOutcomes(thread.visitOutcomes)
       ? { visitOutcomes: thread.visitOutcomes }
       : {}),
@@ -258,6 +263,7 @@ export function reviveReservationChatThread(
       value.ownerDecision === "approved" || value.ownerDecision === "rejected"
         ? value.ownerDecision
         : null,
+    ...(value.adminRegistered === true ? { adminRegistered: true } : {}),
     ...(visitOutcomes ? { visitOutcomes } : {}),
   };
 }

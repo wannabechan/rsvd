@@ -1,3 +1,4 @@
+import { ADMIN_RESERVATION_CHIP_LABEL } from "@/domain/admin-reservation-register";
 import { brandLogos } from "@/lib/brand-assets";
 
 type ReservationChatRoomTitleProps = {
@@ -8,6 +9,8 @@ type ReservationChatRoomTitleProps = {
   iconClassName?: string;
   /** When set, clicking the applicant nickname triggers this handler (e.g. guest memo modal). */
   onApplicantClick?: () => void;
+  /** Prefixed red “관리자등록” chip for admin/supervisor emergency bookings. */
+  adminRegistered?: boolean;
 };
 
 function RoomTitleSymbol({
@@ -45,6 +48,7 @@ export function ReservationChatRoomTitle({
   className = "",
   iconClassName = "h-3.5 w-3.5",
   onApplicantClick,
+  adminRegistered = false,
 }: ReservationChatRoomTitleProps) {
   const name = applicantNickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
@@ -53,6 +57,11 @@ export function ReservationChatRoomTitle({
     <span
       className={`inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}
     >
+      {adminRegistered ? (
+        <span className="shrink-0 rounded-[2px] bg-rsvd-danger px-1 py-px text-[0.65rem] font-medium leading-none text-rsvd-on-brand">
+          {ADMIN_RESERVATION_CHIP_LABEL}
+        </span>
+      ) : null}
       <RoomTitleSymbol src={brandLogos.symbolSetting} className={iconClassName} />
       {onApplicantClick ? (
         <button

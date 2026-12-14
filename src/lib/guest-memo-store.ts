@@ -92,6 +92,49 @@ async function writeGuestMemos(
   await getRedis().set(keyForGuest(spaceId, guestEmail), [...rows]);
 }
 
+/**
+ * Propagate a profile nickname change onto guest-memo author labels.
+ */
+export async function syncGuestMemoAuthorNickname(
+  authorEmail: string,
+  nickname: string,
+): Promise<number> {
+  if (!isRedisConfigured()) {
+    return 0;
+  }
+  const author = normalizeEmail(authorEmail);
+  const nextName = nickname.trim() || author.split("@")[0] || "운영자";
+  if (!author.includes("@")) {
+    return 0;
+  }
+  const { scanRedisKeys } = await import("@/lib/redis-scan");
+  const keys = await scanRedisKeys(`${KEY_PREFIX}*`);
+  const redis = getRedis();
+  let updatedCount = 0;
+  for (const key of keys) {
+    const rows = (await redis.get<GuestMemoEntry[]>(key)) ?? [];
+    if (!Array.isArray(rows) || rows.length === 0) {
+      continue;
+    }
+    let changed = false;
+    const next = rows.map((row) => {
+      if (!row || normalizeEmail(row.authorEmail) !== author) {
+        return row;
+      }
+      if (row.authorNickname === nextName) {
+        return row;
+      }
+      changed = true;
+      return { ...row, authorNickname: nextName };
+    });
+    if (changed) {
+      await redis.set(key, next);
+      updatedCount += 1;
+    }
+  }
+  return updatedCount;
+}
+
 export async function createGuestMemo(input: {
   spaceId: string;
   guestEmail: string;

@@ -54,6 +54,14 @@ const OwnerSpaceOrderModal = dynamic(
   { ssr: false },
 );
 
+const AdminReservationRegisterModal = dynamic(
+  () =>
+    import("@/components/owner/admin-reservation-register-modal").then(
+      (m) => m.AdminReservationRegisterModal,
+    ),
+  { ssr: false },
+);
+
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;
 
@@ -83,8 +91,8 @@ const OWNER_HOME_ACTIONS: ReadonlyArray<{
 ];
 
 const OWNER_HOME_COMANAGER_LABEL = "comanager";
-/** Placeholder control — owner & supervisor only; no action yet. */
-const OWNER_HOME_INFO_LABEL = "매장 정보";
+/** Owner & supervisor “관리자 예약 등록” (complete stores only). */
+const OWNER_HOME_INFO_LABEL = "관리자 예약 등록";
 
 /** Same box as the detail-page phone control. */
 const OWNER_HOME_CONTROL =
@@ -136,44 +144,51 @@ function OwnerHomeActions({
   complete,
   spaceId,
   showAddStore,
+  showOwnerTools,
   showInfoButton,
+  onInfoClick,
 }: {
   complete: boolean;
   spaceId: string;
   // + 버튼은 정상 등록된 매장이 1개 이상일 때만 보입니다.
   showAddStore: boolean;
-  // 매장 정보 버튼은 사장님·supervisor에게만 보입니다 (기능 미연결).
+  /** Edit / hours / exception / comanager — owner only (supervisor uses info). */
+  showOwnerTools: boolean;
+  // 완성 매장 + 사장님·해당 매장 supervisor만.
   showInfoButton: boolean;
+  onInfoClick: () => void;
 }) {
   const { beginChromeBodyNav } = useChromeBodyNav();
   return (
     <>
       <div className="flex items-center gap-2">
-        {OWNER_HOME_ACTIONS.map(({ mode, icon, requiresComplete }) => {
-          const label = OWNER_PAGE_MODE_LABEL[mode];
-          // Hidden until the store info is complete (no disabled placeholders).
-          if (requiresComplete && !complete) {
-            return null;
-          }
-          const href = ownerHrefForMode(mode, spaceId);
-          const attention =
-            mode === "edit" && !complete ? " owner-home-draft-cta" : "";
-          return (
-            <Link
-              key={mode}
-              href={href}
-              aria-label={label}
-              onClick={() => {
-                setOwnerSelectedSpaceId(spaceId);
-                beginChromeBodyNav(href);
-              }}
-              className={`${OWNER_HOME_ACTION_CLASS}${attention}`}
-            >
-              <OwnerHomeSymbol src={icon} />
-            </Link>
-          );
-        })}
-        {complete ? (
+        {showOwnerTools
+          ? OWNER_HOME_ACTIONS.map(({ mode, icon, requiresComplete }) => {
+              const label = OWNER_PAGE_MODE_LABEL[mode];
+              // Hidden until the store info is complete (no disabled placeholders).
+              if (requiresComplete && !complete) {
+                return null;
+              }
+              const href = ownerHrefForMode(mode, spaceId);
+              const attention =
+                mode === "edit" && !complete ? " owner-home-draft-cta" : "";
+              return (
+                <Link
+                  key={mode}
+                  href={href}
+                  aria-label={label}
+                  onClick={() => {
+                    setOwnerSelectedSpaceId(spaceId);
+                    beginChromeBodyNav(href);
+                  }}
+                  className={`${OWNER_HOME_ACTION_CLASS}${attention}`}
+                >
+                  <OwnerHomeSymbol src={icon} />
+                </Link>
+              );
+            })
+          : null}
+        {showOwnerTools && complete ? (
           <Link
             href={ownerComanagerForSpace(spaceId)}
             aria-label={OWNER_HOME_COMANAGER_LABEL}
@@ -190,6 +205,7 @@ function OwnerHomeActions({
           <button
             type="button"
             aria-label={OWNER_HOME_INFO_LABEL}
+            onClick={onInfoClick}
             className={OWNER_HOME_ACTION_CLASS}
           >
             <OwnerHomeSymbol src={brandLogos.symbolInfo} />
@@ -304,6 +320,7 @@ export function OwnerHome() {
   // store for the detail sections and the edit/hours/exceptions actions.
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [adminReservationOpen, setAdminReservationOpen] = useState(false);
 
   useEffect(() => {
     // Server decides owner session (403 → error shown); gating on the local
@@ -368,9 +385,11 @@ export function OwnerHome() {
   // 새 매장 추가(+)는 정상 등록된 매장이 1개 이상일 때만 표시합니다.
   const hasCompleteStore = views.some((row) => row.complete);
   const showSortStores = views.length >= 2;
-  // 매장 정보 버튼: 사장님 또는 supervisor만 (일반 staff 제외). 기능은 아직 없음.
+  // 관리자 예약: 완성 매장만. 사장님 홈의 매장은 소유/담당(supervisor) 목록이라
+  // 여기 뜬 완성 썸네일에서는 해당 매장 권한이 이미 보장됨. 초안·일반 staff 제외.
   const showInfoButton = Boolean(
-    user?.ownerVerified || user?.hasActiveSupervisorDesk,
+    view?.complete &&
+      (user?.ownerVerified || user?.hasActiveSupervisorDesk),
   );
   if (!error && !loading && views.length === 0) {
     // 정상 등록된 매장이 없으면 새 매장을 추가할 수 없습니다.
@@ -406,12 +425,14 @@ export function OwnerHome() {
           <OwnerHomeActions
             complete={view.complete}
             spaceId={view.id}
-            showAddStore={hasCompleteStore}
+            showAddStore={hasCompleteStore && Boolean(user?.ownerVerified)}
+            showOwnerTools={Boolean(user?.ownerVerified)}
             showInfoButton={showInfoButton}
+            onInfoClick={() => setAdminReservationOpen(true)}
           />
         }
         bottomLeftActions={
-          showSortStores ? (
+          showSortStores && Boolean(user?.ownerVerified) ? (
             <button
               type="button"
               aria-label={OWNER_SPACE_ORDER_BUTTON_LABEL}
@@ -536,6 +557,17 @@ export function OwnerHome() {
             if (first) {
               setOwnerSelectedSpaceId(first.id);
             }
+          }}
+        />
+      ) : null}
+
+      {adminReservationOpen ? (
+        <AdminReservationRegisterModal
+          open={adminReservationOpen}
+          spaceId={view.id}
+          spaceName={view.name || "매장"}
+          onClose={() => {
+            setAdminReservationOpen(false);
           }}
         />
       ) : null}

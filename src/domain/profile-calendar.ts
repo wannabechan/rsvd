@@ -22,7 +22,7 @@ export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
 export const OWNER_CALENDAR_TOGGLE_ON_LABEL = "사장님 달력";
 export const OWNER_CALENDAR_TOGGLE_OFF_LABEL = "손님 달력";
 export const OWNER_CALENDAR_TOGGLE_ARIA_LABEL = "달력 표시 모드";
-/** 사장님 날짜 모달(단골 N팀): 둘째줄 매장명칭 앞 라벨. */
+/** 사장님 날짜 모달(예약 N팀): 둘째줄 매장명칭 앞 라벨. */
 export const OWNER_DAY_MODAL_SPACE_NAME_PREFIX = "예약매장: ";
 
 export type UpcomingGuestReservation = {

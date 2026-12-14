@@ -294,6 +294,56 @@ export async function listDistinctProfitCostNamesForSpaceIds(
 }
 
 /**
+ * Propagate a profile nickname change onto cost rows authored by this email.
+ */
+export async function syncProfitCostAuthorNickname(
+  authorEmail: string,
+  nickname: string,
+): Promise<number> {
+  if (!isRedisConfigured()) {
+    return 0;
+  }
+  const email = normalizeEmail(authorEmail);
+  const nextName = nickname.trim() || "회원";
+  if (!email.includes("@")) {
+    return 0;
+  }
+  const { scanRedisKeys } = await import("@/lib/redis-scan");
+  const keys = await scanRedisKeys(`${KEY_PREFIX}*`);
+  let updatedCount = 0;
+  for (const key of keys) {
+    const spaceId = key.slice(KEY_PREFIX.length).trim();
+    if (!spaceId) {
+      continue;
+    }
+    const rows = await readSpace(spaceId);
+    let changed = false;
+    const next = rows.map((row) => {
+      if (normalizeEmail(row.authorEmail) !== email) {
+        return row;
+      }
+      if (row.authorNickname === nextName) {
+        return row;
+      }
+      const renamed = normalizeProfitCostEntry({
+        ...row,
+        authorNickname: nextName,
+      });
+      if (!renamed) {
+        return row;
+      }
+      changed = true;
+      return renamed;
+    });
+    if (changed) {
+      await writeSpace(spaceId, next);
+      updatedCount += 1;
+    }
+  }
+  return updatedCount;
+}
+
+/**
  * Rename every cost whose stripped name equals `fromName` across spaces.
  * Returns updated rows (all spaces touched).
  */

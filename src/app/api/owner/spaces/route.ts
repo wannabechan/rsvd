@@ -12,6 +12,7 @@ import {
 import { BUSINESS_REGISTRATION_IN_USE_MESSAGE } from "@/domain/business-registration";
 import {
   createCatalogSpace,
+  getCatalogSpaceById,
   hasDuplicateSpaceName,
   isBusinessRegistrationHeldByOtherAccount,
   listCatalogSpaces,
@@ -27,14 +28,22 @@ import {
 import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
 import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
 import { routes } from "@/lib/routes";
-import { requireOwnerSession } from "@/lib/session";
+import {
+  requireOwnerSession,
+  requireStoreOperatorSession,
+} from "@/lib/session";
 import { isStoredSpaceImageUrl } from "@/lib/space-image-store";
+import { listActiveSupervisorSpaceIds } from "@/lib/store-staff";
 import {
   isUserStoreConfigured,
   markOwnerSpaceCompletedOnce,
 } from "@/lib/user-store";
 
-/** All stores matched to the signed-in owner, most-recent-first. */
+/**
+ * Stores for 사장님홈:
+ * - verified owner → owned stores
+ * - active supervisor (only) → supervised stores
+ */
 export async function GET() {
   try {
     if (!isUserStoreConfigured()) {
@@ -44,12 +53,20 @@ export async function GET() {
       );
     }
 
-    const auth = await requireOwnerSession();
+    const auth = await requireStoreOperatorSession();
     if (!auth.ok) {
       return auth.response;
     }
 
-    const spaces = await listCatalogSpacesByAdminEmail(auth.email);
+    if (auth.user.ownerVerified) {
+      const spaces = await listCatalogSpacesByAdminEmail(auth.email);
+      return NextResponse.json({ ok: true, spaces });
+    }
+
+    const supervisedIds = await listActiveSupervisorSpaceIds(auth.email);
+    const spaces = (
+      await Promise.all(supervisedIds.map((id) => getCatalogSpaceById(id)))
+    ).filter((row): row is NonNullable<typeof row> => Boolean(row));
     return NextResponse.json({ ok: true, spaces });
   } catch (error) {
     console.error("owner spaces GET failed", error);

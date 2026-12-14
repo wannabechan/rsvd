@@ -34,6 +34,13 @@ export type ReservationRequestRecord = {
   guestLastReadAt: string | null;
   /** Null while approve/reject is still pending. */
   ownerDecision: ReservationOwnerDecision | null;
+  /**
+   * Created via owner/supervisor “관리자 예약 등록”.
+   * Starts approved; no guest speaker; skips day-morning system copy.
+   */
+  adminRegistered?: boolean;
+  /** Normalized email of the operator who registered (audit). */
+  adminRegisteredByEmail?: string;
   thread: PersistedReservationChatThread;
 };
 

@@ -115,6 +115,7 @@ const RESERVATION_CHAT_POLL_MS = 1000;
 export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const { user } = useAuth();
   const { activeChat, patchActiveChat } = useReservationChat();
+  // adminRegistered is also mirrored on ActiveReservationChat for the header chip.
   const viewingAsOwner = Boolean(
     activeChat?.asOwner &&
       activeChat.spaceId === space.id &&
@@ -137,6 +138,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [ownerDecision, setOwnerDecision] =
     useState<ReservationOwnerDecision | null>(null);
+  const [adminRegistered, setAdminRegistered] = useState(
+    Boolean(activeChat?.adminRegistered),
+  );
   const [sessionEndedAt, setSessionEndedAt] = useState<Date | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [isReservationActive, setIsReservationActive] = useState(false);
@@ -273,6 +277,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
             stored?.applicantNickname?.trim() ||
             "";
           setApplicantNickname(fromRequest);
+          const registered = Boolean(
+            result.request.adminRegistered || stored?.adminRegistered,
+          );
+          setAdminRegistered(registered);
+          if (registered !== Boolean(activeChat?.adminRegistered)) {
+            patchActiveChat({ adminRegistered: registered });
+          }
           if (stored) {
             applyThreadState({
               ...stored,
@@ -308,6 +319,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         const serverThread = reviveReservationChatThread(
           serverResult.request.thread,
         );
+        const registered = Boolean(
+          serverResult.request.adminRegistered ||
+            serverThread?.adminRegistered,
+        );
+        setAdminRegistered(registered);
+        if (registered !== Boolean(activeChat?.adminRegistered)) {
+          patchActiveChat({ adminRegistered: registered });
+        }
         if (serverThread && serverThread.messages.length > 0) {
           const nick =
             serverThread.applicantNickname.trim() ||
@@ -410,6 +429,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setContactConfirmed(false);
       setRequestSubmitted(false);
       setOwnerDecision(null);
+      setAdminRegistered(Boolean(activeChat?.adminRegistered));
       setSessionEndedAt(null);
       setIsReservationActive(false);
       if (!viewingAsOwner) {
@@ -583,6 +603,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       );
       const decision =
         result.request.ownerDecision ?? serverThread.ownerDecision ?? null;
+      const registered = Boolean(
+        result.request.adminRegistered || serverThread.adminRegistered,
+      );
+      setAdminRegistered(registered);
+      if (registered) {
+        patchActiveChat({ adminRegistered: true });
+      }
       const tipId =
         visibleRemoteMessages[visibleRemoteMessages.length - 1]?.id ?? null;
       const tipIsTerminalDone = isReservationCancelOrRejectDoneMessageId(tipId);
@@ -1632,18 +1659,22 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     })();
   }
 
-  const messageInputEnabled = isReservationMessagingOpen({
+  const messagingWindowOpen = isReservationMessagingOpen({
     ownerDecision,
     selectedDate,
     selectedTime,
     sessionEndedAt,
     now: new Date(nowMs),
   });
+  // Admin-registered chats: store-side speakers only (no guest composer).
+  const messageInputEnabled =
+    messagingWindowOpen && (viewingAsOwner || !adminRegistered);
   /** Approved booking whose messaging window already closed — allow rebook. */
   const sessionClosedForRebook =
-    ownerDecision === "approved" && !messageInputEnabled;
+    ownerDecision === "approved" && !messagingWindowOpen;
   const canStartReservation =
     !viewingAsOwner &&
+    !adminRegistered &&
     !isReservationActive &&
     (!requestSubmitted || sessionClosedForRebook);
   const startOrCancelDisabled =

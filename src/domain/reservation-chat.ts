@@ -1186,6 +1186,8 @@ export type ReservationChatDashboardItem = {
   hasUnreadMessaging?: boolean;
   /** Submitted request still awaiting owner approve/reject. */
   isPendingDecision?: boolean;
+  /** Owner/supervisor “관리자 예약 등록” thread — show 관리자등록 chip. */
+  adminRegistered?: boolean;
 };
 
 /**

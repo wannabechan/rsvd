@@ -28,6 +28,8 @@ export type ActiveReservationChat = {
    * (e.g. profile calendar). Overrides fromDashboard destination.
    */
   returnPath?: string;
+  /** Owner/supervisor “관리자 예약 등록” — chip + guest mute. */
+  adminRegistered?: boolean;
 };
 
 type ReservationChatContextValue = {

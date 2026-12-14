@@ -552,7 +552,7 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
           // Owner store teams replace the day glyph (and beat visit heart).
           const ariaParts = [`${label} ${day.getDate()}일`];
           if (showTeams) {
-            ariaParts.push(`단골 ${teamCount}팀`);
+            ariaParts.push(`예약 ${teamCount}팀`);
           } else if (isVisitReserved) {
             ariaParts.push(
               showVisitCount
@@ -580,14 +580,14 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
                 <button
                   type="button"
                   onClick={() => onSelectTeamDate(dateKey)}
-                  aria-label={`${label} ${day.getDate()}일 단골 ${teamCount}팀 예약 현황`}
+                  aria-label={`${label} ${day.getDate()}일 예약 ${teamCount}팀 현황`}
                   className={`h-full w-full text-center text-[0.605rem] font-bold leading-none tracking-tight ${
                     isPast
                       ? "text-rsvd-text-muted line-through"
                       : "text-rsvd-danger"
                   }`}
                 >
-                  단골 {teamCount}팀
+                  예약 {teamCount}팀
                 </button>
               ) : showVisitCount ? (
                 <button
