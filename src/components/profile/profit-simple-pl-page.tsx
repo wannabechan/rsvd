@@ -399,7 +399,7 @@ export function ProfitSimplePlPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
-      <div className="px-4 pb-24 pt-4">
+      <div className="px-4 pb-6 pt-4">
         <div className="mt-[3px] flex items-center justify-between gap-3">
           <h2 className="min-w-0 text-sm font-medium leading-5 text-rsvd-text">
             {PROFIT_SIMPLE_PL_TITLE}
