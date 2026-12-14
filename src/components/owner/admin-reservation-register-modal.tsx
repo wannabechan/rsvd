@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationDateCalendar } from "@/components/reservation-chat/reservation-date-calendar";
@@ -39,6 +39,12 @@ type AdminReservationRegisterModalProps = {
 
 type SearchHit = Pick<AdminUser, "email" | "nickname" | "phone" | "grade">;
 
+/** Same height / focus as 매장 정보 매장명칭 (`auth-input` border emphasis, no double outline). */
+const FIELD_INPUT_CLASS =
+  "auth-input box-border w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:bg-rsvd-bg disabled:text-rsvd-text-muted";
+const FIELD_INPUT_FLEX_CLASS =
+  "auth-input box-border min-w-0 flex-1 rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:bg-rsvd-bg disabled:text-rsvd-text-muted";
+
 export function AdminReservationRegisterModal({
   open,
   spaceId,
@@ -47,6 +53,7 @@ export function AdminReservationRegisterModal({
 }: AdminReservationRegisterModalProps) {
   const router = useRouter();
   const { startChat } = useReservationChat();
+  const listRef = useRef<HTMLDivElement | null>(null);
   const [step, setStep] = useState<AdminReservationRegisterStep>("confirm");
   const [nameInput, setNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
@@ -57,6 +64,8 @@ export function AdminReservationRegisterModal({
   const [selected, setSelected] = useState<AdminReservationGuestIdentity | null>(
     null,
   );
+  const [confirmedName, setConfirmedName] = useState<string | null>(null);
+  const [confirmedPhone, setConfirmedPhone] = useState<string | null>(null);
   const [booking, setBooking] = useState<SpaceBookingRules>(createEmptySpaceBooking);
   const [occupancy, setOccupancy] = useState<ReservationOccupancyMap>({});
   const [contextSpaceName, setContextSpaceName] = useState(spaceName);
@@ -82,6 +91,8 @@ export function AdminReservationRegisterModal({
     setSearchOpen(false);
     setSearchHits([]);
     setSelected(null);
+    setConfirmedName(null);
+    setConfirmedPhone(null);
     setSelectedDate(null);
     setSelectedTime(null);
     setSelectedPartySize(null);
@@ -93,7 +104,7 @@ export function AdminReservationRegisterModal({
   }, [open, spaceId, spaceName]);
 
   useEffect(() => {
-    if (!open || !searchOpen) {
+    if (!open || !searchOpen || step !== "name") {
       return;
     }
     const q = searchQuery.trim();
@@ -134,7 +145,7 @@ export function AdminReservationRegisterModal({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, searchOpen, searchQuery]);
+  }, [open, searchOpen, searchQuery, step]);
 
   useEffect(() => {
     if (!open || step !== "slot") {
@@ -194,13 +205,26 @@ export function AdminReservationRegisterModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, submitting, onClose]);
 
+  useEffect(() => {
+    if (!open || !listRef.current) {
+      return;
+    }
+    listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [open, step, searchOpen, searchHits.length, error, partyConfirmed]);
+
   if (!open) {
     return null;
   }
 
   const nameLocked = Boolean(selected?.nameLocked);
   const displayName = nameLocked ? selected?.guestNickname ?? "" : nameInput;
-  const displayPhone = phoneInput;
+
+  function resolveNameReady(): boolean {
+    if (selected?.source === "member" && selected.guestNickname.trim()) {
+      return true;
+    }
+    return nameInput.trim().length > 0;
+  }
 
   function resolveIdentity(): AdminReservationGuestIdentity | null {
     if (selected?.source === "member") {
@@ -216,7 +240,7 @@ export function AdminReservationRegisterModal({
       };
     }
     return identityFromAdminGuestInput({
-      name: nameInput,
+      name: confirmedName || nameInput,
       phone: phoneInput,
     });
   }
@@ -245,6 +269,41 @@ export function AdminReservationRegisterModal({
     setSelected(null);
     setNameInput("");
     setPhoneInput("");
+  }
+
+  function handleConfirmName() {
+    if (!resolveNameReady()) {
+      setError("예약자 성함을 입력해 주세요.");
+      return;
+    }
+    const nick = (
+      selected?.nameLocked ? selected.guestNickname : nameInput
+    ).trim();
+    setConfirmedName(nick);
+    setNameInput(nick);
+    if (selected?.source === "member" && selected.contactPhone && !phoneInput) {
+      setPhoneInput(formatPhoneDisplay(selected.contactPhone));
+    }
+    setSearchOpen(false);
+    setError(null);
+    setStep("phone");
+  }
+
+  function handleConfirmPhone() {
+    if (!isValidPhone(phoneInput)) {
+      setError("연락처를 확인해 주세요.");
+      return;
+    }
+    const identity = resolveIdentity();
+    if (!identity) {
+      setError("예약자 성함과 연락처를 확인해 주세요.");
+      return;
+    }
+    setSelected(identity);
+    setConfirmedPhone(formatPhoneDisplay(identity.contactPhone));
+    setPhoneInput(formatPhoneDisplay(identity.contactPhone));
+    setError(null);
+    setStep("slot");
   }
 
   async function handleSubmit() {
@@ -315,7 +374,7 @@ export function AdminReservationRegisterModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 px-0 sm:items-center sm:px-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-3"
       role="dialog"
       aria-modal="true"
       aria-label={ADMIN_RESERVATION_CHIP_LABEL}
@@ -325,248 +384,280 @@ export function AdminReservationRegisterModal({
         }
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-[420px] flex-col gap-3 overflow-y-auto rounded-t-2xl border border-rsvd-border bg-rsvd-surface p-4 shadow-lg sm:rounded-2xl">
-        {step === "confirm" ? (
-          <>
-            <p className="text-sm font-medium text-rsvd-text">
-              {ADMIN_RESERVATION_CONFIRM_PROMPT}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep("identity")}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
-              >
-                {ADMIN_RESERVATION_CONFIRM_BUTTON}
-              </button>
-            </div>
-          </>
-        ) : null}
+      <div className="flex h-[90dvh] w-full max-w-[456px] flex-col overflow-hidden rounded-2xl border border-rsvd-border bg-rsvd-bg shadow-2xl">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-rsvd-border bg-rsvd-surface px-4">
+          <h2 className="min-w-0 truncate text-sm font-medium text-rsvd-text">
+            {ADMIN_RESERVATION_CHIP_LABEL}
+          </h2>
+          <button
+            type="button"
+            aria-label="닫기"
+            disabled={submitting}
+            onClick={onClose}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rsvd-text-muted transition hover:bg-rsvd-bg hover:text-rsvd-text disabled:opacity-50"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </header>
 
-        {step === "identity" ? (
-          <>
-            <p className="text-sm font-medium text-rsvd-text">
-              {ADMIN_RESERVATION_NAME_PROMPT}
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={displayName}
-                disabled={nameLocked}
-                onChange={(event) => {
-                  setSelected(null);
-                  setNameInput(event.target.value);
-                }}
-                className="h-11 min-w-0 flex-1 rounded-xl border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--rsvd-focus)] disabled:bg-rsvd-bg disabled:text-rsvd-text-muted"
-                aria-label="예약자 성함"
-                autoComplete="off"
-              />
-              {nameLocked ? (
+        <div
+          ref={listRef}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
+        >
+          {step === "confirm" ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-rsvd-text">
+                {ADMIN_RESERVATION_CONFIRM_PROMPT}
+              </p>
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={handleClearMember}
-                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-rsvd-border px-3 text-xs font-medium text-rsvd-text"
+                  onClick={onClose}
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
                 >
-                  해제
+                  취소
                 </button>
-              ) : (
                 <button
                   type="button"
-                  aria-label={ADMIN_RESERVATION_NAME_SEARCH_LABEL}
-                  aria-pressed={searchOpen}
-                  onClick={() => setSearchOpen((v) => !v)}
-                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-rsvd-border px-3 text-xs font-medium text-rsvd-text"
+                  onClick={() => setStep("name")}
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
                 >
-                  검색
+                  {ADMIN_RESERVATION_CONFIRM_BUTTON}
                 </button>
-              )}
-            </div>
-
-            {searchOpen ? (
-              <div className="flex flex-col gap-2 rounded-xl border border-rsvd-border bg-rsvd-bg p-2">
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="닉네임 / 성함 / 연락처 / 이메일"
-                  className="h-10 w-full rounded-lg border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--rsvd-focus)]"
-                  aria-label="사용자 검색어"
-                  autoComplete="off"
-                />
-                <ul className="max-h-40 overflow-y-auto" aria-label="검색 결과">
-                  {searching ? (
-                    <li className="px-2 py-2 text-xs text-rsvd-text-muted">
-                      검색 중…
-                    </li>
-                  ) : searchHits.length === 0 ? (
-                    <li className="px-2 py-2 text-xs text-rsvd-text-muted">
-                      {searchQuery.trim()
-                        ? "검색 결과가 없습니다."
-                        : "검색어를 입력하세요."}
-                    </li>
-                  ) : (
-                    searchHits.map((hit) => (
-                      <li key={hit.email}>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectMember(hit)}
-                          className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-2 text-left hover:bg-rsvd-tint"
-                        >
-                          <span className="text-sm font-medium text-rsvd-text">
-                            {hit.nickname || hit.email}
-                          </span>
-                          <span className="text-[0.7rem] text-rsvd-text-muted">
-                            {hit.email}
-                            {hit.phone
-                              ? ` · ${formatPhoneDisplay(hit.phone)}`
-                              : ""}
-                          </span>
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
               </div>
-            ) : null}
-
-            <p className="text-sm font-medium text-rsvd-text">
-              {ADMIN_RESERVATION_PHONE_PROMPT}
-            </p>
-            <input
-              type="tel"
-              value={displayPhone}
-              onChange={(event) => setPhoneInput(event.target.value)}
-              className="h-11 w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--rsvd-focus)]"
-              aria-label="연락처"
-              autoComplete="tel"
-            />
-
-            {error ? (
-              <p className="text-sm text-rsvd-danger" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                disabled={!resolveIdentity()}
-                onClick={() => {
-                  const identity = resolveIdentity();
-                  if (!identity) {
-                    setError("예약자 성함과 연락처를 확인해 주세요.");
-                    return;
-                  }
-                  setSelected(identity);
-                  setNameInput(identity.guestNickname);
-                  setPhoneInput(formatPhoneDisplay(identity.contactPhone));
-                  setError(null);
-                  setStep("slot");
-                }}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-              >
-                다음
-              </button>
             </div>
-          </>
-        ) : null}
+          ) : null}
 
-        {step === "slot" || step === "submitting" ? (
-          <>
-            <p className="text-sm font-medium text-rsvd-text">
-              {contextSpaceName} · 예약 일시
+          {step !== "confirm" ? (
+            <>
+              <SystemPrompt text={ADMIN_RESERVATION_NAME_PROMPT} />
+              {confirmedName ? (
+                <CompletedValue label="예약자" value={confirmedName} />
+              ) : step === "name" ? (
+                <div className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={displayName}
+                      disabled={nameLocked}
+                      onChange={(event) => {
+                        setSelected(null);
+                        setNameInput(event.target.value);
+                      }}
+                      className={FIELD_INPUT_FLEX_CLASS}
+                      aria-label="예약자 성함"
+                      autoComplete="off"
+                    />
+                    {nameLocked ? (
+                      <button
+                        type="button"
+                        onClick={handleClearMember}
+                        className="inline-flex shrink-0 items-center justify-center self-stretch rounded-xl border border-rsvd-border px-3 text-xs font-medium text-rsvd-text"
+                      >
+                        해제
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={ADMIN_RESERVATION_NAME_SEARCH_LABEL}
+                        aria-pressed={searchOpen}
+                        onClick={() => setSearchOpen((v) => !v)}
+                        className="inline-flex shrink-0 items-center justify-center self-stretch rounded-xl border border-rsvd-border px-3 text-xs font-medium text-rsvd-text"
+                      >
+                        검색
+                      </button>
+                    )}
+                  </div>
+
+                  {searchOpen ? (
+                    <div className="mt-2 flex flex-col gap-2 rounded-xl border border-rsvd-border bg-rsvd-bg p-2">
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="닉네임 / 성함 / 연락처 / 이메일"
+                        className={FIELD_INPUT_CLASS}
+                        aria-label="사용자 검색어"
+                        autoComplete="off"
+                      />
+                      <ul
+                        className="max-h-40 overflow-y-auto"
+                        aria-label="검색 결과"
+                      >
+                        {searching ? (
+                          <li className="px-2 py-2 text-xs text-rsvd-text-muted">
+                            검색 중…
+                          </li>
+                        ) : searchHits.length === 0 ? (
+                          <li className="px-2 py-2 text-xs text-rsvd-text-muted">
+                            {searchQuery.trim()
+                              ? "검색 결과가 없습니다."
+                              : "검색어를 입력하세요."}
+                          </li>
+                        ) : (
+                          searchHits.map((hit) => (
+                            <li key={hit.email}>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectMember(hit)}
+                                className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-2 text-left hover:bg-rsvd-tint"
+                              >
+                                <span className="text-sm font-medium text-rsvd-text">
+                                  {hit.nickname || hit.email}
+                                </span>
+                                <span className="text-[0.7rem] text-rsvd-text-muted">
+                                  {hit.email}
+                                  {hit.phone
+                                    ? ` · ${formatPhoneDisplay(hit.phone)}`
+                                    : ""}
+                                </span>
+                              </button>
+                            </li>
+                          ))
+                        )}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    disabled={!resolveNameReady()}
+                    onClick={handleConfirmName}
+                    className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                  >
+                    확인
+                  </button>
+                </div>
+              ) : null}
+
+              {confirmedName ? (
+                <>
+                  <SystemPrompt text={ADMIN_RESERVATION_PHONE_PROMPT} />
+                  {confirmedPhone ? (
+                    <CompletedValue label="연락처" value={confirmedPhone} />
+                  ) : step === "phone" ? (
+                    <div className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3">
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        value={phoneInput}
+                        onChange={(event) => setPhoneInput(event.target.value)}
+                        className={FIELD_INPUT_CLASS}
+                        aria-label="연락처"
+                        placeholder={ADMIN_RESERVATION_PHONE_PROMPT}
+                      />
+                      <button
+                        type="button"
+                        disabled={!isValidPhone(phoneInput)}
+                        onClick={handleConfirmPhone}
+                        className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                      >
+                        확인
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+
+              {confirmedPhone && (step === "slot" || step === "submitting") ? (
+                <>
+                  <SystemPrompt text={`${contextSpaceName} 예약 일시를 선택하세요.`} />
+                  <div className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3">
+                    {contextLoading ? (
+                      <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
+                    ) : (
+                      <ReservationDateCalendar
+                        spaceName={contextSpaceName}
+                        booking={booking}
+                        occupancy={occupancy}
+                        selectedDate={selectedDate}
+                        selectedTime={selectedTime}
+                        selectedPartySize={selectedPartySize}
+                        onSelectDate={(dateKey) => {
+                          setSelectedDate(dateKey);
+                          setSelectedTime(null);
+                          setSelectedPartySize(null);
+                          setTimeConfirmed(false);
+                          setPartyConfirmed(false);
+                        }}
+                        onSelectTime={(time) => {
+                          setSelectedTime(time);
+                          setSelectedPartySize(null);
+                          setTimeConfirmed(false);
+                          setPartyConfirmed(false);
+                        }}
+                        onSelectPartySize={setSelectedPartySize}
+                        onConfirmTime={() => {
+                          if (selectedTime) {
+                            setTimeConfirmed(true);
+                          }
+                        }}
+                        onConfirmParty={() => {
+                          if (selectedPartySize != null) {
+                            setPartyConfirmed(true);
+                          }
+                        }}
+                        timeConfirmed={timeConfirmed}
+                        partyConfirmed={partyConfirmed}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={
+                        submitting ||
+                        !partyConfirmed ||
+                        !selectedDate ||
+                        !selectedTime ||
+                        selectedPartySize == null
+                      }
+                      onClick={() => {
+                        void handleSubmit();
+                      }}
+                      className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                    >
+                      {submitting ? "등록 중…" : "예약 등록"}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </>
+          ) : null}
+
+          {error ? (
+            <p className="text-sm text-rsvd-danger" role="alert">
+              {error}
             </p>
-            {contextLoading ? (
-              <p className="text-sm text-rsvd-text-muted">불러오는 중…</p>
-            ) : (
-              <ReservationDateCalendar
-                spaceName={contextSpaceName}
-                booking={booking}
-                occupancy={occupancy}
-                selectedDate={selectedDate}
-                selectedTime={selectedTime}
-                selectedPartySize={selectedPartySize}
-                onSelectDate={(dateKey) => {
-                  setSelectedDate(dateKey);
-                  setSelectedTime(null);
-                  setSelectedPartySize(null);
-                  setTimeConfirmed(false);
-                  setPartyConfirmed(false);
-                }}
-                onSelectTime={(time) => {
-                  setSelectedTime(time);
-                  setSelectedPartySize(null);
-                  setTimeConfirmed(false);
-                  setPartyConfirmed(false);
-                }}
-                onSelectPartySize={setSelectedPartySize}
-                onConfirmTime={() => {
-                  if (selectedTime) {
-                    setTimeConfirmed(true);
-                  }
-                }}
-                onConfirmParty={() => {
-                  if (selectedPartySize != null) {
-                    setPartyConfirmed(true);
-                  }
-                }}
-                timeConfirmed={timeConfirmed}
-                partyConfirmed={partyConfirmed}
-              />
-            )}
-
-            {error ? (
-              <p className="text-sm text-rsvd-danger" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  setStep("identity");
-                  setError(null);
-                }}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text disabled:opacity-60"
-              >
-                이전
-              </button>
-              <button
-                type="button"
-                disabled={
-                  submitting ||
-                  !partyConfirmed ||
-                  !selectedDate ||
-                  !selectedTime ||
-                  selectedPartySize == null
-                }
-                onClick={() => {
-                  void handleSubmit();
-                }}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-              >
-                {submitting ? "등록 중…" : "예약 등록"}
-              </button>
-            </div>
-          </>
-        ) : null}
+          ) : null}
+        </div>
       </div>
+    </div>
+  );
+}
+
+function SystemPrompt({ text }: { text: string }) {
+  return (
+    <div className="max-w-[90%] rounded-2xl rounded-bl-md border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm leading-relaxed text-rsvd-text">
+      {text}
+    </div>
+  );
+}
+
+function CompletedValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-rsvd-tint px-3.5 py-2.5 text-sm text-rsvd-text">
+      <span className="text-rsvd-text-muted">{label}: </span>
+      {value}
     </div>
   );
 }

@@ -37,7 +37,8 @@ export const ADMIN_GUEST_EMAIL_PREFIX = "admin-guest:";
 
 export type AdminReservationRegisterStep =
   | "confirm"
-  | "identity"
+  | "name"
+  | "phone"
   | "slot"
   | "submitting";
 
