@@ -284,6 +284,13 @@ export const PROFIT_COST_REGISTERED_PERIOD_PREFIX = "등록 ";
 
 export const PROFIT_COST_CART_ARIA_LABEL = "구매 링크 열기";
 
+/**
+ * Remittance outside operating cost — payment-request communication only.
+ * Excluded from 간이손익표 cost tables / 총비용 (see
+ * {@link isProfitCostExcludedFromSimplePlTotal}).
+ */
+export const PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER = "비용외송금";
+
 /** Cost account groups — items sorted 가나다 within each group. */
 export const PROFIT_COST_ACCOUNT_GROUPS: ReadonlyArray<{
   readonly items: readonly string[];
@@ -313,6 +320,10 @@ export const PROFIT_COST_ACCOUNT_GROUPS: ReadonlyArray<{
   },
   {
     items: sortKo(["세무기장료", "세금공과금", "이자비용", "기타"]),
+  },
+  {
+    // Trailing group (separator in combo): not part of operating-cost totals.
+    items: [PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER],
   },
 ];
 
@@ -382,6 +393,14 @@ export function isKnownProfitCostAccount(account: string): boolean {
   return false;
 }
 
+/**
+ * True for accounts that stay on the cost desk for remittance/payment
+ * communication but must not enter 간이손익표 비용 정리 / 총비용.
+ */
+export function isProfitCostExcludedFromSimplePlTotal(account: string): boolean {
+  return account.trim() === PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER;
+}
+
 /** Flat list of allowed cost accounts (combo options, unchanged order by group). */
 export function listProfitCostAccounts(): string[] {
   const out: string[] = [];
@@ -391,6 +410,13 @@ export function listProfitCostAccounts(): string[] {
     }
   }
   return out;
+}
+
+/** Accounts offered to auto-suggest (excludes remittance-only kinds). */
+export function listProfitCostAccountsForSuggest(): string[] {
+  return listProfitCostAccounts().filter(
+    (account) => !isProfitCostExcludedFromSimplePlTotal(account),
+  );
 }
 
 /** Persist / validate cost names with all whitespace removed. */
@@ -1269,6 +1295,8 @@ export function profitCostAmountExclVat(
 /**
  * Aggregate registered costs (both paid and unpaid) for `periodYm` by account,
  * ordered by the account combo-box list.
+ * Remittance-only accounts ({@link PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER}) are
+ * omitted from rows and 총비용.
  */
 export function buildProfitPlCostBreakdown(
   entries: readonly ProfitCostEntry[],
@@ -1285,7 +1313,7 @@ export function buildProfitPlCostBreakdown(
       continue;
     }
     const account = entry.account.trim();
-    if (!account) {
+    if (!account || isProfitCostExcludedFromSimplePlTotal(account)) {
       continue;
     }
     const prev = sumByAccount.get(account) ?? 0;
@@ -1296,7 +1324,9 @@ export function buildProfitPlCostBreakdown(
   const formatShare = (amount: number): string =>
     hasValidSales ? `${((amount / salesExclVat) * 100).toFixed(1)}%` : "";
 
-  const orderedAccounts = listProfitCostAccounts();
+  const orderedAccounts = listProfitCostAccounts().filter(
+    (account) => !isProfitCostExcludedFromSimplePlTotal(account),
+  );
   const seen = new Set<string>();
   const rows: ProfitPlCostBreakdownRow[] = [];
   let totalExclVat = 0;
@@ -1313,7 +1343,7 @@ export function buildProfitPlCostBreakdown(
   }
 
   for (const [account, amountExclVat] of sumByAccount.entries()) {
-    if (seen.has(account)) {
+    if (seen.has(account) || isProfitCostExcludedFromSimplePlTotal(account)) {
       continue;
     }
     totalExclVat += amountExclVat;

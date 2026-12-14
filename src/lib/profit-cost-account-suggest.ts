@@ -5,7 +5,7 @@
 
 import {
   isKnownProfitCostAccount,
-  listProfitCostAccounts,
+  listProfitCostAccountsForSuggest,
   normalizeProfitCostNameForSuggest,
   PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN,
   PROFIT_COST_ACCOUNT_SUGGEST_TIMEOUT_MS,
@@ -74,7 +74,7 @@ async function suggestWithOpenAi(
     return { account: null, confidence: 0 };
   }
 
-  const accounts = listProfitCostAccounts();
+  const accounts = listProfitCostAccountsForSuggest();
   const system = [
     "You classify a Korean restaurant cost name into exactly one account from the allowed list.",
     "Reply with JSON only: {\"account\": string|null, \"confidence\": number}.",

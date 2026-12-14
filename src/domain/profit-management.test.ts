@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildProfitPlCostBreakdown,
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostAppliedYyMm,
+  isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
+  isProfitCostExcludedFromSimplePlTotal,
   isValidOptionalPurchaseLink,
   nextProfitSelectedSpaceId,
   normalizeProfitCostNameForStorage,
+  PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
   resolveProfitSelectedSpaceId,
+  type ProfitCostEntry,
 } from "./profit-management.ts";
 
 describe("profit-management pure helpers", () => {
@@ -105,5 +110,50 @@ describe("profit-management pure helpers", () => {
       }),
       null,
     );
+  });
+
+  it("keeps 비용외송금 as a known account but out of simple P&L totals", () => {
+    assert.equal(isKnownProfitCostAccount(PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER), true);
+    assert.equal(
+      isProfitCostExcludedFromSimplePlTotal(PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER),
+      true,
+    );
+    assert.equal(isProfitCostExcludedFromSimplePlTotal("식자재"), false);
+
+    const base = {
+      id: "c1",
+      spaceId: "s1",
+      storeName: "매장",
+      stampedAt: "260314 12:00",
+      authorNickname: "사장님",
+      authorEmail: "owner@example.com",
+      taxType: "비과세" as const,
+      paymentMethod: "현금결제" as const,
+      appliedPeriod: "2026-03",
+      businessRegistrationNumber: "",
+      purchaseLink: "",
+      paymentCompleted: false,
+    };
+    const entries: ProfitCostEntry[] = [
+      { ...base, name: "식자재A", amount: 10000, account: "식자재" },
+      {
+        ...base,
+        id: "c2",
+        name: "송금",
+        amount: 50000,
+        account: PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
+      },
+    ];
+    const { rows, totalExclVat } = buildProfitPlCostBreakdown(
+      entries,
+      "2026-03",
+      null,
+    );
+    assert.equal(totalExclVat, 10000);
+    assert.equal(
+      rows.some((row) => row.account === PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER),
+      false,
+    );
+    assert.equal(rows.find((row) => row.account === "식자재")?.amountExclVat, 10000);
   });
 });
