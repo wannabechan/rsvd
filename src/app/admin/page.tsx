@@ -2,11 +2,12 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { AdminSettingsPage } from "@/components/admin/admin-settings-page";
 import { routes } from "@/lib/routes";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 
-export default function AdminSettingsPage() {
+export default function AdminSettingsRoutePage() {
   const router = useRouter();
 
   useEffect(() => {
@@ -15,5 +16,5 @@ export default function AdminSettingsPage() {
     }
   }, [router]);
 
-  return <div className="min-h-[12rem]" aria-label="기본설정" />;
+  return <AdminSettingsPage />;
 }

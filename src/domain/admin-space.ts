@@ -118,6 +118,21 @@ export type AdminSpace = {
    */
   profitManagementEnabled: boolean;
   /**
+   * Per-store RSV Club (rsvclub2) integration flag.
+   * Missing/legacy rows normalize to false (off).
+   * Interactive only while platform RSV Club 연동 is on; platform off
+   * cascades all stores to false.
+   */
+  rsvClubIntegrationEnabled: boolean;
+  /**
+   * Linked RSV Club space id (`spaces._id` hex). Empty when not linked.
+   */
+  rsvClubSpaceId: string;
+  /**
+   * Cached RSV Club space name for admin table display. Empty when not linked.
+   */
+  rsvClubSpaceName: string;
+  /**
    * ISO timestamp when owner-demotion deactivated this store.
    * Empty when never demotion-deactivated. While set, reactivation is
    * blocked and the row is purged after {@link SPACE_PURGE_AFTER_MS}.
@@ -508,6 +523,9 @@ export const ADMIN_SPACE_SORT_KEYS = [
 /** Admin spaces table: 손익관리 column (settings neighbor). */
 export const ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL = "손익관리";
 
+/** Admin spaces table: RSV Club 연동 column (profit neighbor). */
+export const ADMIN_SPACE_RSV_CLUB_COLUMN_LABEL = "RSV Club 연동";
+
 export type AdminSpaceSortKey = (typeof ADMIN_SPACE_SORT_KEYS)[number];
 export type AdminSpaceSortDir = "asc" | "desc";
 
@@ -574,6 +592,17 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
   const profitManagementEnabled = Boolean(
     withInvite.profitManagementEnabled,
   );
+  const rsvClubIntegrationEnabled = Boolean(
+    withInvite.rsvClubIntegrationEnabled,
+  );
+  const rsvClubSpaceId =
+    typeof withInvite.rsvClubSpaceId === "string"
+      ? withInvite.rsvClubSpaceId.trim()
+      : "";
+  const rsvClubSpaceName =
+    typeof withInvite.rsvClubSpaceName === "string"
+      ? withInvite.rsvClubSpaceName.trim()
+      : "";
   const foundingApplicantEmail =
     typeof withInvite.foundingApplicantEmail === "string"
       ? withInvite.foundingApplicantEmail.trim().toLowerCase()
@@ -591,6 +620,9 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
       createdAt,
       deactivatedAt,
       profitManagementEnabled,
+      rsvClubIntegrationEnabled,
+      rsvClubSpaceId: rsvClubIntegrationEnabled ? rsvClubSpaceId : "",
+      rsvClubSpaceName: rsvClubIntegrationEnabled ? rsvClubSpaceName : "",
       regularUserIds: withInvite.regularUserIds ?? [],
       regularMembers: withInvite.regularMembers ?? [],
       currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -605,6 +637,9 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     createdAt,
     deactivatedAt,
     profitManagementEnabled,
+    rsvClubIntegrationEnabled,
+    rsvClubSpaceId: rsvClubIntegrationEnabled ? rsvClubSpaceId : "",
+    rsvClubSpaceName: rsvClubIntegrationEnabled ? rsvClubSpaceName : "",
     regularMembers: members,
     regularUserIds: members.map((member) => member.userId),
     currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -1113,6 +1148,9 @@ export function createBlankAdminSpace(): AdminSpace {
     totalReservationCount: 0,
     active: true,
     profitManagementEnabled: false,
+    rsvClubIntegrationEnabled: false,
+    rsvClubSpaceId: "",
+    rsvClubSpaceName: "",
     deactivatedAt: "",
     weeklyHours: createEmptyWeekSchedule(),
     exceptions: [],

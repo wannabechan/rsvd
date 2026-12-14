@@ -5,6 +5,7 @@ import { AdminSpaceTable } from "@/components/admin/admin-space-table";
 import { listCatalogSpaces, purgeExpiredDeactivatedSpaces } from "@/lib/admin-catalog";
 import { listSpaceCandidates } from "@/lib/admin-space-candidates";
 import { purgeReservationChatsForSpace } from "@/lib/reservation-request-store";
+import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
 
 export default function AdminSpacesPage() {
   return (
@@ -22,6 +23,14 @@ async function AdminSpacesContent() {
   for (const spaceId of purgedIds) {
     await purgeReservationChatsForSpace(spaceId);
   }
-  const spaces = await listCatalogSpaces();
-  return <AdminSpaceTable initialSpaces={spaces} />;
+  const [spaces, platformRsvClubEnabled] = await Promise.all([
+    listCatalogSpaces(),
+    isRsvClubIntegrationEnabled(),
+  ]);
+  return (
+    <AdminSpaceTable
+      initialSpaces={spaces}
+      platformRsvClubEnabled={platformRsvClubEnabled}
+    />
+  );
 }

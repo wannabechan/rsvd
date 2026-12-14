@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  createDefaultRsvClubIntegrationSettings,
+  parseRsvClubIntegrationSettings,
+  parseRsvClubSpaceOptions,
+  RSV_CLUB_INTEGRATION_DEFAULT_ENABLED,
+  RSV_CLUB_INTEGRATION_CONFIRM_DISABLE,
+  sortRsvClubSpaceOptions,
+} from "./rsvclub-integration.ts";
+
+describe("rsvclub-integration settings", () => {
+  it("defaults to off", () => {
+    assert.equal(RSV_CLUB_INTEGRATION_DEFAULT_ENABLED, false);
+    assert.equal(createDefaultRsvClubIntegrationSettings().enabled, false);
+    assert.equal(parseRsvClubIntegrationSettings(null).enabled, false);
+    assert.equal(parseRsvClubIntegrationSettings({}).enabled, false);
+  });
+
+  it("parses enabled true only when explicitly true", () => {
+    assert.equal(
+      parseRsvClubIntegrationSettings({
+        enabled: true,
+        updatedAt: "2026-12-14T00:00:00.000Z",
+      }).enabled,
+      true,
+    );
+    assert.equal(
+      parseRsvClubIntegrationSettings({ enabled: "true" }).enabled,
+      false,
+    );
+  });
+
+  it("disable confirm mentions per-store cascade", () => {
+    assert.match(RSV_CLUB_INTEGRATION_CONFIRM_DISABLE, /매장별 연동/);
+  });
+
+  it("sorts and parses club space options in Korean order", () => {
+    const sorted = sortRsvClubSpaceOptions([
+      { id: "2", name: "하나" },
+      { id: "1", name: "가나" },
+      { id: "3", name: "다가" },
+    ]);
+    assert.deepEqual(
+      sorted.map((row) => row.name),
+      ["가나", "다가", "하나"],
+    );
+    assert.deepEqual(
+      parseRsvClubSpaceOptions([
+        { id: "2", name: "하나" },
+        { id: "", name: "무시" },
+        { id: "1", name: "가나" },
+      ]),
+      [
+        { id: "1", name: "가나" },
+        { id: "2", name: "하나" },
+      ],
+    );
+  });
+});

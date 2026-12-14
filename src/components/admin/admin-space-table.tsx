@@ -11,6 +11,7 @@ import {
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL,
+  ADMIN_SPACE_RSV_CLUB_COLUMN_LABEL,
   adminSpaceRegularCount,
   adminSpaceReservationCount,
   formatSpaceCreatedAt,
@@ -24,15 +25,29 @@ import {
   type AdminSpaceSortDir,
   type AdminSpaceSortKey,
 } from "@/domain/admin-space";
+import {
+  RSV_CLUB_INTEGRATION_CONFIRM_CANCEL,
+  RSV_CLUB_INTEGRATION_CONFIRM_SWITCH,
+  RSV_CLUB_SPACE_CONFIRM_DISABLE,
+  RSV_CLUB_SPACE_CONFIRM_ENABLE,
+  RSV_CLUB_SPACE_LIST_ERROR,
+  RSV_CLUB_SPACE_REQUIRED_ERROR,
+  RSV_CLUB_SPACE_SAVE_ERROR,
+  RSV_CLUB_SPACE_SELECT_LABEL,
+  RSV_CLUB_SPACE_SELECT_PLACEHOLDER,
+  type RsvClubSpaceOption,
+} from "@/domain/rsvclub-integration";
 import { routes } from "@/lib/routes";
 
 type AdminSpaceTableProps = {
   initialSpaces: AdminSpace[];
+  platformRsvClubEnabled: boolean;
 };
 
 type ActiveDialog =
   | { kind: "confirm"; space: AdminSpace; nextActive: boolean }
   | { kind: "blocked"; space: AdminSpace }
+  | { kind: "rsvclub"; space: AdminSpace; nextEnabled: boolean }
   | null;
 
 const COLUMNS: { key: AdminSpaceSortKey; label: string }[] = [
@@ -44,11 +59,26 @@ const COLUMNS: { key: AdminSpaceSortKey; label: string }[] = [
   { key: "active", label: "활성/비활성" },
 ];
 
-export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
+export function AdminSpaceTable({
+  initialSpaces,
+  platformRsvClubEnabled: initialPlatformRsvClubEnabled,
+}: AdminSpaceTableProps) {
   const [spaces, setSpaces] = useState(initialSpaces);
+  const [platformRsvClubEnabled, setPlatformRsvClubEnabled] = useState(
+    initialPlatformRsvClubEnabled,
+  );
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [saving, setSaving] = useState(false);
   const [profitSavingId, setProfitSavingId] = useState<string | null>(null);
+  const [rsvClubSaving, setRsvClubSaving] = useState(false);
+  const [rsvClubOptions, setRsvClubOptions] = useState<RsvClubSpaceOption[]>(
+    [],
+  );
+  const [rsvClubOptionsLoading, setRsvClubOptionsLoading] = useState(false);
+  const [rsvClubOptionsError, setRsvClubOptionsError] = useState<string | null>(
+    null,
+  );
+  const [selectedRsvClubSpaceId, setSelectedRsvClubSpaceId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<AdminSpaceSortKey>("createdAt");
   const [sortDir, setSortDir] = useState<AdminSpaceSortDir>("desc");
@@ -57,10 +87,76 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
     setSpaces(initialSpaces);
   }, [initialSpaces]);
 
+  useEffect(() => {
+    setPlatformRsvClubEnabled(initialPlatformRsvClubEnabled);
+  }, [initialPlatformRsvClubEnabled]);
+
+  useEffect(() => {
+    if (!dialog || dialog.kind !== "rsvclub" || !dialog.nextEnabled) {
+      setRsvClubOptions([]);
+      setRsvClubOptionsLoading(false);
+      setRsvClubOptionsError(null);
+      setSelectedRsvClubSpaceId("");
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    setRsvClubOptions([]);
+    setSelectedRsvClubSpaceId("");
+    setRsvClubOptionsError(null);
+    setRsvClubOptionsLoading(true);
+
+    void (async () => {
+      try {
+        const response = await fetch("/api/admin/rsvclub/spaces", {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = (await response.json()) as {
+          ok?: boolean;
+          spaces?: RsvClubSpaceOption[];
+          error?: string;
+        };
+        if (cancelled || controller.signal.aborted) {
+          return;
+        }
+        if (!response.ok || !data.ok || !Array.isArray(data.spaces)) {
+          setRsvClubOptionsError(data.error ?? RSV_CLUB_SPACE_LIST_ERROR);
+          setRsvClubOptionsLoading(false);
+          return;
+        }
+        setRsvClubOptions(data.spaces);
+        setRsvClubOptionsLoading(false);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        if (!cancelled) {
+          setRsvClubOptionsError(RSV_CLUB_SPACE_LIST_ERROR);
+          setRsvClubOptionsLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [dialog]);
+
   const visibleSpaces = useMemo(
     () => sortAdminSpaces(spaces, sortKey, sortDir),
     [spaces, sortKey, sortDir],
   );
+
+  const canConfirmRsvClubEnable =
+    dialog?.kind === "rsvclub" &&
+    dialog.nextEnabled &&
+    Boolean(selectedRsvClubSpaceId) &&
+    !rsvClubOptionsLoading &&
+    !rsvClubOptionsError;
 
   function toggleSort(key: AdminSpaceSortKey) {
     if (sortKey === key) {
@@ -87,6 +183,18 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
       return;
     }
     setDialog({ kind: "confirm", space, nextActive });
+  }
+
+  function requestRsvClubToggle(space: AdminSpace) {
+    if (!platformRsvClubEnabled || rsvClubSaving) {
+      return;
+    }
+    setError(null);
+    setDialog({
+      kind: "rsvclub",
+      space,
+      nextEnabled: !Boolean(space.rsvClubIntegrationEnabled),
+    });
   }
 
   async function toggleProfitManagement(space: AdminSpace) {
@@ -141,6 +249,53 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
       setError("손익관리 상태 저장에 실패했습니다.");
     } finally {
       setProfitSavingId(null);
+    }
+  }
+
+  async function confirmRsvClubToggle() {
+    if (!dialog || dialog.kind !== "rsvclub" || rsvClubSaving) {
+      return;
+    }
+    const { space, nextEnabled } = dialog;
+    if (nextEnabled && !selectedRsvClubSpaceId) {
+      setRsvClubOptionsError(RSV_CLUB_SPACE_REQUIRED_ERROR);
+      return;
+    }
+    setRsvClubSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/admin/spaces/${space.id}/rsvclub-integration`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            rsvClubIntegrationEnabled: nextEnabled,
+            ...(nextEnabled
+              ? { rsvClubSpaceId: selectedRsvClubSpaceId }
+              : {}),
+          }),
+        },
+      );
+      const data = (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        space?: AdminSpace;
+      };
+      if (!response.ok || !data.ok || !data.space) {
+        setError(data.error ?? RSV_CLUB_SPACE_SAVE_ERROR);
+        setRsvClubSaving(false);
+        return;
+      }
+      setSpaces((current) =>
+        current.map((row) => (row.id === data.space!.id ? data.space! : row)),
+      );
+      setDialog(null);
+      setRsvClubSaving(false);
+    } catch {
+      setError(RSV_CLUB_SPACE_SAVE_ERROR);
+      setRsvClubSaving(false);
     }
   }
 
@@ -249,12 +404,19 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
               <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">
                 {ADMIN_SPACE_PROFIT_MANAGEMENT_COLUMN_LABEL}
               </th>
+              <th className="px-2 py-2.5 md:px-4 md:py-3 font-medium">
+                {ADMIN_SPACE_RSV_CLUB_COLUMN_LABEL}
+              </th>
             </tr>
           </thead>
           <tbody>
             {visibleSpaces.map((space) => {
               const open = new Set(openWeekdays(space));
               const profitOn = Boolean(space.profitManagementEnabled);
+              const rsvClubOn =
+                platformRsvClubEnabled &&
+                Boolean(space.rsvClubIntegrationEnabled);
+              const rsvClubInteractive = platformRsvClubEnabled && !rsvClubSaving;
               return (
                 <tr
                   key={space.id}
@@ -388,6 +550,40 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                       />
                     </button>
                   </td>
+                  <td className="px-2 py-2.5 md:px-4 md:py-3.5">
+                    <div className="flex min-w-[8rem] items-center gap-2">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={rsvClubOn}
+                        aria-label={`${space.name || "매장"} ${ADMIN_SPACE_RSV_CLUB_COLUMN_LABEL}`}
+                        disabled={!rsvClubInteractive}
+                        title={
+                          platformRsvClubEnabled
+                            ? undefined
+                            : "기본설정의 RSV Club 연동을 켠 뒤 사용할 수 있습니다."
+                        }
+                        onClick={() => requestRsvClubToggle(space)}
+                        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${
+                          rsvClubOn ? "bg-rsvd-brand" : "bg-rsvd-border"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-rsvd-surface transition ${
+                            rsvClubOn ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                      {rsvClubOn && space.rsvClubSpaceName.trim() ? (
+                        <span
+                          className="max-w-[9rem] truncate text-xs text-rsvd-text-muted md:max-w-[12rem] md:text-sm"
+                          title={space.rsvClubSpaceName}
+                        >
+                          {space.rsvClubSpaceName}
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
                 </tr>
               );
             })}
@@ -434,6 +630,99 @@ export function AdminSpaceTable({ initialSpaces }: AdminSpaceTableProps) {
                 }`}
               >
                 {saving ? <ButtonSpinner /> : "확인"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {dialog?.kind === "rsvclub" ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="space-rsvclub-confirm-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm">
+            <p
+              id="space-rsvclub-confirm-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {dialog.nextEnabled
+                ? RSV_CLUB_SPACE_CONFIRM_ENABLE
+                : RSV_CLUB_SPACE_CONFIRM_DISABLE}
+            </p>
+            {dialog.nextEnabled ? (
+              <div className="mt-4">
+                <label
+                  htmlFor="rsvclub-space-select"
+                  className="mb-1.5 block text-xs font-medium text-rsvd-text-muted"
+                >
+                  {RSV_CLUB_SPACE_SELECT_LABEL}
+                </label>
+                <select
+                  id="rsvclub-space-select"
+                  value={selectedRsvClubSpaceId}
+                  disabled={rsvClubOptionsLoading || rsvClubSaving}
+                  onChange={(event) => {
+                    setSelectedRsvClubSpaceId(event.target.value);
+                    setRsvClubOptionsError(null);
+                  }}
+                  className="auth-input h-11 w-full rounded-xl border border-rsvd-border bg-rsvd-surface px-3 text-sm text-rsvd-text disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                  aria-label={RSV_CLUB_SPACE_SELECT_LABEL}
+                >
+                  <option value="">
+                    {rsvClubOptionsLoading
+                      ? "불러오는 중…"
+                      : RSV_CLUB_SPACE_SELECT_PLACEHOLDER}
+                  </option>
+                  {rsvClubOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </select>
+                {rsvClubOptionsError ? (
+                  <p className="mt-2 text-xs text-rsvd-danger" role="alert">
+                    {rsvClubOptionsError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={rsvClubSaving}
+                onClick={() => {
+                  if (!rsvClubSaving) {
+                    setDialog(null);
+                  }
+                }}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text transition hover:bg-rsvd-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                {RSV_CLUB_INTEGRATION_CONFIRM_CANCEL}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  rsvClubSaving ||
+                  (dialog.nextEnabled && !canConfirmRsvClubEnable)
+                }
+                aria-busy={rsvClubSaving}
+                onClick={() => {
+                  void confirmRsvClubToggle();
+                }}
+                className={`inline-flex h-11 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong ${
+                  rsvClubSaving
+                    ? "disabled:bg-rsvd-brand disabled:text-rsvd-on-brand disabled:hover:bg-rsvd-brand"
+                    : "disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+                }`}
+              >
+                {rsvClubSaving ? (
+                  <ButtonSpinner />
+                ) : (
+                  RSV_CLUB_INTEGRATION_CONFIRM_SWITCH
+                )}
               </button>
             </div>
           </div>

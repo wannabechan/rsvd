@@ -1314,6 +1314,86 @@ export async function updateCatalogSpaceProfitManagement(
   return { ok: true, space: next };
 }
 
+export async function updateCatalogSpaceRsvClubIntegration(
+  id: string,
+  input: {
+    rsvClubIntegrationEnabled: boolean;
+    rsvClubSpaceId?: string;
+    rsvClubSpaceName?: string;
+  },
+): Promise<{ ok: true; space: AdminSpace } | { ok: false }> {
+  await ensureAdminCatalogSeeded();
+  if (!isRedisConfigured()) {
+    throw new Error("Catalog store is not configured.");
+  }
+
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const index = spaces.findIndex((space) => space.id === id);
+  if (index < 0) {
+    return { ok: false };
+  }
+
+  const current = syncAdminSpaceStats(spaces[index]);
+  const nextEnabled = Boolean(input.rsvClubIntegrationEnabled);
+  const nextSpaceId = nextEnabled
+    ? String(input.rsvClubSpaceId ?? "").trim()
+    : "";
+  const nextSpaceName = nextEnabled
+    ? String(input.rsvClubSpaceName ?? "").trim()
+    : "";
+  if (
+    Boolean(current.rsvClubIntegrationEnabled) === nextEnabled &&
+    current.rsvClubSpaceId === nextSpaceId &&
+    current.rsvClubSpaceName === nextSpaceName
+  ) {
+    return { ok: true, space: current };
+  }
+  const next = syncAdminSpaceStats({
+    ...current,
+    rsvClubIntegrationEnabled: nextEnabled,
+    rsvClubSpaceId: nextSpaceId,
+    rsvClubSpaceName: nextSpaceName,
+  });
+  const updated = [...spaces];
+  updated[index] = next;
+  await redis.set(SPACES_KEY, updated);
+  return { ok: true, space: next };
+}
+
+/** Platform RSV Club off → force every store flag off and clear links. */
+export async function disableAllCatalogSpaceRsvClubIntegration(): Promise<number> {
+  await ensureAdminCatalogSeeded();
+  if (!isRedisConfigured()) {
+    return 0;
+  }
+
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  let changed = 0;
+  const updated = spaces.map((row) => {
+    const current = syncAdminSpaceStats(row);
+    if (
+      !current.rsvClubIntegrationEnabled &&
+      !current.rsvClubSpaceId &&
+      !current.rsvClubSpaceName
+    ) {
+      return current;
+    }
+    changed += 1;
+    return syncAdminSpaceStats({
+      ...current,
+      rsvClubIntegrationEnabled: false,
+      rsvClubSpaceId: "",
+      rsvClubSpaceName: "",
+    });
+  });
+  if (changed > 0) {
+    await redis.set(SPACES_KEY, updated);
+  }
+  return changed;
+}
+
 export async function createCatalogSpace(
   fields: AdminSpaceEditableFields,
   options?: {
@@ -1409,6 +1489,9 @@ export async function createCatalogSpace(
     createdAt,
     deactivatedAt: "",
     profitManagementEnabled: false,
+    rsvClubIntegrationEnabled: false,
+    rsvClubSpaceId: "",
+    rsvClubSpaceName: "",
     currentReservationCount: 0,
     totalReservationCount: 0,
     weeklyHours: options?.weeklyHours ?? createEmptyWeekSchedule(),
