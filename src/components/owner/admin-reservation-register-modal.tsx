@@ -49,6 +49,27 @@ const FIELD_INPUT_CLASS =
 const FIELD_INPUT_FLEX_CLASS =
   "auth-input box-border min-w-0 flex-1 rounded-xl border border-rsvd-border bg-rsvd-surface px-3.5 py-2.5 text-sm text-rsvd-text placeholder:text-rsvd-text-muted disabled:bg-rsvd-bg disabled:text-rsvd-text-muted";
 
+/** Scroll within the modal list only (avoid page-level scrollIntoView). */
+function scrollListChildIntoView(
+  list: HTMLElement,
+  child: HTMLElement,
+  align: "start" | "end" = "start",
+  behavior: ScrollBehavior = "smooth",
+) {
+  const listRect = list.getBoundingClientRect();
+  const childRect = child.getBoundingClientRect();
+  const childTopInList = childRect.top - listRect.top + list.scrollTop;
+  const nextTop =
+    align === "end"
+      ? childTopInList + child.offsetHeight - list.clientHeight + 12
+      : childTopInList - 8;
+  const maxTop = Math.max(0, list.scrollHeight - list.clientHeight);
+  list.scrollTo({
+    top: Math.max(0, Math.min(nextTop, maxTop)),
+    behavior,
+  });
+}
+
 export function AdminReservationRegisterModal({
   open,
   spaceId,
@@ -59,6 +80,9 @@ export function AdminReservationRegisterModal({
   const { startChat } = useReservationChat();
   const listRef = useRef<HTMLDivElement | null>(null);
   const namePromptRef = useRef<HTMLDivElement | null>(null);
+  const namePanelRef = useRef<HTMLDivElement | null>(null);
+  const phonePromptRef = useRef<HTMLDivElement | null>(null);
+  const phonePanelRef = useRef<HTMLDivElement | null>(null);
   const slotSectionRef = useRef<HTMLDivElement | null>(null);
   const slotActionRef = useRef<HTMLButtonElement | null>(null);
   const [step, setStep] = useState<AdminReservationRegisterStep>("confirm");
@@ -244,51 +268,69 @@ export function AdminReservationRegisterModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !listRef.current) {
+    if (!open) {
       return;
     }
-    const list = listRef.current;
-    const frame = window.requestAnimationFrame(() => {
+    let cancelled = false;
+    let timeoutId = 0;
+
+    function scrollActiveStep(behavior: ScrollBehavior = "smooth") {
+      const list = listRef.current;
+      if (!list || cancelled) {
+        return;
+      }
+      if (step === "name") {
+        const target = namePanelRef.current ?? namePromptRef.current;
+        if (target) {
+          scrollListChildIntoView(list, target, "start", behavior);
+        }
+        return;
+      }
       if (step === "phone") {
-        // Lift by the name-prompt row so the phone field + 확인 clear the keyboard.
-        const prompt = namePromptRef.current;
-        const lift = prompt ? prompt.offsetHeight + 12 : 48;
-        list.scrollTo({ top: lift, behavior: "smooth" });
+        // Pin phone prompt (+ input card) near the top so 확인 clears the keyboard.
+        const target = phonePromptRef.current ?? phonePanelRef.current;
+        if (target) {
+          scrollListChildIntoView(list, target, "start", behavior);
+        }
         return;
       }
       if (step === "slot" || step === "submitting") {
         if (partyConfirmed && slotActionRef.current) {
-          slotActionRef.current.scrollIntoView({
-            block: "end",
-            behavior: "smooth",
-          });
+          scrollListChildIntoView(list, slotActionRef.current, "end", behavior);
           return;
         }
-        if (timeConfirmed && slotActionRef.current) {
-          slotActionRef.current.scrollIntoView({
-            block: "nearest",
-            behavior: "smooth",
-          });
+        if ((timeConfirmed || selectedDate) && slotActionRef.current) {
+          scrollListChildIntoView(list, slotActionRef.current, "end", behavior);
           return;
         }
         if (slotSectionRef.current) {
-          // Past name/phone history — show the booking step near the top.
-          slotSectionRef.current.scrollIntoView({
-            block: "start",
-            behavior: "smooth",
-          });
-          return;
+          scrollListChildIntoView(list, slotSectionRef.current, "start", behavior);
         }
       }
-      list.scrollTop = list.scrollHeight;
+    }
+
+    // Wait for step DOM + paddingBottom (keyboard) to settle, then scroll twice.
+    const frame = window.requestAnimationFrame(() => {
+      scrollActiveStep("smooth");
+      timeoutId = window.setTimeout(() => {
+        scrollActiveStep("smooth");
+      }, keyboardInset > 0 ? 120 : 60);
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timeoutId);
+    };
   }, [
     open,
     step,
     searchOpen,
     searchHits.length,
     error,
+    contextLoading,
+    selectedDate,
+    selectedTime,
+    selectedPartySize,
     timeConfirmed,
     partyConfirmed,
     keyboardInset,
@@ -561,7 +603,10 @@ export function AdminReservationRegisterModal({
               {confirmedName ? (
                 <CompletedValue label="예약자" value={confirmedName} />
               ) : step === "name" ? (
-                <div className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3">
+                <div
+                  ref={namePanelRef}
+                  className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3"
+                >
                   <div className="flex gap-2">
                     <input
                       type="text"
@@ -570,6 +615,16 @@ export function AdminReservationRegisterModal({
                       onChange={(event) => {
                         setSelected(null);
                         setNameInput(event.target.value);
+                      }}
+                      onFocus={() => {
+                        window.requestAnimationFrame(() => {
+                          const list = listRef.current;
+                          const target =
+                            namePanelRef.current ?? namePromptRef.current;
+                          if (list && target) {
+                            scrollListChildIntoView(list, target, "start");
+                          }
+                        });
                       }}
                       className={FIELD_INPUT_FLEX_CLASS}
                       aria-label="예약자 성함"
@@ -659,17 +714,22 @@ export function AdminReservationRegisterModal({
 
               {confirmedName ? (
                 <>
-                  <SystemPrompt
-                    text={ADMIN_RESERVATION_PHONE_PROMPT}
-                    onDismiss={
-                      step === "phone" ? handleBackFromPhone : undefined
-                    }
-                    dismissLabel="성함 입력으로 돌아가기"
-                  />
+                  <div ref={phonePromptRef}>
+                    <SystemPrompt
+                      text={ADMIN_RESERVATION_PHONE_PROMPT}
+                      onDismiss={
+                        step === "phone" ? handleBackFromPhone : undefined
+                      }
+                      dismissLabel="성함 입력으로 돌아가기"
+                    />
+                  </div>
                   {confirmedPhone ? (
                     <CompletedValue label="연락처" value={confirmedPhone} />
                   ) : step === "phone" ? (
-                    <div className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3">
+                    <div
+                      ref={phonePanelRef}
+                      className="w-full rounded-2xl border border-rsvd-border bg-rsvd-surface p-3"
+                    >
                       <input
                         type="tel"
                         inputMode="numeric"
@@ -679,12 +739,11 @@ export function AdminReservationRegisterModal({
                         onFocus={() => {
                           window.requestAnimationFrame(() => {
                             const list = listRef.current;
-                            const prompt = namePromptRef.current;
-                            if (!list) {
-                              return;
+                            const target =
+                              phonePromptRef.current ?? phonePanelRef.current;
+                            if (list && target) {
+                              scrollListChildIntoView(list, target, "start");
                             }
-                            const lift = prompt ? prompt.offsetHeight + 12 : 48;
-                            list.scrollTo({ top: lift, behavior: "smooth" });
                           });
                         }}
                         className={FIELD_INPUT_CLASS}

@@ -608,8 +608,8 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         { adminRegistered: registered },
       );
       setAdminRegistered(registered);
-      if (registered) {
-        patchActiveChat({ adminRegistered: true });
+      if (registered !== Boolean(activeChat?.adminRegistered)) {
+        patchActiveChat({ adminRegistered: registered });
       }
       const tipId =
         visibleRemoteMessages[visibleRemoteMessages.length - 1]?.id ?? null;
@@ -1395,6 +1395,9 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const decision =
       request.ownerDecision ?? serverThread.ownerDecision ?? null;
     setAdminRegistered(registered);
+    if (registered !== Boolean(activeChat?.adminRegistered)) {
+      patchActiveChat({ adminRegistered: registered });
+    }
     setOwnerDecision(decision);
     setRequestSubmitted(serverThread.requestSubmitted);
     setIsReservationActive(serverThread.isReservationActive);

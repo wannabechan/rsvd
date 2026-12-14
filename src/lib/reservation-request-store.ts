@@ -103,6 +103,7 @@ import {
   listCatalogSpaces,
   listCatalogUsers,
   listCatalogUsersSnapshot,
+  touchCatalogSpaceMemberLastReservedAt,
 } from "@/lib/admin-catalog";
 import {
   removeReservationFromCalendar,
@@ -143,6 +144,25 @@ function inboxKey(adminEmail: string): string {
 
 function guestInboxKey(guestEmail: string): string {
   return `${GUEST_INBOX_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+/**
+ * Drop admin-register markers so the next cycle is a normal guest reservation chat.
+ * Call when the admin-registered session ends (cancel or slot messaging window).
+ */
+function withoutAdminRegisteredFlags(
+  record: ReservationRequestRecord,
+): ReservationRequestRecord {
+  const {
+    adminRegistered: _flag,
+    adminRegisteredByEmail: _by,
+    ...rest
+  } = record;
+  const { adminRegistered: _threadFlag, ...threadRest } = record.thread;
+  return {
+    ...rest,
+    thread: threadRest,
+  };
 }
 
 export function isReservationRequestStoreConfigured(): boolean {
@@ -2006,7 +2026,9 @@ export async function applyGuestReservationCancelFlowStep(input: {
           }
         : row,
     );
-    const updated: ReservationRequestRecord = {
+    const { adminRegistered: _threadAdmin, ...threadBase } =
+      authz.record.thread;
+    let updated: ReservationRequestRecord = {
       ...authz.record,
       spaceName: authz.spaceName,
       ownerDecision: null,
@@ -2022,22 +2044,12 @@ export async function applyGuestReservationCancelFlowStep(input: {
             guestLastReadAt: authz.record.guestLastReadAt,
           }
         : { guestLastReadAt: createdIso }),
-      ...(isAdminRegistered
-        ? {
-            adminRegistered: true,
-            ...(authz.record.adminRegisteredByEmail
-              ? {
-                  adminRegisteredByEmail: authz.record.adminRegisteredByEmail,
-                }
-              : {}),
-          }
-        : {}),
       thread: {
-        ...authz.record.thread,
+        ...threadBase,
         spaceId: authz.spaceId,
         spaceName: authz.spaceName,
         lastActivityAt: createdIso,
-        // Admin-registered: close the session (no in-chat rebook).
+        // Admin-registered cancel: close this session (no in-chat rebook).
         // Guest cancel: leave open so the guest can start a new booking.
         sessionEndedAt: asStoreOperator ? createdIso : null,
         messages: archivedMessages,
@@ -2052,9 +2064,12 @@ export async function applyGuestReservationCancelFlowStep(input: {
         isReservationActive: false,
         ownerDecision: null,
         applicantNickname: authz.record.thread.applicantNickname,
-        ...(isAdminRegistered ? { adminRegistered: true } : {}),
       },
     };
+    // After admin-registered cancel, return the thread to normal guest chat.
+    if (isAdminRegistered && asStoreOperator) {
+      updated = withoutAdminRegisteredFlags(updated);
+    }
     await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
     if (asStoreOperator) {
       // Store already knows; notify guest inbox only.
@@ -2417,7 +2432,7 @@ export async function syncApprovedReservationChatThread(input: {
 
   const tipMs = latestThreadMessageMs(thread.messages);
   const tipIso = new Date(tipMs > 0 ? tipMs : Date.now()).toISOString();
-  const updated: ReservationRequestRecord = {
+  let updated: ReservationRequestRecord = {
     ...authz.record,
     spaceName: authz.spaceName,
     ownerDecision: "approved",
@@ -2427,6 +2442,13 @@ export async function syncApprovedReservationChatThread(input: {
     guestLastReadAt: input.asOwner ? authz.record.guestLastReadAt : tipIso,
     thread,
   };
+  // Messaging window closed → admin-register session is over; restore normal chat.
+  if (
+    thread.sessionEndedAt &&
+    (authz.record.adminRegistered || authz.record.thread.adminRegistered)
+  ) {
+    updated = withoutAdminRegisteredFlags(updated);
+  }
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
   await addInboxId(authz.adminEmail, updated.id);
   await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
@@ -2642,6 +2664,14 @@ export async function createAdminRegisteredReservation(input: {
       partySize,
     }),
   );
+  // Avatar sort: bump lastReservedAt only if already a 단골 (no auto-like).
+  runAfterResponse(() =>
+    touchCatalogSpaceMemberLastReservedAt({
+      spaceId: space.id,
+      guestEmail,
+      atIso: nowIso,
+    }),
+  );
 
   return { ok: true, record };
 }
@@ -2844,6 +2874,14 @@ export async function setReservationOwnerDecision(input: {
       };
       runAfterResponse(() => syncApprovedReservationToCalendar(calendarInput));
     }
+    // Avatar sort: recent reservation → recent like (existing 단골 only).
+    runAfterResponse(() =>
+      touchCatalogSpaceMemberLastReservedAt({
+        spaceId: space.id,
+        guestEmail,
+        atIso: nowIso,
+      }),
+    );
   }
   return updated;
 }

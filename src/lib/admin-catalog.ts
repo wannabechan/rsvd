@@ -817,6 +817,7 @@ async function persistSpaceIfChanged(
     members: before.regularMembers ?? [],
     ids: before.regularUserIds ?? [],
     lastLikedAt: before.lastLikedAt ?? "",
+    lastReservedAt: before.lastReservedAt ?? "",
     foundingApplicantEmail: before.foundingApplicantEmail ?? "",
     former: before.formerRegularMembers ?? [],
   });
@@ -824,6 +825,7 @@ async function persistSpaceIfChanged(
     members: next.regularMembers ?? [],
     ids: next.regularUserIds ?? [],
     lastLikedAt: next.lastLikedAt ?? "",
+    lastReservedAt: next.lastReservedAt ?? "",
     foundingApplicantEmail: next.foundingApplicantEmail ?? "",
     former: next.formerRegularMembers ?? [],
   });
@@ -2182,6 +2184,53 @@ export async function addCatalogSpaceLike(
   });
   const saved = await persistSpaceIfChanged(space, next);
   return publicItemForViewer(saved, normalizedEmail);
+}
+
+/**
+ * Avatar sort key: bump `lastReservedAt` for an existing 단골 only.
+ * Does not create likes (admin-register / approve must not auto-like).
+ */
+export async function touchCatalogSpaceMemberLastReservedAt(input: {
+  spaceId: string;
+  guestEmail: string;
+  atIso?: string;
+}): Promise<void> {
+  const spaceId = input.spaceId.trim();
+  const guestEmail = normalizeEmail(input.guestEmail);
+  if (!spaceId || !guestEmail) {
+    return;
+  }
+  const space = await getCatalogSpaceById(spaceId);
+  if (!space || space.active !== true) {
+    return;
+  }
+  const userId = userIdFromEmail(guestEmail);
+  const members = normalizeRegularMembers(space);
+  if (!members.some((member) => member.userId === userId)) {
+    return;
+  }
+  const atIso = input.atIso?.trim() || new Date().toISOString();
+  const atMs = Date.parse(atIso);
+  if (!Number.isFinite(atMs)) {
+    return;
+  }
+  const nextMembers = members.map((member) => {
+    if (member.userId !== userId) {
+      return member;
+    }
+    const prevMs = Date.parse(member.lastReservedAt) || 0;
+    if (prevMs >= atMs) {
+      return member;
+    }
+    return { ...member, lastReservedAt: atIso };
+  });
+  const spacePrevMs = Date.parse(space.lastReservedAt) || 0;
+  const next = syncAdminSpaceStats({
+    ...space,
+    regularMembers: nextMembers,
+    lastReservedAt: spacePrevMs >= atMs ? space.lastReservedAt : atIso,
+  });
+  await persistSpaceIfChanged(space, next);
 }
 
 /** Unlike: remove the viewer from a space's 단골 (idempotent). */

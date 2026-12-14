@@ -4,7 +4,8 @@
  * Grade ladder (high → low privilege):
  * - admin: platform operator
  * - owner: 사장님 — owns/operates store(s) as adminEmail
- * - staff: 매장 스태프 — co-manages an owner's store(s); not the store owner
+ * - supervisor: 책임자 — co-manages with reservation-chat / 관리자예약 rights
+ * - staff: 매장 스태프 — co-manages (calendar lookup; not store-side chat party)
  * - user1 / user2 / user3: guest tiers
  * - sample: seed / demo accounts
  */
