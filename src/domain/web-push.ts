@@ -166,3 +166,32 @@ export function buildReservationDecisionPushPayload(input: {
     badgeCount: normalizeBadgeCount(input.badgeCount),
   };
 }
+
+/** Staff/supervisor 결제요청 → store owner only. */
+export function buildProfitPaymentRequestPushPayload(input: {
+  spaceName: string;
+  authorNickname: string;
+  account: string;
+  amountLabel: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const author = input.authorNickname.trim() || "스태프";
+  const account = input.account.trim();
+  const amount = input.amountLabel.trim();
+  const detail = [account, amount ? `${amount}원` : ""]
+    .filter(Boolean)
+    .join(" ");
+  const body = detail
+    ? `${author}님이 ${detail} 결제요청`
+    : `${author}님이 결제요청을 등록했습니다.`;
+  return {
+    title: `${space} 결제 요청`,
+    body,
+    url: input.url || "/profile/profit",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}

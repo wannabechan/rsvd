@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   isKnownProfitCostAccount,
   isKnownProfitCostPaymentMethod,
@@ -13,6 +13,7 @@ import {
 } from "@/domain/profit-management";
 import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
 import { rememberProfitCostBizRegNo } from "@/lib/profit-cost-bizreg-suggest";
+import { notifyProfitPaymentRequest } from "@/lib/profit-cost-push";
 import {
   createProfitCostEntry,
   deleteProfitCostEntry,
@@ -194,6 +195,20 @@ export async function POST(request: Request) {
         name,
         businessRegistrationNumber,
       );
+    }
+    // Staff/supervisor 결제요청 only (owner self-register never pushes).
+    if (access.role === "staff" && !entry.paymentCompleted) {
+      after(async () => {
+        await notifyProfitPaymentRequest({
+          spaceId: entry.spaceId,
+          spaceName: entry.storeName,
+          ownerEmail: access.space.adminEmail,
+          authorEmail: entry.authorEmail,
+          authorNickname: entry.authorNickname,
+          account: entry.account,
+          amount: entry.amount,
+        });
+      });
     }
     return NextResponse.json({ ok: true, entry });
   } catch (error) {
