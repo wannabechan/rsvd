@@ -32,7 +32,7 @@ describe("profit-management pure helpers", () => {
     assert.equal(normalizeProfitCostNameForStorage("  식자재   구매  "), "식자재구매");
   });
 
-  it("accepts free-form purchase info and only opens http(s) cart hrefs", () => {
+  it("accepts free-form purchase info and only opens explicit https cart hrefs", () => {
     assert.equal(isValidOptionalPurchaseLink(""), true);
     assert.equal(isValidOptionalPurchaseLink("https://example.com/item"), true);
     assert.equal(isValidOptionalPurchaseLink("메모만 적음"), true);
@@ -41,6 +41,8 @@ describe("profit-management pure helpers", () => {
       purchaseInfoHttpHref("https://example.com/item"),
       "https://example.com/item",
     );
+    assert.equal(purchaseInfoHttpHref("http://example.com/item"), null);
+    assert.equal(purchaseInfoHttpHref("example.com/item"), null);
     assert.equal(purchaseInfoHttpHref("메모만 적음"), null);
     assert.equal(purchaseInfoHttpHref("javascript:alert(1)"), null);
   });

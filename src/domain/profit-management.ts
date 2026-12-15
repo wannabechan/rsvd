@@ -1172,35 +1172,27 @@ export function normalizePurchaseLink(raw: string): string | null {
 }
 
 /**
- * Cart open target: only http(s). Free-form purchase info that is not a URL
- * returns null (icon stays non-navigating).
+ * Cart open target: only an explicit https:// URL.
+ * Free-form purchase info / http / bare hosts → null (cart stays disabled).
  */
 export function purchaseInfoHttpHref(raw: string): string | null {
   const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);
-  if (!trimmed) {
+  if (!trimmed || !/^https:\/\//i.test(trimmed)) {
     return null;
   }
-  const candidates =
-    /^https?:\/\//i.test(trimmed) ? [trimmed] : [`https://${trimmed}`, trimmed];
-  for (const candidate of candidates) {
-    try {
-      const url = new URL(candidate);
-      if (url.protocol !== "http:" && url.protocol !== "https:") {
-        continue;
-      }
-      if (!url.hostname) {
-        continue;
-      }
-      const out = url.toString();
-      if (out.length > PROFIT_COST_PURCHASE_LINK_MAX_LENGTH) {
-        return null;
-      }
-      return out;
-    } catch {
-      // try next candidate
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "https:" || !url.hostname) {
+      return null;
     }
+    const out = url.toString();
+    if (out.length > PROFIT_COST_PURCHASE_LINK_MAX_LENGTH) {
+      return null;
+    }
+    return out;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function sortKo(items: readonly string[]): string[] {

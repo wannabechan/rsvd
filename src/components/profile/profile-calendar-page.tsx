@@ -327,6 +327,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         nickname: row.guestNickname,
         partySize: row.partySize,
         contactPhone: clubHold?.guestPhone || null,
+        fromClub,
         allowNicknameSelect: !fromClub,
         // Club-native holds have no RSVD chat thread.
         showMessenger: Boolean(
