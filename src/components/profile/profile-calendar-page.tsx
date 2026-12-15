@@ -420,6 +420,17 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     });
   }
 
+  function openOwnerTodayGuestMemo(row: (typeof ownerTodayReservations)[number]) {
+    if (!row.guestEmail || isClubHoldGuestEmail(row.guestEmail)) {
+      return;
+    }
+    setMemoTarget({
+      spaceId: row.spaceId,
+      guestEmail: row.guestEmail,
+      guestNickname: row.guestNickname,
+    });
+  }
+
   function openOwnerMessenger(row: DayReservationRow) {
     const reservation = dayModalReservations.find(
       (item) =>
@@ -506,12 +517,29 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                         {row.time}
                       </span>
                       <span className="min-w-0 flex-[1.2] truncate">
-                        {row.guestNickname}
                         {fromClub ? (
-                          <span className="text-rsvd-text-muted">
-                            {OWNER_DAY_MODAL_CLUB_NAME_SUFFIX}
-                          </span>
-                        ) : null}
+                          <>
+                            {row.guestNickname}
+                            <span className="text-rsvd-text-muted">
+                              {OWNER_DAY_MODAL_CLUB_NAME_SUFFIX}
+                            </span>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openOwnerTodayGuestMemo(row)}
+                            className="inline-flex max-w-full items-baseline text-left text-rsvd-text transition hover:text-rsvd-brand"
+                            aria-label={`${row.guestNickname} 님 메모 열기`}
+                          >
+                            <span className="truncate">{row.guestNickname}</span>
+                            <sup
+                              className="ml-0.5 shrink-0 text-[0.65em] leading-none"
+                              aria-hidden="true"
+                            >
+                              *
+                            </sup>
+                          </button>
+                        )}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-rsvd-text-muted">
                         {row.spaceName}
