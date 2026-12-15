@@ -4,7 +4,6 @@ import {
   isKnownProfitCostPaymentMethod,
   isKnownProfitCostTaxType,
   isProfitCostEntryOwnedByEmail,
-  isValidOptionalPurchaseLink,
   normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
@@ -155,12 +154,6 @@ export async function POST(request: Request) {
     if (!isKnownProfitCostAccount(account)) {
       return NextResponse.json(
         { ok: false, error: "비용의 종류가 올바르지 않습니다." },
-        { status: 400 },
-      );
-    }
-    if (!isValidOptionalPurchaseLink(purchaseLinkRaw)) {
-      return NextResponse.json(
-        { ok: false, error: "올바른 링크가 아닙니다." },
         { status: 400 },
       );
     }
@@ -343,12 +336,6 @@ export async function PATCH(request: Request) {
         );
     }
     if (typeof body.purchaseLink === "string") {
-      if (!isValidOptionalPurchaseLink(body.purchaseLink)) {
-        return NextResponse.json(
-          { ok: false, error: "올바른 링크가 아닙니다." },
-          { status: 400 },
-        );
-      }
       patch.purchaseLink = normalizePurchaseLink(body.purchaseLink) ?? "";
     }
     if (typeof body.paymentCompleted === "boolean") {

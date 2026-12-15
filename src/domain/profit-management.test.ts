@@ -11,7 +11,9 @@ import {
   isValidOptionalPurchaseLink,
   nextProfitSelectedSpaceId,
   normalizeProfitCostNameForStorage,
+  normalizePurchaseLink,
   PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
+  purchaseInfoHttpHref,
   resolveProfitSelectedSpaceId,
   type ProfitCostEntry,
 } from "./profit-management.ts";
@@ -28,12 +30,17 @@ describe("profit-management pure helpers", () => {
     assert.equal(normalizeProfitCostNameForStorage("  식자재   구매  "), "식자재구매");
   });
 
-  it("validates optional purchase links safely", () => {
+  it("accepts free-form purchase info and only opens http(s) cart hrefs", () => {
     assert.equal(isValidOptionalPurchaseLink(""), true);
     assert.equal(isValidOptionalPurchaseLink("https://example.com/item"), true);
-    assert.equal(isValidOptionalPurchaseLink("http://example.com"), true);
-    assert.equal(isValidOptionalPurchaseLink("javascript:alert(1)"), false);
-    assert.equal(isValidOptionalPurchaseLink("not a url"), false);
+    assert.equal(isValidOptionalPurchaseLink("메모만 적음"), true);
+    assert.equal(normalizePurchaseLink("  메모만 적음  "), "메모만 적음");
+    assert.equal(
+      purchaseInfoHttpHref("https://example.com/item"),
+      "https://example.com/item",
+    );
+    assert.equal(purchaseInfoHttpHref("메모만 적음"), null);
+    assert.equal(purchaseInfoHttpHref("javascript:alert(1)"), null);
   });
 
   it("matches month and range period filters accurately", () => {

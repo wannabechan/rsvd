@@ -29,7 +29,6 @@ import {
   formatProfitCostAppliedYyMm,
   formatProfitCostRegisteredYyMmDd,
   formatProfitCostStamp,
-  isValidOptionalPurchaseLink,
   labelForProfitCostPeriod,
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
@@ -46,6 +45,7 @@ import {
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
+  purchaseInfoHttpHref,
   PROFIT_COST_ACCOUNT_CHECKING_LABEL,
   PROFIT_COST_ACCOUNT_GROUPS,
   PROFIT_COST_ACCOUNT_PLACEHOLDER,
@@ -67,7 +67,6 @@ import {
   PROFIT_COST_EDIT_DONE_LABEL,
   matchesOwnerEmailConfirmation,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
-  PROFIT_COST_LINK_INVALID_MESSAGE,
   PROFIT_COST_LINK_PLACEHOLDER,
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
   PROFIT_COST_LIST_FILTER_BASIS_LABEL,
@@ -1102,10 +1101,6 @@ export function ProfitManagementPage() {
     if (missing.length > 0) {
       setRequiredHints(requiredHintsFromMissing(missing));
       setFormError(null);
-      return;
-    }
-    if (!isValidOptionalPurchaseLink(draft.purchaseLink)) {
-      setFormError(PROFIT_COST_LINK_INVALID_MESSAGE);
       return;
     }
     const name = normalizeProfitCostNameForStorage(draft.name);
@@ -2368,7 +2363,9 @@ export function ProfitManagementPage() {
               className="mt-4 flex flex-col gap-3 px-4"
               aria-label="저장된 비용"
             >
-              {visibleEntries.map((entry) => (
+              {visibleEntries.map((entry) => {
+                const purchaseHref = purchaseInfoHttpHref(entry.purchaseLink);
+                return (
                 <li
                   key={entry.id}
                   className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
@@ -2439,9 +2436,9 @@ export function ProfitManagementPage() {
                   <div
                     className={`flex ${PROFIT_COST_LIST_TRAILING_WIDTH_CLASS} shrink-0 items-center justify-end gap-2`}
                   >
-                    {entry.purchaseLink ? (
+                    {purchaseHref ? (
                       <a
-                        href={entry.purchaseLink}
+                        href={purchaseHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={PROFIT_COST_CART_ARIA_LABEL}
@@ -2496,7 +2493,8 @@ export function ProfitManagementPage() {
                     </div>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

@@ -155,7 +155,7 @@ export const PROFIT_COST_BIZ_REG_SUGGEST_TIMEOUT_MS =
 export const PROFIT_COST_BIZ_REG_SUGGEST_CONFIDENCE_MIN =
   PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN;
 
-export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
+export const PROFIT_COST_LINK_PLACEHOLDER = "구매 정보 (생략 가능)";
 
 export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
 
@@ -786,9 +786,6 @@ export function normalizeProfitCostEntry(
   ) {
     return null;
   }
-  if (!isValidOptionalPurchaseLink(purchaseLink)) {
-    return null;
-  }
   return {
     id,
     spaceId,
@@ -1113,22 +1110,24 @@ export function missingProfitCostRequiredFields(input: {
 }
 
 /**
- * Optional purchase link: empty is valid; otherwise http(s) URL
- * (bare host gets `https://` for the check).
+ * Optional purchase info: empty or any text within length cap.
+ * URL format is not required (free-form memo / link / note).
  */
 export function isValidOptionalPurchaseLink(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return true;
-  }
-  if (trimmed.length > PROFIT_COST_PURCHASE_LINK_MAX_LENGTH) {
-    return false;
-  }
-  return normalizePurchaseLink(trimmed) !== null;
+  return raw.trim().length <= PROFIT_COST_PURCHASE_LINK_MAX_LENGTH;
 }
 
-/** Returns a canonical http(s) URL, or null if invalid / empty. */
+/** Trim + length-cap for storage; empty → null. No URL validation. */
 export function normalizePurchaseLink(raw: string): string | null {
+  const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);
+  return trimmed || null;
+}
+
+/**
+ * Cart open target: only http(s). Free-form purchase info that is not a URL
+ * returns null (icon stays non-navigating).
+ */
+export function purchaseInfoHttpHref(raw: string): string | null {
   const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);
   if (!trimmed) {
     return null;
