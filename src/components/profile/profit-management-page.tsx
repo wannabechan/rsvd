@@ -163,6 +163,10 @@ export function ProfitManagementPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [requiredHints, setRequiredHints] = useState(emptyRequiredHints);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  /** Per-store cost rows for chip (x/y) — loaded for every desk store. */
+  const [chipEntriesBySpaceId, setChipEntriesBySpaceId] = useState<
+    Record<string, ProfitCostEntry[]>
+  >({});
   const [authorAvatarUrls, setAuthorAvatarUrls] = useState<
     Record<string, string>
   >({});
@@ -459,6 +463,67 @@ export function ProfitManagementPage() {
     selectedSpaceId,
     entriesReloadToken,
   ]);
+
+  // Prefetch every desk store's costs so chips show (x/y) without selection.
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !canAccess || stores.length === 0) {
+      return;
+    }
+    const spaceIds = stores.map((store) => store.id);
+    const controller = new AbortController();
+    async function loadChipEntries() {
+      const results = await Promise.all(
+        spaceIds.map(async (spaceId) => {
+          try {
+            const response = await fetch(
+              `/api/owner/profit-costs?spaceId=${encodeURIComponent(spaceId)}`,
+              { credentials: "same-origin", signal: controller.signal },
+            );
+            const data = (await response.json()) as {
+              ok?: boolean;
+              entries?: ProfitCostEntry[];
+            };
+            if (!response.ok || !data.ok || !Array.isArray(data.entries)) {
+              return { spaceId, entries: [] as ProfitCostEntry[] };
+            }
+            return { spaceId, entries: data.entries };
+          } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") {
+              throw error;
+            }
+            return { spaceId, entries: [] as ProfitCostEntry[] };
+          }
+        }),
+      );
+      if (controller.signal.aborted) {
+        return;
+      }
+      const next: Record<string, ProfitCostEntry[]> = {};
+      for (const row of results) {
+        next[row.spaceId] = row.entries;
+      }
+      setChipEntriesBySpaceId(next);
+    }
+    void loadChipEntries().catch((error) => {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [isReady, isLoggedIn, canAccess, stores, entriesReloadToken]);
+
+  // Keep selected store's chip counts in sync with list mutations.
+  useEffect(() => {
+    if (!selectedSpaceId || loadingEntries) {
+      return;
+    }
+    setChipEntriesBySpaceId((current) => ({
+      ...current,
+      [selectedSpaceId]: entries,
+    }));
+  }, [selectedSpaceId, entries, loadingEntries]);
 
   useEffect(() => {
     return () => {
@@ -1574,10 +1639,11 @@ export function ProfitManagementPage() {
                   const selected = store.id === selectedSpaceId;
                   const lockedSingle =
                     stores.length === 1 && selected;
+                  const chipEntries = chipEntriesBySpaceId[store.id];
                   const periodCounts =
-                    selected && !loadingEntries
+                    chipEntries !== undefined
                       ? countProfitCostsPaidAndTotalForStorePeriod(
-                          entries,
+                          chipEntries,
                           store.id,
                           listPeriodFilter,
                         )
