@@ -496,13 +496,22 @@ export function isReservationCancelOrRejectDoneMessageId(
   );
 }
 
-/** Guest-visible copy after an approve attempt fails and the thread resets. */
+/** Guest-visible copy after Club/sync approve failure and thread reset. */
 export const RESERVATION_APPROVE_FAILURE_GUEST_TEXT =
   "예약 과정에 오류가 발생하였습니다. 다시 예약 진행 부탁드립니다.";
 
-/** Store-side copy (owner / supervisor / staff) for the same failure. */
+/** Store-side copy (owner / supervisor / staff) for Club/sync approve failure. */
 export const RESERVATION_APPROVE_FAILURE_STORE_TEXT =
   "예약 과정에 오류가 발생하였습니다. 손님께도 전달 드리겠습니다.";
+
+/** Shared copy when approve fails because the slot is sold out / too soon. */
+export const RESERVATION_APPROVE_FAILURE_SOLD_OUT_TEXT =
+  "선택하신 시간은 예약이 마감되었습니다.";
+
+/** Header / push label when an approve attempt resets the guest request. */
+export const RESERVATION_APPROVE_FAILURE_NOTICE_LABEL = "예약 요청 실패";
+
+export type ReservationApproveFailureReason = "club_sync" | "slot_sold_out";
 
 /** Shared notice when Club cancel sync fails — booking stays approved. */
 export const RESERVATION_CANCEL_SYNC_FAILURE_TEXT =
@@ -539,11 +548,30 @@ export function isCancelSyncFailureMessageId(
 }
 
 /** Dual system rows after approve failure — filtered per viewer. */
-export function createApproveFailureSystemMessages(): {
+export function createApproveFailureSystemMessages(
+  reason: ReservationApproveFailureReason = "club_sync",
+): {
   guest: ChatMessage;
   store: ChatMessage;
 } {
   const createdAt = new Date();
+  if (reason === "slot_sold_out") {
+    const text = RESERVATION_APPROVE_FAILURE_SOLD_OUT_TEXT;
+    return {
+      guest: {
+        id: createChatMessageId("approve-fail-guest"),
+        role: "system",
+        text,
+        createdAt,
+      },
+      store: {
+        id: createChatMessageId("approve-fail-store"),
+        role: "system",
+        text,
+        createdAt,
+      },
+    };
+  }
   return {
     guest: {
       id: createChatMessageId("approve-fail-guest"),

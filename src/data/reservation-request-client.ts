@@ -19,6 +19,8 @@ type ApiResult<T> =
   | ({ ok: false; error: string } & Partial<T> & {
       approveFailedReset?: boolean;
       cancelSyncFailed?: boolean;
+      /** Approve failure reason for client mapping (sold out vs Club sync). */
+      code?: "slot_sold_out" | "club_sync";
     });
 
 /** Club-native holds for owner/staff calendar merge. */

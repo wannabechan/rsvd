@@ -5,6 +5,7 @@
 import {
   formatRsvClubSyncedGuestName,
   isRsvClubLinkedSpace,
+  RSV_CLUB_PLATFORM_OFF_FOR_LINKED_SPACE_ERROR,
   RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
   RSV_CLUB_RESERVATION_SYNC_ERROR,
 } from "@/domain/rsvclub-integration";
@@ -33,6 +34,23 @@ export async function shouldSyncRsvClubReservation(space: {
   }
   // Linked + platform on → sync is required (fail closed if API misconfigured).
   return isRsvClubIntegrationEnabled();
+}
+
+/**
+ * Linked store must sync. Platform OFF is an error (not a silent RSVD-only approve).
+ * @returns true when Club create/cancel sync must run.
+ */
+export async function requireRsvClubSyncIfLinked(space: {
+  rsvClubIntegrationEnabled?: boolean;
+  rsvClubSpaceId?: string;
+}): Promise<boolean> {
+  if (!isRsvClubLinkedSpace(space)) {
+    return false;
+  }
+  if (!(await isRsvClubIntegrationEnabled())) {
+    throw new RsvClubSyncError(RSV_CLUB_PLATFORM_OFF_FOR_LINKED_SPACE_ERROR);
+  }
+  return true;
 }
 
 export async function createSyncedRsvClubReservation(input: {

@@ -7,6 +7,7 @@ import { normalizeEmail } from "@/domain/auth";
 import {
   buildNewChatMessagePushPayload,
   buildNewReservationRequestPushPayload,
+  buildReservationApproveFailurePushPayload,
   buildReservationDecisionPushPayload,
 } from "@/domain/web-push";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
@@ -151,5 +152,32 @@ export async function notifyReservationDecision(input: {
     await sendWebPushToUser(recipientEmail, payload);
   } catch (error) {
     console.error("notifyReservationDecision failed", error);
+  }
+}
+
+/** Guest push after approve failure reset (chat copy stays on the thread). */
+export async function notifyReservationApproveFailure(input: {
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+}): Promise<void> {
+  try {
+    if (!isWebPushConfigured()) {
+      return;
+    }
+    const recipientEmail = normalizeEmail(input.guestEmail);
+    if (!recipientEmail) {
+      return;
+    }
+    const badgeCount = await resolveUnreadCountForRecipient(recipientEmail);
+    const payload = buildReservationApproveFailurePushPayload({
+      spaceName: input.spaceName,
+      url: "/profile/chat",
+      tag: `rsvd-approve-fail-${input.spaceId}`,
+      badgeCount: Math.max(1, badgeCount),
+    });
+    await sendWebPushToUser(recipientEmail, payload);
+  } catch (error) {
+    console.error("notifyReservationApproveFailure failed", error);
   }
 }

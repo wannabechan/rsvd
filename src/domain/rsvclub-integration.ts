@@ -59,6 +59,9 @@ export const RSV_CLUB_RESERVATION_SYNC_ERROR =
   "RSV Club 예약 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.";
 export const RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR =
   "RSV Club 예약 취소 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.";
+/** Store linked but platform RSV Club toggle is off. */
+export const RSV_CLUB_PLATFORM_OFF_FOR_LINKED_SPACE_ERROR =
+  "기본설정에서 RSV Club 연동을 켜 주세요.";
 
 /** True when per-store Club link fields are set (platform gate checked separately). */
 export function isRsvClubLinkedSpace(space: {

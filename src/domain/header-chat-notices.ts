@@ -3,7 +3,10 @@
  * Keep free of React/Next/DOM.
  */
 
-import { reservationUnreadFloorMs } from "@/domain/reservation-chat";
+import {
+  RESERVATION_APPROVE_FAILURE_NOTICE_LABEL,
+  reservationUnreadFloorMs,
+} from "@/domain/reservation-chat";
 
 export type HeaderChatNoticeTarget = {
   spaceId: string;
@@ -84,6 +87,10 @@ export function peerMessagesNoticeLabel(
   const safeCount = Math.max(1, Math.floor(count));
   if (safeCount === 1) {
     const name = senderNickname?.trim() || "상대";
+    // Approve-failure reset: short fixed label (no “메세지 도착” suffix).
+    if (name === RESERVATION_APPROVE_FAILURE_NOTICE_LABEL) {
+      return name;
+    }
     return `${name} 메세지 도착`;
   }
   return `메세지 ${safeCount}개 도착`;

@@ -145,12 +145,51 @@ export function clubHoldsToOwnerDayReservations(
   }));
 }
 
+/** True when a Club-native hold is the same booking as an RSVD approved row. */
+export function clubHoldMatchesRsvdReservation(
+  hold: RsvClubNativeHold,
+  row: Pick<
+    OwnerStoreDayReservation,
+    | "spaceId"
+    | "dateKey"
+    | "time"
+    | "partySize"
+    | "guestNickname"
+    | "rsvClubReservationId"
+  >,
+): boolean {
+  if (hold.spaceId !== row.spaceId) {
+    return false;
+  }
+  const clubId = String(row.rsvClubReservationId ?? "").trim();
+  if (clubId && clubId === hold.id) {
+    return true;
+  }
+  // Fallback when Club omitted source=rsvd but still shows the synced name.
+  if (hold.dateKey !== row.dateKey || hold.time !== row.time) {
+    return false;
+  }
+  if (
+    row.partySize != null &&
+    hold.guestCount > 0 &&
+    hold.guestCount !== row.partySize
+  ) {
+    return false;
+  }
+  return /\|\s*rsvd\.\s*$/i.test(hold.guestName);
+}
+
 export function mergeOwnerTeamCountsWithClubHolds(
   rsvdCounts: Readonly<Record<string, number>>,
   holds: readonly RsvClubNativeHold[],
+  rsvdRows?: readonly OwnerStoreDayReservation[],
 ): Record<string, number> {
   const counts: Record<string, number> = { ...rsvdCounts };
+  const rows = rsvdRows ?? [];
   for (const hold of holds) {
+    if (rows.some((row) => clubHoldMatchesRsvdReservation(hold, row))) {
+      continue;
+    }
     counts[hold.dateKey] = (counts[hold.dateKey] ?? 0) + 1;
   }
   return counts;
@@ -162,10 +201,15 @@ export function mergeOwnerDayReservationsWithClubHolds(
   dateKey: string,
 ): OwnerStoreDayReservation[] {
   const key = dateKey.trim();
+  const dayRsvd = rsvdRows.filter((row) => row.dateKey === key);
   const clubRows = clubHoldsToOwnerDayReservations(
-    holds.filter((hold) => hold.dateKey === key),
+    holds.filter(
+      (hold) =>
+        hold.dateKey === key &&
+        !dayRsvd.some((row) => clubHoldMatchesRsvdReservation(hold, row)),
+    ),
   );
-  return [...rsvdRows, ...clubRows].sort(
+  return [...dayRsvd, ...clubRows].sort(
     (a, b) =>
       a.time.localeCompare(b.time) ||
       a.guestNickname.localeCompare(b.guestNickname, "ko"),

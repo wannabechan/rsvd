@@ -167,6 +167,23 @@ export function buildReservationDecisionPushPayload(input: {
   };
 }
 
+/** Guest push when owner approve fails and the request is reset. */
+export function buildReservationApproveFailurePushPayload(input: {
+  spaceName: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  return {
+    title: space,
+    body: "예약 요청 실패",
+    url: input.url || "/profile/chat",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}
+
 /** Staff/supervisor 결제요청 → store owner only. */
 export function buildProfitPaymentRequestPushPayload(input: {
   spaceName: string;

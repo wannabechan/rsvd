@@ -58,6 +58,59 @@ describe("rsvclub-holds merge", () => {
     assert.equal(merged["2026-12-21"], 2);
   });
 
+  it("dedupes Club holds that match an RSVD synced booking", () => {
+    const rsvdRows = [
+      {
+        spaceId: "s1",
+        spaceName: "한옥",
+        guestEmail: "a@x.com",
+        guestNickname: "하늘",
+        dateKey: "2026-12-20",
+        time: "19:00",
+        partySize: 3,
+        rsvClubReservationId: "club-dup",
+      },
+    ];
+    const holds = [
+      {
+        id: "club-dup",
+        spaceId: "s1",
+        spaceName: "한옥",
+        dateKey: "2026-12-20",
+        time: "19:00",
+        guestCount: 3,
+        guestName: "하늘 | rsvd.",
+        guestPhone: "",
+      },
+      {
+        id: "club-other",
+        spaceId: "s1",
+        spaceName: "한옥",
+        dateKey: "2026-12-20",
+        time: "18:00",
+        guestCount: 2,
+        guestName: "민수",
+        guestPhone: "",
+      },
+    ];
+    const counts = mergeOwnerTeamCountsWithClubHolds(
+      { "2026-12-20": 1 },
+      holds,
+      rsvdRows,
+    );
+    assert.equal(counts["2026-12-20"], 2);
+    const day = mergeOwnerDayReservationsWithClubHolds(
+      rsvdRows,
+      holds,
+      "2026-12-20",
+    );
+    assert.equal(day.length, 2);
+    assert.equal(
+      day.some((row) => row.guestEmail === "club-hold:club-dup"),
+      false,
+    );
+  });
+
   it("clamps holds date range to max span", () => {
     const clamped = clampRsvClubHoldsDateRange("2026-01-01", "2027-12-31");
     assert.ok(clamped);

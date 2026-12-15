@@ -28,6 +28,7 @@ import {
   createReservationDayMorningMessage,
   createReservationFreeChatOpenMessage,
   filterReservationChatMessagesForViewer,
+  isApproveFailureSystemMessageId,
   isReservationCancelOrRejectDoneMessageId,
   isReservationDayMorningDue,
   isReservationMessagingOpen,
@@ -38,6 +39,8 @@ import {
   reservationRequestSentText,
   reservationStartText,
   reservationSummaryFieldsFromBooking,
+  RESERVATION_APPROVE_FAILURE_NOTICE_LABEL,
+  RESERVATION_APPROVE_FAILURE_SOLD_OUT_TEXT,
   RESERVATION_APPROVE_FAILURE_STORE_TEXT,
   RESERVATION_CANCEL_SYNC_FAILURE_TEXT,
   resolveReservationSessionEndedAt,
@@ -46,6 +49,7 @@ import {
   type GuestReservationCancelFlowKind,
   type OwnerReservationRejectFlowKind,
   type OwnerReservationRejectReason,
+  type ReservationApproveFailureReason,
 } from "@/domain/reservation-chat";
 import {
   findVisitReviewChoice,
@@ -81,8 +85,8 @@ import {
   cancelSyncedRsvClubReservation,
   createSyncedRsvClubReservation,
   isRsvClubLinkedSpace,
+  requireRsvClubSyncIfLinked,
   RsvClubSyncError,
-  shouldSyncRsvClubReservation,
 } from "@/lib/rsvclub-reservation-sync";
 import { clampPartySizeWithRsvClubMax } from "@/domain/rsvclub-integration";
 import {
@@ -798,10 +802,16 @@ export class ReservationSlotSoldOutError extends Error {
  */
 export class ReservationApproveProcessError extends Error {
   readonly resetRecord: ReservationRequestRecord;
-  constructor(message: string, resetRecord: ReservationRequestRecord) {
+  readonly code: ReservationApproveFailureReason;
+  constructor(
+    message: string,
+    resetRecord: ReservationRequestRecord,
+    code: ReservationApproveFailureReason,
+  ) {
     super(message);
     this.name = "ReservationApproveProcessError";
     this.resetRecord = resetRecord;
+    this.code = code;
   }
 }
 
@@ -2734,9 +2744,9 @@ export async function createAdminRegisteredReservation(input: {
   const id = reservationRequestId(space.id, guestEmail);
 
   let rsvClubReservationId = "";
-  if (await shouldSyncRsvClubReservation(space)) {
-    const clubSpaceId = String(space.rsvClubSpaceId ?? "").trim();
-    try {
+  try {
+    if (await requireRsvClubSyncIfLinked(space)) {
+      const clubSpaceId = String(space.rsvClubSpaceId ?? "").trim();
       rsvClubReservationId = await createSyncedRsvClubReservation({
         clubSpaceId,
         dateKey,
@@ -2746,10 +2756,10 @@ export async function createAdminRegisteredReservation(input: {
         contactPhone,
         partnerKey: id,
       });
-    } catch (error) {
-      console.error("admin-register Club sync failed", error);
-      return { ok: false, error: "rsvclub" };
     }
+  } catch (error) {
+    console.error("admin-register Club sync failed", error);
+    return { ok: false, error: "rsvclub" };
   }
 
   const confirmedFields = reservationSummaryFieldsFromBooking({
@@ -2847,9 +2857,24 @@ export async function createAdminRegisteredReservation(input: {
     thread,
   };
 
-  await getRedis().set(threadKey(space.id, guestEmail), record);
-  await addInboxId(adminEmail, record.id);
-  await addInboxIdToKey(guestInboxKey(guestEmail), record.id);
+  try {
+    await getRedis().set(threadKey(space.id, guestEmail), record);
+    await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, record.id);
+  } catch (error) {
+    // Club create already succeeded — compensate so retries stay consistent.
+    if (rsvClubReservationId) {
+      try {
+        await cancelSyncedRsvClubReservation(rsvClubReservationId);
+      } catch (cancelError) {
+        console.error(
+          "admin-register Club compensate cancel failed",
+          rsvClubReservationId,
+          cancelError,
+        );
+      }
+    }
+    throw error;
+  }
 
   await sendReservationCompletedNotices({
     spaceId: space.id,
@@ -2897,9 +2922,10 @@ async function persistApproveFailureReset(input: {
   adminEmail: string;
   actorEmail: string;
   senderRole: "owner" | "manager";
+  reason: ReservationApproveFailureReason;
 }): Promise<ReservationRequestRecord> {
   const existing = input.record.thread.messages ?? [];
-  const dual = createApproveFailureSystemMessages();
+  const dual = createApproveFailureSystemMessages(input.reason);
   const baseMs = Math.max(Date.now(), latestThreadMessageMs(existing) + 1);
   const guestIso = new Date(baseMs).toISOString();
   const storeIso = new Date(baseMs + 1).toISOString();
@@ -3174,7 +3200,7 @@ export async function setReservationOwnerDecision(input: {
           throw new ReservationSlotSoldOutError();
         }
       }
-      if (await shouldSyncRsvClubReservation(space)) {
+      if (await requireRsvClubSyncIfLinked(space)) {
         const partySize = Math.floor(Number(thread.selectedPartySize) || 0);
         const contactPhone = String(thread.contactPhone ?? "").trim();
         const guestNickname =
@@ -3203,10 +3229,16 @@ export async function setReservationOwnerDecision(input: {
       ) {
         throw error;
       }
+      const reason: ReservationApproveFailureReason =
+        error instanceof ReservationSlotSoldOutError
+          ? "slot_sold_out"
+          : "club_sync";
       const message =
-        error instanceof Error && error.message.trim()
-          ? error.message.trim()
-          : RESERVATION_APPROVE_FAILURE_STORE_TEXT;
+        reason === "slot_sold_out"
+          ? RESERVATION_APPROVE_FAILURE_SOLD_OUT_TEXT
+          : error instanceof Error && error.message.trim()
+            ? error.message.trim()
+            : RESERVATION_APPROVE_FAILURE_STORE_TEXT;
       const resetRecord = await persistApproveFailureReset({
         record,
         spaceId: space.id,
@@ -3215,8 +3247,9 @@ export async function setReservationOwnerDecision(input: {
         adminEmail,
         actorEmail,
         senderRole: auth.senderRole,
+        reason,
       });
-      throw new ReservationApproveProcessError(message, resetRecord);
+      throw new ReservationApproveProcessError(message, resetRecord, reason);
     }
   }
 
@@ -3228,8 +3261,23 @@ export async function setReservationOwnerDecision(input: {
     ...operatorReadPatch(record, actorEmail, auth.senderRole, nowIso),
     thread,
   };
-  await getRedis().set(threadKey(space.id, guestEmail), updated);
-  await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
+  try {
+    await getRedis().set(threadKey(space.id, guestEmail), updated);
+    await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
+  } catch (error) {
+    if (input.decision === "approved" && rsvClubReservationId) {
+      try {
+        await cancelSyncedRsvClubReservation(rsvClubReservationId);
+      } catch (cancelError) {
+        console.error(
+          "approve Club compensate cancel failed",
+          rsvClubReservationId,
+          cancelError,
+        );
+      }
+    }
+    throw error;
+  }
   if (input.decision === "approved") {
     await sendReservationCompletedNotices({
       spaceId: space.id,
@@ -3424,12 +3472,19 @@ export async function getHeaderChatNoticeSummaryForUser(input: {
       ownerDecision: record.ownerDecision,
     }).filter((event) => event.kind === "cancel_flow");
     for (const event of cancelUnreadEvents) {
+      const fromApproveFail = (threadMessages ?? []).some(
+        (message) =>
+          message.createdAt === event.createdAt &&
+          isApproveFailureSystemMessageId(message.id),
+      );
       unreadPeerMessages.push({
         spaceId: record.spaceId,
         spaceName: record.spaceName,
         asOwner: false,
         guestEmail: record.guestEmail,
-        senderNickname: SYSTEM_SPEAKER,
+        senderNickname: fromApproveFail
+          ? RESERVATION_APPROVE_FAILURE_NOTICE_LABEL
+          : SYSTEM_SPEAKER,
         createdAt: event.createdAt,
       });
     }

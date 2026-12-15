@@ -48,6 +48,7 @@ import {
   guestReservationCountsByDate,
   latestProfileCalendarAnchorDateKey,
   listGuestDayReservations,
+  listOwnerStoreReservationHolds,
   listOwnerStoreReservationsForDate,
   listProfileCalendarMonthKeys,
   type UpcomingGuestReservation,
@@ -256,13 +257,18 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     showOwnerStoreCalendar,
   ]);
 
+  const ownerRsvdHoldRows = useMemo(
+    () => listOwnerStoreReservationHolds(ownerRecords),
+    [ownerRecords],
+  );
   const ownerTeamCountsByDate = useMemo(
     () =>
       mergeOwnerTeamCountsWithClubHolds(
         ownerRsvdTeamCountsByDate,
         clubNativeHolds,
+        ownerRsvdHoldRows,
       ),
-    [ownerRsvdTeamCountsByDate, clubNativeHolds],
+    [ownerRsvdTeamCountsByDate, clubNativeHolds, ownerRsvdHoldRows],
   );
   const lastReservationDateKey = useMemo(
     () =>

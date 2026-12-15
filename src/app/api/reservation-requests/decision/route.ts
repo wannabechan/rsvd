@@ -1,5 +1,8 @@
 import { after, NextResponse } from "next/server";
-import { notifyReservationDecision } from "@/lib/reservation-chat-push";
+import {
+  notifyReservationApproveFailure,
+  notifyReservationDecision,
+} from "@/lib/reservation-chat-push";
 import { normalizeEmail } from "@/domain/auth";
 import {
   reviveReservationChatThread,
@@ -88,10 +91,18 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof ReservationApproveProcessError) {
+      after(async () => {
+        await notifyReservationApproveFailure({
+          spaceId: error.resetRecord.spaceId,
+          spaceName: error.resetRecord.spaceName,
+          guestEmail: error.resetRecord.guestEmail,
+        });
+      });
       return NextResponse.json(
         {
           ok: false,
           error: error.message || RSV_CLUB_RESERVATION_SYNC_ERROR,
+          code: error.code,
           approveFailedReset: true,
           request: presentReservationRequestForViewer(
             error.resetRecord,

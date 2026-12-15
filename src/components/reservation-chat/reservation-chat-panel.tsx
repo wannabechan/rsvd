@@ -52,6 +52,7 @@ import {
   createRestaurantMessage,
   filterReservationChatMessagesForViewer,
   hasGuestCancelDoneAfterMessage,
+  isApproveFailureSystemMessageId,
   isReservationCancelOrRejectDoneMessageId,
   isReservationMessagingOpen,
   compareChatMessagesByTime,
@@ -618,15 +619,22 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       const tipId =
         visibleRemoteMessages[visibleRemoteMessages.length - 1]?.id ?? null;
       const tipIsTerminalDone = isReservationCancelOrRejectDoneMessageId(tipId);
-      // Guest: accept cancel/reject-done reset while open. Skip during submit
-      // race when Redis still shows the previous terminal tip.
+      const hasApproveFailureNotice = visibleRemoteMessages.some((message) =>
+        isApproveFailureSystemMessageId(message.id),
+      );
+      // Guest/owner: accept cancel/reject-done / approve-fail reset while open.
+      // Owner needs this too — otherwise decisionPending keeps optimistic
+      // "approved" while poll already cleared slot fields after server reset.
+      // Skip during guest submit race when Redis still shows the previous tip.
       if (
-        !viewingAsOwner &&
         !serverThread.requestSubmitted &&
-        tipIsTerminalDone &&
+        (tipIsTerminalDone || hasApproveFailureNotice) &&
         !submitInFlightRef.current
       ) {
         applyServerThreadAfterCancel(result.request);
+        if (viewingAsOwner) {
+          setDecisionPending(false);
+        }
         return;
       }
       setOwnerDecision((prev) => {
@@ -638,7 +646,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
           return decision;
         }
         // Owner approve in flight: stale pending polls must not clear optimistic decision
-        // (that briefly re-shows 거절/승인 buttons).
+        // (that briefly re-shows 거절/승인 buttons). Approve-fail is handled above.
         if (viewingAsOwner && decisionPendingRef.current && prev) {
           return prev;
         }
@@ -664,12 +672,13 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         });
       }
       setIsReservationActive(serverThread.isReservationActive);
-      // Trust cleared booking fields after terminal done / idle owner threads;
-      // otherwise preserve local values against racey empty snapshots.
-      // Skip while submit is in flight — tip may still be the previous done.
+      // Trust cleared booking fields after terminal done / approve-fail /
+      // idle owner threads; otherwise preserve local values against racey
+      // empty snapshots. Skip while submit is in flight.
       if (
         !submitInFlightRef.current &&
         (tipIsTerminalDone ||
+          hasApproveFailureNotice ||
           (viewingAsOwner && !serverThread.requestSubmitted))
       ) {
         setSelectedDate(serverThread.selectedDate);
@@ -1349,6 +1358,20 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         if (result.approveFailedReset && result.request) {
           // Server reset to pre-「예약하기」 + store-side system notice.
           applyServerThreadAfterCancel(result.request);
+        } else if (ownerGuestEmail) {
+          // Timeout / unknown failure: re-sync from Redis instead of stale rollback.
+          const refreshed = await fetchReservationRequestThread({
+            spaceId: space.id,
+            guestEmail: ownerGuestEmail,
+            asOwner: true,
+          });
+          if (refreshed.ok && refreshed.request) {
+            applyServerThreadAfterCancel(refreshed.request);
+          } else {
+            setOwnerDecision(null);
+            setSessionEndedAt(null);
+            setMessages(messages);
+          }
         } else {
           setOwnerDecision(null);
           setSessionEndedAt(null);

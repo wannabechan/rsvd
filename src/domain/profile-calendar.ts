@@ -228,6 +228,8 @@ export type OwnerStoreDayReservation = {
   /** `HH:mm`. */
   time: string;
   partySize: number | null;
+  /** Club id when this RSVD row was synced — used to dedupe calendar holds. */
+  rsvClubReservationId?: string;
 };
 
 /**
@@ -272,6 +274,10 @@ export function listOwnerStoreReservationHolds(
         ? record.thread.selectedTime.trim()
         : "";
     const partyRaw = record.thread.selectedPartySize;
+    const clubId =
+      typeof record.rsvClubReservationId === "string"
+        ? record.rsvClubReservationId.trim()
+        : "";
     rows.push({
       spaceId: record.spaceId,
       spaceName:
@@ -287,6 +293,7 @@ export function listOwnerStoreReservationHolds(
         typeof partyRaw === "number" && Number.isFinite(partyRaw) && partyRaw > 0
           ? Math.floor(partyRaw)
           : null,
+      ...(clubId ? { rsvClubReservationId: clubId } : {}),
     });
   }
   return rows;
