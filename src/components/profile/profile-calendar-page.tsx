@@ -459,7 +459,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
               id="upcoming-reservations-heading"
               className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
             >
-              {formatUpcomingReservationsHeading(todayKey)}
+              {formatUpcomingReservationsHeading(todayKey, {
+                ownerStoreCalendar: showOwnerStoreCalendar,
+              })}
             </h2>
             {canToggleOwnerCalendar ? (
               <OwnerCalendarToggle

@@ -355,8 +355,8 @@ const OWNER_DAY_MODAL_WEEKDAY_SHORT = [
   "토",
 ] as const;
 
-/** Day modal title: `M월 D일 (X요일)`. */
-export function formatOwnerDayReservationsTitle(dateKey: string): string {
+/** `M월 D일` from YYYY-MM-DD; returns null when malformed. */
+function formatProfileCalendarMonthDayLabel(dateKey: string): string | null {
   const key = dateKey.trim();
   const month = Number(key.slice(5, 7));
   const day = Number(key.slice(8, 10));
@@ -369,16 +369,37 @@ export function formatOwnerDayReservationsTitle(dateKey: string): string {
     day < 1 ||
     day > 31
   ) {
+    return null;
+  }
+  return `${month}월 ${day}일`;
+}
+
+/** Day modal title: `M월 D일 (X요일)`. */
+export function formatOwnerDayReservationsTitle(dateKey: string): string {
+  const key = dateKey.trim();
+  const monthDay = formatProfileCalendarMonthDayLabel(key);
+  if (!monthDay) {
     return key;
   }
   const weekday =
     OWNER_DAY_MODAL_WEEKDAY_SHORT[parseDateKey(key).getDay()] ?? "";
-  return `${month}월 ${day}일 (${weekday}요일)`;
+  return `${monthDay} (${weekday}요일)`;
 }
 
-/** `다가오는 예약 / M월 D일 (X요일)` using today's date key. */
-export function formatUpcomingReservationsHeading(todayDateKey: string): string {
-  return `${UPCOMING_RESERVATIONS_SECTION_TITLE} / ${formatOwnerDayReservationsTitle(todayDateKey)}`;
+/**
+ * Upcoming section title by calendar mode:
+ * - guest: `M월 D일 방문할 예약`
+ * - owner: `M월 D일 예약 현황`
+ */
+export function formatUpcomingReservationsHeading(
+  todayDateKey: string,
+  options: { ownerStoreCalendar: boolean },
+): string {
+  const key = todayDateKey.trim();
+  const monthDay = formatProfileCalendarMonthDayLabel(key) ?? key;
+  return options.ownerStoreCalendar
+    ? `${monthDay} 예약 현황`
+    : `${monthDay} 방문할 예약`;
 }
 
 /** Latest YYYY-MM-DD among guest visits and owner-store team days. */
