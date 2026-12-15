@@ -1346,9 +1346,14 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         thread,
       });
       if (!result.ok) {
-        setOwnerDecision(null);
-        setSessionEndedAt(null);
-        setMessages(messages);
+        if (result.approveFailedReset && result.request) {
+          // Server reset to pre-「예약하기」 + store-side system notice.
+          applyServerThreadAfterCancel(result.request);
+        } else {
+          setOwnerDecision(null);
+          setSessionEndedAt(null);
+          setMessages(messages);
+        }
       }
       setDecisionPending(false);
       pollGenerationRef.current += 1;
@@ -1488,6 +1493,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       setMessages((current) =>
         current.filter((message) => message.id !== optimistic.id),
       );
+      // Club cancel sync failed: booking kept + shared chat notice on server.
+      if (result.cancelSyncFailed && result.request) {
+        applyServerThreadAfterCancel(result.request);
+      }
       setCancelFlowPending(false);
       return;
     }

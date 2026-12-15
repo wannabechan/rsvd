@@ -490,8 +490,84 @@ export function isReservationCancelOrRejectDoneMessageId(
     typeof id === "string" &&
     (id.startsWith("guest-cancel-done-") ||
       id.startsWith("guest-cancel-request_cancel-") ||
-      id.startsWith("owner-reject-done-"))
+      id.startsWith("owner-reject-done-") ||
+      // Approve-failure reset ends the booking cycle (viewer-private pair).
+      isApproveFailureSystemMessageId(id))
   );
+}
+
+/** Guest-visible copy after an approve attempt fails and the thread resets. */
+export const RESERVATION_APPROVE_FAILURE_GUEST_TEXT =
+  "예약 과정에 오류가 발생하였습니다. 다시 예약 진행 부탁드립니다.";
+
+/** Store-side copy (owner / supervisor / staff) for the same failure. */
+export const RESERVATION_APPROVE_FAILURE_STORE_TEXT =
+  "예약 과정에 오류가 발생하였습니다. 손님께도 전달 드리겠습니다.";
+
+/** Shared notice when Club cancel sync fails — booking stays approved. */
+export const RESERVATION_CANCEL_SYNC_FAILURE_TEXT =
+  "예약 취소가 완료되지 않았습니다. 예약 내역이 그대로 유지됩니다. 잠시 후 다시 시도해 주세요.";
+
+const APPROVE_FAIL_GUEST_PREFIX = "approve-fail-guest-";
+const APPROVE_FAIL_STORE_PREFIX = "approve-fail-store-";
+const CANCEL_SYNC_FAIL_PREFIX = "cancel-sync-fail-";
+
+export function isApproveFailureGuestMessageId(
+  id: string | null | undefined,
+): boolean {
+  return typeof id === "string" && id.startsWith(APPROVE_FAIL_GUEST_PREFIX);
+}
+
+export function isApproveFailureStoreMessageId(
+  id: string | null | undefined,
+): boolean {
+  return typeof id === "string" && id.startsWith(APPROVE_FAIL_STORE_PREFIX);
+}
+
+export function isApproveFailureSystemMessageId(
+  id: string | null | undefined,
+): boolean {
+  return (
+    isApproveFailureGuestMessageId(id) || isApproveFailureStoreMessageId(id)
+  );
+}
+
+export function isCancelSyncFailureMessageId(
+  id: string | null | undefined,
+): boolean {
+  return typeof id === "string" && id.startsWith(CANCEL_SYNC_FAIL_PREFIX);
+}
+
+/** Dual system rows after approve failure — filtered per viewer. */
+export function createApproveFailureSystemMessages(): {
+  guest: ChatMessage;
+  store: ChatMessage;
+} {
+  const createdAt = new Date();
+  return {
+    guest: {
+      id: createChatMessageId("approve-fail-guest"),
+      role: "system",
+      text: RESERVATION_APPROVE_FAILURE_GUEST_TEXT,
+      createdAt,
+    },
+    store: {
+      id: createChatMessageId("approve-fail-store"),
+      role: "system",
+      text: RESERVATION_APPROVE_FAILURE_STORE_TEXT,
+      createdAt,
+    },
+  };
+}
+
+/** Shared system row when Club cancel sync fails (reservation kept). */
+export function createCancelSyncFailureMessage(): ChatMessage {
+  return {
+    id: createChatMessageId("cancel-sync-fail"),
+    role: "system",
+    text: RESERVATION_CANCEL_SYNC_FAILURE_TEXT,
+    createdAt: new Date(),
+  };
 }
 
 /**
@@ -550,6 +626,7 @@ export function isPrivateOwnerRejectFlowMessageId(
  * - owner: guest cancel mid-wizard + guest booking-input process
  * - guest: owner reject mid-wizard
  * - adminRegistered: cancel mid-wizard is store-driven → owner sees, guest does not
+ * - approve-fail: guest vs store system copy (dual rows)
  */
 export function filterReservationChatMessagesForViewer<
   T extends {
@@ -584,6 +661,13 @@ export function filterReservationChatMessagesForViewer<
       return false;
     }
     if (viewer === "guest" && isPrivateOwnerRejectFlowMessageId(message.id)) {
+      return false;
+    }
+    // Approve-failure notices are viewer-private (dual system copy).
+    if (viewer === "guest" && isApproveFailureStoreMessageId(message.id)) {
+      return false;
+    }
+    if (viewer === "owner" && isApproveFailureGuestMessageId(message.id)) {
       return false;
     }
     return true;
@@ -1350,6 +1434,21 @@ export function listUnreadReservationMessagingEvents(input: {
     if (!Number.isFinite(createdMs) || createdMs <= floor) {
       continue;
     }
+    // Approve-failure dual rows: count only the copy meant for this viewer.
+    // (Unread helpers often pass unfiltered Redis messages.)
+    // Guest checks use peerRole "restaurant"; owner checks use peerRole "guest".
+    if (isApproveFailureGuestMessageId(message.id)) {
+      if (input.peerRole === "restaurant") {
+        events.push({ kind: "cancel_flow", createdAt: message.createdAt });
+      }
+      continue;
+    }
+    if (isApproveFailureStoreMessageId(message.id)) {
+      if (input.peerRole === "guest") {
+        events.push({ kind: "cancel_flow", createdAt: message.createdAt });
+      }
+      continue;
+    }
     // Only final cancel/reject-done is shared — mid-wizard stays private.
     if (isReservationCancelOrRejectDoneMessageId(message.id)) {
       events.push({ kind: "cancel_flow", createdAt: message.createdAt });
@@ -1371,10 +1470,16 @@ export function listUnreadReservationMessagingEvents(input: {
     if (!Number.isFinite(createdMs) || createdMs <= floor) {
       continue;
     }
+    // Club cancel-sync failure notice while booking stays approved.
+    if (isCancelSyncFailureMessageId(message.id)) {
+      events.push({ kind: "cancel_flow", createdAt: message.createdAt });
+      continue;
+    }
     // Already counted above (done) or private mid-wizard — skip.
     if (
       isGuestReservationCancelFlowMessageId(message.id) ||
-      isOwnerReservationRejectFlowMessageId(message.id)
+      isOwnerReservationRejectFlowMessageId(message.id) ||
+      isApproveFailureSystemMessageId(message.id)
     ) {
       continue;
     }

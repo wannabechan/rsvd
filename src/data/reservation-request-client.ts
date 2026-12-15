@@ -16,7 +16,10 @@ import type { RsvClubNativeHold } from "@/domain/rsvclub-holds";
 
 type ApiResult<T> =
   | ({ ok: true } & T)
-  | { ok: false; error: string };
+  | ({ ok: false; error: string } & Partial<T> & {
+      approveFailedReset?: boolean;
+      cancelSyncFailed?: boolean;
+    });
 
 /** Club-native holds for owner/staff calendar merge. */
 export async function fetchOwnerRsvClubHolds(input: {

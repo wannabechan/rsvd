@@ -20,6 +20,8 @@ import {
   archivePastReservationCardWidgets,
   buildCompletedReservationRequestMessages,
   compareChatMessageRowsByTime,
+  createApproveFailureSystemMessages,
+  createCancelSyncFailureMessage,
   createGuestReservationCancelFlowMessage,
   createOwnerReservationRejectFlowMessage,
   createReservationConfirmedSummaryMessage,
@@ -36,6 +38,8 @@ import {
   reservationRequestSentText,
   reservationStartText,
   reservationSummaryFieldsFromBooking,
+  RESERVATION_APPROVE_FAILURE_STORE_TEXT,
+  RESERVATION_CANCEL_SYNC_FAILURE_TEXT,
   resolveReservationSessionEndedAt,
   stampReservationSummaryOnMessages,
   SYSTEM_SPEAKER,
@@ -76,6 +80,7 @@ import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
 import {
   cancelSyncedRsvClubReservation,
   createSyncedRsvClubReservation,
+  isRsvClubLinkedSpace,
   RsvClubSyncError,
   shouldSyncRsvClubReservation,
 } from "@/lib/rsvclub-reservation-sync";
@@ -783,6 +788,33 @@ export class ReservationSlotSoldOutError extends Error {
   constructor(message = "선택하신 시간은 예약이 마감되었습니다.") {
     super(message);
     this.name = "ReservationSlotSoldOutError";
+  }
+}
+
+/**
+ * Owner approve failed after the thread was reset to pre-「예약하기」
+ * with dual viewer-private system notices. Carry the persisted record
+ * so the API can return it to the client.
+ */
+export class ReservationApproveProcessError extends Error {
+  readonly resetRecord: ReservationRequestRecord;
+  constructor(message: string, resetRecord: ReservationRequestRecord) {
+    super(message);
+    this.name = "ReservationApproveProcessError";
+    this.resetRecord = resetRecord;
+  }
+}
+
+/**
+ * Club cancel sync failed; RSVD booking stays approved and a shared
+ * chat notice was persisted. Carry the record for the API response.
+ */
+export class ReservationCancelSyncFailedError extends Error {
+  readonly record: ReservationRequestRecord;
+  constructor(message: string, record: ReservationRequestRecord) {
+    super(message);
+    this.name = "ReservationCancelSyncFailedError";
+    this.record = record;
   }
 }
 
@@ -2092,11 +2124,78 @@ export async function applyGuestReservationCancelFlowStep(input: {
 
   if (kind === "done") {
     // Club cancel first (fail-closed) whenever a Club id was stored on approve.
+    // On sync failure: keep the booking, append a shared chat notice, do not
+    // persist the cancel-done row that was prepared above.
     const clubReservationId = String(
       authz.record.rsvClubReservationId ?? "",
     ).trim();
     if (clubReservationId) {
-      await cancelSyncedRsvClubReservation(clubReservationId);
+      try {
+        await cancelSyncedRsvClubReservation(clubReservationId);
+      } catch (error) {
+        if (!(error instanceof RsvClubSyncError)) {
+          throw error;
+        }
+        const noticeIso = new Date(createdMs).toISOString();
+        const notice = createCancelSyncFailureMessage();
+        const noticePersisted: PersistedChatMessage = {
+          id: notice.id,
+          role: "system",
+          text: notice.text,
+          createdAt: noticeIso,
+        };
+        const noticeMessages = trimReservationChatMessagesToCap([
+          ...existing,
+          noticePersisted,
+        ]);
+        const noticeRecord: ReservationRequestRecord = {
+          ...authz.record,
+          spaceName: authz.spaceName,
+          ownerDecision: "approved",
+          ...(asStoreOperator
+            ? {
+                ...operatorReadPatch(
+                  authz.record,
+                  authz.actorEmail,
+                  authz.senderRole,
+                  noticeIso,
+                ),
+                guestLastReadAt: authz.record.guestLastReadAt,
+              }
+            : { guestLastReadAt: noticeIso }),
+          thread: {
+            ...authz.record.thread,
+            spaceId: authz.spaceId,
+            spaceName: authz.spaceName,
+            lastActivityAt: noticeIso,
+            requestSubmitted: true,
+            isReservationActive: false,
+            ownerDecision: "approved",
+            messages: noticeMessages,
+            ...(isAdminRegistered ? { adminRegistered: true } : {}),
+          },
+        };
+        await getRedis().set(
+          threadKey(authz.spaceId, authz.guestEmail),
+          noticeRecord,
+        );
+        if (asStoreOperator) {
+          await addInboxIdToKey(
+            guestInboxKey(authz.guestEmail),
+            noticeRecord.id,
+          );
+        } else {
+          await bumpGuestAndOwnerInboxes(
+            authz.adminEmail,
+            authz.guestEmail,
+            noticeRecord.id,
+          );
+        }
+        throw new ReservationCancelSyncFailedError(
+          RESERVATION_CANCEL_SYNC_FAILURE_TEXT,
+          noticeRecord,
+        );
+      }
     }
 
     // Freeze booking onto summary/confirmed cards before clearing live fields
@@ -2113,15 +2212,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
       ? stampReservationSummaryOnMessages(messages, summaryFields)
       : messages;
     // Drop interactive wizards; keep summary/confirmed as cancelled-booking log.
-    const archivedMessages = stampedMessages.map((row) =>
-      row.showContactForm || row.showDatePicker
-        ? {
-            ...row,
-            showContactForm: undefined,
-            showDatePicker: undefined,
-          }
-        : row,
-    );
+    const archivedMessages = clearInteractiveBookingWidgets(stampedMessages);
     const {
       adminRegistered: _threadAdmin,
       ...threadBase
@@ -2177,8 +2268,11 @@ export async function applyGuestReservationCancelFlowStep(input: {
       // Store already knows; notify guest inbox only.
       await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
     } else {
-      await addInboxId(authz.adminEmail, updated.id);
-      await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+      await bumpGuestAndOwnerInboxes(
+        authz.adminEmail,
+        authz.guestEmail,
+        updated.id,
+      );
     }
     // Cancel is final: text both sides with the booking that was just cleared.
     await sendReservationCancelledNotices({
@@ -2306,15 +2400,7 @@ async function applyGuestPendingRequestCancel(input: {
   const stampedMessages = summaryFields
     ? stampReservationSummaryOnMessages(messages, summaryFields)
     : messages;
-  const archivedMessages = stampedMessages.map((row) =>
-    row.showContactForm || row.showDatePicker
-      ? {
-          ...row,
-          showContactForm: undefined,
-          showDatePicker: undefined,
-        }
-      : row,
-  );
+  const archivedMessages = clearInteractiveBookingWidgets(stampedMessages);
   const updated: ReservationRequestRecord = {
     ...record,
     spaceName,
@@ -2342,8 +2428,7 @@ async function applyGuestPendingRequestCancel(input: {
     },
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
-  await addInboxId(adminEmail, updated.id);
-  await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
+  await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
   return updated;
 }
 
@@ -2425,15 +2510,7 @@ export async function applyOwnerReservationRejectFlowStep(input: {
       ? stampReservationSummaryOnMessages(messages, summaryFields)
       : messages;
     // Keep request summary as cancelled log until the next cycle archives it.
-    const archivedMessages = stampedMessages.map((row) =>
-      row.showContactForm || row.showDatePicker
-        ? {
-            ...row,
-            showContactForm: undefined,
-            showDatePicker: undefined,
-          }
-        : row,
-    );
+    const archivedMessages = clearInteractiveBookingWidgets(stampedMessages);
     const updated: ReservationRequestRecord = {
       ...record,
       spaceName,
@@ -2460,8 +2537,7 @@ export async function applyOwnerReservationRejectFlowStep(input: {
       },
     };
     await getRedis().set(threadKey(space.id, guestEmail), updated);
-    await addInboxId(adminEmail, updated.id);
-    await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
+    await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
     return updated;
   }
 
@@ -2809,6 +2885,104 @@ export async function createAdminRegisteredReservation(input: {
   return { ok: true, record };
 }
 
+/**
+ * Persist approve-failure reset: clear live booking fields back to
+ * pre-「예약하기」, archive interactive widgets, append dual system notices.
+ */
+async function persistApproveFailureReset(input: {
+  record: ReservationRequestRecord;
+  spaceId: string;
+  spaceName: string;
+  guestEmail: string;
+  adminEmail: string;
+  actorEmail: string;
+  senderRole: "owner" | "manager";
+}): Promise<ReservationRequestRecord> {
+  const existing = input.record.thread.messages ?? [];
+  const dual = createApproveFailureSystemMessages();
+  const baseMs = Math.max(Date.now(), latestThreadMessageMs(existing) + 1);
+  const guestIso = new Date(baseMs).toISOString();
+  const storeIso = new Date(baseMs + 1).toISOString();
+  const appended: PersistedChatMessage[] = [
+    {
+      id: dual.guest.id,
+      role: "system",
+      text: dual.guest.text,
+      createdAt: guestIso,
+    },
+    {
+      id: dual.store.id,
+      role: "system",
+      text: dual.store.text,
+      createdAt: storeIso,
+    },
+  ];
+  const dateKey = input.record.thread.selectedDate;
+  const time = input.record.thread.selectedTime;
+  const nickname =
+    input.record.thread.applicantNickname ||
+    input.record.guestNickname ||
+    "회원";
+  const summaryFields =
+    dateKey && time
+      ? reservationSummaryFieldsFromBooking({
+          spaceName: input.spaceName,
+          dateKey,
+          time,
+          partySize: input.record.thread.selectedPartySize,
+          nickname,
+          contactPhone: input.record.thread.contactPhone || "",
+        })
+      : null;
+  const withNotices = trimReservationChatMessagesToCap([
+    ...existing,
+    ...appended,
+  ]);
+  const stamped = summaryFields
+    ? stampReservationSummaryOnMessages(withNotices, summaryFields)
+    : withNotices;
+  const archivedMessages = clearInteractiveBookingWidgets(stamped);
+  const updated: ReservationRequestRecord = {
+    ...input.record,
+    spaceName: input.spaceName,
+    ownerDecision: null,
+    ...operatorReadPatch(
+      input.record,
+      input.actorEmail,
+      input.senderRole,
+      storeIso,
+    ),
+    // Guest must see their private notice as unread.
+    guestLastReadAt: input.record.guestLastReadAt,
+    thread: {
+      ...input.record.thread,
+      spaceId: input.spaceId,
+      spaceName: input.spaceName,
+      lastActivityAt: storeIso,
+      sessionEndedAt: null,
+      messages: archivedMessages,
+      selectedDate: null,
+      selectedTime: null,
+      selectedPartySize: null,
+      timeConfirmed: false,
+      partyConfirmed: false,
+      contactPhone: "",
+      contactConfirmed: false,
+      requestSubmitted: false,
+      isReservationActive: false,
+      ownerDecision: null,
+      applicantNickname: input.record.thread.applicantNickname,
+    },
+  };
+  await getRedis().set(threadKey(input.spaceId, input.guestEmail), updated);
+  await bumpGuestAndOwnerInboxes(
+    input.adminEmail,
+    input.guestEmail,
+    updated.id,
+  );
+  return updated;
+}
+
 /** Owner approve/reject — updates decision + shared thread payload. */
 export async function setReservationOwnerDecision(input: {
   adminEmail: string;
@@ -2971,27 +3145,79 @@ export async function setReservationOwnerDecision(input: {
   };
 
   let rsvClubReservationId = String(record.rsvClubReservationId ?? "").trim();
-  if (input.decision === "approved" && (await shouldSyncRsvClubReservation(space))) {
-    const dateKey = String(thread.selectedDate ?? "").trim();
-    const time = String(thread.selectedTime ?? "").trim();
-    const partySize = Math.floor(Number(thread.selectedPartySize) || 0);
-    const contactPhone = String(thread.contactPhone ?? "").trim();
-    const guestNickname =
-      thread.applicantNickname || record.guestNickname || "회원";
-    if (!dateKey || !time || partySize < 1 || !contactPhone) {
-      throw new RsvClubSyncError(
-        "RSV Club 연동에 필요한 예약 일시·인원·연락처가 없습니다.",
-      );
+  if (input.decision === "approved") {
+    try {
+      const dateKey = String(thread.selectedDate ?? "").trim();
+      const time = String(thread.selectedTime ?? "").trim();
+      if (dateKey && time) {
+        // Non-linked stores: occupancy only (skip Club availability round-trip).
+        const occupancyOpts = { excludeGuestEmail: guestEmail };
+        const { occupancy, closures } = isRsvClubLinkedSpace(space)
+          ? await getSpaceOccupancyWithClosures(space.id, occupancyOpts)
+          : {
+              occupancy: await getSpaceReservationOccupancy(
+                space.id,
+                occupancyOpts,
+              ),
+              closures: {} as ReservationSlotClosureMap,
+            };
+        if (
+          isBookableStartTimeSoldOut(
+            spaceBookingRulesFromAdminSpace(space),
+            dateKey,
+            time,
+            occupancy,
+            closures,
+          ) ||
+          isBookableStartTimeTooSoon(dateKey, time)
+        ) {
+          throw new ReservationSlotSoldOutError();
+        }
+      }
+      if (await shouldSyncRsvClubReservation(space)) {
+        const partySize = Math.floor(Number(thread.selectedPartySize) || 0);
+        const contactPhone = String(thread.contactPhone ?? "").trim();
+        const guestNickname =
+          thread.applicantNickname || record.guestNickname || "회원";
+        if (!dateKey || !time || partySize < 1 || !contactPhone) {
+          throw new RsvClubSyncError(
+            "RSV Club 연동에 필요한 예약 일시·인원·연락처가 없습니다.",
+          );
+        }
+        rsvClubReservationId = await createSyncedRsvClubReservation({
+          clubSpaceId: String(space.rsvClubSpaceId ?? "").trim(),
+          dateKey,
+          time,
+          partySize,
+          guestNickname,
+          contactPhone,
+          partnerKey: record.id,
+        });
+      }
+    } catch (error) {
+      // Only product/slot/Club failures reset the thread. Infra/unexpected
+      // errors must not wipe a still-valid pending request.
+      if (
+        !(error instanceof ReservationSlotSoldOutError) &&
+        !(error instanceof RsvClubSyncError)
+      ) {
+        throw error;
+      }
+      const message =
+        error instanceof Error && error.message.trim()
+          ? error.message.trim()
+          : RESERVATION_APPROVE_FAILURE_STORE_TEXT;
+      const resetRecord = await persistApproveFailureReset({
+        record,
+        spaceId: space.id,
+        spaceName: space.name.trim() || record.spaceName,
+        guestEmail,
+        adminEmail,
+        actorEmail,
+        senderRole: auth.senderRole,
+      });
+      throw new ReservationApproveProcessError(message, resetRecord);
     }
-    rsvClubReservationId = await createSyncedRsvClubReservation({
-      clubSpaceId: String(space.rsvClubSpaceId ?? "").trim(),
-      dateKey,
-      time,
-      partySize,
-      guestNickname,
-      contactPhone,
-      partnerKey: record.id,
-    });
   }
 
   const updated: ReservationRequestRecord = {
@@ -3003,8 +3229,7 @@ export async function setReservationOwnerDecision(input: {
     thread,
   };
   await getRedis().set(threadKey(space.id, guestEmail), updated);
-  await addInboxId(adminEmail, updated.id);
-  await addInboxIdToKey(guestInboxKey(guestEmail), updated.id);
+  await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
   if (input.decision === "approved") {
     await sendReservationCompletedNotices({
       spaceId: space.id,
@@ -3847,8 +4072,35 @@ async function listRecordsByInboxKey(
   );
 }
 
+/** Drop in-progress date/contact widgets; keep summary/history rows. */
+function clearInteractiveBookingWidgets(
+  messages: PersistedChatMessage[],
+): PersistedChatMessage[] {
+  return messages.map((row) =>
+    row.showContactForm || row.showDatePicker
+      ? {
+          ...row,
+          showContactForm: undefined,
+          showDatePicker: undefined,
+        }
+      : row,
+  );
+}
+
 async function addInboxId(adminEmail: string, id: string): Promise<void> {
   await addInboxIdToKey(inboxKey(adminEmail), id);
+}
+
+/** Owner + guest inbox tip bumps in parallel (mark-read / new activity). */
+async function bumpGuestAndOwnerInboxes(
+  adminEmail: string,
+  guestEmail: string,
+  id: string,
+): Promise<void> {
+  await Promise.all([
+    addInboxId(adminEmail, id),
+    addInboxIdToKey(guestInboxKey(guestEmail), id),
+  ]);
 }
 
 async function addInboxIdToKey(key: string, id: string): Promise<void> {

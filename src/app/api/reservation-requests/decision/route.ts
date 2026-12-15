@@ -12,6 +12,7 @@ import {
 import {
   isReservationRequestStoreConfigured,
   presentReservationRequestForViewer,
+  ReservationApproveProcessError,
   setReservationOwnerDecision,
 } from "@/lib/reservation-request-store";
 import { RsvClubSyncError } from "@/lib/rsvclub-reservation-sync";
@@ -86,6 +87,20 @@ export async function POST(request: Request) {
       request: presentReservationRequestForViewer(record, "owner"),
     });
   } catch (error) {
+    if (error instanceof ReservationApproveProcessError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: error.message || RSV_CLUB_RESERVATION_SYNC_ERROR,
+          approveFailedReset: true,
+          request: presentReservationRequestForViewer(
+            error.resetRecord,
+            "owner",
+          ),
+        },
+        { status: 502 },
+      );
+    }
     if (error instanceof RsvClubSyncError) {
       return NextResponse.json(
         { ok: false, error: error.message || RSV_CLUB_RESERVATION_SYNC_ERROR },

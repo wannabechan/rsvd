@@ -58,7 +58,13 @@ export async function createSyncedRsvClubReservation(input: {
     ...(input.partnerKey ? { partnerKey: input.partnerKey } : {}),
   });
   if (!created.ok) {
-    throw new RsvClubSyncError(created.error || RSV_CLUB_RESERVATION_SYNC_ERROR);
+    // Log Club detail server-side; never forward raw partner errors to clients.
+    console.error(
+      "createSyncedRsvClubReservation failed",
+      created.status,
+      created.error,
+    );
+    throw new RsvClubSyncError(RSV_CLUB_RESERVATION_SYNC_ERROR);
   }
   return created.reservation.id;
 }
@@ -79,8 +85,11 @@ export async function cancelSyncedRsvClubReservation(
     if (cancelled.status === 404) {
       return;
     }
-    throw new RsvClubSyncError(
-      cancelled.error || RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+    console.error(
+      "cancelSyncedRsvClubReservation failed",
+      cancelled.status,
+      cancelled.error,
     );
+    throw new RsvClubSyncError(RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR);
   }
 }

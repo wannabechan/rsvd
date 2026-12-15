@@ -21,6 +21,7 @@ import {
   applyOwnerReservationRejectFlowStep,
   isReservationRequestStoreConfigured,
   presentReservationRequestForViewer,
+  ReservationCancelSyncFailedError,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
 import { RsvClubSyncError } from "@/lib/rsvclub-reservation-sync";
@@ -143,23 +144,39 @@ export async function POST(request: Request) {
     const cancelKind = parseGuestCancelFlowKind(body.guestCancelFlowKind);
     if (cancelKind) {
       // Guest cancel, or store-operator cancel on admin-registered threads only.
-      const record = await applyGuestReservationCancelFlowStep({
-        actorEmail,
-        spaceId,
-        guestEmail,
-        kind: cancelKind,
-        asStoreOperator: asOwner,
-      });
-      if (!record) {
-        return NextResponse.json(
-          { ok: false, error: "예약 취소를 처리할 수 없습니다." },
-          { status: 404 },
-        );
+      try {
+        const record = await applyGuestReservationCancelFlowStep({
+          actorEmail,
+          spaceId,
+          guestEmail,
+          kind: cancelKind,
+          asStoreOperator: asOwner,
+        });
+        if (!record) {
+          return NextResponse.json(
+            { ok: false, error: "예약 취소를 처리할 수 없습니다." },
+            { status: 404 },
+          );
+        }
+        return NextResponse.json({
+          ok: true,
+          request: presentForActor(record, asOwner),
+        });
+      } catch (error) {
+        if (error instanceof ReservationCancelSyncFailedError) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error:
+                error.message || RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+              cancelSyncFailed: true,
+              request: presentForActor(error.record, asOwner),
+            },
+            { status: 502 },
+          );
+        }
+        throw error;
       }
-      return NextResponse.json({
-        ok: true,
-        request: presentForActor(record, asOwner),
-      });
     }
 
     const rejectKind = parseOwnerRejectFlowKind(body.ownerRejectFlowKind);
