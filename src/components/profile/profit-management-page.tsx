@@ -30,10 +30,12 @@ import {
   formatProfitCostRegisteredYyMmDd,
   formatProfitCostStamp,
   labelForProfitCostPeriod,
+  countProfitCostsPaidAndTotalForStorePeriod,
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostFormHeader,
   formatProfitCostNameMatchUnifyLabel,
+  formatProfitCostStoreChipLabel,
   labelForProfitCostListPeriodFilter,
   profitCostNameMatchMessageParts,
   listProfitCostListFilterMonthOptions,
@@ -1572,6 +1574,14 @@ export function ProfitManagementPage() {
                   const selected = store.id === selectedSpaceId;
                   const lockedSingle =
                     stores.length === 1 && selected;
+                  const periodCounts =
+                    selected && !loadingEntries
+                      ? countProfitCostsPaidAndTotalForStorePeriod(
+                          entries,
+                          store.id,
+                          listPeriodFilter,
+                        )
+                      : null;
                   return (
                     <button
                       key={store.id}
@@ -1588,7 +1598,7 @@ export function ProfitManagementPage() {
                           : "border-rsvd-border bg-rsvd-surface text-rsvd-text hover:bg-rsvd-bg"
                       }`}
                     >
-                      {store.name}
+                      {formatProfitCostStoreChipLabel(store.name, periodCounts)}
                     </button>
                   );
                 })}

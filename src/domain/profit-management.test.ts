@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildProfitPlCostBreakdown,
+  countProfitCostsPaidAndTotalForStorePeriod,
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostAppliedYyMm,
+  formatProfitCostStoreChipLabel,
   isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
   isProfitCostExcludedFromSimplePlTotal,
@@ -162,5 +164,45 @@ describe("profit-management pure helpers", () => {
       false,
     );
     assert.equal(rows.find((row) => row.account === "식자재")?.amountExclVat, 10000);
+  });
+
+  it("counts paid/total costs for store chip labels under period filter", () => {
+    const now = new Date(2026, 2, 15);
+    const rows = [
+      {
+        spaceId: "s1",
+        appliedPeriod: "2026-03",
+        paymentCompleted: true,
+      },
+      {
+        spaceId: "s1",
+        appliedPeriod: "2026-03",
+        paymentCompleted: false,
+      },
+      {
+        spaceId: "s1",
+        appliedPeriod: "2025-12",
+        paymentCompleted: true,
+      },
+      {
+        spaceId: "s2",
+        appliedPeriod: "2026-03",
+        paymentCompleted: true,
+      },
+    ];
+    assert.deepEqual(
+      countProfitCostsPaidAndTotalForStorePeriod(
+        rows,
+        "s1",
+        "month:2026-03",
+        now,
+      ),
+      { paid: 1, total: 2 },
+    );
+    assert.equal(
+      formatProfitCostStoreChipLabel("테스트매장", { paid: 1, total: 2 }),
+      "테스트매장 (1/2)",
+    );
+    assert.equal(formatProfitCostStoreChipLabel("테스트매장", null), "테스트매장");
   });
 });

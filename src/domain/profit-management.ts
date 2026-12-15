@@ -1019,6 +1019,54 @@ export function entryMatchesProfitCostListPeriodFilter(
   return false;
 }
 
+/**
+ * Paid / total cost counts for one store under the list period filter
+ * (비용 등록 store chip suffix only).
+ */
+export function countProfitCostsPaidAndTotalForStorePeriod(
+  entries: readonly Pick<
+    ProfitCostEntry,
+    "spaceId" | "appliedPeriod" | "paymentCompleted"
+  >[],
+  spaceId: string,
+  filter: ProfitCostListPeriodFilter,
+  now = new Date(),
+): { paid: number; total: number } {
+  const id = spaceId.trim();
+  let paid = 0;
+  let total = 0;
+  if (!id) {
+    return { paid, total };
+  }
+  for (const entry of entries) {
+    if (entry.spaceId !== id) {
+      continue;
+    }
+    if (
+      !entryMatchesProfitCostListPeriodFilter(entry.appliedPeriod, filter, now)
+    ) {
+      continue;
+    }
+    total += 1;
+    if (entry.paymentCompleted) {
+      paid += 1;
+    }
+  }
+  return { paid, total };
+}
+
+/** Cost-desk store chip label: `매장명 (결제완료/전체)`. */
+export function formatProfitCostStoreChipLabel(
+  storeName: string,
+  counts: { paid: number; total: number } | null | undefined,
+): string {
+  const name = storeName.trim() || "매장";
+  if (!counts) {
+    return name;
+  }
+  return `${name} (${counts.paid}/${counts.total})`;
+}
+
 /** Year/month from `yymmdd hh:mm` stamp (yy → 2000+yy). */
 export function parseProfitCostStampYearMonth(
   stampedAt: string,
