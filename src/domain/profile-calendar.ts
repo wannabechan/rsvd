@@ -341,7 +341,17 @@ export function listOwnerStoreReservationsForDate(
     );
 }
 
-/** Day modal title: `M월 D일`. */
+const OWNER_DAY_MODAL_WEEKDAY_SHORT = [
+  "일",
+  "월",
+  "화",
+  "수",
+  "목",
+  "금",
+  "토",
+] as const;
+
+/** Day modal title: `M월 D일 (X요일)`. */
 export function formatOwnerDayReservationsTitle(dateKey: string): string {
   const key = dateKey.trim();
   const month = Number(key.slice(5, 7));
@@ -349,11 +359,17 @@ export function formatOwnerDayReservationsTitle(dateKey: string): string {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(key) ||
     !Number.isFinite(month) ||
-    !Number.isFinite(day)
+    !Number.isFinite(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
   ) {
     return key;
   }
-  return `${month}월 ${day}일`;
+  const weekday =
+    OWNER_DAY_MODAL_WEEKDAY_SHORT[parseDateKey(key).getDay()] ?? "";
+  return `${month}월 ${day}일 (${weekday}요일)`;
 }
 
 /** Latest YYYY-MM-DD among guest visits and owner-store team days. */
