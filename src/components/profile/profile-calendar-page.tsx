@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
@@ -38,11 +38,12 @@ import {
   OWNER_CALENDAR_TOGGLE_ARIA_LABEL,
   OWNER_CALENDAR_TOGGLE_OFF_LABEL,
   OWNER_CALENDAR_TOGGLE_ON_LABEL,
+  OWNER_TODAY_RESERVATIONS_EMPTY_MESSAGE,
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
-  UPCOMING_RESERVATIONS_SECTION_TITLE,
   buildMonthCalendarDays,
   cardsForUpcomingReservations,
   formatProfileCalendarMonthLabel,
+  formatUpcomingReservationsHeading,
   guestReservationCountsByDate,
   latestProfileCalendarAnchorDateKey,
   listGuestDayReservations,
@@ -312,6 +313,17 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     );
   }, [dayModalDateKey, ownerRecords, clubNativeHolds]);
 
+  /** Owner-calendar mode: today's store + Club-native holds (one-line list). */
+  const ownerTodayReservations = useMemo(
+    () =>
+      mergeOwnerDayReservationsWithClubHolds(
+        listOwnerStoreReservationsForDate(ownerRecords, todayKey),
+        clubNativeHolds,
+        todayKey,
+      ),
+    [ownerRecords, clubNativeHolds, todayKey],
+  );
+
   const dayModalRows: DayReservationRow[] = useMemo(() => {
     return dayModalReservations.map((row) => {
       const space = spacesById.get(row.spaceId);
@@ -442,16 +454,56 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
         <section aria-labelledby="upcoming-reservations-heading">
-          <h2
-            id="upcoming-reservations-heading"
-            className="mt-[3px] text-sm font-medium text-rsvd-text"
-          >
-            {UPCOMING_RESERVATIONS_SECTION_TITLE}
-          </h2>
+          <div className="mt-[3px] flex items-center gap-3">
+            <h2
+              id="upcoming-reservations-heading"
+              className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
+            >
+              {formatUpcomingReservationsHeading(todayKey)}
+            </h2>
+            {canToggleOwnerCalendar ? (
+              <OwnerCalendarToggle
+                on={ownerCalendarOn}
+                onToggle={() => {
+                  setOwnerCalendarOn((current) => !current);
+                  setDayModalDateKey(null);
+                  setGuestDayModalDateKey(null);
+                }}
+              />
+            ) : null}
+          </div>
           {loading ? (
             <div className="mt-[17px]">
               <ChromeBodyLoadingMessage className="px-0 py-0" />
             </div>
+          ) : showOwnerStoreCalendar ? (
+            ownerTodayReservations.length > 0 ? (
+              <ul className="mt-[17px] divide-y divide-rsvd-border">
+                {ownerTodayReservations.map((row) => (
+                  <li
+                    key={`${row.spaceId}:${row.guestEmail}:${row.time}`}
+                    className="flex items-center gap-2 py-2.5 text-sm text-rsvd-text"
+                  >
+                    <span className="w-12 shrink-0 tabular-nums font-medium">
+                      {row.time}
+                    </span>
+                    <span className="min-w-0 flex-[1.1] truncate">
+                      {row.guestNickname}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-rsvd-text-muted">
+                      {row.spaceName}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-rsvd-text-muted">
+                      {row.partySize != null ? `${row.partySize}명` : "-"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-[17px] text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
+                {OWNER_TODAY_RESERVATIONS_EMPTY_MESSAGE}
+              </p>
+            )
           ) : upcomingCards.length > 0 ? (
             <div className="mt-[17px] grid grid-cols-2 gap-x-3 gap-y-[26px]">
               {upcomingCards.map((card) => (
@@ -494,18 +546,6 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                   ownerTeamCountsByDate={calendarOwnerTeamCountsByDate}
                   onSelectTeamDate={setDayModalDateKey}
                   onSelectGuestDate={setGuestDayModalDateKey}
-                  headerEnd={
-                    canToggleOwnerCalendar ? (
-                      <OwnerCalendarToggle
-                        on={ownerCalendarOn}
-                        onToggle={() => {
-                          setOwnerCalendarOn((current) => !current);
-                          setDayModalDateKey(null);
-                          setGuestDayModalDateKey(null);
-                        }}
-                      />
-                    ) : null
-                  }
                 />
               ) : null}
             </section>
@@ -619,7 +659,6 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
   ownerTeamCountsByDate,
   onSelectTeamDate,
   onSelectGuestDate,
-  headerEnd = null,
 }: {
   monthStart: Date;
   todayKey: string;
@@ -628,19 +667,13 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
   ownerTeamCountsByDate: Readonly<Record<string, number>>;
   onSelectTeamDate: (dateKey: string) => void;
   onSelectGuestDate: (dateKey: string) => void;
-  headerEnd?: ReactNode;
 }) {
   const days = buildMonthCalendarDays(monthStart);
   const label = formatProfileCalendarMonthLabel(monthStart);
 
   return (
     <div>
-      <div className="flex items-center gap-3">
-        <h3 className="min-w-0 flex-1 text-sm font-medium text-rsvd-text">
-          {label}
-        </h3>
-        {headerEnd}
-      </div>
+      <h3 className="text-sm font-medium text-rsvd-text">{label}</h3>
       <div className="mt-3 grid grid-cols-7 gap-1">
         {WEEKDAYS.map((weekday) => (
           <div

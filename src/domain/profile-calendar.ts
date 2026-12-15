@@ -18,6 +18,10 @@ export const UPCOMING_RESERVATIONS_SECTION_TITLE = "다가오는 예약";
 export const UPCOMING_RESERVATIONS_EMPTY_MESSAGE =
   "방문 예정 예약이 없습니다.";
 
+/** Owner-calendar mode empty copy for today's store reservations list. */
+export const OWNER_TODAY_RESERVATIONS_EMPTY_MESSAGE =
+  "오늘 예약이 없습니다.";
+
 /** Profile calendar: owner-verified accounts switch owner vs guest overlays. */
 export const OWNER_CALENDAR_TOGGLE_ON_LABEL = "사장님 달력";
 export const OWNER_CALENDAR_TOGGLE_OFF_LABEL = "손님 달력";
@@ -370,6 +374,11 @@ export function formatOwnerDayReservationsTitle(dateKey: string): string {
   const weekday =
     OWNER_DAY_MODAL_WEEKDAY_SHORT[parseDateKey(key).getDay()] ?? "";
   return `${month}월 ${day}일 (${weekday}요일)`;
+}
+
+/** `다가오는 예약 / M월 D일 (X요일)` using today's date key. */
+export function formatUpcomingReservationsHeading(todayDateKey: string): string {
+  return `${UPCOMING_RESERVATIONS_SECTION_TITLE} / ${formatOwnerDayReservationsTitle(todayDateKey)}`;
 }
 
 /** Latest YYYY-MM-DD among guest visits and owner-store team days. */
