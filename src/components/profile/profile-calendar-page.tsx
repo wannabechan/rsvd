@@ -38,6 +38,7 @@ import {
   OWNER_CALENDAR_TOGGLE_ARIA_LABEL,
   OWNER_CALENDAR_TOGGLE_OFF_LABEL,
   OWNER_CALENDAR_TOGGLE_ON_LABEL,
+  OWNER_DAY_MODAL_CLUB_NAME_SUFFIX,
   OWNER_TODAY_RESERVATIONS_EMPTY_MESSAGE,
   UPCOMING_RESERVATIONS_EMPTY_MESSAGE,
   buildMonthCalendarDays,
@@ -480,26 +481,34 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
             </div>
           ) : showOwnerStoreCalendar ? (
             ownerTodayReservations.length > 0 ? (
-              <ul className="mt-[17px] divide-y divide-rsvd-border">
-                {ownerTodayReservations.map((row) => (
-                  <li
-                    key={`${row.spaceId}:${row.guestEmail}:${row.time}`}
-                    className="flex items-center gap-2 py-2.5 text-sm text-rsvd-text"
-                  >
-                    <span className="w-12 shrink-0 tabular-nums font-medium">
-                      {row.time}
-                    </span>
-                    <span className="min-w-0 flex-[1.1] truncate">
-                      {row.guestNickname}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-rsvd-text-muted">
-                      {row.spaceName}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-rsvd-text-muted">
-                      {row.partySize != null ? `${row.partySize}명` : "-"}
-                    </span>
-                  </li>
-                ))}
+              <ul className="mt-[17px] divide-y divide-rsvd-border text-[0.7875rem]">
+                {ownerTodayReservations.map((row) => {
+                  const fromClub = isClubHoldGuestEmail(row.guestEmail);
+                  return (
+                    <li
+                      key={`${row.spaceId}:${row.guestEmail}:${row.time}`}
+                      className="flex items-center gap-2 py-2.5 text-rsvd-text"
+                    >
+                      <span className="w-12 shrink-0 tabular-nums font-medium">
+                        {row.time}
+                      </span>
+                      <span className="min-w-0 flex-[1.1] truncate">
+                        {row.guestNickname}
+                        {fromClub ? (
+                          <span className="text-rsvd-text-muted">
+                            {OWNER_DAY_MODAL_CLUB_NAME_SUFFIX}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-rsvd-text-muted">
+                        {row.spaceName}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-rsvd-text-muted">
+                        {row.partySize != null ? `${row.partySize}명` : "-"}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="mt-[17px] text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
