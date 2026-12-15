@@ -289,7 +289,7 @@ export function ProfitManagementPage() {
       return;
     }
     if (!user?.hasProfitManagement) {
-      router.replace(routes.profileSymbol);
+      router.replace(routes.profileCalendar);
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, router]);
 

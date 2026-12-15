@@ -348,10 +348,10 @@ export function SiteHeader() {
             </button>
           ) : isLoggedIn && user ? (
             <Link
-              href={routes.profileSymbol}
+              href={routes.profileCalendar}
               aria-label="프로필"
               onClick={() => {
-                beginChromeBodyNav(routes.profileSymbol);
+                beginChromeBodyNav(routes.profileCalendar);
               }}
               className="inline-flex h-10 max-w-[11rem] items-center gap-2 rounded-full"
             >

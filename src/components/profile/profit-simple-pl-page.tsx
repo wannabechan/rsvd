@@ -114,7 +114,7 @@ export function ProfitSimplePlPage() {
       return;
     }
     if (!canAccess) {
-      router.replace(routes.profileSymbol);
+      router.replace(routes.profileCalendar);
       return;
     }
     // Staff: no P&L desk — always land on cost management.

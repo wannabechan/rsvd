@@ -31,7 +31,7 @@ export function useProfileEnter() {
 }
 
 /**
- * External → /profile/chat (default profile entry): header slides down, then body shows.
+ * External → /profile/calendar (default profile entry): header slides down, then body shows.
  * /profile/* ↔ /profile and /owner* → profile: no header enter.
  * Refresh/deep-link on profile entry: no enter anim.
  */
@@ -46,7 +46,7 @@ export function ProfileEnterProvider({ children }: { children: ReactNode }) {
     prevPathRef.current = pathname;
 
     const isProfileEntry =
-      pathname === routes.profileSymbol || pathname === routes.profile;
+      pathname === routes.profileCalendar || pathname === routes.profile;
 
     if (!isProfileEntry) {
       setHeaderEntering(false);

@@ -85,7 +85,7 @@ export function StaffDeskPage() {
           // refreshProfile in this effect — its identity changes after setUser.
           void refreshProfile().finally(() => {
             if (!cancelled) {
-              router.replace(routes.profileSymbol);
+              router.replace(routes.profileCalendar);
             }
           });
         }
@@ -170,7 +170,7 @@ export function StaffDeskPage() {
       setPending(null);
       setModalRow(null);
       if (next.length === 0) {
-        router.replace(routes.profileSymbol);
+        router.replace(routes.profileCalendar);
       }
     } catch {
       setError("네트워크 오류가 발생했습니다.");

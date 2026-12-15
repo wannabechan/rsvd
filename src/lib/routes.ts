@@ -22,6 +22,7 @@ export const routes = {
   profileBookmark: "/profile/bookmark",
   /** Reservation-chat dashboard (header mode id remains `symbol`). */
   profileSymbol: "/profile/chat",
+  /** Reservation calendar (default profile chrome landing). */
   profileCalendar: "/profile/calendar",
   /** Profile entry that opens 사장님인증 (lock) the same as tapping the lock mode. */
   profileOwnerVerify: "/profile/chat?ownerVerify=1",
