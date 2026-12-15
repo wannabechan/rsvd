@@ -109,6 +109,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [clubNativeHolds, setClubNativeHolds] = useState<RsvClubNativeHold[]>(
     [],
   );
+  /** First Club-holds pull while owner calendar is open (not interval refresh). */
+  const [clubHoldsLoading, setClubHoldsLoading] = useState(false);
   /** Owner/staff store view: ON = store reservations, OFF = guest visits. */
   const [ownerCalendarOn, setOwnerCalendarOn] = useState(true);
   useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
@@ -198,15 +200,19 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   /** Club-native holds: refresh every 15s while owner calendar is open. */
   useEffect(() => {
     if (!isReady || !isLoggedIn || !canToggleOwnerCalendar) {
+      setClubHoldsLoading(false);
       return;
     }
     if (!showOwnerStoreCalendar) {
+      setClubHoldsLoading(false);
       return;
     }
     const controller = new AbortController();
+    let settledInitial = false;
+    setClubHoldsLoading(true);
 
-    async function refreshClubHolds() {
-      if (typeof document !== "undefined" && document.hidden) {
+    async function refreshClubHolds(isInitial: boolean) {
+      if (typeof document !== "undefined" && document.hidden && !isInitial) {
         return;
       }
       const range = defaultRsvClubHoldsDateRange();
@@ -214,22 +220,28 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         ...range,
         signal: controller.signal,
       });
-      if (controller.signal.aborted || !result.ok) {
+      if (controller.signal.aborted) {
         return;
       }
-      setClubNativeHolds(result.holds);
+      if (result.ok) {
+        setClubNativeHolds(result.holds);
+      }
+      if (isInitial && !settledInitial) {
+        settledInitial = true;
+        setClubHoldsLoading(false);
+      }
     }
 
     function onVisibility() {
       if (!document.hidden) {
-        void refreshClubHolds();
+        void refreshClubHolds(false);
       }
     }
 
     // Immediate pull on open (entry / toggle on), then 15s while mounted.
-    void refreshClubHolds();
+    void refreshClubHolds(true);
     const timer = window.setInterval(() => {
-      void refreshClubHolds();
+      void refreshClubHolds(false);
     }, RSV_CLUB_HOLDS_POLL_MS);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -475,7 +487,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
               />
             ) : null}
           </div>
-          {loading ? (
+          {loading ||
+          (showOwnerStoreCalendar && clubHoldsLoading) ? (
             <div className="mt-[17px]">
               <ChromeBodyLoadingMessage className="px-0 py-0" />
             </div>
@@ -492,7 +505,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                       <span className="w-12 shrink-0 tabular-nums font-medium">
                         {row.time}
                       </span>
-                      <span className="min-w-0 flex-[1.1] truncate">
+                      <span className="min-w-0 flex-[1.2] truncate">
                         {row.guestNickname}
                         {fromClub ? (
                           <span className="text-rsvd-text-muted">
