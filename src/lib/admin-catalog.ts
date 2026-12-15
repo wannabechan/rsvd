@@ -48,6 +48,7 @@ import {
   normalizeEmail,
   userIdFromEmail,
 } from "@/domain/auth";
+import { clampPartySizeWithRsvClubMax } from "@/domain/rsvclub-integration";
 import { candidateHandlesMatch } from "@/domain/admin-space-candidate";
 import type { BusinessRegistration } from "@/domain/business-registration";
 import {
@@ -1320,6 +1321,7 @@ export async function updateCatalogSpaceRsvClubIntegration(
     rsvClubIntegrationEnabled: boolean;
     rsvClubSpaceId?: string;
     rsvClubSpaceName?: string;
+    rsvClubMaxCapacity?: number;
   },
 ): Promise<
   | { ok: true; space: AdminSpace }
@@ -1345,10 +1347,14 @@ export async function updateCatalogSpaceRsvClubIntegration(
   const nextSpaceName = nextEnabled
     ? String(input.rsvClubSpaceName ?? "").trim()
     : "";
+  const nextMaxCapacity = nextEnabled
+    ? Math.max(0, Math.floor(Number(input.rsvClubMaxCapacity) || 0))
+    : 0;
   if (
     Boolean(current.rsvClubIntegrationEnabled) === nextEnabled &&
     current.rsvClubSpaceId === nextSpaceId &&
-    current.rsvClubSpaceName === nextSpaceName
+    current.rsvClubSpaceName === nextSpaceName &&
+    current.rsvClubMaxCapacity === nextMaxCapacity
   ) {
     return { ok: true, space: current };
   }
@@ -1372,6 +1378,7 @@ export async function updateCatalogSpaceRsvClubIntegration(
     rsvClubIntegrationEnabled: nextEnabled,
     rsvClubSpaceId: nextSpaceId,
     rsvClubSpaceName: nextSpaceName,
+    rsvClubMaxCapacity: nextMaxCapacity,
   });
   const updated = [...spaces];
   updated[index] = next;
@@ -1394,7 +1401,8 @@ export async function disableAllCatalogSpaceRsvClubIntegration(): Promise<number
     if (
       !current.rsvClubIntegrationEnabled &&
       !current.rsvClubSpaceId &&
-      !current.rsvClubSpaceName
+      !current.rsvClubSpaceName &&
+      !current.rsvClubMaxCapacity
     ) {
       return current;
     }
@@ -1404,6 +1412,7 @@ export async function disableAllCatalogSpaceRsvClubIntegration(): Promise<number
       rsvClubIntegrationEnabled: false,
       rsvClubSpaceId: "",
       rsvClubSpaceName: "",
+      rsvClubMaxCapacity: 0,
     });
   });
   if (changed > 0) {
@@ -1510,6 +1519,7 @@ export async function createCatalogSpace(
     rsvClubIntegrationEnabled: false,
     rsvClubSpaceId: "",
     rsvClubSpaceName: "",
+    rsvClubMaxCapacity: 0,
     currentReservationCount: 0,
     totalReservationCount: 0,
     weeklyHours: options?.weeklyHours ?? createEmptyWeekSchedule(),
@@ -2166,11 +2176,18 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
         minPartySize,
         Number(space.maxPartySize) || 6,
       );
+      const party = space.rsvClubIntegrationEnabled
+        ? clampPartySizeWithRsvClubMax(
+            minPartySize,
+            maxPartySize,
+            space.rsvClubMaxCapacity,
+          )
+        : { minPartySize, maxPartySize };
       return {
         bookingBufferDays: Number(space.bookingBufferDays) || 0,
         maxBookingDays: Number(space.maxBookingDays) || 0,
-        minPartySize,
-        maxPartySize,
+        minPartySize: party.minPartySize,
+        maxPartySize: party.maxPartySize,
         weeklyHours,
         exceptions: space.exceptions ?? [],
       };

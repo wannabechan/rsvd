@@ -7,10 +7,14 @@ import {
 } from "@/domain/reservation-chat-persistence";
 import type { ReservationOwnerDecision } from "@/domain/reservation-request";
 import {
+  RSV_CLUB_RESERVATION_SYNC_ERROR,
+} from "@/domain/rsvclub-integration";
+import {
   isReservationRequestStoreConfigured,
   presentReservationRequestForViewer,
   setReservationOwnerDecision,
 } from "@/lib/reservation-request-store";
+import { RsvClubSyncError } from "@/lib/rsvclub-reservation-sync";
 import { requireStoreOperatorSession } from "@/lib/session";
 
 export async function POST(request: Request) {
@@ -82,6 +86,12 @@ export async function POST(request: Request) {
       request: presentReservationRequestForViewer(record, "owner"),
     });
   } catch (error) {
+    if (error instanceof RsvClubSyncError) {
+      return NextResponse.json(
+        { ok: false, error: error.message || RSV_CLUB_RESERVATION_SYNC_ERROR },
+        { status: 502 },
+      );
+    }
     console.error("reservation-requests decision POST failed", error);
     return NextResponse.json(
       { ok: false, error: "예약 결정 저장에 실패했습니다." },

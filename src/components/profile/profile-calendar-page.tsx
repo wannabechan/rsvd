@@ -29,6 +29,7 @@ import { HeartIcon } from "@/components/ui/heart-icon";
 import {
   fetchGuestReservationRequestThreads,
   fetchOwnerReservationRequestThreads,
+  fetchOwnerRsvClubHolds,
   fetchStaffReservationRequestThreads,
 } from "@/data/reservation-request-client";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
@@ -54,6 +55,15 @@ import {
   upcomingReservationDateKeySet,
   type UpcomingReservationSpaceCard,
 } from "@/domain/profile-calendar";
+import {
+  clubHoldGuestEmail,
+  defaultRsvClubHoldsDateRange,
+  isClubHoldGuestEmail,
+  mergeOwnerDayReservationsWithClubHolds,
+  mergeOwnerTeamCountsWithClubHolds,
+  RSV_CLUB_HOLDS_POLL_MS,
+  type RsvClubNativeHold,
+} from "@/domain/rsvclub-holds";
 import type { SpaceItem } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
@@ -91,12 +101,12 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const [guestDayModalDateKey, setGuestDayModalDateKey] = useState<
     string | null
   >(null);
-  const [ownerTeamCountsByDate, setOwnerTeamCountsByDate] = useState<
+  const [ownerRsvdTeamCountsByDate, setOwnerRsvdTeamCountsByDate] = useState<
     Record<string, number>
   >({});
-  const [lastReservationDateKey, setLastReservationDateKey] = useState<
-    string | null
-  >(null);
+  const [clubNativeHolds, setClubNativeHolds] = useState<RsvClubNativeHold[]>(
+    [],
+  );
   /** Owner/staff store view: ON = store reservations, OFF = guest visits. */
   const [ownerCalendarOn, setOwnerCalendarOn] = useState(true);
   useEndChromeBodyNavWhen(Boolean(isReady && isLoggedIn && !loading));
@@ -159,18 +169,15 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         : [];
       const visitKeys = upcomingReservationDateKeySet(upcoming);
       const storeRecords = storeResult?.ok ? storeResult.requests : [];
-      const ownerCounts = storeResult?.ok
+      const rsvdCounts = storeResult?.ok
         ? ownerStoreReservationTeamCountsByDate(storeRecords)
         : {};
 
       setUpcomingCards(cardsForUpcomingReservations(upcoming, spacesById));
       setGuestUpcoming(upcoming);
       setReservedDateKeys(visitKeys);
-      setOwnerTeamCountsByDate(ownerCounts);
+      setOwnerRsvdTeamCountsByDate(rsvdCounts);
       setOwnerRecords(storeRecords);
-      setLastReservationDateKey(
-        latestProfileCalendarAnchorDateKey(visitKeys, ownerCounts),
-      );
       setLoading(false);
     }
 
@@ -185,6 +192,72 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     user?.ownerVerified,
     user?.hasActiveStaffDesk,
   ]);
+
+  /** Club-native holds: refresh every 15s while owner calendar is open. */
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || !canToggleOwnerCalendar) {
+      return;
+    }
+    if (!showOwnerStoreCalendar) {
+      return;
+    }
+    const controller = new AbortController();
+
+    async function refreshClubHolds() {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      const range = defaultRsvClubHoldsDateRange();
+      const result = await fetchOwnerRsvClubHolds({
+        ...range,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || !result.ok) {
+        return;
+      }
+      setClubNativeHolds(result.holds);
+    }
+
+    function onVisibility() {
+      if (!document.hidden) {
+        void refreshClubHolds();
+      }
+    }
+
+    // Immediate pull on open (entry / toggle on), then 15s while mounted.
+    void refreshClubHolds();
+    const timer = window.setInterval(() => {
+      void refreshClubHolds();
+    }, RSV_CLUB_HOLDS_POLL_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [
+    isReady,
+    isLoggedIn,
+    canToggleOwnerCalendar,
+    showOwnerStoreCalendar,
+  ]);
+
+  const ownerTeamCountsByDate = useMemo(
+    () =>
+      mergeOwnerTeamCountsWithClubHolds(
+        ownerRsvdTeamCountsByDate,
+        clubNativeHolds,
+      ),
+    [ownerRsvdTeamCountsByDate, clubNativeHolds],
+  );
+  const lastReservationDateKey = useMemo(
+    () =>
+      latestProfileCalendarAnchorDateKey(
+        reservedDateKeys,
+        ownerTeamCountsByDate,
+      ),
+    [reservedDateKeys, ownerTeamCountsByDate],
+  );
 
   const monthKeys = useMemo(
     () => listProfileCalendarMonthKeys(new Date(), lastReservationDateKey),
@@ -219,6 +292,80 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     ownerTeamCountsByDate,
   ]);
 
+  const clubHoldByGuestEmail = useMemo(() => {
+    const map = new Map<string, RsvClubNativeHold>();
+    for (const hold of clubNativeHolds) {
+      map.set(clubHoldGuestEmail(hold.id), hold);
+    }
+    return map;
+  }, [clubNativeHolds]);
+
+  const isDayModalPast = Boolean(dayModalDateKey && dayModalDateKey < todayKey);
+  const dayModalReservations = useMemo(() => {
+    if (!dayModalDateKey) {
+      return [];
+    }
+    return mergeOwnerDayReservationsWithClubHolds(
+      listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey),
+      clubNativeHolds,
+      dayModalDateKey,
+    );
+  }, [dayModalDateKey, ownerRecords, clubNativeHolds]);
+
+  const dayModalRows: DayReservationRow[] = useMemo(() => {
+    return dayModalReservations.map((row) => {
+      const space = spacesById.get(row.spaceId);
+      const fromClub = isClubHoldGuestEmail(row.guestEmail);
+      const clubHold = fromClub
+        ? clubHoldByGuestEmail.get(row.guestEmail) ?? null
+        : null;
+      return {
+        key: `${row.spaceId}:${row.guestEmail}:${row.time}`,
+        time: row.time,
+        // 사장님 모달: 메인(첫줄) 예약자 닉네임, 보조(둘째줄) 매장명칭.
+        spaceName: row.spaceName,
+        nickname: row.guestNickname,
+        partySize: row.partySize,
+        contactPhone: clubHold?.guestPhone || null,
+        allowNicknameSelect: !fromClub,
+        // Club-native holds have no RSVD chat thread.
+        showMessenger: Boolean(
+          !fromClub &&
+            !isDayModalPast &&
+            (space?.viewerOwnsSpace || space?.viewerSupervisesSpace),
+        ),
+      };
+    });
+  }, [
+    dayModalReservations,
+    spacesById,
+    clubHoldByGuestEmail,
+    isDayModalPast,
+  ]);
+
+  const guestDayRows: DayReservationRow[] = useMemo(() => {
+    if (!guestDayModalDateKey) {
+      return [];
+    }
+    return listGuestDayReservations(guestUpcoming, guestDayModalDateKey).map(
+      (row) => {
+        const space = spacesById.get(row.spaceId);
+        return {
+          key: `${row.spaceId}:${row.time}`,
+          time: row.time,
+          spaceName: row.spaceName,
+          nickname: null,
+          partySize: row.partySize,
+          showMessenger: Boolean(
+            !space?.viewerOwnsSpace &&
+              !space?.viewerStaffsSpace &&
+              !space?.viewerSupervisesSpace,
+          ),
+        };
+      },
+    );
+  }, [guestDayModalDateKey, guestUpcoming, spacesById]);
+
   if (!isReady || !isLoggedIn) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -227,51 +374,16 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     );
   }
 
-  const isDayModalPast = Boolean(dayModalDateKey && dayModalDateKey < todayKey);
-  const dayModalReservations = dayModalDateKey
-    ? listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey)
-    : [];
-  const dayModalRows: DayReservationRow[] = dayModalReservations.map((row) => {
-    const space = spacesById.get(row.spaceId);
-    return {
-      key: `${row.spaceId}:${row.guestEmail}:${row.time}`,
-      time: row.time,
-      // 사장님 모달: 메인(첫줄) 예약자 닉네임, 보조(둘째줄) 매장명칭.
-      spaceName: row.spaceName,
-      nickname: row.guestNickname,
-      partySize: row.partySize,
-      showMessenger: Boolean(
-        !isDayModalPast &&
-          (space?.viewerOwnsSpace || space?.viewerSupervisesSpace),
-      ),
-    };
-  });
-  const guestDayRows: DayReservationRow[] = guestDayModalDateKey
-    ? listGuestDayReservations(guestUpcoming, guestDayModalDateKey).map(
-        (row) => {
-          const space = spacesById.get(row.spaceId);
-          return {
-            key: `${row.spaceId}:${row.time}`,
-            time: row.time,
-            spaceName: row.spaceName,
-            nickname: null,
-            partySize: row.partySize,
-            showMessenger: Boolean(
-              !space?.viewerOwnsSpace &&
-                !space?.viewerStaffsSpace &&
-                !space?.viewerSupervisesSpace,
-            ),
-          };
-        },
-      )
-    : [];
-
   function openOwnerGuestMemo(row: DayReservationRow) {
     const reservation = dayModalReservations.find(
       (item) =>
         `${item.spaceId}:${item.guestEmail}:${item.time}` === row.key,
     );
-    if (!reservation || !reservation.guestEmail) {
+    if (
+      !reservation ||
+      !reservation.guestEmail ||
+      isClubHoldGuestEmail(reservation.guestEmail)
+    ) {
       return;
     }
     setDayModalDateKey(null);
@@ -287,7 +399,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       (item) =>
         `${item.spaceId}:${item.guestEmail}:${item.time}` === row.key,
     );
-    if (!reservation) {
+    if (!reservation || isClubHoldGuestEmail(reservation.guestEmail)) {
       return;
     }
     // Close the day modal before leaving so returning via back lands on

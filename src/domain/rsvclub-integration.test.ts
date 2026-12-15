@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  clampPartySizeWithRsvClubMax,
   collectLinkedRsvClubSpaceIds,
   createDefaultRsvClubIntegrationSettings,
   filterAvailableRsvClubSpaceOptions,
+  formatRsvClubSyncedGuestName,
   parseRsvClubIntegrationSettings,
   parseRsvClubSpaceOptions,
   RSV_CLUB_INTEGRATION_DEFAULT_ENABLED,
@@ -57,6 +59,31 @@ describe("rsvclub-integration settings", () => {
         { id: "1", name: "가나" },
         { id: "2", name: "하나" },
       ],
+    );
+  });
+
+  it("formats Club guest name with | rsvd. suffix", () => {
+    assert.equal(formatRsvClubSyncedGuestName("민수"), "민수 | rsvd.");
+    assert.equal(formatRsvClubSyncedGuestName("민수 | rsvd."), "민수 | rsvd.");
+  });
+
+  it("clamps party size to Club max capacity", () => {
+    assert.deepEqual(clampPartySizeWithRsvClubMax(1, 8, 4), {
+      minPartySize: 1,
+      maxPartySize: 4,
+    });
+    assert.deepEqual(clampPartySizeWithRsvClubMax(1, 3, 0), {
+      minPartySize: 1,
+      maxPartySize: 3,
+    });
+  });
+
+  it("parses Club capacity on space options", () => {
+    assert.deepEqual(
+      parseRsvClubSpaceOptions([
+        { id: "1", name: "가나", minCapacity: 2, maxCapacity: 6 },
+      ]),
+      [{ id: "1", name: "가나", minCapacity: 2, maxCapacity: 6 }],
     );
   });
 

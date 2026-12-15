@@ -74,6 +74,13 @@ import {
 import { fetchRsvClubSpaceAvailability } from "@/lib/rsvclub-client";
 import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
 import {
+  cancelSyncedRsvClubReservation,
+  createSyncedRsvClubReservation,
+  RsvClubSyncError,
+  shouldSyncRsvClubReservation,
+} from "@/lib/rsvclub-reservation-sync";
+import { clampPartySizeWithRsvClubMax } from "@/domain/rsvclub-integration";
+import {
   isReservationChatThreadExpired,
   reviveReservationChatThread,
   serializeReservationChatThread,
@@ -162,6 +169,7 @@ function withoutAdminRegisteredFlags(
   const {
     adminRegistered: _flag,
     adminRegisteredByEmail: _by,
+    rsvClubReservationId: _clubId,
     ...rest
   } = record;
   const { adminRegistered: _threadFlag, ...threadRest } = record.thread;
@@ -877,16 +885,25 @@ function spaceBookingRulesFromAdminSpace(space: {
   maxBookingDays?: number;
   minPartySize?: number;
   maxPartySize?: number;
+  rsvClubIntegrationEnabled?: boolean;
+  rsvClubMaxCapacity?: number;
   weeklyHours: SpaceBookingRules["weeklyHours"];
   exceptions?: SpaceBookingRules["exceptions"];
 }): SpaceBookingRules {
   const minPartySize = Math.max(1, Number(space.minPartySize) || 1);
   const maxPartySize = Math.max(minPartySize, Number(space.maxPartySize) || 6);
+  const party = space.rsvClubIntegrationEnabled
+    ? clampPartySizeWithRsvClubMax(
+        minPartySize,
+        maxPartySize,
+        space.rsvClubMaxCapacity,
+      )
+    : { minPartySize, maxPartySize };
   return {
     bookingBufferDays: Number(space.bookingBufferDays) || 0,
     maxBookingDays: Number(space.maxBookingDays) || 0,
-    minPartySize,
-    maxPartySize,
+    minPartySize: party.minPartySize,
+    maxPartySize: party.maxPartySize,
     weeklyHours: space.weeklyHours,
     exceptions: space.exceptions ?? [],
   };
@@ -2074,6 +2091,14 @@ export async function applyGuestReservationCancelFlowStep(input: {
   const messages = trimReservationChatMessagesToCap([...existing, persisted]);
 
   if (kind === "done") {
+    // Club cancel first (fail-closed) whenever a Club id was stored on approve.
+    const clubReservationId = String(
+      authz.record.rsvClubReservationId ?? "",
+    ).trim();
+    if (clubReservationId) {
+      await cancelSyncedRsvClubReservation(clubReservationId);
+    }
+
     // Freeze booking onto summary/confirmed cards before clearing live fields
     // so open/re-entered chats still show the cancelled reservation details.
     const summaryFields = reservationSummaryFieldsFromBooking({
@@ -2097,10 +2122,16 @@ export async function applyGuestReservationCancelFlowStep(input: {
           }
         : row,
     );
-    const { adminRegistered: _threadAdmin, ...threadBase } =
-      authz.record.thread;
+    const {
+      adminRegistered: _threadAdmin,
+      ...threadBase
+    } = authz.record.thread;
+    const {
+      rsvClubReservationId: _clearedClubId,
+      ...recordWithoutClubId
+    } = authz.record;
     let updated: ReservationRequestRecord = {
-      ...authz.record,
+      ...recordWithoutClubId,
       spaceName: authz.spaceName,
       ownerDecision: null,
       ...(asStoreOperator
@@ -2541,7 +2572,16 @@ export async function createAdminRegisteredReservation(input: {
   partySize: number;
 }): Promise<
   | { ok: true; record: ReservationRequestRecord }
-  | { ok: false; error: "unauthorized" | "invalid" | "conflict" | "sold_out" | "inactive" }
+  | {
+      ok: false;
+      error:
+        | "unauthorized"
+        | "invalid"
+        | "conflict"
+        | "sold_out"
+        | "inactive"
+        | "rsvclub";
+    }
 > {
   const actorEmail = normalizeEmail(input.actorEmail);
   const guestEmail = normalizeEmail(input.guestEmail);
@@ -2615,6 +2655,27 @@ export async function createAdminRegisteredReservation(input: {
   const spaceName = space.name.trim() || existing?.spaceName || "매장";
   const now = new Date();
   const nowIso = now.toISOString();
+  const id = reservationRequestId(space.id, guestEmail);
+
+  let rsvClubReservationId = "";
+  if (await shouldSyncRsvClubReservation(space)) {
+    const clubSpaceId = String(space.rsvClubSpaceId ?? "").trim();
+    try {
+      rsvClubReservationId = await createSyncedRsvClubReservation({
+        clubSpaceId,
+        dateKey,
+        time,
+        partySize,
+        guestNickname: nickname,
+        contactPhone,
+        partnerKey: id,
+      });
+    } catch (error) {
+      console.error("admin-register Club sync failed", error);
+      return { ok: false, error: "rsvclub" };
+    }
+  }
+
   const confirmedFields = reservationSummaryFieldsFromBooking({
     spaceName,
     dateKey,
@@ -2647,8 +2708,6 @@ export async function createAdminRegisteredReservation(input: {
       },
     ]),
   );
-
-  const id = reservationRequestId(space.id, guestEmail);
   const thread: PersistedReservationChatThread = {
     spaceId: space.id,
     spaceName,
@@ -2703,6 +2762,7 @@ export async function createAdminRegisteredReservation(input: {
     ownerDecision: "approved",
     adminRegistered: true,
     adminRegisteredByEmail: actorEmail,
+    ...(rsvClubReservationId ? { rsvClubReservationId } : {}),
     ...readPatch,
     // Registering operator has already "seen" the confirmed thread.
     ownerSeenAt: readPatch.ownerSeenAt ?? nowIso,
@@ -2910,10 +2970,35 @@ export async function setReservationOwnerDecision(input: {
       : decisionMessages,
   };
 
+  let rsvClubReservationId = String(record.rsvClubReservationId ?? "").trim();
+  if (input.decision === "approved" && (await shouldSyncRsvClubReservation(space))) {
+    const dateKey = String(thread.selectedDate ?? "").trim();
+    const time = String(thread.selectedTime ?? "").trim();
+    const partySize = Math.floor(Number(thread.selectedPartySize) || 0);
+    const contactPhone = String(thread.contactPhone ?? "").trim();
+    const guestNickname =
+      thread.applicantNickname || record.guestNickname || "회원";
+    if (!dateKey || !time || partySize < 1 || !contactPhone) {
+      throw new RsvClubSyncError(
+        "RSV Club 연동에 필요한 예약 일시·인원·연락처가 없습니다.",
+      );
+    }
+    rsvClubReservationId = await createSyncedRsvClubReservation({
+      clubSpaceId: String(space.rsvClubSpaceId ?? "").trim(),
+      dateKey,
+      time,
+      partySize,
+      guestNickname,
+      contactPhone,
+      partnerKey: record.id,
+    });
+  }
+
   const updated: ReservationRequestRecord = {
     ...record,
     spaceName: space.name.trim() || record.spaceName,
     ownerDecision: input.decision,
+    ...(rsvClubReservationId ? { rsvClubReservationId } : {}),
     ...operatorReadPatch(record, actorEmail, auth.senderRole, nowIso),
     thread,
   };
@@ -3872,6 +3957,10 @@ function normalizeRecord(
       ? {
           adminRegisteredByEmail: normalizeEmail(raw.adminRegisteredByEmail),
         }
+      : {}),
+    ...(typeof raw.rsvClubReservationId === "string" &&
+    raw.rsvClubReservationId.trim()
+      ? { rsvClubReservationId: raw.rsvClubReservationId.trim() }
       : {}),
     thread: serializeReservationChatThread({
       ...thread,

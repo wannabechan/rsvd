@@ -4,11 +4,41 @@
 
 import {
   parseRsvClubSpaceOptions,
+  RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+  RSV_CLUB_RESERVATION_SYNC_ERROR,
   RSV_CLUB_SPACE_CONFIG_ERROR,
   RSV_CLUB_SPACE_LIST_ERROR,
   type RsvClubSpaceOption,
 } from "@/domain/rsvclub-integration";
+import {
+  parseRsvClubNativeHolds,
+  type RsvClubNativeHold,
+} from "@/domain/rsvclub-holds";
 import { parseClubAvailableByDate } from "@/domain/reservation-availability";
+
+export type CreateRsvClubPartnerReservationInput = {
+  spaceId: string;
+  date: string;
+  startTime: string;
+  guestName: string;
+  guestPhone: string;
+  guestCount: number;
+  additionalComments?: string;
+  /** RSVD reservation record id — unique Club booker key. */
+  partnerKey?: string;
+};
+
+export type CreateRsvClubPartnerReservationResult = {
+  id: string;
+  spaceId: string;
+  date: string;
+  startTime: string;
+  guestCount: number;
+  createdAt: string;
+};
+
+/** Bound hung Club partner calls so RSVD approve/cancel/calendar stay responsive. */
+const PARTNER_FETCH_TIMEOUT_MS = 12_000;
 
 function getRsvClubApiConfig():
   | { ok: true; baseUrl: string; secret: string }
@@ -25,45 +55,72 @@ export function isRsvClubApiConfigured(): boolean {
   return getRsvClubApiConfig().ok;
 }
 
-/** Active RSV Club spaces for admin linking (가나다순). */
-export async function fetchRsvClubActiveSpaces(): Promise<
-  | { ok: true; spaces: RsvClubSpaceOption[] }
-  | { ok: false; error: string; status?: number }
-> {
+type PartnerJson =
+  | { ok: true; data: Record<string, unknown>; status: number }
+  | { ok: false; error: string; status: number };
+
+async function partnerFetchJson(
+  path: string,
+  init: {
+    method?: "GET" | "POST";
+    body?: unknown;
+    fallbackError: string;
+  },
+): Promise<PartnerJson> {
   const config = getRsvClubApiConfig();
   if (!config.ok) {
     return { ok: false, error: config.error, status: 503 };
   }
 
   try {
-    const response = await fetch(
-      `${config.baseUrl}/api/partner/rsvd/spaces`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${config.secret}`,
-          Accept: "application/json",
-        },
-        cache: "no-store",
+    const response = await fetch(`${config.baseUrl}${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${config.secret}`,
+        Accept: "application/json",
+        ...(init.body !== undefined
+          ? { "Content-Type": "application/json" }
+          : {}),
       },
-    );
-    const data = (await response.json().catch(() => null)) as {
-      ok?: boolean;
-      spaces?: unknown;
-      error?: string;
-    } | null;
-    if (!response.ok || !data?.ok) {
-      return {
-        ok: false,
-        error: data?.error ?? RSV_CLUB_SPACE_LIST_ERROR,
-        status: response.status,
-      };
+      ...(init.body !== undefined
+        ? { body: JSON.stringify(init.body) }
+        : {}),
+      cache: "no-store",
+      signal: AbortSignal.timeout(PARTNER_FETCH_TIMEOUT_MS),
+    });
+    const data = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    if (!response.ok || !data || data.ok !== true) {
+      const error =
+        typeof data?.error === "string" && data.error.trim()
+          ? data.error
+          : init.fallbackError;
+      return { ok: false, error, status: response.status };
     }
-    return { ok: true, spaces: parseRsvClubSpaceOptions(data.spaces) };
+    return { ok: true, data, status: response.status };
   } catch (error) {
-    console.error("fetchRsvClubActiveSpaces failed", error);
-    return { ok: false, error: RSV_CLUB_SPACE_LIST_ERROR, status: 502 };
+    console.error(`rsvclub partner ${path} failed`, error);
+    return { ok: false, error: init.fallbackError, status: 502 };
   }
+}
+
+/** Active RSV Club spaces for admin linking (가나다순). */
+export async function fetchRsvClubActiveSpaces(): Promise<
+  | { ok: true; spaces: RsvClubSpaceOption[] }
+  | { ok: false; error: string; status?: number }
+> {
+  const result = await partnerFetchJson("/api/partner/rsvd/spaces", {
+    fallbackError: RSV_CLUB_SPACE_LIST_ERROR,
+  });
+  if (!result.ok) {
+    return result;
+  }
+  return {
+    ok: true,
+    spaces: parseRsvClubSpaceOptions(result.data.spaces),
+  };
 }
 
 export async function resolveRsvClubSpaceById(
@@ -96,53 +153,117 @@ export async function fetchRsvClubSpaceAvailability(
   | { ok: true; availableByDate: Record<string, string[]> }
   | { ok: false; error: string; status?: number }
 > {
-  const config = getRsvClubApiConfig();
-  if (!config.ok) {
-    return { ok: false, error: config.error, status: 503 };
-  }
   const id = clubSpaceId.trim();
   if (!id) {
     return { ok: false, error: "RSV Club 매장 ID가 필요합니다.", status: 400 };
   }
 
-  try {
-    const params = new URLSearchParams({
-      from: fromDateKey,
-      to: toDateKey,
-    });
-    const response = await fetch(
-      `${config.baseUrl}/api/partner/rsvd/spaces/${encodeURIComponent(id)}/availability?${params}`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${config.secret}`,
-          Accept: "application/json",
-        },
-        cache: "no-store",
-      },
-    );
-    const data = (await response.json().catch(() => null)) as {
-      ok?: boolean;
-      availableByDate?: unknown;
-      error?: string;
-    } | null;
-    if (!response.ok || !data?.ok) {
-      return {
-        ok: false,
-        error: data?.error ?? "RSV Club 예약 현황을 불러오지 못했습니다.",
-        status: response.status,
-      };
-    }
-    return {
-      ok: true,
-      availableByDate: parseClubAvailableByDate(data.availableByDate),
-    };
-  } catch (error) {
-    console.error("fetchRsvClubSpaceAvailability failed", error);
+  const params = new URLSearchParams({
+    from: fromDateKey,
+    to: toDateKey,
+  });
+  const result = await partnerFetchJson(
+    `/api/partner/rsvd/spaces/${encodeURIComponent(id)}/availability?${params}`,
+    { fallbackError: "RSV Club 예약 현황을 불러오지 못했습니다." },
+  );
+  if (!result.ok) {
+    return result;
+  }
+  return {
+    ok: true,
+    availableByDate: parseClubAvailableByDate(result.data.availableByDate),
+  };
+}
+
+/** Club-native occupying holds for owner calendar (excludes source=rsvd). */
+export async function fetchRsvClubSpaceHolds(
+  clubSpaceId: string,
+  fromDateKey: string,
+  toDateKey: string,
+  meta: { spaceId: string; spaceName: string },
+): Promise<
+  | { ok: true; holds: RsvClubNativeHold[] }
+  | { ok: false; error: string; status?: number }
+> {
+  const id = clubSpaceId.trim();
+  if (!id) {
+    return { ok: false, error: "RSV Club 매장 ID가 필요합니다.", status: 400 };
+  }
+
+  const params = new URLSearchParams({
+    from: fromDateKey,
+    to: toDateKey,
+  });
+  const result = await partnerFetchJson(
+    `/api/partner/rsvd/spaces/${encodeURIComponent(id)}/holds?${params}`,
+    { fallbackError: "RSV Club 예약 목록을 불러오지 못했습니다." },
+  );
+  if (!result.ok) {
+    return result;
+  }
+  return {
+    ok: true,
+    holds: parseRsvClubNativeHolds(result.data.holds, meta),
+  };
+}
+
+/** Create Club reservation after RSVD approve / admin-register. */
+export async function createRsvClubPartnerReservation(
+  input: CreateRsvClubPartnerReservationInput,
+): Promise<
+  | { ok: true; reservation: CreateRsvClubPartnerReservationResult }
+  | { ok: false; error: string; status?: number }
+> {
+  const result = await partnerFetchJson("/api/partner/rsvd/reservations", {
+    method: "POST",
+    body: {
+      spaceId: input.spaceId,
+      date: input.date,
+      startTime: input.startTime,
+      guestName: input.guestName,
+      guestPhone: input.guestPhone,
+      guestCount: input.guestCount,
+      ...(input.additionalComments
+        ? { additionalComments: input.additionalComments }
+        : {}),
+      ...(input.partnerKey ? { partnerKey: input.partnerKey } : {}),
+    },
+    fallbackError: RSV_CLUB_RESERVATION_SYNC_ERROR,
+  });
+  if (!result.ok) {
+    return result;
+  }
+  const reservation = result.data.reservation as
+    | CreateRsvClubPartnerReservationResult
+    | undefined;
+  if (!reservation?.id) {
     return {
       ok: false,
-      error: "RSV Club 예약 현황을 불러오지 못했습니다.",
-      status: 502,
+      error: RSV_CLUB_RESERVATION_SYNC_ERROR,
+      status: result.status,
     };
   }
+  return { ok: true, reservation };
+}
+
+/** Cancel Club reservation by stored Club id before RSVD cancel-done. */
+export async function cancelRsvClubPartnerReservation(
+  reservationId: string,
+): Promise<{ ok: true } | { ok: false; error: string; status?: number }> {
+  const id = reservationId.trim();
+  if (!id) {
+    return { ok: false, error: "RSV Club 예약 ID가 필요합니다.", status: 400 };
+  }
+
+  const result = await partnerFetchJson(
+    `/api/partner/rsvd/reservations/${encodeURIComponent(id)}/cancel`,
+    {
+      method: "POST",
+      fallbackError: RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+    },
+  );
+  if (!result.ok) {
+    return result;
+  }
+  return { ok: true };
 }

@@ -1,0 +1,86 @@
+/**
+ * RSVD ↔ RSV Club reservation create/cancel sync (blocking, fail-closed).
+ */
+
+import {
+  formatRsvClubSyncedGuestName,
+  isRsvClubLinkedSpace,
+  RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+  RSV_CLUB_RESERVATION_SYNC_ERROR,
+} from "@/domain/rsvclub-integration";
+import {
+  cancelRsvClubPartnerReservation,
+  createRsvClubPartnerReservation,
+  isRsvClubApiConfigured,
+} from "@/lib/rsvclub-client";
+import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
+
+export class RsvClubSyncError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RsvClubSyncError";
+  }
+}
+
+export { isRsvClubLinkedSpace };
+
+export async function shouldSyncRsvClubReservation(space: {
+  rsvClubIntegrationEnabled?: boolean;
+  rsvClubSpaceId?: string;
+}): Promise<boolean> {
+  if (!isRsvClubLinkedSpace(space)) {
+    return false;
+  }
+  // Linked + platform on → sync is required (fail closed if API misconfigured).
+  return isRsvClubIntegrationEnabled();
+}
+
+export async function createSyncedRsvClubReservation(input: {
+  clubSpaceId: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+  guestNickname: string;
+  contactPhone: string;
+  /** RSVD reservation record id for Club unique booker email. */
+  partnerKey?: string;
+}): Promise<string> {
+  if (!isRsvClubApiConfigured()) {
+    throw new RsvClubSyncError(RSV_CLUB_RESERVATION_SYNC_ERROR);
+  }
+  const created = await createRsvClubPartnerReservation({
+    spaceId: input.clubSpaceId.trim(),
+    date: input.dateKey.trim(),
+    startTime: input.time.trim(),
+    guestName: formatRsvClubSyncedGuestName(input.guestNickname),
+    guestPhone: input.contactPhone.trim(),
+    guestCount: Math.floor(Number(input.partySize) || 1),
+    ...(input.partnerKey ? { partnerKey: input.partnerKey } : {}),
+  });
+  if (!created.ok) {
+    throw new RsvClubSyncError(created.error || RSV_CLUB_RESERVATION_SYNC_ERROR);
+  }
+  return created.reservation.id;
+}
+
+export async function cancelSyncedRsvClubReservation(
+  clubReservationId: string,
+): Promise<void> {
+  const id = clubReservationId.trim();
+  if (!id) {
+    return;
+  }
+  if (!isRsvClubApiConfigured()) {
+    throw new RsvClubSyncError(RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR);
+  }
+  const cancelled = await cancelRsvClubPartnerReservation(id);
+  if (!cancelled.ok) {
+    // Already gone on Club: treat as success so RSVD cancel can finish.
+    if (cancelled.status === 404) {
+      return;
+    }
+    throw new RsvClubSyncError(
+      cancelled.error || RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+    );
+  }
+}

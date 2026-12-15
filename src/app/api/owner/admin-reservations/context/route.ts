@@ -5,6 +5,7 @@ import {
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
+import { clampPartySizeWithRsvClubMax } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   getSpaceOccupancyWithClosures,
@@ -18,6 +19,8 @@ function bookingFromSpace(space: {
   maxBookingDays?: number;
   minPartySize?: number;
   maxPartySize?: number;
+  rsvClubIntegrationEnabled?: boolean;
+  rsvClubMaxCapacity?: number;
   weeklyHours: SpaceBookingRules["weeklyHours"];
   exceptions?: SpaceBookingRules["exceptions"];
 }): SpaceBookingRules {
@@ -27,11 +30,18 @@ function bookingFromSpace(space: {
     minPartySize,
     Number(space.maxPartySize) || base.maxPartySize,
   );
+  const party = space.rsvClubIntegrationEnabled
+    ? clampPartySizeWithRsvClubMax(
+        minPartySize,
+        maxPartySize,
+        space.rsvClubMaxCapacity,
+      )
+    : { minPartySize, maxPartySize };
   return {
     bookingBufferDays: Number(space.bookingBufferDays) || base.bookingBufferDays,
     maxBookingDays: Number(space.maxBookingDays) || base.maxBookingDays,
-    minPartySize,
-    maxPartySize,
+    minPartySize: party.minPartySize,
+    maxPartySize: party.maxPartySize,
     weeklyHours: space.weeklyHours ?? base.weeklyHours,
     exceptions: space.exceptions ?? [],
   };

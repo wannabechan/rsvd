@@ -61,6 +61,7 @@ export async function PUT(request: Request, context: RouteContext) {
 
     let rsvClubSpaceId = "";
     let rsvClubSpaceName = "";
+    let rsvClubMaxCapacity = 0;
 
     if (body.rsvClubIntegrationEnabled) {
       rsvClubSpaceId = normalizeRsvClubSpaceId(body.rsvClubSpaceId);
@@ -85,12 +86,17 @@ export async function PUT(request: Request, context: RouteContext) {
       }
       rsvClubSpaceId = resolved.space.id;
       rsvClubSpaceName = resolved.space.name;
+      rsvClubMaxCapacity = Math.max(
+        0,
+        Math.floor(Number(resolved.space.maxCapacity) || 0),
+      );
     }
 
     const result = await updateCatalogSpaceRsvClubIntegration(id, {
       rsvClubIntegrationEnabled: body.rsvClubIntegrationEnabled,
       rsvClubSpaceId,
       rsvClubSpaceName,
+      rsvClubMaxCapacity,
     });
     if (!result.ok) {
       if (result.reason === "already-linked") {

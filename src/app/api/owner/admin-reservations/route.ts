@@ -8,6 +8,7 @@ import {
   isAdminGuestEmail,
   isPlatformMemberGuestEmail,
 } from "@/domain/admin-reservation-register";
+import { RSV_CLUB_RESERVATION_SYNC_ERROR } from "@/domain/rsvclub-integration";
 import { formatPhoneDisplay, isValidPhone, normalizeEmail } from "@/domain/auth";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
 import { getCatalogSpaceById, listCatalogUsers } from "@/lib/admin-catalog";
@@ -164,6 +165,12 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { ok: false, error: ADMIN_RESERVATION_SLOT_UNAVAILABLE },
           { status: 409 },
+        );
+      }
+      if (result.error === "rsvclub") {
+        return NextResponse.json(
+          { ok: false, error: RSV_CLUB_RESERVATION_SYNC_ERROR },
+          { status: 502 },
         );
       }
       return NextResponse.json(

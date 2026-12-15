@@ -12,10 +12,38 @@ import type {
   ReservationOwnerDecision,
   ReservationRequestRecord,
 } from "@/domain/reservation-request";
+import type { RsvClubNativeHold } from "@/domain/rsvclub-holds";
 
 type ApiResult<T> =
   | ({ ok: true } & T)
   | { ok: false; error: string };
+
+/** Club-native holds for owner/staff calendar merge. */
+export async function fetchOwnerRsvClubHolds(input: {
+  fromDateKey: string;
+  toDateKey: string;
+  signal?: AbortSignal;
+}): Promise<ApiResult<{ holds: RsvClubNativeHold[] }>> {
+  try {
+    const params = new URLSearchParams({
+      from: input.fromDateKey,
+      to: input.toDateKey,
+    });
+    const response = await fetch(`/api/owner/rsvclub-holds?${params}`, {
+      method: "GET",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: input.signal,
+    });
+    return (await response.json()) as ApiResult<{ holds: RsvClubNativeHold[] }>;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return { ok: false, error: "aborted" };
+    }
+    return { ok: false, error: "Club 예약을 불러오지 못했습니다." };
+  }
+}
 
 export async function submitReservationRequest(input: {
   spaceId: string;

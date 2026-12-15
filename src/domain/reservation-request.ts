@@ -41,6 +41,11 @@ export type ReservationRequestRecord = {
   adminRegistered?: boolean;
   /** Normalized email of the operator who registered (audit). */
   adminRegisteredByEmail?: string;
+  /**
+   * Club reservation Mongo _id after successful RSVD→Club sync on approve.
+   * Used to cancel the matching Club row; cleared on cancel-done.
+   */
+  rsvClubReservationId?: string;
   thread: PersistedReservationChatThread;
 };
 

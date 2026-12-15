@@ -15,6 +15,10 @@ export type DayReservationRow = {
   /** Main line when present (owner rows); null for guest rows. */
   nickname: string | null;
   partySize: number | null;
+  /** Optional contact line (e.g. Club-native hold phone). */
+  contactPhone?: string | null;
+  /** When false, nickname is plain text (no memo affordance). */
+  allowNicknameSelect?: boolean;
   /** Per-row override for messenger icon visibility (e.g. mixed supervisor/staff). */
   showMessenger?: boolean;
 };
@@ -66,7 +70,9 @@ export function OwnerDayReservationsModal({
                 {row.time}
               </span>
               <span className="min-w-0 flex-1">
-                {row.nickname && onSelectNickname ? (
+                {row.nickname &&
+                onSelectNickname &&
+                row.allowNicknameSelect !== false ? (
                   <button
                     type="button"
                     onClick={() => onSelectNickname(row)}
@@ -89,6 +95,11 @@ export function OwnerDayReservationsModal({
                 {row.nickname ? (
                   <span className="block truncate text-xs text-rsvd-text-muted">
                     {`${OWNER_DAY_MODAL_SPACE_NAME_PREFIX}${row.spaceName}`}
+                  </span>
+                ) : null}
+                {row.contactPhone?.trim() ? (
+                  <span className="block truncate text-xs text-rsvd-text-muted">
+                    {row.contactPhone.trim()}
                   </span>
                 ) : null}
               </span>

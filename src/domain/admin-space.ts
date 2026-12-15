@@ -133,6 +133,10 @@ export type AdminSpace = {
    */
   rsvClubSpaceName: string;
   /**
+   * Cached Club maxCapacity for party-size clamp when linked. 0 when not linked.
+   */
+  rsvClubMaxCapacity: number;
+  /**
    * ISO timestamp when owner-demotion deactivated this store.
    * Empty when never demotion-deactivated. While set, reactivation is
    * blocked and the row is purged after {@link SPACE_PURGE_AFTER_MS}.
@@ -603,6 +607,13 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     typeof withInvite.rsvClubSpaceName === "string"
       ? withInvite.rsvClubSpaceName.trim()
       : "";
+  const rsvClubMaxCapacityRaw = Math.floor(
+    Number(withInvite.rsvClubMaxCapacity) || 0,
+  );
+  const rsvClubMaxCapacity =
+    rsvClubIntegrationEnabled && rsvClubMaxCapacityRaw > 0
+      ? rsvClubMaxCapacityRaw
+      : 0;
   const foundingApplicantEmail =
     typeof withInvite.foundingApplicantEmail === "string"
       ? withInvite.foundingApplicantEmail.trim().toLowerCase()
@@ -623,6 +634,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
       rsvClubIntegrationEnabled,
       rsvClubSpaceId: rsvClubIntegrationEnabled ? rsvClubSpaceId : "",
       rsvClubSpaceName: rsvClubIntegrationEnabled ? rsvClubSpaceName : "",
+      rsvClubMaxCapacity,
       regularUserIds: withInvite.regularUserIds ?? [],
       regularMembers: withInvite.regularMembers ?? [],
       currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -640,6 +652,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     rsvClubIntegrationEnabled,
     rsvClubSpaceId: rsvClubIntegrationEnabled ? rsvClubSpaceId : "",
     rsvClubSpaceName: rsvClubIntegrationEnabled ? rsvClubSpaceName : "",
+    rsvClubMaxCapacity,
     regularMembers: members,
     regularUserIds: members.map((member) => member.userId),
     currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -1151,6 +1164,7 @@ export function createBlankAdminSpace(): AdminSpace {
     rsvClubIntegrationEnabled: false,
     rsvClubSpaceId: "",
     rsvClubSpaceName: "",
+    rsvClubMaxCapacity: 0,
     deactivatedAt: "",
     weeklyHours: createEmptyWeekSchedule(),
     exceptions: [],

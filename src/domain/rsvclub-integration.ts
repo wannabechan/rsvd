@@ -49,7 +49,51 @@ export const RSV_CLUB_SPACE_CONFIG_ERROR =
 export type RsvClubSpaceOption = {
   id: string;
   name: string;
+  /** Club minCapacity — optional, for party-size clamp when linked. */
+  minCapacity?: number;
+  /** Club maxCapacity — optional, for party-size clamp when linked. */
+  maxCapacity?: number;
 };
+
+export const RSV_CLUB_RESERVATION_SYNC_ERROR =
+  "RSV Club 예약 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.";
+export const RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR =
+  "RSV Club 예약 취소 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.";
+
+/** True when per-store Club link fields are set (platform gate checked separately). */
+export function isRsvClubLinkedSpace(space: {
+  rsvClubIntegrationEnabled?: boolean;
+  rsvClubSpaceId?: string;
+}): boolean {
+  return Boolean(
+    space.rsvClubIntegrationEnabled &&
+      String(space.rsvClubSpaceId ?? "").trim(),
+  );
+}
+
+/** Display guest name sent to Club: `nickname | rsvd.` */
+export function formatRsvClubSyncedGuestName(guestNickname: string): string {
+  const base = guestNickname.trim() || "회원";
+  if (/\|\s*rsvd\.\s*$/i.test(base)) {
+    return base;
+  }
+  return `${base} | rsvd.`;
+}
+
+/** Clamp RSVD max party size to linked Club max when present. */
+export function clampPartySizeWithRsvClubMax(
+  minPartySize: number,
+  maxPartySize: number,
+  clubMaxCapacity?: number | null,
+): { minPartySize: number; maxPartySize: number } {
+  const min = Math.max(1, Math.floor(Number(minPartySize) || 1));
+  let max = Math.max(min, Math.floor(Number(maxPartySize) || min));
+  const clubMax = Math.floor(Number(clubMaxCapacity) || 0);
+  if (clubMax > 0) {
+    max = Math.max(min, Math.min(max, clubMax));
+  }
+  return { minPartySize: min, maxPartySize: max };
+}
 
 export type RsvClubLinkSpaceRef = {
   id: string;
@@ -84,7 +128,14 @@ export function parseRsvClubSpaceOptions(raw: unknown): RsvClubSpaceOption[] {
     if (!id || !name) {
       continue;
     }
-    options.push({ id, name });
+    const minCapacity = Math.floor(Number(item.minCapacity) || 0);
+    const maxCapacity = Math.floor(Number(item.maxCapacity) || 0);
+    options.push({
+      id,
+      name,
+      ...(minCapacity > 0 ? { minCapacity } : {}),
+      ...(maxCapacity > 0 ? { maxCapacity } : {}),
+    });
   }
   return sortRsvClubSpaceOptions(options);
 }

@@ -35,6 +35,7 @@ export function buildSeedAdminSpaces(): AdminSpace[] {
       rsvClubIntegrationEnabled: false,
       rsvClubSpaceId: "",
       rsvClubSpaceName: "",
+      rsvClubMaxCapacity: 0,
       deactivatedAt: "",
       createdFromCandidate: false,
       foundingApplicantEmail: "",

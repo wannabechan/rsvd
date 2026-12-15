@@ -12,6 +12,7 @@ import type {
 } from "@/domain/reservation-chat";
 import { parseOwnerRejectReason } from "@/domain/reservation-chat";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import { RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR } from "@/domain/rsvclub-integration";
 import { parseVisitReviewChoice } from "@/domain/visit-review";
 import {
   appendApprovedReservationChatMessage,
@@ -22,6 +23,7 @@ import {
   presentReservationRequestForViewer,
   syncApprovedReservationChatThread,
 } from "@/lib/reservation-request-store";
+import { RsvClubSyncError } from "@/lib/rsvclub-reservation-sync";
 import { requireSessionUser, requireStoreOperatorSession } from "@/lib/session";
 
 function presentForActor(
@@ -275,6 +277,15 @@ export async function POST(request: Request) {
       request: presentForActor(record, asOwner),
     });
   } catch (error) {
+    if (error instanceof RsvClubSyncError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: error.message || RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
+        },
+        { status: 502 },
+      );
+    }
     console.error("reservation-requests messages POST failed", error);
     return NextResponse.json(
       { ok: false, error: "예약 메시지 저장에 실패했습니다." },
