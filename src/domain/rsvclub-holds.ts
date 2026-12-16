@@ -215,3 +215,109 @@ export function mergeOwnerDayReservationsWithClubHolds(
       a.guestNickname.localeCompare(b.guestNickname, "ko"),
   );
 }
+
+/**
+ * Merge Club `/holds` poll into a local cache for one space.
+ *
+ * - Fetched rows upsert by id (latest Club payload wins).
+ * - Missing from fetch, `dateKey < today`: **keep** (Club often drops past).
+ * - Missing from fetch, `dateKey >= today`: **drop** (cancel / move away).
+ * - Outside `[fromDateKey, toDateKey]`: keep as-is until pruned by a later window.
+ * - After merge, drop rows with `dateKey < fromDateKey` (calendar window prune).
+ */
+export function mergeCachedRsvClubHolds(input: {
+  cached: readonly RsvClubNativeHold[];
+  fetched: readonly RsvClubNativeHold[];
+  fromDateKey: string;
+  toDateKey: string;
+  todayKey: string;
+  spaceId: string;
+  spaceName: string;
+}): RsvClubNativeHold[] {
+  const from = input.fromDateKey.trim();
+  const to = input.toDateKey.trim();
+  const today = input.todayKey.trim();
+  const spaceId = input.spaceId.trim();
+  const spaceName = input.spaceName.trim() || "매장";
+  if (
+    !spaceId ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(to) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(today) ||
+    from > to
+  ) {
+    return [...input.cached];
+  }
+
+  const fetchedById = new Map<string, RsvClubNativeHold>();
+  for (const hold of input.fetched) {
+    if (hold.spaceId !== spaceId || !hold.id) {
+      continue;
+    }
+    fetchedById.set(hold.id, {
+      ...hold,
+      spaceId,
+      spaceName: hold.spaceName.trim() || spaceName,
+    });
+  }
+
+  const nextById = new Map<string, RsvClubNativeHold>();
+
+  for (const hold of input.cached) {
+    if (hold.spaceId !== spaceId || !hold.id) {
+      continue;
+    }
+    // Prune rows that fell before the active calendar window.
+    if (hold.dateKey < from) {
+      continue;
+    }
+    const fresh = fetchedById.get(hold.id);
+    if (fresh) {
+      nextById.set(hold.id, fresh);
+      continue;
+    }
+    const inWindow = hold.dateKey >= from && hold.dateKey <= to;
+    if (!inWindow) {
+      // Outside this poll window — keep until a wider/later prune.
+      nextById.set(hold.id, {
+        ...hold,
+        spaceId,
+        spaceName: hold.spaceName.trim() || spaceName,
+      });
+      continue;
+    }
+    if (hold.dateKey < today) {
+      // Past day disappeared from Club → retain last known snapshot.
+      nextById.set(hold.id, {
+        ...hold,
+        spaceId,
+        spaceName: hold.spaceName.trim() || spaceName,
+      });
+    }
+    // Today/future missing → cancelled or moved; drop.
+  }
+
+  for (const [id, hold] of fetchedById) {
+    nextById.set(id, hold);
+  }
+
+  return [...nextById.values()].sort(
+    (a, b) =>
+      a.dateKey.localeCompare(b.dateKey) ||
+      a.time.localeCompare(b.time) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+/** Filter cached/merged holds to the requested calendar range. */
+export function filterRsvClubHoldsByDateRange(
+  holds: readonly RsvClubNativeHold[],
+  fromDateKey: string,
+  toDateKey: string,
+): RsvClubNativeHold[] {
+  const from = fromDateKey.trim();
+  const to = toDateKey.trim();
+  return holds.filter(
+    (hold) => hold.dateKey >= from && hold.dateKey <= to,
+  );
+}

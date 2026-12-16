@@ -258,7 +258,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   ]);
 
   const ownerRsvdHoldRows = useMemo(
-    () => listOwnerStoreReservationHolds(ownerRecords),
+    () =>
+      listOwnerStoreReservationHolds(ownerRecords, new Date(), {
+        includePast: true,
+      }),
     [ownerRecords],
   );
   const ownerTeamCountsByDate = useMemo(

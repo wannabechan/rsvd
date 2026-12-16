@@ -1,5 +1,6 @@
 /**
  * Load Club-native holds for operator-managed linked stores (calendar merge).
+ * Successful polls merge into Redis so past Club rows stay after Club drops them.
  */
 
 import { normalizeEmail } from "@/domain/auth";
@@ -7,6 +8,7 @@ import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
 import type { RsvClubNativeHold } from "@/domain/rsvclub-holds";
 import { listCatalogSpaces } from "@/lib/admin-catalog";
 import { fetchRsvClubSpaceHolds, isRsvClubApiConfigured } from "@/lib/rsvclub-client";
+import { mergeAndPersistRsvClubHolds } from "@/lib/rsvclub-holds-cache-store";
 import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
 import { isRsvClubLinkedSpace } from "@/domain/rsvclub-integration";
 
@@ -50,13 +52,14 @@ export async function listLinkedClubHoldsForOperator(input: {
   const batches = await Promise.all(
     linked.map(async (space) => {
       const clubId = String(space.rsvClubSpaceId ?? "").trim();
+      const spaceName = space.name.trim() || "매장";
       const result = await fetchRsvClubSpaceHolds(
         clubId,
         input.fromDateKey,
         input.toDateKey,
         {
           spaceId: space.id,
-          spaceName: space.name.trim() || "매장",
+          spaceName,
         },
       );
       if (!result.ok) {
@@ -65,9 +68,22 @@ export async function listLinkedClubHoldsForOperator(input: {
           space.id,
           result.error,
         );
-        return [] as RsvClubNativeHold[];
+        // Fail soft: serve last cached snapshot for the window.
+        return mergeAndPersistRsvClubHolds({
+          spaceId: space.id,
+          spaceName,
+          fromDateKey: input.fromDateKey,
+          toDateKey: input.toDateKey,
+          fetched: null,
+        });
       }
-      return result.holds;
+      return mergeAndPersistRsvClubHolds({
+        spaceId: space.id,
+        spaceName,
+        fromDateKey: input.fromDateKey,
+        toDateKey: input.toDateKey,
+        fetched: result.holds,
+      });
     }),
   );
 
