@@ -156,5 +156,11 @@ describe("catchtable-message parse", () => {
       formatCatchtableSlotBlockedText(catchtableSlotBlockReasonLabel("sold_out")),
       "해당 시간 마감의 이유로 예약 진행이 불가합니다.",
     );
+    assert.equal(
+      formatCatchtableSlotBlockedText(
+        catchtableSlotBlockReasonLabel("lead_days"),
+      ),
+      "예약 여유일 부족의 이유로 예약 진행이 불가합니다.",
+    );
   });
 });

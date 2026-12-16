@@ -349,6 +349,61 @@ export function isBookableStartTimeSoldOut(
 }
 
 /**
+ * Why a start cannot be booked — splits RSVD buffer / Club external close
+ * from true capacity sold-out, for Catchtable assist copy.
+ */
+export type BookableStartBlockKind =
+  | "outside_window"
+  | "not_scheduled"
+  | "capacity"
+  | "external_closure"
+  | "too_soon";
+
+export function classifyBookableStartBlock(
+  rules: SpaceBookingRules,
+  dateKey: string,
+  time: string,
+  occupancy: ReservationOccupancyMap = {},
+  closures: ReservationSlotClosureMap = {},
+  now: Date = new Date(),
+): BookableStartBlockKind | null {
+  const key = dateKey.trim();
+  const normalizedTime = time.trim();
+  if (!key || !normalizedTime) {
+    return "not_scheduled";
+  }
+
+  const day = parseDateKey(key);
+  const { start, end } = bookingWindowRange(rules, now);
+  if (day < start || day > end) {
+    return "outside_window";
+  }
+
+  if (isBookableStartTimeTooSoon(key, normalizedTime, now)) {
+    return "too_soon";
+  }
+
+  const optionWithoutClosures = listBookableTimeGroups(
+    rules,
+    key,
+    occupancy,
+    {},
+  )
+    .flatMap((group) => group.times)
+    .find((row) => row.time === normalizedTime);
+  if (!optionWithoutClosures) {
+    return "not_scheduled";
+  }
+  if (optionWithoutClosures.soldOut) {
+    return "capacity";
+  }
+  if (closures[occupancyKey(key, normalizedTime)] === true) {
+    return "external_closure";
+  }
+  return null;
+}
+
+/**
  * Build closures for RSVD starts that Club does not list as available.
  * Missing dates (or empty lists) close every RSVD interval that day.
  */

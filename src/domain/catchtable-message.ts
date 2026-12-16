@@ -34,6 +34,7 @@ export function formatCatchtableSlotBlockedText(reason: string): string {
 export type CatchtableSlotBlockReason =
   | "party"
   | "too_soon"
+  | "lead_days"
   | "sold_out"
   | "unavailable";
 
@@ -45,6 +46,8 @@ export function catchtableSlotBlockReasonLabel(
       return "인원 조건 불일치";
     case "too_soon":
       return "예약 마감 임박";
+    case "lead_days":
+      return "예약 여유일 부족";
     case "sold_out":
       return "해당 시간 마감";
     case "unavailable":

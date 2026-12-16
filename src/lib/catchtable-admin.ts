@@ -16,8 +16,7 @@ import {
 } from "@/domain/admin-reservation-register";
 import { formatPhoneDisplay, normalizeEmail, normalizePhone } from "@/domain/auth";
 import {
-  isBookableStartTimeSoldOut,
-  isBookableStartTimeTooSoon,
+  classifyBookableStartBlock,
   type ReservationOccupancyMap,
   type ReservationSlotClosureMap,
   type SpaceBookingRules,
@@ -91,31 +90,26 @@ export function resolveCatchtableSlotBlock(input: {
     };
   }
 
-  if (isBookableStartTimeTooSoon(input.draft.dateKey, input.draft.time)) {
+  const block = classifyBookableStartBlock(
+    input.booking,
+    input.draft.dateKey,
+    input.draft.time,
+    input.occupancy,
+    input.closures,
+  );
+  if (block) {
+    const reason: CatchtableSlotBlockReason =
+      block === "outside_window" || block === "external_closure"
+        ? "lead_days"
+        : block === "too_soon"
+          ? "too_soon"
+          : block === "capacity"
+            ? "sold_out"
+            : "unavailable";
     return {
       ok: false,
-      reason: "too_soon",
-      reasonLabel: catchtableSlotBlockReasonLabel("too_soon"),
-      summary,
-      guestNickname: nickname,
-      guestEmail,
-      contactPhone,
-    };
-  }
-
-  if (
-    isBookableStartTimeSoldOut(
-      input.booking,
-      input.draft.dateKey,
-      input.draft.time,
-      input.occupancy,
-      input.closures,
-    )
-  ) {
-    return {
-      ok: false,
-      reason: "sold_out",
-      reasonLabel: catchtableSlotBlockReasonLabel("sold_out"),
+      reason,
+      reasonLabel: catchtableSlotBlockReasonLabel(reason),
       summary,
       guestNickname: nickname,
       guestEmail,
