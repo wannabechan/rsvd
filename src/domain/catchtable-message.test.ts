@@ -78,6 +78,23 @@ describe("catchtable-message parse", () => {
     assert.equal(result.draft.guestNameTags, "신규");
     assert.equal(result.draft.contactPhone, "01033237679");
     assert.equal(result.draft.tableType, "홀 중앙석 (4)");
+    assert.equal(result.draft.deposit, "100000원 (결제 완료)");
+  });
+
+  it("ignores bullet characters when reading labeled fields", () => {
+    for (const bullet of ["* ", "- ", "• ", ""]) {
+      const variant = CREATE_SAMPLE.replaceAll("* ", bullet);
+      const result = parseCatchtableMessage(variant);
+      assert.equal(result.ok, true, `bullet=${JSON.stringify(bullet)}`);
+      if (!result.ok) {
+        continue;
+      }
+      assert.equal(result.confidence, "high");
+      assert.equal(result.draft.dateKey, "2026-12-24");
+      assert.equal(result.draft.time, "18:30");
+      assert.equal(result.draft.guestName, "최서희");
+      assert.equal(result.draft.contactPhone, "01033237679");
+    }
   });
 
   it("parses cancel notices including multiline request notes", () => {

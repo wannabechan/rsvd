@@ -256,26 +256,45 @@ export function parseCatchtableTimeToHHmm(raw: string): string | null {
   return `${String(hour).padStart(2, "0")}:${minute}`;
 }
 
+/**
+ * Read `라벨 : 값` on a line. Leading bullets/punctuation (`*`, `-`, `•`, …)
+ * are ignored — only the label matters.
+ */
 function fieldAfterLabel(body: string, label: string): string {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(
-    `\\*\\s*${escaped}\\s*:\\s*([^\\n*]+)`,
+    `(?:^|\\n)\\s*\\W*${escaped}\\s*:\\s*([^\\n]+)`,
     "u",
   );
   const match = re.exec(body);
   return (match?.[1] ?? "").trim();
 }
 
-/** Multi-line request note until next `* ` bullet or blank section. */
+/** True when a line starts another labeled field or a `[section]`. */
+function isCatchtableFieldOrSectionLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    return false;
+  }
+  if (/^\[/.test(trimmed)) {
+    return true;
+  }
+  // Only known Catchtable field labels (ignore mid-sentence colons).
+  return /^\W*(날짜|시간|인원|이름|연락처|테이블\s*타입|예약금|요청사항)\s*:/u.test(
+    trimmed,
+  );
+}
+
+/** Multi-line request note until next labeled field or `[section]`. */
 function fieldRequestNote(body: string): string {
-  const start = body.search(/\*\s*요청사항\s*:/u);
-  if (start < 0) {
+  const match = /(?:^|\n)\s*\W*요청사항\s*:\s*/u.exec(body);
+  if (!match) {
     return "";
   }
-  const after = body.slice(start).replace(/^\*\s*요청사항\s*:\s*/u, "");
+  const after = body.slice(match.index + match[0].length);
   const lines: string[] = [];
   for (const line of after.split("\n")) {
-    if (/^\*\s*\S/.test(line) || /^\[/.test(line.trim())) {
+    if (isCatchtableFieldOrSectionLine(line)) {
       break;
     }
     const trimmed = line.trim();
