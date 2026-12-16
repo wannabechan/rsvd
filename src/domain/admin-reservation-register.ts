@@ -44,6 +44,7 @@ export const ADMIN_GUEST_EMAIL_PREFIX = "admin-guest:";
 export type AdminReservationRegisterStep =
   | "confirm"
   | "catchtable-paste"
+  | "catchtable-lead-exception"
   | "catchtable-confirm-create"
   | "catchtable-pick-cancel"
   | "catchtable-confirm-cancel"

@@ -87,6 +87,15 @@ describe("rsvclub-integration settings", () => {
     );
   });
 
+  it("parses Club reservationLeadDays on space options", () => {
+    assert.deepEqual(
+      parseRsvClubSpaceOptions([
+        { id: "1", name: "가나", reservationLeadDays: 5 },
+      ]),
+      [{ id: "1", name: "가나", reservationLeadDays: 5 }],
+    );
+  });
+
   it("hides club spaces already linked on other RSVD stores", () => {
     const linked = collectLinkedRsvClubSpaceIds(
       [

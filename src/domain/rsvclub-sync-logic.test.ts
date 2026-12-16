@@ -123,7 +123,9 @@ describe("RSVD↔Club sync logic (offline)", () => {
       dateKey,
       dateKey,
     );
-    assert.equal(closures[occupancyKey(dateKey, "18:00")], true);
+    assert.deepEqual(closures[occupancyKey(dateKey, "18:00")], {
+      reason: "sold_out",
+    });
     assert.equal(
       isBookableStartTimeSoldOut(rules, dateKey, "18:00", {}, closures),
       true,

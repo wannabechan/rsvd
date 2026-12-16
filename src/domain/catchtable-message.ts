@@ -16,6 +16,8 @@ export const CATCHTABLE_REGISTER_CONFIRM_BUTTON = "등록 확정";
 export const CATCHTABLE_CANCEL_CONFIRM_BUTTON = "취소 확정";
 export const CATCHTABLE_PARSE_FAIL_TEXT =
   "캐치테이블 예약 데이터 추출에 실패하였습니다.";
+export const CATCHTABLE_PROCESS_ERROR_TEXT =
+  "캐치테이블 예약 메세지 처리 중 오류가 발생하였습니다. 잠시 후 다시 시도해주세요.";
 export const CATCHTABLE_REGISTER_DONE_TEXT =
   "위의 캐치테이블 예약 등록이 완료되었습니다.";
 export const CATCHTABLE_CANCEL_DONE_TEXT =
@@ -25,9 +27,60 @@ export const CATCHTABLE_CANCEL_PICK_PROMPT =
 export const CATCHTABLE_CANCEL_NONE_TEXT =
   "취소할 캐치테이블 예약을 찾지 못했습니다.";
 
+export const CATCHTABLE_LEAD_EXCEPTION_CANCEL_BUTTON = "취소";
+export const CATCHTABLE_LEAD_EXCEPTION_PROCEED_BUTTON = "예외 등록";
+
 export function formatCatchtableSlotBlockedText(reason: string): string {
   const detail = reason.trim() || "예약 불가";
   return `${detail}의 이유로 예약 진행이 불가합니다.`;
+}
+
+/** Calendar-day gap: reservation date − today (0 = today). */
+export function catchtableDaysAhead(
+  dateKey: string,
+  todayKey: string,
+): number | null {
+  const date = dateKey.trim();
+  const today = todayKey.trim();
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(today)
+  ) {
+    return null;
+  }
+  const dateMs = Date.parse(`${date}T12:00:00+09:00`);
+  const todayMs = Date.parse(`${today}T12:00:00+09:00`);
+  if (!Number.isFinite(dateMs) || !Number.isFinite(todayMs)) {
+    return null;
+  }
+  return Math.round((dateMs - todayMs) / 86_400_000);
+}
+
+/**
+ * n in “…정책보다 n일 빠른 예약”: policyDays − (예약일 − 오늘).
+ * Null when not actually earlier than the policy window.
+ */
+export function catchtableLeadDaysEarlyBy(
+  policyDays: number,
+  dateKey: string,
+  todayKey: string,
+): number | null {
+  const policy = Math.max(0, Math.floor(Number(policyDays) || 0));
+  const ahead = catchtableDaysAhead(dateKey, todayKey);
+  if (ahead == null || ahead < 0) {
+    return null;
+  }
+  const earlyBy = policy - ahead;
+  return earlyBy >= 1 ? earlyBy : null;
+}
+
+export function formatCatchtableLeadDayExceptionPrompt(input: {
+  spaceName: string;
+  earlyByDays: number;
+}): string {
+  const store = input.spaceName.trim() || "매장";
+  const n = Math.max(1, Math.floor(Number(input.earlyByDays) || 1));
+  return `본 캐치테이블 예약은 ${store}의 예약 여유일 정책보다 ${n}일 빠른 예약입니다. 그래도 rsvd. 예약 등록을 진행할까요?`;
 }
 
 /** Short reason fragments for `formatCatchtableSlotBlockedText`. */

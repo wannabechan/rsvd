@@ -53,6 +53,8 @@ export type RsvClubSpaceOption = {
   minCapacity?: number;
   /** Club maxCapacity — optional, for party-size clamp when linked. */
   maxCapacity?: number;
+  /** Club 예약여유일 — Catchtable lead-day exception attribution. */
+  reservationLeadDays?: number;
 };
 
 export const RSV_CLUB_RESERVATION_SYNC_ERROR =
@@ -133,11 +135,15 @@ export function parseRsvClubSpaceOptions(raw: unknown): RsvClubSpaceOption[] {
     }
     const minCapacity = Math.floor(Number(item.minCapacity) || 0);
     const maxCapacity = Math.floor(Number(item.maxCapacity) || 0);
+    const reservationLeadDays = Math.floor(Number(item.reservationLeadDays));
     options.push({
       id,
       name,
       ...(minCapacity > 0 ? { minCapacity } : {}),
       ...(maxCapacity > 0 ? { maxCapacity } : {}),
+      ...(Number.isFinite(reservationLeadDays) && reservationLeadDays >= 0
+        ? { reservationLeadDays }
+        : {}),
     });
   }
   return sortRsvClubSpaceOptions(options);

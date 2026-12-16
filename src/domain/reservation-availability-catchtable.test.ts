@@ -50,7 +50,7 @@ describe("classifyBookableStartBlock for Catchtable", () => {
   it("flags Club external closure separately from capacity", () => {
     const now = new Date("2026-12-10T12:00:00+09:00");
     const closures = {
-      [occupancyKey("2026-12-17", "18:00")]: true as const,
+      [occupancyKey("2026-12-17", "18:00")]: { reason: "sold_out" as const },
     };
     const closed = classifyBookableStartBlock(
       rulesWithBuffer(0),

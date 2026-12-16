@@ -32,10 +32,30 @@ export type SpaceBookingRules = {
 export type ReservationOccupancyMap = Readonly<Record<string, number>>;
 
 /**
- * External close overlay (e.g. linked RSV Club sold-out / closed starts).
- * Key: `${YYYY-MM-DD}T${HH:mm}` → true when that start must not be bookable.
+ * External close overlay (e.g. linked RSV Club).
+ * Key: `${YYYY-MM-DD}T${HH:mm}` → why that start must not be bookable.
+ * - sold_out: capacity / closed / unknown non-lead block
+ * - lead_days: Club reservation lead (incl. slot extras); Catchtable may soft-exception
  */
-export type ReservationSlotClosureMap = Readonly<Record<string, true>>;
+export type ExternalSlotClosureReason = "sold_out" | "lead_days";
+
+export type ExternalSlotClosure = {
+  reason: ExternalSlotClosureReason;
+  /** Effective Club lead days when reason is lead_days. */
+  policyDays?: number;
+};
+
+export type ReservationSlotClosureMap = Readonly<
+  Record<string, ExternalSlotClosure>
+>;
+
+export function isExternallyClosed(
+  closures: ReservationSlotClosureMap,
+  dateKey: string,
+  time: string,
+): boolean {
+  return closures[occupancyKey(dateKey, time)] != null;
+}
 
 export type DayAvailability = "unavailable" | "soldOut" | "available";
 
@@ -99,6 +119,16 @@ export function toDateKey(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+/** Calendar `YYYY-MM-DD` in Asia/Seoul (Catchtable / lead-day “today”). */
+export function toSeoulDateKey(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }
 
 export function parseDateKey(dateKey: string): Date {
@@ -208,7 +238,7 @@ export function listBookableTimeGroups(
     }
     const groupSoldOut = groupReserved >= slot.maxReservations;
     const times: BookableTimeOption[] = startTimes.map((time) => {
-      const closedExternally = closures[occupancyKey(dateKey, time)] === true;
+      const closedExternally = isExternallyClosed(closures, dateKey, time);
       return {
         time,
         slotId: slot.id,
@@ -397,23 +427,40 @@ export function classifyBookableStartBlock(
   if (optionWithoutClosures.soldOut) {
     return "capacity";
   }
-  if (closures[occupancyKey(key, normalizedTime)] === true) {
+  if (isExternallyClosed(closures, key, normalizedTime)) {
     return "external_closure";
   }
   return null;
 }
 
+export type ClubBlockedByDate = Readonly<
+  Record<
+    string,
+    Readonly<
+      Record<
+        string,
+        {
+          reason?: unknown;
+          policyDays?: unknown;
+        }
+      >
+    >
+  >
+>;
+
 /**
  * Build closures for RSVD starts that Club does not list as available.
- * Missing dates (or empty lists) close every RSVD interval that day.
+ * Prefer typed `blockedByDate` (lead_days vs sold_out); legacy available-only
+ * gaps become sold_out.
  */
 export function buildClubSlotClosures(
   rules: SpaceBookingRules,
   availableByDate: Readonly<Record<string, readonly string[]>>,
   fromDateKey: string,
   untilDateKey: string,
+  blockedByDate: ClubBlockedByDate = {},
 ): ReservationSlotClosureMap {
-  const closures: Record<string, true> = {};
+  const closures: Record<string, ExternalSlotClosure> = {};
   let cursor = parseDateKey(fromDateKey);
   const end = parseDateKey(untilDateKey);
   if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) {
@@ -424,20 +471,50 @@ export function buildClubSlotClosures(
     const available = new Set(
       (availableByDate[dateKey] ?? []).map((time) => time.trim()).filter(Boolean),
     );
+    const dayBlocked = blockedByDate[dateKey] ?? {};
     for (const slot of slotsForDate(rules, dateKey)) {
       for (const time of generateIntervalTimes(
         slot.start,
         slot.end,
         slot.intervalMinutes,
       )) {
-        if (!available.has(time)) {
-          closures[occupancyKey(dateKey, time)] = true;
+        if (available.has(time)) {
+          continue;
+        }
+        const typed = dayBlocked[time];
+        const reasonRaw =
+          typed && typeof typed.reason === "string" ? typed.reason : "";
+        if (reasonRaw === "lead_days") {
+          const policyDays = Math.max(
+            0,
+            Math.floor(Number(typed?.policyDays) || 0),
+          );
+          closures[occupancyKey(dateKey, time)] = {
+            reason: "lead_days",
+            ...(policyDays > 0 ? { policyDays } : {}),
+          };
+        } else {
+          closures[occupancyKey(dateKey, time)] = { reason: "sold_out" };
         }
       }
     }
     cursor = addDays(cursor, 1);
   }
   return closures;
+}
+
+/** Drop lead_days closures only (Catchtable 예외 등록). */
+export function omitLeadDayClosures(
+  closures: ReservationSlotClosureMap,
+): ReservationSlotClosureMap {
+  const next: Record<string, ExternalSlotClosure> = {};
+  for (const [key, value] of Object.entries(closures)) {
+    if (value.reason === "lead_days") {
+      continue;
+    }
+    next[key] = value;
+  }
+  return next;
 }
 
 export function parseClubAvailableByDate(
@@ -460,6 +537,46 @@ export function parseClubAvailableByDate(
     out[dateKey] = times
       .map((time) => (typeof time === "string" ? time.trim() : ""))
       .filter((time) => /^\d{2}:\d{2}$/.test(time));
+  }
+  return out;
+}
+
+/** Parse Club blockedByDate → { date: { time: { reason, policyDays? } } }. */
+export function parseClubBlockedByDate(raw: unknown): ClubBlockedByDate {
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
+  const out: Record<
+    string,
+    Record<string, { reason?: string; policyDays?: number }>
+  > = {};
+  for (const [dateKey, times] of Object.entries(
+    raw as Record<string, unknown>,
+  )) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !times || typeof times !== "object") {
+      continue;
+    }
+    const day: Record<string, { reason?: string; policyDays?: number }> = {};
+    for (const [time, block] of Object.entries(
+      times as Record<string, unknown>,
+    )) {
+      if (!/^\d{2}:\d{2}$/.test(time.trim()) || !block || typeof block !== "object") {
+        continue;
+      }
+      const row = block as Record<string, unknown>;
+      const reason =
+        row.reason === "lead_days" || row.reason === "sold_out"
+          ? row.reason
+          : "sold_out";
+      const policyDays = Math.floor(Number(row.policyDays) || 0);
+      day[time.trim()] = {
+        reason,
+        ...(reason === "lead_days" && policyDays > 0 ? { policyDays } : {}),
+      };
+    }
+    if (Object.keys(day).length > 0) {
+      out[dateKey] = day;
+    }
   }
   return out;
 }

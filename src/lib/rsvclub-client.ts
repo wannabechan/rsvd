@@ -14,7 +14,10 @@ import {
   parseRsvClubNativeHolds,
   type RsvClubNativeHold,
 } from "@/domain/rsvclub-holds";
-import { parseClubAvailableByDate } from "@/domain/reservation-availability";
+import {
+  parseClubAvailableByDate,
+  parseClubBlockedByDate,
+} from "@/domain/reservation-availability";
 
 export type CreateRsvClubPartnerReservationInput = {
   spaceId: string;
@@ -26,6 +29,8 @@ export type CreateRsvClubPartnerReservationInput = {
   additionalComments?: string;
   /** RSVD reservation record id — unique Club booker key. */
   partnerKey?: string;
+  /** Catchtable exception: Club skips reservationLeadDays. */
+  ignoreLeadDays?: boolean;
 };
 
 export type CreateRsvClubPartnerReservationResult = {
@@ -150,7 +155,11 @@ export async function fetchRsvClubSpaceAvailability(
   fromDateKey: string,
   toDateKey: string,
 ): Promise<
-  | { ok: true; availableByDate: Record<string, string[]> }
+  | {
+      ok: true;
+      availableByDate: Record<string, string[]>;
+      blockedByDate: ReturnType<typeof parseClubBlockedByDate>;
+    }
   | { ok: false; error: string; status?: number }
 > {
   const id = clubSpaceId.trim();
@@ -172,6 +181,7 @@ export async function fetchRsvClubSpaceAvailability(
   return {
     ok: true,
     availableByDate: parseClubAvailableByDate(result.data.availableByDate),
+    blockedByDate: parseClubBlockedByDate(result.data.blockedByDate),
   };
 }
 
@@ -227,6 +237,7 @@ export async function createRsvClubPartnerReservation(
         ? { additionalComments: input.additionalComments }
         : {}),
       ...(input.partnerKey ? { partnerKey: input.partnerKey } : {}),
+      ...(input.ignoreLeadDays ? { ignoreLeadDays: true } : {}),
     },
     fallbackError: RSV_CLUB_RESERVATION_SYNC_ERROR,
   });

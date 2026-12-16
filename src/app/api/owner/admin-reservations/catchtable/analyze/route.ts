@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   CATCHTABLE_CANCEL_NONE_TEXT,
   CATCHTABLE_PARSE_FAIL_TEXT,
+  CATCHTABLE_PROCESS_ERROR_TEXT,
   draftFromCatchtableAiJson,
   formatCatchtableSlotBlockedText,
   isCatchtableDraftComplete,
@@ -15,7 +16,10 @@ import {
   createEmptySpaceBooking,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
-import { clampPartySizeWithRsvClubMax } from "@/domain/rsvclub-integration";
+import {
+  clampPartySizeWithRsvClubMax,
+  isRsvClubLinkedSpace,
+} from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   findCatchtableCancelMatches,
@@ -24,8 +28,10 @@ import {
 import { enrichCatchtableDraftWithAi } from "@/lib/catchtable-message-ai";
 import {
   getSpaceOccupancyWithClosures,
+  getSpaceOccupancyWithClosuresForCatchtable,
   isReservationRequestStoreConfigured,
 } from "@/lib/reservation-request-store";
+import { resolveRsvClubSpaceById } from "@/lib/rsvclub-client";
 import { requireStoreOperatorSession } from "@/lib/session";
 import { isActiveSupervisorForSpace } from "@/lib/store-staff";
 
@@ -64,7 +70,7 @@ function bookingFromSpace(space: {
 
 /**
  * POST — parse Catchtable Kakao paste (rule → AI fallback) and return
- * create confirm card / cancel matches / slot block / parse fail.
+ * create confirm card / lead-day exception / cancel matches / slot block.
  */
 export async function POST(request: Request) {
   try {
@@ -117,7 +123,6 @@ export async function POST(request: Request) {
       });
       if (aiDraft) {
         draft = draft ? mergeCatchtableDrafts(draft, aiDraft) : aiDraft;
-        // Re-validate completeness after merge.
         if (!isCatchtableDraftComplete(draft)) {
           const repaired = draftFromCatchtableAiJson(aiDraft, draft.kind);
           if (repaired && isCatchtableDraftComplete(repaired)) {
@@ -164,16 +169,68 @@ export async function POST(request: Request) {
     }
 
     const booking = bookingFromSpace(space);
-    const { occupancy, closures } = await getSpaceOccupancyWithClosures(
-      space.id,
-    );
+    let occupancy;
+    let closures;
+    if (isRsvClubLinkedSpace(space)) {
+      const loaded = await getSpaceOccupancyWithClosuresForCatchtable(space.id);
+      if (!loaded.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: CATCHTABLE_PROCESS_ERROR_TEXT,
+            processError: true,
+          },
+          { status: 503 },
+        );
+      }
+      occupancy = loaded.occupancy;
+      closures = loaded.closures;
+    } else {
+      const loaded = await getSpaceOccupancyWithClosures(space.id);
+      occupancy = loaded.occupancy;
+      closures = loaded.closures;
+    }
+
+    let clubLeadDays: number | null = null;
+    if (isRsvClubLinkedSpace(space)) {
+      const clubId = String(space.rsvClubSpaceId ?? "").trim();
+      const club = clubId ? await resolveRsvClubSpaceById(clubId) : null;
+      if (!club?.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: CATCHTABLE_PROCESS_ERROR_TEXT,
+            processError: true,
+          },
+          { status: 503 },
+        );
+      }
+      if (club.space.reservationLeadDays != null) {
+        clubLeadDays = club.space.reservationLeadDays;
+      }
+    }
+
     const slot = resolveCatchtableSlotBlock({
       draft,
       booking,
       occupancy,
       closures,
       spaceName,
+      clubLeadDays,
     });
+
+    if (slot.leadDayException && slot.summary) {
+      return NextResponse.json({
+        ok: true,
+        kind: "create",
+        draft,
+        summary: slot.summary,
+        guestEmail: slot.guestEmail,
+        guestNickname: slot.guestNickname,
+        contactPhone: slot.contactPhone,
+        leadDayException: slot.leadDayException,
+      });
+    }
 
     if (!slot.ok || !slot.summary) {
       const reasonLabel = slot.reasonLabel || "예약 불가";

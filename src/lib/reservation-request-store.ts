@@ -71,9 +71,11 @@ import {
 import {
   bookingWindowRange,
   buildClubSlotClosures,
+  omitLeadDayClosures,
   buildReservationOccupancyMap,
   isBookableStartTimeSoldOut,
   isBookableStartTimeTooSoon,
+  parseDateKey,
   toDateKey,
   type ReservationOccupancyMap,
   type ReservationSlotClosureMap,
@@ -861,29 +863,34 @@ export async function getSpaceReservationOccupancy(
 
 /**
  * RSV Club linked-store closures for RSVD date/time close policy.
- * Fail-open (empty) when platform/link off or Club API unavailable.
+ * Default fail-open (empty) when Club API unavailable — calendar UX.
+ * Pass `requireClub: true` for Catchtable (fail closed).
  */
 export async function getSpaceExternalSlotClosures(
   spaceId: string,
-): Promise<ReservationSlotClosureMap> {
+  options?: { requireClub?: boolean },
+): Promise<
+  | { ok: true; closures: ReservationSlotClosureMap }
+  | { ok: false; error: string }
+> {
   const space = await getCatalogSpaceById(spaceId.trim());
   if (!space) {
-    return {};
+    return { ok: true, closures: {} };
   }
   if (
     !space.rsvClubIntegrationEnabled ||
     !String(space.rsvClubSpaceId ?? "").trim()
   ) {
-    return {};
+    return { ok: true, closures: {} };
   }
   if (!(await isRsvClubIntegrationEnabled())) {
-    return {};
+    return { ok: true, closures: {} };
   }
 
   const rules = spaceBookingRulesFromAdminSpace(space);
   const { start, end } = bookingWindowRange(rules);
   if (end < start) {
-    return {};
+    return { ok: true, closures: {} };
   }
   const fromDateKey = toDateKey(start);
   const untilDateKey = toDateKey(end);
@@ -898,16 +905,24 @@ export async function getSpaceExternalSlotClosures(
       space.id,
       club.error,
     );
-    return {};
+    if (options?.requireClub) {
+      return { ok: false, error: club.error };
+    }
+    return { ok: true, closures: {} };
   }
-  return buildClubSlotClosures(
-    rules,
-    club.availableByDate,
-    fromDateKey,
-    untilDateKey,
-  );
+  return {
+    ok: true,
+    closures: buildClubSlotClosures(
+      rules,
+      club.availableByDate,
+      fromDateKey,
+      untilDateKey,
+      club.blockedByDate,
+    ),
+  };
 }
 
+/** Calendar / booking UI: Club fetch failures fail-open to empty closures. */
 export async function getSpaceOccupancyWithClosures(
   spaceId: string,
   options?: { excludeGuestEmail?: string },
@@ -915,11 +930,40 @@ export async function getSpaceOccupancyWithClosures(
   occupancy: ReservationOccupancyMap;
   closures: ReservationSlotClosureMap;
 }> {
-  const [occupancy, closures] = await Promise.all([
+  const [occupancy, closuresResult] = await Promise.all([
     getSpaceReservationOccupancy(spaceId, options),
     getSpaceExternalSlotClosures(spaceId),
   ]);
-  return { occupancy, closures };
+  return {
+    occupancy,
+    closures: closuresResult.ok ? closuresResult.closures : {},
+  };
+}
+
+/** Catchtable analyze: linked Club availability is required (Q5). */
+export async function getSpaceOccupancyWithClosuresForCatchtable(
+  spaceId: string,
+  options?: { excludeGuestEmail?: string },
+): Promise<
+  | {
+      ok: true;
+      occupancy: ReservationOccupancyMap;
+      closures: ReservationSlotClosureMap;
+    }
+  | { ok: false; error: string }
+> {
+  const [occupancy, closuresResult] = await Promise.all([
+    getSpaceReservationOccupancy(spaceId, options),
+    getSpaceExternalSlotClosures(spaceId, { requireClub: true }),
+  ]);
+  if (!closuresResult.ok) {
+    return closuresResult;
+  }
+  return {
+    ok: true,
+    occupancy,
+    closures: closuresResult.closures,
+  };
 }
 
 function spaceBookingRulesFromAdminSpace(space: {
@@ -2656,6 +2700,11 @@ export async function createAdminRegisteredReservation(input: {
   dateKey: string;
   time: string;
   partySize: number;
+  /**
+   * Catchtable lead-day exception: skip RSVD bookingBuffer window and Club
+   * lead-day closures; still enforce capacity + 1h too-soon.
+   */
+  ignoreLeadDays?: boolean;
 }): Promise<
   | { ok: true; record: ReservationRequestRecord }
   | {
@@ -2725,17 +2774,34 @@ export async function createAdminRegisteredReservation(input: {
     space.id,
     { excludeGuestEmail: guestEmail },
   );
+  const ignoreLeadDays = Boolean(input.ignoreLeadDays);
+  const rules = spaceBookingRulesFromAdminSpace(space);
+  if (isBookableStartTimeTooSoon(dateKey, time)) {
+    return { ok: false, error: "sold_out" };
+  }
+  // Capacity / schedule / Club sold_out always enforced. Lead-day Club
+  // closures skipped only when ignoreLeadDays (Catchtable 예외 등록).
+  const effectiveClosures = ignoreLeadDays
+    ? omitLeadDayClosures(closures)
+    : closures;
   if (
     isBookableStartTimeSoldOut(
-      spaceBookingRulesFromAdminSpace(space),
+      rules,
       dateKey,
       time,
       occupancy,
-      closures,
-    ) ||
-    isBookableStartTimeTooSoon(dateKey, time)
+      effectiveClosures,
+    )
   ) {
     return { ok: false, error: "sold_out" };
+  }
+  {
+    const { start, end } = bookingWindowRange(rules);
+    const day = parseDateKey(dateKey);
+    // Max bookable window always enforced. Buffer (lead) only when not excepted.
+    if (day > end || (!ignoreLeadDays && day < start)) {
+      return { ok: false, error: "sold_out" };
+    }
   }
 
   const spaceName = space.name.trim() || existing?.spaceName || "매장";
@@ -2755,6 +2821,7 @@ export async function createAdminRegisteredReservation(input: {
         guestNickname: nickname,
         contactPhone,
         partnerKey: id,
+        ...(ignoreLeadDays ? { ignoreLeadDays: true } : {}),
       });
     }
   } catch (error) {

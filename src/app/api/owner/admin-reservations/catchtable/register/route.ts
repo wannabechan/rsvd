@@ -101,6 +101,7 @@ export async function POST(request: Request) {
     const guestNickname = formatCatchtableGuestNickname(draft.guestName);
     const guestEmail = buildAdminGuestEmail(draft.guestName, draft.contactPhone);
     const contactPhone = formatPhoneDisplay(draft.contactPhone);
+    const ignoreLeadDays = body.ignoreLeadDays === true;
 
     const result = await createAdminRegisteredReservation({
       actorEmail: actor,
@@ -111,6 +112,7 @@ export async function POST(request: Request) {
       dateKey: draft.dateKey,
       time: draft.time,
       partySize: draft.partySize,
+      ...(ignoreLeadDays ? { ignoreLeadDays: true } : {}),
     });
 
     if (!result.ok) {

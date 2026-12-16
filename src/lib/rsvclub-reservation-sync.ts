@@ -62,6 +62,8 @@ export async function createSyncedRsvClubReservation(input: {
   contactPhone: string;
   /** RSVD reservation record id for Club unique booker email. */
   partnerKey?: string;
+  /** Catchtable exception: skip Club lead-day window. */
+  ignoreLeadDays?: boolean;
 }): Promise<string> {
   if (!isRsvClubApiConfigured()) {
     throw new RsvClubSyncError(RSV_CLUB_RESERVATION_SYNC_ERROR);
@@ -74,6 +76,7 @@ export async function createSyncedRsvClubReservation(input: {
     guestPhone: input.contactPhone.trim(),
     guestCount: Math.floor(Number(input.partySize) || 1),
     ...(input.partnerKey ? { partnerKey: input.partnerKey } : {}),
+    ...(input.ignoreLeadDays ? { ignoreLeadDays: true } : {}),
   });
   if (!created.ok) {
     // Log Club detail server-side; never forward raw partner errors to clients.

@@ -36,9 +36,13 @@ import {
   CATCHTABLE_CANCEL_DONE_TEXT,
   CATCHTABLE_CANCEL_PICK_PROMPT,
   CATCHTABLE_DIRECT_REGISTER_BUTTON,
+  CATCHTABLE_LEAD_EXCEPTION_CANCEL_BUTTON,
+  CATCHTABLE_LEAD_EXCEPTION_PROCEED_BUTTON,
   CATCHTABLE_PASTE_PROMPT,
   CATCHTABLE_PARSE_FAIL_TEXT,
   CATCHTABLE_REGISTER_CONFIRM_BUTTON,
+  formatCatchtableSlotBlockedText,
+  catchtableSlotBlockReasonLabel,
   type CatchtableReservationDraft,
 } from "@/domain/catchtable-message";
 import {
@@ -173,6 +177,10 @@ export function AdminReservationRegisterModal({
   >([]);
   const [catchtableSelectedMatch, setCatchtableSelectedMatch] =
     useState<CatchtableCancelMatch | null>(null);
+  const [catchtableLeadPrompt, setCatchtableLeadPrompt] = useState<string | null>(
+    null,
+  );
+  const [catchtableIgnoreLeadDays, setCatchtableIgnoreLeadDays] = useState(false);
 
   function resetCatchtableState() {
     setCatchtableMessage("");
@@ -181,6 +189,8 @@ export function AdminReservationRegisterModal({
     setCatchtableSummary(null);
     setCatchtableMatches([]);
     setCatchtableSelectedMatch(null);
+    setCatchtableLeadPrompt(null);
+    setCatchtableIgnoreLeadDays(false);
   }
 
   function resetToConfirm(notice?: string | null) {
@@ -654,6 +664,7 @@ export function AdminReservationRegisterModal({
         draft?: CatchtableReservationDraft;
         summary?: ReservationSummaryFields;
         matches?: CatchtableCancelMatch[];
+        leadDayException?: { prompt?: string };
       };
       if (!response.ok || !data.ok) {
         resetToConfirm(data.error ?? CATCHTABLE_PARSE_FAIL_TEXT);
@@ -662,6 +673,15 @@ export function AdminReservationRegisterModal({
       if (data.kind === "create" && data.draft && data.summary) {
         setCatchtableDraft(data.draft);
         setCatchtableSummary(data.summary);
+        const leadPrompt = data.leadDayException?.prompt?.trim() || "";
+        if (leadPrompt) {
+          setCatchtableLeadPrompt(leadPrompt);
+          setCatchtableIgnoreLeadDays(false);
+          setStep("catchtable-lead-exception");
+          return;
+        }
+        setCatchtableLeadPrompt(null);
+        setCatchtableIgnoreLeadDays(false);
         setStep("catchtable-confirm-create");
         return;
       }
@@ -703,6 +723,7 @@ export function AdminReservationRegisterModal({
           body: JSON.stringify({
             spaceId,
             ...catchtableDraft,
+            ...(catchtableIgnoreLeadDays ? { ignoreLeadDays: true } : {}),
           }),
         },
       );
@@ -927,6 +948,40 @@ export function AdminReservationRegisterModal({
             </div>
           ) : null}
 
+          {step === "catchtable-lead-exception" && catchtableLeadPrompt ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-rsvd-text">{catchtableLeadPrompt}</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() =>
+                    resetToConfirm(
+                      formatCatchtableSlotBlockedText(
+                        catchtableSlotBlockReasonLabel("lead_days"),
+                      ),
+                    )
+                  }
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
+                >
+                  {CATCHTABLE_LEAD_EXCEPTION_CANCEL_BUTTON}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setCatchtableIgnoreLeadDays(true);
+                    setError(null);
+                    setStep("catchtable-confirm-create");
+                  }}
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                >
+                  {CATCHTABLE_LEAD_EXCEPTION_PROCEED_BUTTON}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {step === "catchtable-confirm-create" && catchtableSummary ? (
             <div className="flex flex-col gap-3">
               <ReservationSummaryCard
@@ -950,7 +1005,15 @@ export function AdminReservationRegisterModal({
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => resetToConfirm()}
+                onClick={() =>
+                  resetToConfirm(
+                    catchtableIgnoreLeadDays
+                      ? formatCatchtableSlotBlockedText(
+                          catchtableSlotBlockReasonLabel("lead_days"),
+                        )
+                      : null,
+                  )
+                }
                 className="inline-flex h-11 w-full items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
               >
                 취소

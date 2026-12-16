@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  catchtableDaysAhead,
+  catchtableLeadDaysEarlyBy,
   catchtableSlotBlockReasonLabel,
   formatCatchtableGuestNickname,
+  formatCatchtableLeadDayExceptionPrompt,
   formatCatchtableMemoText,
   formatCatchtableSlotBlockedText,
   isCatchtableAdminNickname,
@@ -161,6 +164,16 @@ describe("catchtable-message parse", () => {
         catchtableSlotBlockReasonLabel("lead_days"),
       ),
       "예약 여유일 부족의 이유로 예약 진행이 불가합니다.",
+    );
+    assert.equal(catchtableDaysAhead("2026-12-17", "2026-12-16"), 1);
+    assert.equal(catchtableLeadDaysEarlyBy(5, "2026-12-17", "2026-12-16"), 4);
+    assert.equal(catchtableLeadDaysEarlyBy(3, "2026-12-19", "2026-12-16"), null);
+    assert.match(
+      formatCatchtableLeadDayExceptionPrompt({
+        spaceName: "엘쁠라또",
+        earlyByDays: 4,
+      }),
+      /엘쁠라또의 예약 여유일 정책보다 4일 빠른/,
     );
   });
 });

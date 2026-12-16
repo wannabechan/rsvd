@@ -3,20 +3,19 @@
  */
 
 import {
-  catchtableSlotBlockReasonLabel,
   formatCatchtableGuestNickname,
   isCatchtableAdminNickname,
-  isCatchtableDraftComplete,
-  type CatchtableReservationDraft,
-  type CatchtableSlotBlockReason,
 } from "@/domain/catchtable-message";
+import {
+  evaluateCatchtableCreateGate,
+  type CatchtableLeadDayException,
+} from "@/domain/catchtable-slot";
 import {
   buildAdminGuestEmail,
   identityFromAdminGuestInput,
 } from "@/domain/admin-reservation-register";
 import { formatPhoneDisplay, normalizeEmail, normalizePhone } from "@/domain/auth";
 import {
-  classifyBookableStartBlock,
   type ReservationOccupancyMap,
   type ReservationSlotClosureMap,
   type SpaceBookingRules,
@@ -26,24 +25,36 @@ import {
   reservationSummaryFieldsFromBooking,
   type ReservationSummaryFields,
 } from "@/domain/reservation-chat";
-import type { ReservationRequestRecord } from "@/domain/reservation-request";
+import type { CatchtableReservationDraft } from "@/domain/catchtable-message";
+import type { CatchtableSlotBlockReason } from "@/domain/catchtable-message";
 import { listOwnerReservationRequests } from "@/lib/reservation-request-store";
 
+export type { CatchtableLeadDayException };
+
+export type CatchtableSlotResolveResult = {
+  ok: boolean;
+  reason: CatchtableSlotBlockReason | null;
+  reasonLabel: string | null;
+  leadDayException: CatchtableLeadDayException | null;
+  summary: ReservationSummaryFields | null;
+  guestNickname: string;
+  guestEmail: string;
+  contactPhone: string;
+};
+
+/**
+ * Ordered gate for Catchtable create + guest/summary fields for the confirm card.
+ */
 export function resolveCatchtableSlotBlock(input: {
   draft: CatchtableReservationDraft;
   booking: SpaceBookingRules;
   occupancy: ReservationOccupancyMap;
   closures: ReservationSlotClosureMap;
   spaceName: string;
-}): {
-  ok: boolean;
-  reason: CatchtableSlotBlockReason | null;
-  reasonLabel: string | null;
-  summary: ReservationSummaryFields | null;
-  guestNickname: string;
-  guestEmail: string;
-  contactPhone: string;
-} {
+  clubLeadDays?: number | null;
+  now?: Date;
+  ignoreLeadDays?: boolean;
+}): CatchtableSlotResolveResult {
   const nickname = formatCatchtableGuestNickname(input.draft.guestName);
   const identity = identityFromAdminGuestInput({
     name: input.draft.guestName,
@@ -61,66 +72,9 @@ export function resolveCatchtableSlotBlock(input: {
     nickname,
     contactPhone,
   });
-
-  if (!isCatchtableDraftComplete(input.draft)) {
-    return {
-      ok: false,
-      reason: "unavailable",
-      reasonLabel: catchtableSlotBlockReasonLabel("unavailable"),
-      summary,
-      guestNickname: nickname,
-      guestEmail,
-      contactPhone,
-    };
-  }
-
-  const party = Math.floor(input.draft.partySize);
-  if (
-    party < input.booking.minPartySize ||
-    party > input.booking.maxPartySize
-  ) {
-    return {
-      ok: false,
-      reason: "party",
-      reasonLabel: catchtableSlotBlockReasonLabel("party"),
-      summary,
-      guestNickname: nickname,
-      guestEmail,
-      contactPhone,
-    };
-  }
-
-  const block = classifyBookableStartBlock(
-    input.booking,
-    input.draft.dateKey,
-    input.draft.time,
-    input.occupancy,
-    input.closures,
-  );
-  if (block) {
-    const reason: CatchtableSlotBlockReason =
-      block === "outside_window" || block === "external_closure"
-        ? "lead_days"
-        : block === "too_soon"
-          ? "too_soon"
-          : block === "capacity"
-            ? "sold_out"
-            : "unavailable";
-    return {
-      ok: false,
-      reason,
-      reasonLabel: catchtableSlotBlockReasonLabel(reason),
-      summary,
-      guestNickname: nickname,
-      guestEmail,
-      contactPhone,
-    };
-  }
-
+  const gate = evaluateCatchtableCreateGate(input);
   return {
-    ok: true,
-    reason: null,
-    reasonLabel: null,
+    ...gate,
     summary,
     guestNickname: nickname,
     guestEmail,

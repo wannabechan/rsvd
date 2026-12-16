@@ -24,6 +24,38 @@ function openDay(start = "18:00", end = "20:00") {
 }
 
 describe("RSV Club slot closures", () => {
+  it("prefers typed lead_days from blockedByDate", () => {
+    const rules = {
+      ...createEmptySpaceBooking(),
+      bookingBufferDays: 0,
+      maxBookingDays: 7,
+      weeklyHours: {
+        ...createEmptySpaceBooking().weeklyHours,
+        mon: openDay(),
+      },
+    };
+    const dateKey = "2026-12-14";
+    const closures = buildClubSlotClosures(
+      rules,
+      { [dateKey]: [] },
+      dateKey,
+      dateKey,
+      {
+        [dateKey]: {
+          "18:00": { reason: "lead_days", policyDays: 5 },
+          "18:30": { reason: "sold_out" },
+        },
+      },
+    );
+    assert.deepEqual(closures[occupancyKey(dateKey, "18:00")], {
+      reason: "lead_days",
+      policyDays: 5,
+    });
+    assert.deepEqual(closures[occupancyKey(dateKey, "18:30")], {
+      reason: "sold_out",
+    });
+  });
+
   it("closes RSVD starts missing from Club availability", () => {
     const rules = {
       ...createEmptySpaceBooking(),
@@ -43,9 +75,15 @@ describe("RSV Club slot closures", () => {
       dateKey,
     );
     assert.equal(closures[occupancyKey(dateKey, "18:00")], undefined);
-    assert.equal(closures[occupancyKey(dateKey, "18:30")], true);
-    assert.equal(closures[occupancyKey(dateKey, "19:00")], true);
-    assert.equal(closures[occupancyKey(dateKey, "19:30")], true);
+    assert.deepEqual(closures[occupancyKey(dateKey, "18:30")], {
+      reason: "sold_out",
+    });
+    assert.deepEqual(closures[occupancyKey(dateKey, "19:00")], {
+      reason: "sold_out",
+    });
+    assert.deepEqual(closures[occupancyKey(dateKey, "19:30")], {
+      reason: "sold_out",
+    });
 
     const groups = listBookableTimeGroups(rules, dateKey, {}, closures);
     const times = groups.flatMap((group) => group.times);
