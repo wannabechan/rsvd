@@ -808,7 +808,15 @@ export function AdminReservationRegisterModal({
         }
       }}
     >
-      <div className="flex h-[90dvh] w-full max-w-[456px] flex-col overflow-hidden rounded-2xl border border-rsvd-border bg-rsvd-bg shadow-2xl">
+      <div
+        className="flex h-[90dvh] w-full max-w-[456px] flex-col overflow-hidden rounded-2xl border border-rsvd-border bg-rsvd-bg shadow-2xl"
+        style={
+          step === "catchtable-paste" && keyboardInset > 0
+            ? // Lift sticky analyze footer above soft keyboard / clipboard sheet.
+              { paddingBottom: keyboardInset }
+            : undefined
+        }
+      >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-rsvd-border bg-rsvd-surface px-4">
           <h2 className="min-w-0 truncate text-sm font-medium text-rsvd-text">
             {ADMIN_RESERVATION_CHIP_LABEL}
@@ -841,8 +849,8 @@ export function AdminReservationRegisterModal({
             // Room to scroll older prompts off-screen while the keyboard overlays.
             paddingBottom:
               step === "catchtable-paste"
-                ? // Half of prior inset so 「메세지 분석」 stays reachable without a large gap.
-                  `max(1rem, ${Math.round(Math.max(keyboardInset || 0, 220) * 0.5)}px)`
+                ? // Extra scroll room inside the list (footer is sticky separately).
+                  "1rem"
                 : step === "phone" ||
                     step === "slot" ||
                     step === "submitting"
@@ -908,43 +916,20 @@ export function AdminReservationRegisterModal({
                 onChange={(event) => setCatchtableMessage(event.target.value)}
                 onPaste={(event) => {
                   const textarea = event.currentTarget;
-                  // Paste grows the textarea; pin caret/content to bottom, then
-                  // scroll the modal a bit further so 「메세지 분석」 clears
-                  // the soft keyboard / clipboard sheet.
+                  // Keep pasted content scrolled inside the field; analyze CTA
+                  // stays in the sticky footer above the keyboard.
                   window.requestAnimationFrame(() => {
                     window.setTimeout(() => {
                       textarea.scrollTop = textarea.scrollHeight;
-                      const list = listRef.current;
-                      const target = catchtableAnalyzeRef.current;
-                      if (list && target) {
-                        scrollListChildIntoView(
-                          list,
-                          target,
-                          "end",
-                          "smooth",
-                          70,
-                        );
-                      }
-                    }, keyboardInset > 0 ? 160 : 100);
+                    }, 40);
                   });
                 }}
-                rows={12}
+                rows={8}
                 disabled={catchtableAnalyzing}
                 placeholder="카카오톡 수신 메세지 전체"
-                className={`${FIELD_INPUT_CLASS} min-h-[12rem] resize-y leading-relaxed`}
+                className={`${FIELD_INPUT_CLASS} max-h-[min(42dvh,20rem)] min-h-[10rem] resize-y overflow-y-auto leading-relaxed`}
                 aria-label={CATCHTABLE_PASTE_PROMPT}
               />
-              <button
-                ref={catchtableAnalyzeRef}
-                type="button"
-                disabled={catchtableAnalyzing || !catchtableMessage.trim()}
-                onClick={() => {
-                  void handleCatchtableAnalyze();
-                }}
-                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-              >
-                {catchtableAnalyzing ? "분석 중…" : CATCHTABLE_ANALYZE_BUTTON}
-              </button>
             </div>
           ) : null}
 
@@ -1354,6 +1339,22 @@ export function AdminReservationRegisterModal({
             </p>
           ) : null}
         </div>
+
+        {step === "catchtable-paste" ? (
+          <div className="shrink-0 border-t border-rsvd-border bg-rsvd-bg px-4 py-3">
+            <button
+              ref={catchtableAnalyzeRef}
+              type="button"
+              disabled={catchtableAnalyzing || !catchtableMessage.trim()}
+              onClick={() => {
+                void handleCatchtableAnalyze();
+              }}
+              className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            >
+              {catchtableAnalyzing ? "분석 중…" : CATCHTABLE_ANALYZE_BUTTON}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
