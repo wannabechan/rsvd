@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  bookingWindowRange,
   classifyBookableStartBlock,
   createEmptySpaceBooking,
   occupancyKey,
+  toDateKey,
+  toSeoulDateKey,
   type SpaceBookingRules,
 } from "./reservation-availability.ts";
 
@@ -88,5 +91,14 @@ describe("classifyBookableStartBlock for Catchtable", () => {
       now,
     );
     assert.equal(kind, null);
+  });
+
+  it("bookingWindowRange uses Seoul calendar day on UTC mornings", () => {
+    // 2026-12-17 01:30 KST == 2026-12-16 16:30 UTC — local UTC "today" is still 16th.
+    const utcMorning = new Date("2026-12-16T16:30:00.000Z");
+    assert.equal(toSeoulDateKey(utcMorning), "2026-12-17");
+    const { start, end } = bookingWindowRange(rulesWithBuffer(0), utcMorning);
+    assert.equal(toDateKey(start), "2026-12-17");
+    assert.equal(toDateKey(end), "2027-01-16");
   });
 });

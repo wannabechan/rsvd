@@ -168,12 +168,13 @@ export function exceptionKindOnDate(
 
 /**
  * Bookable window: today + bookingBufferDays … today + maxBookingDays (inclusive).
+ * “Today” is always the Asia/Seoul calendar date of `today` (Vercel UTC-safe).
  */
 export function bookingWindowRange(
   rules: SpaceBookingRules,
   today: Date = new Date(),
 ): { start: Date; end: Date } {
-  const base = startOfLocalDay(today);
+  const base = parseDateKey(toSeoulDateKey(today));
   const buffer = Math.max(0, Math.floor(rules.bookingBufferDays));
   const maxDays = Math.max(0, Math.floor(rules.maxBookingDays));
   return {

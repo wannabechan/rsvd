@@ -6,6 +6,7 @@ import {
   buildAdminGuestEmail,
 } from "@/domain/admin-reservation-register";
 import {
+  CATCHTABLE_PROCESS_ERROR_TEXT,
   formatCatchtableGuestNickname,
   formatCatchtableMemoText,
   isCatchtableDraftComplete,
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
       dateKey: draft.dateKey,
       time: draft.time,
       partySize: draft.partySize,
+      requireClubClosures: true,
       ...(ignoreLeadDays ? { ignoreLeadDays: true } : {}),
     });
 
@@ -132,6 +134,12 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { ok: false, error: ADMIN_RESERVATION_SLOT_UNAVAILABLE },
           { status: 409 },
+        );
+      }
+      if (result.error === "club_unavailable") {
+        return NextResponse.json(
+          { ok: false, error: CATCHTABLE_PROCESS_ERROR_TEXT, processError: true },
+          { status: 503 },
         );
       }
       if (result.error === "rsvclub") {

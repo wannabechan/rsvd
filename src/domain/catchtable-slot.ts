@@ -59,7 +59,6 @@ export function evaluateCatchtableCreateGate(input: {
 }): CatchtableCreateGateResult {
   const now = input.now ?? new Date();
   const todayKey = toSeoulDateKey(now);
-  const todayForWindow = parseDateKey(todayKey);
 
   if (!isCatchtableDraftComplete(input.draft)) {
     return {
@@ -156,7 +155,7 @@ export function evaluateCatchtableCreateGate(input: {
       : null;
 
     const day = parseDateKey(dateKey);
-    const { start, end } = bookingWindowRange(input.booking, todayForWindow);
+    const { start, end } = bookingWindowRange(input.booking, now);
     if (day > end) {
       return {
         ok: false,

@@ -2705,6 +2705,10 @@ export async function createAdminRegisteredReservation(input: {
    * lead-day closures; still enforce capacity + 1h too-soon.
    */
   ignoreLeadDays?: boolean;
+  /**
+   * Catchtable register: linked Club availability required (same as analyze).
+   */
+  requireClubClosures?: boolean;
 }): Promise<
   | { ok: true; record: ReservationRequestRecord }
   | {
@@ -2715,7 +2719,8 @@ export async function createAdminRegisteredReservation(input: {
         | "conflict"
         | "sold_out"
         | "inactive"
-        | "rsvclub";
+        | "rsvclub"
+        | "club_unavailable";
     }
 > {
   const actorEmail = normalizeEmail(input.actorEmail);
@@ -2770,10 +2775,24 @@ export async function createAdminRegisteredReservation(input: {
     }
   }
 
-  const { occupancy, closures } = await getSpaceOccupancyWithClosures(
-    space.id,
-    { excludeGuestEmail: guestEmail },
-  );
+  let occupancy: ReservationOccupancyMap;
+  let closures: ReservationSlotClosureMap;
+  if (input.requireClubClosures) {
+    const loaded = await getSpaceOccupancyWithClosuresForCatchtable(space.id, {
+      excludeGuestEmail: guestEmail,
+    });
+    if (!loaded.ok) {
+      return { ok: false, error: "club_unavailable" };
+    }
+    occupancy = loaded.occupancy;
+    closures = loaded.closures;
+  } else {
+    const loaded = await getSpaceOccupancyWithClosures(space.id, {
+      excludeGuestEmail: guestEmail,
+    });
+    occupancy = loaded.occupancy;
+    closures = loaded.closures;
+  }
   const ignoreLeadDays = Boolean(input.ignoreLeadDays);
   const rules = spaceBookingRulesFromAdminSpace(space);
   if (isBookableStartTimeTooSoon(dateKey, time)) {
