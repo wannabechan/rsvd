@@ -68,6 +68,7 @@ import {
   visitReviewSlotKey,
   type VisitReviewChoice,
 } from "@/domain/visit-review";
+import { isCatchtableAdminNickname } from "@/domain/catchtable-message";
 import {
   bookingWindowRange,
   buildClubSlotClosures,
@@ -2328,18 +2329,20 @@ export async function applyGuestReservationCancelFlowStep(input: {
         updated.id,
       );
     }
-    // Cancel is final: text both sides with the booking that was just cleared.
-    await sendReservationCancelledNotices({
-      spaceId: authz.spaceId,
-      guestEmail: authz.guestEmail,
-      ownerEmail: authz.adminEmail,
-      guestContactPhone: authz.record.thread.contactPhone,
-      spaceName,
-      guestNickname: nickname,
-      dateKey,
-      time,
-      partySize: authz.record.thread.selectedPartySize,
-    });
+    // Catchtable already notified guest/store — do not duplicate RSVD SMS.
+    if (!isCatchtableAdminNickname(nickname)) {
+      await sendReservationCancelledNotices({
+        spaceId: authz.spaceId,
+        guestEmail: authz.guestEmail,
+        ownerEmail: authz.adminEmail,
+        guestContactPhone: authz.record.thread.contactPhone,
+        spaceName,
+        guestNickname: nickname,
+        dateKey,
+        time,
+        partySize: authz.record.thread.selectedPartySize,
+      });
+    }
     // 구글캘린더 연동: the cancelled visit leaves the owner's calendar.
     const cancelledRecordId = updated.id;
     const cancelledAdminEmail = authz.adminEmail;
@@ -2709,6 +2712,10 @@ export async function createAdminRegisteredReservation(input: {
    * Catchtable register: linked Club availability required (same as analyze).
    */
   requireClubClosures?: boolean;
+  /**
+   * Catchtable: guest/store already notified inside Catchtable — skip RSVD SMS.
+   */
+  skipExternalNotices?: boolean;
 }): Promise<
   | { ok: true; record: ReservationRequestRecord }
   | {
@@ -2962,17 +2969,19 @@ export async function createAdminRegisteredReservation(input: {
     throw error;
   }
 
-  await sendReservationCompletedNotices({
-    spaceId: space.id,
-    guestEmail,
-    ownerEmail: adminEmail,
-    guestContactPhone: contactPhone,
-    spaceName,
-    guestNickname: nickname,
-    dateKey,
-    time,
-    partySize,
-  });
+  if (!input.skipExternalNotices) {
+    await sendReservationCompletedNotices({
+      spaceId: space.id,
+      guestEmail,
+      ownerEmail: adminEmail,
+      guestContactPhone: contactPhone,
+      spaceName,
+      guestNickname: nickname,
+      dateKey,
+      time,
+      partySize,
+    });
+  }
   runAfterResponse(() =>
     syncApprovedReservationToCalendar({
       adminEmail,
