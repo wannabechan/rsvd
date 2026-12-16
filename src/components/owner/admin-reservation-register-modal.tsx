@@ -7,7 +7,6 @@ import { IconClose } from "@/components/admin/admin-icons";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import {
   ADMIN_RESERVATION_CHIP_LABEL,
-  ADMIN_RESERVATION_CONFIRM_BUTTON,
   ADMIN_RESERVATION_CONFIRM_PROMPT,
   ADMIN_RESERVATION_CREATE_ERROR,
   ADMIN_RESERVATION_NAME_PROMPT,
@@ -31,11 +30,24 @@ import {
   normalizePhone,
 } from "@/domain/auth";
 import {
+  CATCHTABLE_ANALYZE_BUTTON,
+  CATCHTABLE_BUTTON_LABEL,
+  CATCHTABLE_CANCEL_CONFIRM_BUTTON,
+  CATCHTABLE_CANCEL_DONE_TEXT,
+  CATCHTABLE_CANCEL_PICK_PROMPT,
+  CATCHTABLE_DIRECT_REGISTER_BUTTON,
+  CATCHTABLE_PASTE_PROMPT,
+  CATCHTABLE_PARSE_FAIL_TEXT,
+  CATCHTABLE_REGISTER_CONFIRM_BUTTON,
+  type CatchtableReservationDraft,
+} from "@/domain/catchtable-message";
+import {
   createEmptySpaceBooking,
   type ReservationOccupancyMap,
   type ReservationSlotClosureMap,
   type SpaceBookingRules,
 } from "@/domain/reservation-availability";
+import type { ReservationSummaryFields } from "@/domain/reservation-chat";
 import { routes } from "@/lib/routes";
 
 const ReservationDateCalendar = dynamic(
@@ -45,6 +57,25 @@ const ReservationDateCalendar = dynamic(
     ),
   { ssr: false },
 );
+
+const ReservationSummaryCard = dynamic(
+  () =>
+    import("@/components/reservation-chat/reservation-summary-card").then(
+      (m) => m.ReservationSummaryCard,
+    ),
+  { ssr: false },
+);
+
+type CatchtableCancelMatch = {
+  guestEmail: string;
+  guestNickname: string;
+  contactPhone: string;
+  dateKey: string;
+  time: string;
+  partySize: number;
+  spaceName: string;
+  summary: ReservationSummaryFields;
+};
 
 type AdminReservationRegisterModalProps = {
   open: boolean;
@@ -125,6 +156,33 @@ export function AdminReservationRegisterModal({
   const [partyConfirmed, setPartyConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [catchtableMessage, setCatchtableMessage] = useState("");
+  const [catchtableAnalyzing, setCatchtableAnalyzing] = useState(false);
+  const [catchtableDraft, setCatchtableDraft] =
+    useState<CatchtableReservationDraft | null>(null);
+  const [catchtableSummary, setCatchtableSummary] =
+    useState<ReservationSummaryFields | null>(null);
+  const [catchtableMatches, setCatchtableMatches] = useState<
+    CatchtableCancelMatch[]
+  >([]);
+  const [catchtableSelectedMatch, setCatchtableSelectedMatch] =
+    useState<CatchtableCancelMatch | null>(null);
+
+  function resetCatchtableState() {
+    setCatchtableMessage("");
+    setCatchtableAnalyzing(false);
+    setCatchtableDraft(null);
+    setCatchtableSummary(null);
+    setCatchtableMatches([]);
+    setCatchtableSelectedMatch(null);
+  }
+
+  function resetToConfirm(notice?: string | null) {
+    resetCatchtableState();
+    setStep("confirm");
+    setError(notice ?? null);
+    setSubmitting(false);
+  }
 
   useEffect(() => {
     if (!open) {
@@ -146,6 +204,7 @@ export function AdminReservationRegisterModal({
     setPartyConfirmed(false);
     setError(null);
     setSubmitting(false);
+    resetCatchtableState();
     setContextSpaceName(spaceName);
   }, [open, spaceId, spaceName]);
 
@@ -525,24 +584,188 @@ export function AdminReservationRegisterModal({
         setStep("slot");
         return;
       }
-      const guestEmail = normalizeEmail(data.request.guestEmail);
-      const nick =
-        data.request.guestNickname?.trim() || identity.guestNickname;
-      startChat({
-        spaceId,
-        spaceName: data.request.spaceName?.trim() || contextSpaceName || spaceName,
-        asOwner: true,
-        guestEmail,
-        applicantNickname: nick,
-        adminRegistered: true,
-        fromDashboard: true,
-      });
-      onClose();
-      router.push(routes.spaceDetail(spaceId));
+      openRegisteredChat(data.request, identity.guestNickname);
     } catch {
       setError(ADMIN_RESERVATION_CREATE_ERROR);
       setSubmitting(false);
       setStep("slot");
+    }
+  }
+
+  function openRegisteredChat(
+    request: {
+      guestEmail?: string;
+      guestNickname?: string;
+      spaceName?: string;
+    },
+    fallbackNickname: string,
+  ) {
+    const guestEmail = normalizeEmail(request.guestEmail || "");
+    if (!guestEmail) {
+      return;
+    }
+    const nick = request.guestNickname?.trim() || fallbackNickname;
+    startChat({
+      spaceId,
+      spaceName: request.spaceName?.trim() || contextSpaceName || spaceName,
+      asOwner: true,
+      guestEmail,
+      applicantNickname: nick,
+      adminRegistered: true,
+      fromDashboard: true,
+    });
+    onClose();
+    router.push(routes.spaceDetail(spaceId));
+  }
+
+  async function handleCatchtableAnalyze() {
+    if (catchtableAnalyzing || submitting) {
+      return;
+    }
+    const message = catchtableMessage.trim();
+    if (!message) {
+      setError(CATCHTABLE_PARSE_FAIL_TEXT);
+      return;
+    }
+    setCatchtableAnalyzing(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        "/api/owner/admin-reservations/catchtable/analyze",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spaceId, message }),
+        },
+      );
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        parseFailed?: boolean;
+        slotBlocked?: boolean;
+        kind?: "create" | "cancel";
+        draft?: CatchtableReservationDraft;
+        summary?: ReservationSummaryFields;
+        matches?: CatchtableCancelMatch[];
+      };
+      if (!response.ok || !data.ok) {
+        resetToConfirm(data.error ?? CATCHTABLE_PARSE_FAIL_TEXT);
+        return;
+      }
+      if (data.kind === "create" && data.draft && data.summary) {
+        setCatchtableDraft(data.draft);
+        setCatchtableSummary(data.summary);
+        setStep("catchtable-confirm-create");
+        return;
+      }
+      if (data.kind === "cancel" && data.draft && data.matches) {
+        setCatchtableDraft(data.draft);
+        setCatchtableMatches(data.matches);
+        if (data.matches.length === 1) {
+          setCatchtableSelectedMatch(data.matches[0] ?? null);
+          setCatchtableSummary(data.matches[0]?.summary ?? null);
+          setStep("catchtable-confirm-cancel");
+        } else {
+          setCatchtableSelectedMatch(null);
+          setCatchtableSummary(null);
+          setStep("catchtable-pick-cancel");
+        }
+        return;
+      }
+      resetToConfirm(CATCHTABLE_PARSE_FAIL_TEXT);
+    } catch {
+      resetToConfirm(CATCHTABLE_PARSE_FAIL_TEXT);
+    } finally {
+      setCatchtableAnalyzing(false);
+    }
+  }
+
+  async function handleCatchtableRegisterConfirm() {
+    if (!catchtableDraft || submitting) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        "/api/owner/admin-reservations/catchtable/register",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            spaceId,
+            ...catchtableDraft,
+          }),
+        },
+      );
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        request?: {
+          guestEmail?: string;
+          guestNickname?: string;
+          spaceName?: string;
+        };
+      };
+      if (!response.ok || !data.ok || !data.request?.guestEmail) {
+        resetToConfirm(data.error ?? ADMIN_RESERVATION_CREATE_ERROR);
+        return;
+      }
+      openRegisteredChat(
+        data.request,
+        catchtableSummary?.nickname || catchtableDraft.guestName,
+      );
+    } catch {
+      resetToConfirm(ADMIN_RESERVATION_CREATE_ERROR);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handlePickCatchtableMatch(match: CatchtableCancelMatch) {
+    setCatchtableSelectedMatch(match);
+    setCatchtableSummary(match.summary);
+    setError(null);
+    setStep("catchtable-confirm-cancel");
+  }
+
+  async function handleCatchtableCancelConfirm() {
+    const match = catchtableSelectedMatch;
+    if (!match || submitting) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        "/api/owner/admin-reservations/catchtable/cancel",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            spaceId,
+            guestEmail: match.guestEmail,
+          }),
+        },
+      );
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        doneText?: string;
+      };
+      if (!response.ok || !data.ok) {
+        resetToConfirm(data.error ?? "예약 취소를 처리할 수 없습니다.");
+        return;
+      }
+      setStep("catchtable-cancel-done");
+      setError(null);
+    } catch {
+      resetToConfirm("예약 취소를 처리할 수 없습니다.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -590,13 +813,21 @@ export function AdminReservationRegisterModal({
           style={{
             // Room to scroll older prompts off-screen while the keyboard overlays.
             paddingBottom:
-              step === "phone" || step === "slot" || step === "submitting"
+              step === "phone" ||
+              step === "slot" ||
+              step === "submitting" ||
+              step === "catchtable-paste"
                 ? `max(1rem, ${keyboardInset || 160}px)`
                 : undefined,
           }}
         >
           {step === "confirm" ? (
             <div className="flex flex-col gap-3">
+              {error ? (
+                <p className="text-sm text-rsvd-danger" role="alert">
+                  {error}
+                </p>
+              ) : null}
               <p className="text-sm text-rsvd-text">
                 {ADMIN_RESERVATION_CONFIRM_PROMPT}
               </p>
@@ -610,16 +841,175 @@ export function AdminReservationRegisterModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStep("name")}
-                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                  onClick={() => {
+                    resetCatchtableState();
+                    setError(null);
+                    setStep("catchtable-paste");
+                  }}
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-rsvd-brand bg-rsvd-surface text-sm font-medium text-rsvd-brand hover:bg-rsvd-tint"
                 >
-                  {ADMIN_RESERVATION_CONFIRM_BUTTON}
+                  {CATCHTABLE_BUTTON_LABEL}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetCatchtableState();
+                    setError(null);
+                    setStep("name");
+                  }}
+                  className="inline-flex h-11 flex-[2] items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                >
+                  {CATCHTABLE_DIRECT_REGISTER_BUTTON}
                 </button>
               </div>
             </div>
           ) : null}
 
-          {step !== "confirm" ? (
+          {step === "catchtable-paste" ? (
+            <div className="flex flex-col gap-3">
+              <SystemPrompt
+                text={CATCHTABLE_PASTE_PROMPT}
+                onDismiss={() => resetToConfirm()}
+              />
+              <textarea
+                value={catchtableMessage}
+                onChange={(event) => setCatchtableMessage(event.target.value)}
+                rows={12}
+                disabled={catchtableAnalyzing}
+                placeholder="카카오톡 수신 메세지 전체"
+                className={`${FIELD_INPUT_CLASS} min-h-[12rem] resize-y leading-relaxed`}
+                aria-label={CATCHTABLE_PASTE_PROMPT}
+              />
+              <button
+                type="button"
+                disabled={catchtableAnalyzing || !catchtableMessage.trim()}
+                onClick={() => {
+                  void handleCatchtableAnalyze();
+                }}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                {catchtableAnalyzing ? "분석 중…" : CATCHTABLE_ANALYZE_BUTTON}
+              </button>
+            </div>
+          ) : null}
+
+          {step === "catchtable-confirm-create" && catchtableSummary ? (
+            <div className="flex flex-col gap-3">
+              <ReservationSummaryCard
+                fields={catchtableSummary}
+                variant="request"
+                requested
+                emphasized
+              />
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  void handleCatchtableRegisterConfirm();
+                }}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                {submitting
+                  ? ADMIN_RESERVATION_SUBMITTING_LABEL
+                  : CATCHTABLE_REGISTER_CONFIRM_BUTTON}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => resetToConfirm()}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
+              >
+                취소
+              </button>
+            </div>
+          ) : null}
+
+          {step === "catchtable-pick-cancel" ? (
+            <div className="flex flex-col gap-3">
+              <SystemPrompt
+                text={CATCHTABLE_CANCEL_PICK_PROMPT}
+                onDismiss={() => resetToConfirm()}
+              />
+              <ul className="flex flex-col gap-2" aria-label="취소 대상 목록">
+                {catchtableMatches.map((match) => (
+                  <li key={match.guestEmail}>
+                    <button
+                      type="button"
+                      onClick={() => handlePickCatchtableMatch(match)}
+                      className="flex w-full flex-col gap-1 rounded-2xl border border-rsvd-border bg-rsvd-surface px-3.5 py-3 text-left hover:bg-rsvd-tint"
+                    >
+                      <span className="text-sm font-medium text-rsvd-text">
+                        {match.guestNickname}
+                      </span>
+                      <span className="text-xs text-rsvd-text-muted">
+                        {match.dateKey} {match.time} · {match.partySize}명 ·{" "}
+                        {match.contactPhone}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {step === "catchtable-confirm-cancel" && catchtableSummary ? (
+            <div className="flex flex-col gap-3">
+              <ReservationSummaryCard
+                fields={catchtableSummary}
+                variant="confirmed"
+                emphasized
+              />
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  void handleCatchtableCancelConfirm();
+                }}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+              >
+                {submitting ? "취소 중…" : CATCHTABLE_CANCEL_CONFIRM_BUTTON}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() =>
+                  catchtableMatches.length > 1
+                    ? setStep("catchtable-pick-cancel")
+                    : resetToConfirm()
+                }
+                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
+              >
+                취소
+              </button>
+            </div>
+          ) : null}
+
+          {step === "catchtable-cancel-done" ? (
+            <div className="flex flex-col gap-3">
+              {catchtableSummary ? (
+                <ReservationSummaryCard
+                  fields={catchtableSummary}
+                  variant="confirmed"
+                  cancelled
+                />
+              ) : null}
+              <p className="text-sm text-rsvd-text" role="status">
+                {CATCHTABLE_CANCEL_DONE_TEXT}
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+              >
+                닫기
+              </button>
+            </div>
+          ) : null}
+
+          {step === "name" ||
+          step === "phone" ||
+          step === "slot" ||
+          step === "submitting" ? (
             <>
               <div ref={namePromptRef}>
                 <SystemPrompt text={ADMIN_RESERVATION_NAME_PROMPT} />
@@ -861,7 +1251,7 @@ export function AdminReservationRegisterModal({
             </>
           ) : null}
 
-          {error ? (
+          {error && step !== "confirm" ? (
             <p className="text-sm text-rsvd-danger" role="alert">
               {error}
             </p>

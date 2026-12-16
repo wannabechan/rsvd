@@ -1,0 +1,410 @@
+/**
+ * Catchtable Kakao notice → RSVD admin-reservation draft.
+ * Rule-first parse; AI only fills gaps. Keep free of React/Next/DOM.
+ */
+
+import { normalizePhone, isValidPhone } from "./auth.ts";
+
+export const CATCHTABLE_NICKNAME_SUFFIX = " | 캐치테이블";
+
+export const CATCHTABLE_BUTTON_LABEL = "캐치테이블";
+export const CATCHTABLE_DIRECT_REGISTER_BUTTON = "직접등록";
+export const CATCHTABLE_PASTE_PROMPT =
+  "캐치테이블 예약 관련 수신 메세지를 입력하세요.";
+export const CATCHTABLE_ANALYZE_BUTTON = "메세지 분석";
+export const CATCHTABLE_REGISTER_CONFIRM_BUTTON = "등록 확정";
+export const CATCHTABLE_CANCEL_CONFIRM_BUTTON = "취소 확정";
+export const CATCHTABLE_PARSE_FAIL_TEXT =
+  "캐치테이블 예약 데이터 추출에 실패하였습니다.";
+export const CATCHTABLE_REGISTER_DONE_TEXT =
+  "위의 캐치테이블 예약 등록이 완료되었습니다.";
+export const CATCHTABLE_CANCEL_DONE_TEXT =
+  "위의 캐치테이블 예약 취소가 완료되었습니다.";
+export const CATCHTABLE_CANCEL_PICK_PROMPT =
+  "취소할 예약을 선택해 주세요.";
+export const CATCHTABLE_CANCEL_NONE_TEXT =
+  "일치하는 캐치테이블 예약을 찾지 못했습니다.";
+
+export function formatCatchtableSlotBlockedText(reason: string): string {
+  const detail = reason.trim() || "예약 불가";
+  return `요청하신 예약은 ${detail}의 이유로 예약 진행이 불가합니다.`;
+}
+
+/** Short reason fragments for `formatCatchtableSlotBlockedText`. */
+export type CatchtableSlotBlockReason =
+  | "party"
+  | "too_soon"
+  | "sold_out"
+  | "unavailable";
+
+export function catchtableSlotBlockReasonLabel(
+  reason: CatchtableSlotBlockReason,
+): string {
+  switch (reason) {
+    case "party":
+      return "인원 조건 불일치";
+    case "too_soon":
+      return "예약 마감 임박";
+    case "sold_out":
+      return "해당 시간 마감";
+    case "unavailable":
+    default:
+      return "예약 가능 일정 아님";
+  }
+}
+
+/** Merge rule draft with AI draft — prefer complete fields from either. */
+export function mergeCatchtableDrafts(
+  rule: CatchtableReservationDraft,
+  ai: CatchtableReservationDraft | null,
+): CatchtableReservationDraft {
+  if (!ai) {
+    return rule;
+  }
+  return {
+    kind: rule.kind || ai.kind,
+    dateKey: rule.dateKey || ai.dateKey,
+    time: rule.time || ai.time,
+    partySize: rule.partySize >= 1 ? rule.partySize : ai.partySize,
+    guestName: rule.guestName || ai.guestName,
+    guestNameTags: rule.guestNameTags || ai.guestNameTags,
+    contactPhone: rule.contactPhone || ai.contactPhone,
+    tableType: rule.tableType || ai.tableType,
+    deposit: rule.deposit || ai.deposit,
+    requestNote: rule.requestNote || ai.requestNote,
+  };
+}
+
+export function isCatchtableDraftComplete(
+  draft: CatchtableReservationDraft,
+): boolean {
+  return (
+    Boolean(draft.dateKey) &&
+    Boolean(draft.time) &&
+    draft.partySize >= 1 &&
+    Boolean(draft.guestName.trim()) &&
+    isValidPhone(draft.contactPhone)
+  );
+}
+
+export type CatchtableMessageKind = "create" | "cancel";
+
+export type CatchtableReservationDraft = {
+  kind: CatchtableMessageKind;
+  dateKey: string;
+  /** `HH:mm` 24h */
+  time: string;
+  partySize: number;
+  /** Display name without `(…)` tags. */
+  guestName: string;
+  /** Text inside `(…)` after the name, if any. */
+  guestNameTags: string;
+  /** Digits-only phone. */
+  contactPhone: string;
+  tableType: string;
+  deposit: string;
+  requestNote: string;
+};
+
+export type CatchtableParseSuccess = {
+  ok: true;
+  draft: CatchtableReservationDraft;
+  /** high = rule parse complete; low = needs AI or incomplete fields. */
+  confidence: "high" | "low";
+};
+
+export type CatchtableParseFailure = {
+  ok: false;
+  reason: "unparseable";
+};
+
+export type CatchtableParseResult = CatchtableParseSuccess | CatchtableParseFailure;
+
+export function isCatchtableAdminNickname(
+  nickname: string | null | undefined,
+): boolean {
+  const value = typeof nickname === "string" ? nickname : "";
+  return value.includes(CATCHTABLE_NICKNAME_SUFFIX.trim()) ||
+    /\|\s*캐치테이블\s*$/.test(value);
+}
+
+/** Nickname shown on RSVD cards: `{name} | 캐치테이블` (max 40). */
+export function formatCatchtableGuestNickname(guestName: string): string {
+  const base = guestName.trim().replace(/\s+/g, " ");
+  const suffix = CATCHTABLE_NICKNAME_SUFFIX;
+  const maxBase = Math.max(1, 40 - suffix.length);
+  return `${base.slice(0, maxBase)}${suffix}`;
+}
+
+/** Strip Catchtable suffix for admin-guest email key / phone identity. */
+export function stripCatchtableNicknameSuffix(nickname: string): string {
+  return nickname
+    .replace(/\s*\|\s*캐치테이블\s*$/u, "")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function splitNameAndTags(raw: string): { name: string; tags: string } {
+  const trimmed = raw.trim();
+  const match = /^(.+?)\s*\((.+)\)\s*$/u.exec(trimmed);
+  if (!match) {
+    return { name: trimmed.replace(/\s+/g, " "), tags: "" };
+  }
+  return {
+    name: (match[1] ?? "").trim().replace(/\s+/g, " "),
+    tags: (match[2] ?? "").trim(),
+  };
+}
+
+function parseKoreanDateToKey(raw: string): string | null {
+  const match =
+    /(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(raw.trim());
+  if (!match) {
+    return null;
+  }
+  const y = match[1];
+  const m = String(Number(match[2])).padStart(2, "0");
+  const d = String(Number(match[3])).padStart(2, "0");
+  const key = `${y}-${m}-${d}`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
+}
+
+/** `오후 6:30` / `오전 11:00` / `18:30` → `HH:mm`. */
+export function parseCatchtableTimeToHHmm(raw: string): string | null {
+  const text = raw.trim();
+  const ampm = /(오전|오후)\s*(\d{1,2})\s*:\s*(\d{2})/.exec(text);
+  if (ampm) {
+    let hour = Number(ampm[2]);
+    const minute = ampm[3] ?? "00";
+    if (!Number.isFinite(hour) || hour < 1 || hour > 12) {
+      return null;
+    }
+    if (ampm[1] === "오전") {
+      if (hour === 12) {
+        hour = 0;
+      }
+    } else if (hour !== 12) {
+      hour += 12;
+    }
+    return `${String(hour).padStart(2, "0")}:${minute}`;
+  }
+  const full = /(\d{1,2})\s*:\s*(\d{2})/.exec(text);
+  if (!full) {
+    return null;
+  }
+  const hour = Number(full[1]);
+  const minute = full[2] ?? "00";
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23) {
+    return null;
+  }
+  return `${String(hour).padStart(2, "0")}:${minute}`;
+}
+
+function fieldAfterLabel(body: string, label: string): string {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `\\*\\s*${escaped}\\s*:\\s*([^\\n*]+)`,
+    "u",
+  );
+  const match = re.exec(body);
+  return (match?.[1] ?? "").trim();
+}
+
+/** Multi-line request note until next `* ` bullet or blank section. */
+function fieldRequestNote(body: string): string {
+  const start = body.search(/\*\s*요청사항\s*:/u);
+  if (start < 0) {
+    return "";
+  }
+  const after = body.slice(start).replace(/^\*\s*요청사항\s*:\s*/u, "");
+  const lines: string[] = [];
+  for (const line of after.split("\n")) {
+    if (/^\*\s*\S/.test(line) || /^\[/.test(line.trim())) {
+      break;
+    }
+    const trimmed = line.trim();
+    if (trimmed) {
+      lines.push(trimmed);
+    } else if (lines.length > 0) {
+      break;
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+function detectKind(message: string): CatchtableMessageKind | null {
+  if (/\[예약\s*취소\s*안내\]/.test(message) || /예약이\s*취소되었습니다/.test(message)) {
+    return "cancel";
+  }
+  if (
+    /\[예약\s*접수\s*안내\]/.test(message) ||
+    /새로운\s*예약이\s*접수되었습니다/.test(message)
+  ) {
+    return "create";
+  }
+  return null;
+}
+
+/**
+ * Rule-based Catchtable notice parser.
+ * Returns low confidence when kind is known but required fields are incomplete
+ * (caller may try AI). Unparseable when kind cannot be detected.
+ */
+export function parseCatchtableMessage(raw: string): CatchtableParseResult {
+  const message = raw.replace(/\r\n/g, "\n").trim();
+  if (!message) {
+    return { ok: false, reason: "unparseable" };
+  }
+  const kind = detectKind(message);
+  if (!kind) {
+    return { ok: false, reason: "unparseable" };
+  }
+
+  const dateRaw = fieldAfterLabel(message, "날짜");
+  const timeRaw = fieldAfterLabel(message, "시간");
+  const partyRaw = fieldAfterLabel(message, "인원");
+  const nameRaw = fieldAfterLabel(message, "이름");
+  const phoneRaw = fieldAfterLabel(message, "연락처");
+  const tableType = fieldAfterLabel(message, "테이블 타입");
+  const deposit = fieldAfterLabel(message, "예약금");
+  const requestNote = fieldRequestNote(message);
+
+  const dateKey = parseKoreanDateToKey(dateRaw);
+  const time = parseCatchtableTimeToHHmm(timeRaw);
+  const partySize = Math.floor(Number(partyRaw.replace(/[^\d]/g, "")) || 0);
+  const { name: guestName, tags: guestNameTags } = splitNameAndTags(nameRaw);
+  const contactPhone = normalizePhone(phoneRaw);
+
+  const draft: CatchtableReservationDraft = {
+    kind,
+    dateKey: dateKey ?? "",
+    time: time ?? "",
+    partySize,
+    guestName,
+    guestNameTags,
+    contactPhone,
+    tableType,
+    deposit,
+    requestNote,
+  };
+
+  const complete =
+    Boolean(dateKey) &&
+    Boolean(time) &&
+    partySize >= 1 &&
+    Boolean(guestName) &&
+    isValidPhone(contactPhone);
+
+  return {
+    ok: true,
+    draft,
+    confidence: complete ? "high" : "low",
+  };
+}
+
+/** Normalize a partial AI JSON object into a draft, or null. */
+export function draftFromCatchtableAiJson(
+  raw: unknown,
+  fallbackKind?: CatchtableMessageKind | null,
+): CatchtableReservationDraft | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const row = raw as Record<string, unknown>;
+  const kindRaw = typeof row.kind === "string" ? row.kind.trim() : "";
+  const kind: CatchtableMessageKind | null =
+    kindRaw === "create" || kindRaw === "cancel"
+      ? kindRaw
+      : fallbackKind ?? null;
+  if (!kind) {
+    return null;
+  }
+  const dateKey =
+    typeof row.dateKey === "string"
+      ? row.dateKey.trim()
+      : typeof row.date === "string"
+        ? parseKoreanDateToKey(row.date) ?? ""
+        : "";
+  const time =
+    typeof row.time === "string"
+      ? parseCatchtableTimeToHHmm(row.time) ??
+        (/^\d{2}:\d{2}$/.test(row.time.trim()) ? row.time.trim() : "")
+      : "";
+  const partySize = Math.floor(Number(row.partySize) || 0);
+  const nameSource =
+    typeof row.guestName === "string"
+      ? row.guestName
+      : typeof row.name === "string"
+        ? row.name
+        : "";
+  const { name: guestName, tags: parsedTags } = splitNameAndTags(nameSource);
+  const guestNameTags =
+    typeof row.guestNameTags === "string" && row.guestNameTags.trim()
+      ? row.guestNameTags.trim()
+      : parsedTags;
+  const contactPhone = normalizePhone(
+    typeof row.contactPhone === "string"
+      ? row.contactPhone
+      : typeof row.phone === "string"
+        ? row.phone
+        : "",
+  );
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) ||
+    !/^\d{2}:\d{2}$/.test(time) ||
+    partySize < 1 ||
+    !guestName ||
+    !isValidPhone(contactPhone)
+  ) {
+    return null;
+  }
+  return {
+    kind,
+    dateKey,
+    time,
+    partySize,
+    guestName,
+    guestNameTags,
+    contactPhone,
+    tableType:
+      typeof row.tableType === "string" ? row.tableType.trim() : "",
+    deposit: typeof row.deposit === "string" ? row.deposit.trim() : "",
+    requestNote:
+      typeof row.requestNote === "string" ? row.requestNote.trim() : "",
+  };
+}
+
+/** Bullet memo body for guest-memo chat after Catchtable register. */
+export function formatCatchtableMemoText(draft: CatchtableReservationDraft): string {
+  const lines: string[] = ["[캐치테이블 예약 메모]"];
+  if (draft.guestNameTags) {
+    lines.push(`• 고객 태그: ${draft.guestNameTags}`);
+  }
+  if (draft.tableType) {
+    lines.push(`• 테이블: ${draft.tableType}`);
+  }
+  if (draft.deposit) {
+    lines.push(`• 예약금: ${draft.deposit}`);
+  }
+  if (draft.requestNote) {
+    lines.push(`• 요청사항: ${draft.requestNote}`);
+  }
+  if (lines.length === 1) {
+    lines.push("• (부가 정보 없음)");
+  }
+  return lines.join("\n");
+}
+
+export const CATCHTABLE_AI_SYSTEM_PROMPT = `You extract Catchtable (캐치테이블) Kakao reservation notices into JSON.
+Return ONLY a JSON object with keys:
+kind: "create" | "cancel"
+dateKey: "YYYY-MM-DD"
+time: "HH:mm" (24-hour)
+partySize: number
+guestName: string (without parenthetical tags)
+guestNameTags: string (text inside parentheses after the name, or "")
+contactPhone: digits only
+tableType: string
+deposit: string
+requestNote: string
+If the message is not a Catchtable create/cancel notice, return {"kind":"unknown"}.`;

@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  catchtableSlotBlockReasonLabel,
+  formatCatchtableGuestNickname,
+  formatCatchtableMemoText,
+  formatCatchtableSlotBlockedText,
+  isCatchtableAdminNickname,
+  isCatchtableDraftComplete,
+  mergeCatchtableDrafts,
+  parseCatchtableMessage,
+  parseCatchtableTimeToHHmm,
+  stripCatchtableNicknameSuffix,
+  type CatchtableReservationDraft,
+} from "./catchtable-message.ts";
+
+const CREATE_SAMPLE = `[예약 접수 안내]
+
+엘쁠라또 담당자님 안녕하세요,
+새로운 예약이 접수되었습니다.
+
+[예약 정보]
+* 날짜 : 2026년 12월 24일(목)
+* 시간 : 오후 6:30
+* 인원 : 2
+* 테이블 타입 : 홀 중앙석 (4)
+* 예약금 : 100000원 (결제 완료)
+
+[고객 정보]
+* 이름 : 최서희(신규)
+* 연락처 : 01033237679
+
+
+상세 예약 내역은 캐치테이블 매장용 앱의 [온라인 접수내역] 에서 확인할 수 있습니다.
+감사합니다.`;
+
+const CANCEL_SAMPLE = `[예약 취소 안내]
+
+엘쁠라또 담당자님 안녕하세요,
+고객의 요청으로 예약이 취소되었습니다.
+취소 내역을 확인해 주세요.
+
+[예약 정보]
+* 날짜 : 2026년 12월 24일(목)
+* 시간 : 오후 6:30
+* 인원 : 2
+* 테이블 타입 : 홀 중앙석 (4)
+* 요청사항 : 자리는 최대한 예쁜 자리로 부탁드려요:)
+음주관련해서 문의 남겨요.
+음주가 어려운경우 어떻게 하면 될까요?
+* 예약금 : 100000원
+(환불금액 : 100000원, 취소수수료 : 0원)
+
+[고객 정보]
+* 이름 : 김재혁(신규, 알러지)
+* 연락처 : 01076540997
+
+
+상세 예약 내역은 캐치테이블 매장용 앱의 [온라인 접수내역] 에서 확인할 수 있습니다.
+감사합니다.`;
+
+describe("catchtable-message parse", () => {
+  it("parses create notices with high confidence", () => {
+    const result = parseCatchtableMessage(CREATE_SAMPLE);
+    assert.equal(result.ok, true);
+    if (!result.ok) {
+      return;
+    }
+    assert.equal(result.confidence, "high");
+    assert.equal(result.draft.kind, "create");
+    assert.equal(result.draft.dateKey, "2026-12-24");
+    assert.equal(result.draft.time, "18:30");
+    assert.equal(result.draft.partySize, 2);
+    assert.equal(result.draft.guestName, "최서희");
+    assert.equal(result.draft.guestNameTags, "신규");
+    assert.equal(result.draft.contactPhone, "01033237679");
+    assert.equal(result.draft.tableType, "홀 중앙석 (4)");
+  });
+
+  it("parses cancel notices including multiline request notes", () => {
+    const result = parseCatchtableMessage(CANCEL_SAMPLE);
+    assert.equal(result.ok, true);
+    if (!result.ok) {
+      return;
+    }
+    assert.equal(result.draft.kind, "cancel");
+    assert.equal(result.draft.guestName, "김재혁");
+    assert.equal(result.draft.guestNameTags, "신규, 알러지");
+    assert.equal(result.draft.contactPhone, "01076540997");
+    assert.match(result.draft.requestNote, /예쁜 자리/);
+    assert.match(result.draft.requestNote, /음주/);
+  });
+
+  it("rejects unrelated text", () => {
+    const result = parseCatchtableMessage("안녕하세요 예약하고 싶어요");
+    assert.equal(result.ok, false);
+  });
+
+  it("formats nickname suffix and memo bullets", () => {
+    assert.equal(
+      formatCatchtableGuestNickname("최서희"),
+      "최서희 | 캐치테이블",
+    );
+    assert.equal(
+      stripCatchtableNicknameSuffix("최서희 | 캐치테이블"),
+      "최서희",
+    );
+    assert.equal(isCatchtableAdminNickname("최서희 | 캐치테이블"), true);
+    assert.equal(isCatchtableAdminNickname("최서희"), false);
+    const memo = formatCatchtableMemoText({
+      kind: "create",
+      dateKey: "2026-12-24",
+      time: "18:30",
+      partySize: 2,
+      guestName: "최서희",
+      guestNameTags: "신규",
+      contactPhone: "01033237679",
+      tableType: "홀",
+      deposit: "100000원",
+      requestNote: "창가",
+    });
+    assert.match(memo, /고객 태그: 신규/);
+    assert.match(memo, /테이블: 홀/);
+  });
+
+  it("parses am/pm times", () => {
+    assert.equal(parseCatchtableTimeToHHmm("오후 6:30"), "18:30");
+    assert.equal(parseCatchtableTimeToHHmm("오전 11:05"), "11:05");
+    assert.equal(parseCatchtableTimeToHHmm("오전 12:15"), "00:15");
+    assert.equal(parseCatchtableTimeToHHmm("오후 12:00"), "12:00");
+  });
+
+  it("merges incomplete rule drafts with AI fills", () => {
+    const rule: CatchtableReservationDraft = {
+      kind: "create",
+      dateKey: "2026-12-24",
+      time: "",
+      partySize: 2,
+      guestName: "최서희",
+      guestNameTags: "신규",
+      contactPhone: "01033237679",
+      tableType: "",
+      deposit: "",
+      requestNote: "",
+    };
+    const ai: CatchtableReservationDraft = {
+      ...rule,
+      time: "18:30",
+      tableType: "홀",
+    };
+    const merged = mergeCatchtableDrafts(rule, ai);
+    assert.equal(merged.time, "18:30");
+    assert.equal(merged.tableType, "홀");
+    assert.equal(isCatchtableDraftComplete(merged), true);
+    assert.match(
+      formatCatchtableSlotBlockedText(catchtableSlotBlockReasonLabel("sold_out")),
+      /해당 시간 마감/,
+    );
+  });
+});
