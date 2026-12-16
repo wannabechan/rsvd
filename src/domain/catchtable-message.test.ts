@@ -152,9 +152,9 @@ describe("catchtable-message parse", () => {
     assert.equal(merged.time, "18:30");
     assert.equal(merged.tableType, "홀");
     assert.equal(isCatchtableDraftComplete(merged), true);
-    assert.match(
+    assert.equal(
       formatCatchtableSlotBlockedText(catchtableSlotBlockReasonLabel("sold_out")),
-      /해당 시간 마감/,
+      "해당 시간 마감의 이유로 예약 진행이 불가합니다.",
     );
   });
 });

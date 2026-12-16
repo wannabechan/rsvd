@@ -128,6 +128,7 @@ export function AdminReservationRegisterModal({
   const phonePanelRef = useRef<HTMLDivElement | null>(null);
   const slotSectionRef = useRef<HTMLDivElement | null>(null);
   const slotActionRef = useRef<HTMLButtonElement | null>(null);
+  const catchtableAnalyzeRef = useRef<HTMLButtonElement | null>(null);
   const [step, setStep] = useState<AdminReservationRegisterStep>("confirm");
   /** Extra list padding while the soft keyboard covers the modal bottom. */
   const [keyboardInset, setKeyboardInset] = useState(0);
@@ -813,20 +814,25 @@ export function AdminReservationRegisterModal({
           style={{
             // Room to scroll older prompts off-screen while the keyboard overlays.
             paddingBottom:
-              step === "phone" ||
-              step === "slot" ||
-              step === "submitting" ||
               step === "catchtable-paste"
-                ? `max(1rem, ${keyboardInset || 160}px)`
-                : undefined,
+                ? // Extra room so paste + clipboard/keyboard still leave 「메세지 분석」 reachable.
+                  `max(1rem, ${Math.max(keyboardInset || 0, 220)}px)`
+                : step === "phone" ||
+                    step === "slot" ||
+                    step === "submitting"
+                  ? `max(1rem, ${keyboardInset || 160}px)`
+                  : undefined,
           }}
         >
           {step === "confirm" ? (
             <div className="flex flex-col gap-3">
               {error ? (
-                <p className="text-sm text-rsvd-danger" role="alert">
-                  {error}
-                </p>
+                <>
+                  <p className="text-sm text-rsvd-danger" role="alert">
+                    {error}
+                  </p>
+                  <hr className="border-0 border-t border-rsvd-border" />
+                </>
               ) : null}
               <p className="text-sm text-rsvd-text">
                 {ADMIN_RESERVATION_CONFIRM_PROMPT}
@@ -857,7 +863,7 @@ export function AdminReservationRegisterModal({
                     setError(null);
                     setStep("name");
                   }}
-                  className="inline-flex h-11 flex-[2] items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
                 >
                   {CATCHTABLE_DIRECT_REGISTER_BUTTON}
                 </button>
@@ -874,6 +880,19 @@ export function AdminReservationRegisterModal({
               <textarea
                 value={catchtableMessage}
                 onChange={(event) => setCatchtableMessage(event.target.value)}
+                onPaste={() => {
+                  // Paste grows the textarea; scroll so 「메세지 분석」 clears
+                  // the soft keyboard / clipboard sheet.
+                  window.requestAnimationFrame(() => {
+                    window.setTimeout(() => {
+                      const list = listRef.current;
+                      const target = catchtableAnalyzeRef.current;
+                      if (list && target) {
+                        scrollListChildIntoView(list, target, "end");
+                      }
+                    }, keyboardInset > 0 ? 160 : 100);
+                  });
+                }}
                 rows={12}
                 disabled={catchtableAnalyzing}
                 placeholder="카카오톡 수신 메세지 전체"
@@ -881,6 +900,7 @@ export function AdminReservationRegisterModal({
                 aria-label={CATCHTABLE_PASTE_PROMPT}
               />
               <button
+                ref={catchtableAnalyzeRef}
                 type="button"
                 disabled={catchtableAnalyzing || !catchtableMessage.trim()}
                 onClick={() => {

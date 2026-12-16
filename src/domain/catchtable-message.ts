@@ -10,7 +10,7 @@ export const CATCHTABLE_NICKNAME_SUFFIX = " | 캐치테이블";
 export const CATCHTABLE_BUTTON_LABEL = "캐치테이블";
 export const CATCHTABLE_DIRECT_REGISTER_BUTTON = "직접등록";
 export const CATCHTABLE_PASTE_PROMPT =
-  "캐치테이블 예약 관련 수신 메세지를 입력하세요.";
+  "캐치테이블 수신 메세지를 입력하세요.";
 export const CATCHTABLE_ANALYZE_BUTTON = "메세지 분석";
 export const CATCHTABLE_REGISTER_CONFIRM_BUTTON = "등록 확정";
 export const CATCHTABLE_CANCEL_CONFIRM_BUTTON = "취소 확정";
@@ -23,11 +23,11 @@ export const CATCHTABLE_CANCEL_DONE_TEXT =
 export const CATCHTABLE_CANCEL_PICK_PROMPT =
   "취소할 예약을 선택해 주세요.";
 export const CATCHTABLE_CANCEL_NONE_TEXT =
-  "일치하는 캐치테이블 예약을 찾지 못했습니다.";
+  "취소할 캐치테이블 예약을 찾지 못했습니다.";
 
 export function formatCatchtableSlotBlockedText(reason: string): string {
   const detail = reason.trim() || "예약 불가";
-  return `요청하신 예약은 ${detail}의 이유로 예약 진행이 불가합니다.`;
+  return `${detail}의 이유로 예약 진행이 불가합니다.`;
 }
 
 /** Short reason fragments for `formatCatchtableSlotBlockedText`. */
