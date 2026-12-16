@@ -98,14 +98,19 @@ function scrollListChildIntoView(
   child: HTMLElement,
   align: "start" | "end" = "start",
   behavior: ScrollBehavior = "smooth",
+  extraOffset = 0,
 ) {
   const listRect = list.getBoundingClientRect();
   const childRect = child.getBoundingClientRect();
   const childTopInList = childRect.top - listRect.top + list.scrollTop;
   const nextTop =
     align === "end"
-      ? childTopInList + child.offsetHeight - list.clientHeight + 12
-      : childTopInList - 8;
+      ? childTopInList +
+        child.offsetHeight -
+        list.clientHeight +
+        12 +
+        extraOffset
+      : childTopInList - 8 + extraOffset;
   const maxTop = Math.max(0, list.scrollHeight - list.clientHeight);
   list.scrollTo({
     top: Math.max(0, Math.min(nextTop, maxTop)),
@@ -815,8 +820,8 @@ export function AdminReservationRegisterModal({
             // Room to scroll older prompts off-screen while the keyboard overlays.
             paddingBottom:
               step === "catchtable-paste"
-                ? // Extra room so paste + clipboard/keyboard still leave 「메세지 분석」 reachable.
-                  `max(1rem, ${Math.max(keyboardInset || 0, 220)}px)`
+                ? // Half of prior inset so 「메세지 분석」 stays reachable without a large gap.
+                  `max(1rem, ${Math.round(Math.max(keyboardInset || 0, 220) * 0.5)}px)`
                 : step === "phone" ||
                     step === "slot" ||
                     step === "submitting"
@@ -880,15 +885,24 @@ export function AdminReservationRegisterModal({
               <textarea
                 value={catchtableMessage}
                 onChange={(event) => setCatchtableMessage(event.target.value)}
-                onPaste={() => {
-                  // Paste grows the textarea; scroll so 「메세지 분석」 clears
+                onPaste={(event) => {
+                  const textarea = event.currentTarget;
+                  // Paste grows the textarea; pin caret/content to bottom, then
+                  // scroll the modal a bit further so 「메세지 분석」 clears
                   // the soft keyboard / clipboard sheet.
                   window.requestAnimationFrame(() => {
                     window.setTimeout(() => {
+                      textarea.scrollTop = textarea.scrollHeight;
                       const list = listRef.current;
                       const target = catchtableAnalyzeRef.current;
                       if (list && target) {
-                        scrollListChildIntoView(list, target, "end");
+                        scrollListChildIntoView(
+                          list,
+                          target,
+                          "end",
+                          "smooth",
+                          70,
+                        );
                       }
                     }, keyboardInset > 0 ? 160 : 100);
                   });
