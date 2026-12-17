@@ -11,17 +11,20 @@ import {
 import type { AdminSpace } from "@/domain/admin-space";
 import {
   buildProfitPlAccountDetail,
+  buildProfitPlAllStoresSummary,
   buildProfitPlCostBreakdown,
   currentProfitCostPeriodYm,
   formatProfitCostAmountDisplay,
   formatProfitCostListFilterMonthLabel,
   formatProfitPlAccountDetailTitle,
+  formatProfitPlAllStoresSummaryTitle,
   formatProfitPlAmountOrMasked,
   formatProfitPlCostTableTitle,
   formatProfitPlSalesDisplay,
   formatProfitPlSalesModalTitle,
   formatProfitPlSignedWonDisplay,
   formatProfitPlSignedWonOrMasked,
+  formatProfitPlStoreDetailLabel,
   formatProfitPlSummaryTitle,
   isProfitCostLaborAccount,
   listProfitCostListFilterMonthOptions,
@@ -81,10 +84,12 @@ export function ProfitSimplePlPage() {
   const [loadingStores, setLoadingStores] = useState(false);
   const [stores, setStores] = useState<ProfitCostStoreOption[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
-  const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
-  const [salesByPeriod, setSalesByPeriod] = useState<Record<string, number>>(
-    {},
-  );
+  const [entriesBySpaceId, setEntriesBySpaceId] = useState<
+    Record<string, ProfitCostEntry[]>
+  >({});
+  const [salesBySpaceId, setSalesBySpaceId] = useState<
+    Record<string, Record<string, number>>
+  >({});
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [salesModalOpen, setSalesModalOpen] = useState(false);
   const [salesInput, setSalesInput] = useState("");
@@ -188,50 +193,81 @@ export function ProfitSimplePlPage() {
   }, [isReady, isLoggedIn, canAccess, isOwnerDesk]);
 
   useEffect(() => {
-    if (!selectedSpaceId) {
-      setEntries([]);
-      setSalesByPeriod({});
+    if (stores.length === 0) {
+      setEntriesBySpaceId({});
+      setSalesBySpaceId({});
       setLoadingEntries(false);
       return;
     }
+    const spaceIds = stores.map((store) => store.id);
     const controller = new AbortController();
-    async function loadEntries() {
+    async function loadAllStores() {
       setLoadingEntries(true);
       try {
-        const [costsRes, salesRes] = await Promise.all([
-          fetch(
-            `/api/owner/profit-costs?spaceId=${encodeURIComponent(selectedSpaceId!)}`,
-            { credentials: "same-origin", signal: controller.signal },
-          ),
-          fetch(
-            `/api/owner/profit-sales?spaceId=${encodeURIComponent(selectedSpaceId!)}`,
-            { credentials: "same-origin", signal: controller.signal },
-          ),
-        ]);
-        const [costsData, salesData] = (await Promise.all([
-          costsRes.json(),
-          salesRes.json(),
-        ])) as [
-          { ok: boolean; entries?: ProfitCostEntry[] },
-          { ok: boolean; salesByPeriod?: Record<string, number> },
-        ];
+        const results = await Promise.all(
+          spaceIds.map(async (spaceId) => {
+            try {
+              const [costsRes, salesRes] = await Promise.all([
+                fetch(
+                  `/api/owner/profit-costs?spaceId=${encodeURIComponent(spaceId)}`,
+                  { credentials: "same-origin", signal: controller.signal },
+                ),
+                fetch(
+                  `/api/owner/profit-sales?spaceId=${encodeURIComponent(spaceId)}`,
+                  { credentials: "same-origin", signal: controller.signal },
+                ),
+              ]);
+              const [costsData, salesData] = (await Promise.all([
+                costsRes.json(),
+                salesRes.json(),
+              ])) as [
+                { ok?: boolean; entries?: ProfitCostEntry[] },
+                { ok?: boolean; salesByPeriod?: Record<string, number> },
+              ];
+              return {
+                spaceId,
+                entries:
+                  costsRes.ok && costsData.ok && Array.isArray(costsData.entries)
+                    ? costsData.entries
+                    : [],
+                salesByPeriod:
+                  salesRes.ok &&
+                  salesData.ok &&
+                  salesData.salesByPeriod &&
+                  typeof salesData.salesByPeriod === "object"
+                    ? salesData.salesByPeriod
+                    : {},
+              };
+            } catch (error) {
+              if (error instanceof DOMException && error.name === "AbortError") {
+                throw error;
+              }
+              return {
+                spaceId,
+                entries: [] as ProfitCostEntry[],
+                salesByPeriod: {} as Record<string, number>,
+              };
+            }
+          }),
+        );
         if (controller.signal.aborted) {
           return;
         }
-        setEntries(
-          costsRes.ok && costsData.ok && costsData.entries
-            ? costsData.entries
-            : [],
-        );
-        setSalesByPeriod(
-          salesRes.ok && salesData.ok && salesData.salesByPeriod
-            ? salesData.salesByPeriod
-            : {},
-        );
-      } catch {
+        const nextEntries: Record<string, ProfitCostEntry[]> = {};
+        const nextSales: Record<string, Record<string, number>> = {};
+        for (const row of results) {
+          nextEntries[row.spaceId] = row.entries;
+          nextSales[row.spaceId] = row.salesByPeriod;
+        }
+        setEntriesBySpaceId(nextEntries);
+        setSalesBySpaceId(nextSales);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
         if (!controller.signal.aborted) {
-          setEntries([]);
-          setSalesByPeriod({});
+          setEntriesBySpaceId({});
+          setSalesBySpaceId({});
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -239,11 +275,11 @@ export function ProfitSimplePlPage() {
         }
       }
     }
-    void loadEntries();
+    void loadAllStores();
     return () => {
       controller.abort();
     };
-  }, [selectedSpaceId]);
+  }, [stores]);
 
   useEffect(() => {
     return () => {
@@ -280,6 +316,11 @@ export function ProfitSimplePlPage() {
   const selectedStore =
     stores.find((store) => store.id === selectedSpaceId) ?? null;
 
+  const entries =
+    selectedSpaceId != null ? (entriesBySpaceId[selectedSpaceId] ?? []) : [];
+  const salesByPeriod =
+    selectedSpaceId != null ? (salesBySpaceId[selectedSpaceId] ?? {}) : {};
+
   const savedSalesAmount =
     selectedStore && typeof salesByPeriod[selectedPeriodYm] === "number"
       ? salesByPeriod[selectedPeriodYm]
@@ -301,6 +342,16 @@ export function ProfitSimplePlPage() {
       selectedPeriodYm,
     ),
   });
+  const allStoresSummary = useMemo(
+    () =>
+      buildProfitPlAllStoresSummary({
+        stores,
+        periodYm: selectedPeriodYm,
+        entriesBySpaceId,
+        salesBySpaceId,
+      }),
+    [stores, selectedPeriodYm, entriesBySpaceId, salesBySpaceId],
+  );
   const accountDetail = useMemo(
     () =>
       selectedStore && selectedAccount
@@ -405,7 +456,10 @@ export function ProfitSimplePlPage() {
         setSavingSales(false);
         return;
       }
-      setSalesByPeriod(data.salesByPeriod);
+      setSalesBySpaceId((current) => ({
+        ...current,
+        [selectedStore.id]: data.salesByPeriod!,
+      }));
       setSavingSales(false);
       setSalesModalOpen(false);
     } catch {
@@ -751,6 +805,78 @@ export function ProfitSimplePlPage() {
                   </tbody>
                 </table>
               </div>
+              {stores.length > 0 ? (
+                <>
+                  <p className="mt-6 mb-[13px] text-sm font-medium text-rsvd-text">
+                    {formatProfitPlAllStoresSummaryTitle(
+                      user?.nickname?.trim() || "회원",
+                      selectedPeriodLabel,
+                    )}
+                  </p>
+                  <div className="overflow-hidden rounded-xl border border-rsvd-border bg-rsvd-surface">
+                    <table className="w-full border-collapse text-xs text-rsvd-text">
+                      <tbody>
+                        <tr className="border-b border-rsvd-border">
+                          <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
+                            {PROFIT_PL_SUMMARY_ROW_LABELS.totalSales}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                            {formatProfitPlSignedWonDisplay(
+                              allStoresSummary.totalSales,
+                            )}
+                          </td>
+                        </tr>
+                        {allStoresSummary.salesRows.map((row) => (
+                          <tr
+                            key={`sales-${row.spaceId}`}
+                            className="border-b border-rsvd-border"
+                          >
+                            <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
+                              {formatProfitPlStoreDetailLabel(row.storeName)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                              {formatProfitPlSignedWonDisplay(row.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="border-b border-rsvd-border">
+                          <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
+                            {PROFIT_PL_SUMMARY_ROW_LABELS.totalCost}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                            {formatProfitPlSignedWonDisplay(
+                              allStoresSummary.totalCost,
+                            )}
+                          </td>
+                        </tr>
+                        {allStoresSummary.costRows.map((row) => (
+                          <tr
+                            key={`cost-${row.spaceId}`}
+                            className="border-b border-rsvd-border"
+                          >
+                            <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
+                              {formatProfitPlStoreDetailLabel(row.storeName)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                              {formatProfitPlSignedWonDisplay(row.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-rsvd-bg font-medium text-rsvd-text">
+                          <td className="px-3 py-2.5 text-left">
+                            {PROFIT_PL_SUMMARY_ROW_LABELS.simpleProfit}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums">
+                            {formatProfitPlSignedWonDisplay(
+                              allStoresSummary.simpleProfit,
+                            )}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : null}
               <div className="mt-[22px] flex flex-col gap-1 text-xs leading-relaxed text-rsvd-text-muted">
                 {PROFIT_PL_COST_TABLE_DISCLAIMERS.map((line) => (
                   <p key={line}>· {line}</p>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildProfitPlAllStoresSummary,
   buildProfitPlCostBreakdown,
   countProfitCostsPaidAndTotalForStorePeriod,
   entryMatchesProfitCostListPeriodFilter,
@@ -8,6 +9,8 @@ import {
   formatProfitCostAppliedYyMm,
   formatProfitCostEntryListAmountDisplay,
   formatProfitCostStoreChipLabel,
+  formatProfitPlAllStoresSummaryTitle,
+  formatProfitPlStoreDetailLabel,
   isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
   isProfitCostExcludedFromSimplePlTotal,
@@ -41,6 +44,77 @@ describe("profit-management pure helpers", () => {
     assert.equal(options[3]?.value, "2026-12");
     assert.equal(options.at(-1)?.value, "2026-01");
     assert.equal(options.length, 15);
+  });
+
+  it("builds all-store P&L summary in chip order with ₩0 gaps", () => {
+    assert.equal(
+      formatProfitPlAllStoresSummaryTitle("사장님닉", "2026/03"),
+      "사장님닉 - 2026/03 전체 손익",
+    );
+    assert.equal(formatProfitPlStoreDetailLabel("엘쁠라또"), "··· 엘쁠라또");
+
+    const base = {
+      storeName: "매장",
+      stampedAt: "260314 12:00",
+      authorNickname: "사장님",
+      authorEmail: "owner@example.com",
+      taxType: "비과세" as const,
+      paymentMethod: "현금결제" as const,
+      appliedPeriod: "2026-03",
+      businessRegistrationNumber: "",
+      purchaseLink: "",
+      paymentCompleted: true,
+    };
+    const summary = buildProfitPlAllStoresSummary({
+      stores: [
+        { id: "s1", name: "매장A" },
+        { id: "s2", name: "매장B" },
+      ],
+      periodYm: "2026-03",
+      entriesBySpaceId: {
+        s1: [
+          {
+            ...base,
+            id: "c1",
+            spaceId: "s1",
+            name: "재료",
+            amount: 10000,
+            account: "식자재",
+          },
+        ],
+        s2: [
+          {
+            ...base,
+            id: "c2",
+            spaceId: "s2",
+            name: "송금",
+            amount: 99999,
+            account: PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
+          },
+        ],
+      },
+      salesBySpaceId: {
+        s1: { "2026-03": 50000 },
+        // s2 missing → 0
+      },
+    });
+    assert.deepEqual(
+      summary.salesRows.map((row) => ({ id: row.spaceId, amount: row.amount })),
+      [
+        { id: "s1", amount: 50000 },
+        { id: "s2", amount: 0 },
+      ],
+    );
+    assert.deepEqual(
+      summary.costRows.map((row) => ({ id: row.spaceId, amount: row.amount })),
+      [
+        { id: "s1", amount: 10000 },
+        { id: "s2", amount: 0 },
+      ],
+    );
+    assert.equal(summary.totalSales, 50000);
+    assert.equal(summary.totalCost, 10000);
+    assert.equal(summary.simpleProfit, 40000);
   });
 
   it("normalizes cost names for storage", () => {

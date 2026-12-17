@@ -1532,11 +1532,89 @@ export function formatProfitPlSummaryTitle(
   return `${storeName.trim() || "매장"} - ${periodLabel} 간이 손익`;
 }
 
+/** `{nickname} - yyyy/mm 전체 손익` — periodLabel is already `yyyy/mm`. */
+export function formatProfitPlAllStoresSummaryTitle(
+  nickname: string,
+  periodLabel: string,
+): string {
+  return `${nickname.trim()} - ${periodLabel} 전체 손익`;
+}
+
+/** Indented store detail label under 총매출 / 총비용. */
+export function formatProfitPlStoreDetailLabel(storeName: string): string {
+  return `··· ${storeName.trim() || "매장"}`;
+}
+
 export const PROFIT_PL_SUMMARY_ROW_LABELS = {
   totalSales: "총매출",
   totalCost: "총비용",
   simpleProfit: "간이손익",
 } as const;
+
+export type ProfitPlStoreAmountRow = {
+  spaceId: string;
+  storeName: string;
+  amount: number;
+};
+
+/**
+ * All-store 간이손익 for the selected period (chip order).
+ * Missing sales → ₩0; zero-cost stores still listed as ₩0.
+ * Cost rules match {@link buildProfitPlCostBreakdown} (비용외송금·부가세 제외).
+ */
+export function buildProfitPlAllStoresSummary(input: {
+  stores: readonly ProfitCostStoreOption[];
+  periodYm: string;
+  entriesBySpaceId: Readonly<
+    Record<string, readonly ProfitCostEntry[] | undefined>
+  >;
+  salesBySpaceId: Readonly<
+    Record<string, Readonly<Record<string, number>> | undefined>
+  >;
+}): {
+  salesRows: ProfitPlStoreAmountRow[];
+  costRows: ProfitPlStoreAmountRow[];
+  totalSales: number;
+  totalCost: number;
+  simpleProfit: number;
+} {
+  const salesRows: ProfitPlStoreAmountRow[] = [];
+  const costRows: ProfitPlStoreAmountRow[] = [];
+  let totalSales = 0;
+  let totalCost = 0;
+
+  for (const store of input.stores) {
+    const salesMap = input.salesBySpaceId[store.id];
+    const salesRaw = salesMap?.[input.periodYm];
+    const sales = typeof salesRaw === "number" ? salesRaw : 0;
+    const entries = input.entriesBySpaceId[store.id] ?? [];
+    const { totalExclVat } = buildProfitPlCostBreakdown(
+      entries,
+      input.periodYm,
+      sales,
+    );
+    salesRows.push({
+      spaceId: store.id,
+      storeName: store.name,
+      amount: sales,
+    });
+    costRows.push({
+      spaceId: store.id,
+      storeName: store.name,
+      amount: totalExclVat,
+    });
+    totalSales += sales;
+    totalCost += totalExclVat;
+  }
+
+  return {
+    salesRows,
+    costRows,
+    totalSales,
+    totalCost,
+    simpleProfit: totalSales - totalCost,
+  };
+}
 
 export function formatProfitPlSignedWonDisplay(amount: number): string {
   if (amount < 0) {
