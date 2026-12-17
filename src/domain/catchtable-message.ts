@@ -192,12 +192,26 @@ export type CatchtableParseFailure = {
 
 export type CatchtableParseResult = CatchtableParseSuccess | CatchtableParseFailure;
 
+/**
+ * Display suffix helper only. Do **not** use for SMS / disclaimer / cancel
+ * matching — use `isCatchtableRegisteredReservation` (strict flag).
+ */
 export function isCatchtableAdminNickname(
   nickname: string | null | undefined,
 ): boolean {
   const value = typeof nickname === "string" ? nickname : "";
   return value.includes(CATCHTABLE_NICKNAME_SUFFIX.trim()) ||
     /\|\s*캐치테이블\s*$/.test(value);
+}
+
+/** Strict Catchtable admin-register marker on the reservation record/thread. */
+export function isCatchtableRegisteredReservation(record: {
+  catchtableRegistered?: boolean;
+  thread?: { catchtableRegistered?: boolean } | null;
+}): boolean {
+  return Boolean(
+    record.catchtableRegistered || record.thread?.catchtableRegistered,
+  );
 }
 
 /** Nickname shown on RSVD cards: `{name} | 캐치테이블` (max 40). */

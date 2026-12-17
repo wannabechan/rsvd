@@ -114,6 +114,7 @@ export async function POST(request: Request) {
       time: draft.time,
       partySize: draft.partySize,
       requireClubClosures: true,
+      catchtableRegistered: true,
       skipExternalNotices: true,
       ...(ignoreLeadDays ? { ignoreLeadDays: true } : {}),
     });

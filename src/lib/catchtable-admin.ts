@@ -4,7 +4,7 @@
 
 import {
   formatCatchtableGuestNickname,
-  isCatchtableAdminNickname,
+  isCatchtableRegisteredReservation,
 } from "@/domain/catchtable-message";
 import {
   evaluateCatchtableCreateGate,
@@ -120,9 +120,7 @@ export async function findCatchtableCancelMatches(input: {
     if (!adminRegistered || record.ownerDecision !== "approved") {
       continue;
     }
-    const nickname =
-      record.thread.applicantNickname || record.guestNickname || "";
-    if (!isCatchtableAdminNickname(nickname)) {
+    if (!isCatchtableRegisteredReservation(record)) {
       continue;
     }
     if (
@@ -144,6 +142,8 @@ export async function findCatchtableCancelMatches(input: {
     ) {
       continue;
     }
+    const nickname =
+      record.thread.applicantNickname || record.guestNickname || "";
     const partySize = Number(record.thread.selectedPartySize) || 0;
     const contactPhone = formatPhoneDisplay(record.thread.contactPhone || phone);
     const spaceName = record.spaceName.trim() || "매장";

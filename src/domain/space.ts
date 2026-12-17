@@ -125,6 +125,11 @@ export function canViewerRegisterSpaceLike(space: Pick<SpaceItem, "viewerOwnsSpa
   return !space.viewerOwnsSpace;
 }
 
+/** Detail heart tap on own store: brief notice (like still ignored). */
+export const OWNER_OWN_SPACE_LIKE_FEEDBACK_TEXT = "사장님 매장입니다!";
+/** How long the own-store heart notice stays visible. */
+export const OWNER_OWN_SPACE_LIKE_FEEDBACK_MS = 1000;
+
 /** Avatar order among likers: recent reservation → recent like → userId. */
 export function sortSpaceRegularMembers(
   members: readonly SpaceRegularMember[],

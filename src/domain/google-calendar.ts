@@ -17,7 +17,7 @@ export const GOOGLE_CALENDAR_UNAVAILABLE_MESSAGE =
   "구글 캘린더 연동을 일시적으로 사용할 수 없습니다.";
 
 /** Calendar events are fixed-length: reservations carry no end time. */
-export const GOOGLE_CALENDAR_EVENT_MINUTES = 60;
+export const GOOGLE_CALENDAR_EVENT_MINUTES = 120;
 
 const CALENDAR_ID_MAX = 254;
 /** Calendar IDs are email-shaped (primary = gmail, others = …@group.calendar.google.com). */

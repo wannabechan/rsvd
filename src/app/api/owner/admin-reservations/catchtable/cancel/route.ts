@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   CATCHTABLE_CANCEL_DONE_TEXT,
   CATCHTABLE_CANCEL_NONE_TEXT,
-  isCatchtableAdminNickname,
+  isCatchtableRegisteredReservation,
 } from "@/domain/catchtable-message";
 import { normalizeEmail } from "@/domain/auth";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
@@ -75,9 +75,7 @@ export async function POST(request: Request) {
     const adminRegistered = Boolean(
       existing.adminRegistered || existing.thread.adminRegistered,
     );
-    const nickname =
-      existing.thread.applicantNickname || existing.guestNickname || "";
-    if (!adminRegistered || !isCatchtableAdminNickname(nickname)) {
+    if (!adminRegistered || !isCatchtableRegisteredReservation(existing)) {
       return NextResponse.json(
         { ok: false, error: CATCHTABLE_CANCEL_NONE_TEXT },
         { status: 404 },

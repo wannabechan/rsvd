@@ -42,6 +42,12 @@ export type ReservationRequestRecord = {
   /** Normalized email of the operator who registered (audit). */
   adminRegisteredByEmail?: string;
   /**
+   * Created via Catchtable message analyze → admin-register.
+   * Strict marker for SMS skip / platform disclaimer / CT cancel match
+   * (do not infer from nickname text alone).
+   */
+  catchtableRegistered?: boolean;
+  /**
    * Club reservation Mongo _id after successful RSVD→Club sync on approve.
    * Used to cancel the matching Club row; cleared on cancel-done.
    */

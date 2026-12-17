@@ -9,6 +9,7 @@ import {
   formatCatchtableMemoText,
   formatCatchtableSlotBlockedText,
   isCatchtableAdminNickname,
+  isCatchtableRegisteredReservation,
   isCatchtableDraftComplete,
   mergeCatchtableDrafts,
   parseCatchtableMessage,
@@ -127,6 +128,24 @@ describe("catchtable-message parse", () => {
     );
     assert.equal(isCatchtableAdminNickname("최서희 | 캐치테이블"), true);
     assert.equal(isCatchtableAdminNickname("최서희"), false);
+    assert.equal(
+      isCatchtableRegisteredReservation({ catchtableRegistered: true }),
+      true,
+    );
+    assert.equal(
+      isCatchtableRegisteredReservation({
+        thread: { catchtableRegistered: true },
+      }),
+      true,
+    );
+    assert.equal(isCatchtableRegisteredReservation({}), false);
+    // Nickname alone must not count as Catchtable registration.
+    assert.equal(
+      isCatchtableRegisteredReservation({
+        guestNickname: "최서희 | 캐치테이블",
+      } as { catchtableRegistered?: boolean }),
+      false,
+    );
     const memo = formatCatchtableMemoText({
       kind: "create",
       dateKey: "2026-12-24",

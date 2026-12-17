@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
@@ -23,6 +23,8 @@ import {
   canViewerRegisterSpaceLike,
   displayLikeCount,
   isNewSpaceForHomeFeed,
+  OWNER_OWN_SPACE_LIKE_FEEDBACK_MS,
+  OWNER_OWN_SPACE_LIKE_FEEDBACK_TEXT,
   toTelHref,
   type SpaceItem,
 } from "@/domain/space";
@@ -58,6 +60,9 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
   const patchedSpace = usePatchedSpace(space);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteBlinking, setFavoriteBlinking] = useState(false);
+  const [ownerLikeFeedbackVisible, setOwnerLikeFeedbackVisible] =
+    useState(false);
+  const ownerLikeFeedbackTimerRef = useRef<number | null>(null);
   const [reservationHoursSummary, setReservationHoursSummary] =
     useState<SpaceGuestReservationHoursSummary | null>(null);
   const [loyaltyIndexLine, setLoyaltyIndexLine] = useState<string | null>(null);
@@ -67,6 +72,7 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
     MAX_DETAIL_RESERVER_AVATARS,
   );
   const canRegisterLike = canViewerRegisterSpaceLike(patchedSpace);
+  const isOwnerOwnSpace = Boolean(patchedSpace.viewerOwnsSpace);
   const isFavorite = Boolean(patchedSpace.likedByCurrentUser) && canRegisterLike;
   // Logged-out: filled tease. Owner-of-space: same outline as non-liked.
   const showFilledHeart = (!isLoggedIn && canRegisterLike) || isFavorite;
@@ -94,6 +100,25 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
       patchActiveChat({ spaceName: patchedSpace.name });
     }
   }, [activeChat, patchedSpace.id, patchedSpace.name, patchActiveChat]);
+
+  useEffect(() => {
+    return () => {
+      if (ownerLikeFeedbackTimerRef.current != null) {
+        window.clearTimeout(ownerLikeFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showOwnerOwnSpaceLikeFeedback() {
+    if (ownerLikeFeedbackTimerRef.current != null) {
+      window.clearTimeout(ownerLikeFeedbackTimerRef.current);
+    }
+    setOwnerLikeFeedbackVisible(true);
+    ownerLikeFeedbackTimerRef.current = window.setTimeout(() => {
+      setOwnerLikeFeedbackVisible(false);
+      ownerLikeFeedbackTimerRef.current = null;
+    }, OWNER_OWN_SPACE_LIKE_FEEDBACK_MS);
+  }
 
   useEffect(() => {
     if (!showMessenger && !ownerViewingRequest) {
@@ -265,44 +290,63 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
             showMessenger ? "" : "justify-end"
           }`}
         >
-          <div className="inline-flex -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
-            <button
-              type="button"
-              disabled={
-                isLoggedIn &&
-                (favoriteBusy || isFavorite || !canRegisterLike)
-              }
-              onClick={() => {
-                if (!canRegisterLike) {
-                  return;
-                }
-                if (!isLoggedIn) {
-                  router.push(routes.login);
-                  return;
-                }
-                void saveFavorite();
-              }}
-              aria-label={
-                !canRegisterLike
-                  ? `${patchedSpace.name} 단골집 저장 불가`
-                  : isFavorite
-                    ? `${patchedSpace.name} 단골집 저장됨`
-                    : `${patchedSpace.name} 단골집 저장`
-              }
-              className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS} ${
-                favoriteBlinking ? "rsvd-heart-blink" : ""
-              }`}
-            >
-              <HeartIcon
-                filled={showFilledHeart}
-                strokeWidth={showFilledHeart ? 1.5 : 2}
-                nonScalingStroke={!showFilledHeart}
-                className={`text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
-              />
-            </button>
-            <span className="translate-y-[4px] text-[1.05rem] font-medium">
-              {displayLikeCount(patchedSpace.totalLikeCount)}
-            </span>
+          <div className="inline-flex min-h-[1.875rem] -translate-y-[4px] items-center gap-1 text-rsvd-text-muted">
+            {ownerLikeFeedbackVisible ? (
+              <p
+                className="text-sm leading-relaxed text-rsvd-text"
+                role="status"
+                aria-live="polite"
+              >
+                {OWNER_OWN_SPACE_LIKE_FEEDBACK_TEXT}
+              </p>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={
+                    isLoggedIn &&
+                    !isOwnerOwnSpace &&
+                    (favoriteBusy || isFavorite || !canRegisterLike)
+                  }
+                  onClick={() => {
+                    if (isOwnerOwnSpace) {
+                      showOwnerOwnSpaceLikeFeedback();
+                      return;
+                    }
+                    if (!canRegisterLike) {
+                      return;
+                    }
+                    if (!isLoggedIn) {
+                      router.push(routes.login);
+                      return;
+                    }
+                    void saveFavorite();
+                  }}
+                  aria-label={
+                    isOwnerOwnSpace
+                      ? `${patchedSpace.name} 사장님 매장`
+                      : !canRegisterLike
+                        ? `${patchedSpace.name} 단골집 저장 불가`
+                        : isFavorite
+                          ? `${patchedSpace.name} 단골집 저장됨`
+                          : `${patchedSpace.name} 단골집 저장`
+                  }
+                  className={`inline-flex translate-x-[1px] translate-y-[3px] items-center justify-center ${DETAIL_LIKE_ICON_CLASS} ${
+                    favoriteBlinking ? "rsvd-heart-blink" : ""
+                  }`}
+                >
+                  <HeartIcon
+                    filled={showFilledHeart}
+                    strokeWidth={showFilledHeart ? 1.5 : 2}
+                    nonScalingStroke={!showFilledHeart}
+                    className={`text-rsvd-danger ${DETAIL_LIKE_ICON_CLASS}`}
+                  />
+                </button>
+                <span className="translate-y-[4px] text-[1.05rem] font-medium">
+                  {displayLikeCount(patchedSpace.totalLikeCount)}
+                </span>
+              </>
+            )}
           </div>
           {showMessenger ? (
             <button

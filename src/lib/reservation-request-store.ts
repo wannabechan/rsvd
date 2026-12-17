@@ -74,6 +74,7 @@ import {
   createCatchtableCancelDisclaimerMessageId,
   createCatchtableRegisterDisclaimerMessageId,
   isCatchtableAdminNickname,
+  isCatchtableRegisteredReservation,
 } from "@/domain/catchtable-message";
 import {
   bookingWindowRange,
@@ -187,10 +188,15 @@ function withoutAdminRegisteredFlags(
   const {
     adminRegistered: _flag,
     adminRegisteredByEmail: _by,
+    catchtableRegistered: _ct,
     rsvClubReservationId: _clubId,
     ...rest
   } = record;
-  const { adminRegistered: _threadFlag, ...threadRest } = record.thread;
+  const {
+    adminRegistered: _threadFlag,
+    catchtableRegistered: _threadCt,
+    ...threadRest
+  } = record.thread;
   return {
     ...rest,
     thread: threadRest,
@@ -2187,8 +2193,9 @@ export async function applyGuestReservationCancelFlowStep(input: {
     text: systemMessage.text,
     createdAt: createdIso,
   };
+  const isCatchtableRegistered = isCatchtableRegisteredReservation(authz.record);
   const catchtableCancelDisclaimer: PersistedChatMessage[] =
-    kind === "done" && isCatchtableAdminNickname(nickname)
+    kind === "done" && isCatchtableRegistered
       ? [
           {
             id: createCatchtableCancelDisclaimerMessageId(),
@@ -2255,6 +2262,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
             ownerDecision: "approved",
             messages: noticeMessages,
             ...(isAdminRegistered ? { adminRegistered: true } : {}),
+            ...(isCatchtableRegistered ? { catchtableRegistered: true } : {}),
           },
         };
         await getRedis().set(
@@ -2357,7 +2365,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
       );
     }
     // Catchtable already notified guest/store — do not duplicate RSVD SMS.
-    if (!isCatchtableAdminNickname(nickname)) {
+    if (!isCatchtableRegistered) {
       await sendReservationCancelledNotices({
         spaceId: authz.spaceId,
         guestEmail: authz.guestEmail,
@@ -2408,6 +2416,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
       ownerDecision: "approved",
       messages,
       ...(isAdminRegistered ? { adminRegistered: true } : {}),
+      ...(isCatchtableRegistered ? { catchtableRegistered: true } : {}),
     },
   };
   await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
@@ -2743,6 +2752,8 @@ export async function createAdminRegisteredReservation(input: {
    * Catchtable: guest/store already notified inside Catchtable — skip RSVD SMS.
    */
   skipExternalNotices?: boolean;
+  /** Catchtable message-analyze register — sets catchtableRegistered flag. */
+  catchtableRegistered?: boolean;
 }): Promise<
   | { ok: true; record: ReservationRequestRecord }
   | {
@@ -2899,8 +2910,9 @@ export async function createAdminRegisteredReservation(input: {
   });
   const priorMessages = existing?.thread.messages ?? [];
   const confirmedCreatedMs = confirmed.createdAt.getTime();
+  const isCatchtableRegistered = input.catchtableRegistered === true;
   const catchtableRegisterDisclaimer: PersistedChatMessage[] =
-    isCatchtableAdminNickname(nickname)
+    isCatchtableRegistered
       ? [
           {
             id: createCatchtableRegisterDisclaimerMessageId(),
@@ -2947,6 +2959,7 @@ export async function createAdminRegisteredReservation(input: {
     applicantNickname: nickname,
     ownerDecision: "approved",
     adminRegistered: true,
+    ...(isCatchtableRegistered ? { catchtableRegistered: true } : {}),
     ...(existing?.thread.visitOutcomes
       ? { visitOutcomes: existing.thread.visitOutcomes }
       : {}),
@@ -2981,6 +2994,7 @@ export async function createAdminRegisteredReservation(input: {
     ownerDecision: "approved",
     adminRegistered: true,
     adminRegisteredByEmail: actorEmail,
+    ...(isCatchtableRegistered ? { catchtableRegistered: true } : {}),
     ...(rsvClubReservationId ? { rsvClubReservationId } : {}),
     ...readPatch,
     // Registering operator has already "seen" the confirmed thread.
@@ -3009,7 +3023,7 @@ export async function createAdminRegisteredReservation(input: {
     throw error;
   }
 
-  if (!input.skipExternalNotices) {
+  if (!input.skipExternalNotices && !isCatchtableRegistered) {
     await sendReservationCompletedNotices({
       spaceId: space.id,
       guestEmail,
@@ -4362,7 +4376,7 @@ function normalizeRecord(
   const operatorLastReadAtByEmail = sanitizeEmailTimestampMap(
     raw.operatorLastReadAtByEmail,
   );
-  return {
+  const normalized: ReservationRequestRecord = {
     id:
       typeof raw.id === "string" && raw.id
         ? raw.id
@@ -4410,6 +4424,28 @@ function normalizeRecord(
         ? { adminRegistered: true }
         : {}),
     }),
+  };
+  const adminRegistered = Boolean(
+    normalized.adminRegistered || normalized.thread.adminRegistered,
+  );
+  const nickname =
+    normalized.thread.applicantNickname || normalized.guestNickname || "";
+  // Prefer explicit flag; legacy CT rows only had the nickname suffix while
+  // still admin-registered — stamp flag in-memory so matchers stay correct.
+  const catchtableRegistered =
+    raw.catchtableRegistered === true ||
+    thread.catchtableRegistered === true ||
+    (adminRegistered && isCatchtableAdminNickname(nickname));
+  if (!catchtableRegistered) {
+    return normalized;
+  }
+  return {
+    ...normalized,
+    catchtableRegistered: true,
+    thread: {
+      ...normalized.thread,
+      catchtableRegistered: true,
+    },
   };
 }
 
