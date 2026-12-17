@@ -1296,6 +1296,32 @@ export function formatProfitPlSalesDisplay(amount: number): string {
   return `₩${formatProfitCostAmountDisplay(amount)}`;
 }
 
+/** Paid / unpaid / total amounts for the currently visible cost list. */
+export function summarizeProfitCostListAmounts(
+  entries: readonly Pick<ProfitCostEntry, "amount" | "paymentCompleted">[],
+): { total: number; paid: number; unpaid: number } {
+  let paid = 0;
+  let unpaid = 0;
+  for (const entry of entries) {
+    if (entry.paymentCompleted) {
+      paid += entry.amount;
+    } else {
+      unpaid += entry.amount;
+    }
+  }
+  return { total: paid + unpaid, paid, unpaid };
+}
+
+/**
+ * Visible list footer: `₩total (완료: ₩paid, 미결제: ₩unpaid)`.
+ */
+export function formatProfitCostListAmountSummary(
+  entries: readonly Pick<ProfitCostEntry, "amount" | "paymentCompleted">[],
+): string {
+  const { total, paid, unpaid } = summarizeProfitCostListAmounts(entries);
+  return `${formatProfitPlSalesDisplay(total)} (완료: ${formatProfitPlSalesDisplay(paid)}, 미결제: ${formatProfitPlSalesDisplay(unpaid)})`;
+}
+
 export function formatProfitPlSalesModalTitle(
   storeName: string,
   periodLabel: string,

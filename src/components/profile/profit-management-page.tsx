@@ -34,6 +34,7 @@ import {
   countProfitCostsPaidAndTotalForStorePeriod,
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
+  formatProfitCostListAmountSummary,
   formatProfitCostFormHeader,
   formatProfitCostNameMatchUnifyLabel,
   formatProfitCostStoreChipLabel,
@@ -2575,6 +2576,20 @@ export function ProfitManagementPage() {
               })}
             </ul>
           )}
+          {visibleEntries.length > 0 ? (
+            <>
+              <hr
+                className="mx-4 mt-4 border-0 border-t border-rsvd-border"
+                aria-hidden="true"
+              />
+              <p
+                className="mt-3 px-4 pb-1 text-center text-sm font-medium tabular-nums text-rsvd-text"
+                aria-live="polite"
+              >
+                {formatProfitCostListAmountSummary(visibleEntries)}
+              </p>
+            </>
+          ) : null}
         </div>
       </div>
 
