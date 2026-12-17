@@ -262,6 +262,44 @@ describe("analyzeProfitCostEvidencePass1", () => {
     );
   });
 
+  it("matches one cost to multiple evidence records (reverse split)", () => {
+    const entries: ProfitCostEntry[] = [
+      makeEntry({
+        id: "rev-1",
+        amount: 100_000,
+        taxType: "과세",
+        businessRegistrationNumber: "1410315197",
+        name: "나래유통",
+      }),
+    ];
+    const records: HometaxEvidenceRecord[] = [
+      {
+        id: "taxInvoice:a",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "1410315197",
+        amount: 40_000,
+        vendorName: "나래유통",
+      },
+      {
+        id: "taxInvoice:b",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "1410315197",
+        amount: 60_050,
+        vendorName: "나래유통",
+      },
+    ];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, records);
+    assert.equal(pass1.result.byEntryId["rev-1"]?.label, "세금계산서 발행");
+    assert.equal(pass1.result.byEntryId["rev-1"]?.splitMatched, true);
+    assert.equal(
+      formatProfitEvidenceStatusLabel(pass1.result.byEntryId["rev-1"]!),
+      "세금계산서 발행 · 분할매칭",
+    );
+    assert.equal(pass1.unusedRecords.length, 0);
+  });
+
   it("excludes 해당없음 from evidence matching as passed notApplicable", () => {
     const entries: ProfitCostEntry[] = [
       makeEntry({
@@ -391,6 +429,46 @@ describe("filterHometaxRecordsForAiAssist & mergeProfitCostEvidenceAiMatches", (
     assert.equal(merged.passedCount, 2);
     assert.equal(merged.byEntryId["s1"]?.splitMatched, true);
     assert.equal(merged.byEntryId["s2"]?.splitMatched, true);
+    assert.equal(merged.unusedRecords.length, 0);
+  });
+
+  it("accepts AI reverse split (one cost ↔ multiple evidence) within ±100 KRW", () => {
+    const entries = [
+      makeEntry({
+        id: "rev",
+        amount: 100_000,
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "",
+        name: "거래처E",
+      }),
+    ];
+    const records: HometaxEvidenceRecord[] = [
+      {
+        id: "r1",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "7777777777",
+        amount: 40_000,
+        vendorName: "거래처E",
+      },
+      {
+        id: "r2",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "7777777777",
+        amount: 60_050,
+        vendorName: "거래처E",
+      },
+    ];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, records);
+    assert.equal(pass1.result.failedCount, 1);
+
+    const merged = mergeProfitCostEvidenceAiMatches(pass1, [
+      { entryId: "rev", recordId: "r1", confidence: 0.9 },
+      { entryId: "rev", recordId: "r2", confidence: 0.9 },
+    ]);
+    assert.equal(merged.passedCount, 1);
+    assert.equal(merged.byEntryId["rev"]?.splitMatched, true);
     assert.equal(merged.unusedRecords.length, 0);
   });
 

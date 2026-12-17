@@ -308,6 +308,74 @@ function amountsWithinTolerance(
   return Math.abs(left - right) <= toleranceKrw;
 }
 
+const EVIDENCE_SUBSET_SEARCH_MAX = 12;
+
+/**
+ * Finds a subset of ≥2 evidence records whose amounts sum to `targetAmount`
+ * within `toleranceKrw`. Prefers smaller absolute diff, then fewer records.
+ */
+function findEvidenceSubsetForAmount(
+  pool: readonly HometaxEvidenceRecord[],
+  targetAmount: number,
+  toleranceKrw: number,
+): HometaxEvidenceRecord[] | null {
+  if (pool.length < 2) {
+    return null;
+  }
+  const candidates = pool.slice(0, EVIDENCE_SUBSET_SEARCH_MAX);
+  const n = candidates.length;
+  let best: HometaxEvidenceRecord[] | null = null;
+  let bestDiff = Number.POSITIVE_INFINITY;
+  let bestSize = Number.POSITIVE_INFINITY;
+
+  const limit = 1 << n;
+  for (let mask = 0; mask < limit; mask += 1) {
+    let bitCount = 0;
+    let sum = 0;
+    for (let i = 0; i < n; i += 1) {
+      if ((mask & (1 << i)) !== 0) {
+        bitCount += 1;
+        sum += candidates[i]!.amount;
+      }
+    }
+    if (bitCount < 2) {
+      continue;
+    }
+    const diff = Math.abs(sum - targetAmount);
+    if (diff > toleranceKrw) {
+      continue;
+    }
+    if (diff < bestDiff || (diff === bestDiff && bitCount < bestSize)) {
+      const subset: HometaxEvidenceRecord[] = [];
+      for (let i = 0; i < n; i += 1) {
+        if ((mask & (1 << i)) !== 0) {
+          subset.push(candidates[i]!);
+        }
+      }
+      best = subset;
+      bestDiff = diff;
+      bestSize = bitCount;
+    }
+  }
+  return best;
+}
+
+function resolveStatusForMatchedRecords(
+  entry: ProfitCostEntry,
+  matchedRecords: readonly HometaxEvidenceRecord[],
+): ProfitEvidenceMatchStatus {
+  if (matchedRecords.length === 0) {
+    return "missing";
+  }
+  const kindOrder = preferredKindsForEntry(entry);
+  for (const kind of kindOrder) {
+    if (matchedRecords.some((rec) => rec.kind === kind)) {
+      return resolveStatusForMatchedRecord(entry, kind);
+    }
+  }
+  return resolveStatusForMatchedRecord(entry, matchedRecords[0]!.kind);
+}
+
 export type ProfitEvidenceAiMatch = {
   entryId: string;
   recordId: string;
@@ -621,6 +689,36 @@ export function analyzeProfitCostEvidencePass1(
     }
   }
 
+  // 2C. Reverse split: one cost ↔ 2+ evidence (same bizreg + appliedPeriod, sum within tolerance)
+  for (const entry of unmatchedWithBizReg) {
+    if (byEntryId[entry.id]) {
+      continue;
+    }
+    const bizReg = normalizeBizRegDigits(entry.businessRegistrationNumber);
+    const pool = records.filter(
+      (rec) =>
+        !usedRecordIds.has(rec.id) &&
+        rec.businessRegistrationNumber === bizReg &&
+        rec.appliedPeriod === entry.appliedPeriod,
+    );
+    const subset = findEvidenceSubsetForAmount(
+      pool,
+      entry.amount,
+      PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
+    );
+    if (!subset) {
+      continue;
+    }
+    for (const rec of subset) {
+      usedRecordIds.add(rec.id);
+    }
+    byEntryId[entry.id] = buildAnalysisItem(
+      entry.id,
+      resolveStatusForMatchedRecords(entry, subset),
+      { splitMatched: true },
+    );
+  }
+
   // 3. High-confidence match for entries without bizreg
   for (const entry of pendingWithoutBizReg) {
     const candidates = records.filter(
@@ -708,9 +806,10 @@ export function analyzeProfitCostEvidencePass1(
 
 /**
  * Merges validated Pass 2 AI matches into a Pass 1 result.
- * Only upgrades entries that are currently `"missing"` and match an unused record.
+ * Only upgrades entries that are currently `"missing"` and match unused records.
  * Amounts may differ by up to {@link PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW}.
- * Multi-entry (split) matches require the same `appliedPeriod` as the record.
+ * Supports forward split (2+ costs ↔ 1 evidence) and reverse split (1 cost ↔ 2+ evidence);
+ * both require the same `appliedPeriod`.
  */
 export function mergeProfitCostEvidenceAiMatches(
   pass1: ProfitCostEvidencePass1Output,
@@ -727,9 +826,8 @@ export function mergeProfitCostEvidenceAiMatches(
     pass1.unusedRecords.map((rec) => [rec.id, rec]),
   );
 
-  // Group proposed entries per recordId so we can validate 1:1 or sum matches safely
-  const entriesByRecordId = new Map<string, ProfitCostEntry[]>();
-  const claimedEntryIds = new Set<string>();
+  const recordsByEntryId = new Map<string, HometaxEvidenceRecord[]>();
+  const seenPairKeys = new Set<string>();
 
   for (const match of aiMatches) {
     if (
@@ -738,7 +836,8 @@ export function mergeProfitCostEvidenceAiMatches(
     ) {
       continue;
     }
-    if (claimedEntryIds.has(match.entryId)) {
+    const pairKey = `${match.entryId}::${match.recordId}`;
+    if (seenPairKeys.has(pairKey)) {
       continue;
     }
     const entry = unmatchedById.get(match.entryId);
@@ -746,7 +845,73 @@ export function mergeProfitCostEvidenceAiMatches(
     if (!entry || !record) {
       continue;
     }
-    claimedEntryIds.add(entry.id);
+    seenPairKeys.add(pairKey);
+    const list = recordsByEntryId.get(entry.id);
+    if (list) {
+      if (!list.some((rec) => rec.id === record.id)) {
+        list.push(record);
+      }
+    } else {
+      recordsByEntryId.set(entry.id, [record]);
+    }
+  }
+
+  const nextByEntryId: Record<string, ProfitCostEvidenceAnalysisItem> = {
+    ...pass1.result.byEntryId,
+  };
+  const usedByAi = new Set<string>();
+  const matchedEntryIds = new Set<string>();
+
+  // Reverse split first: one cost ↔ 2+ evidence
+  for (const [entryId, recordGroup] of recordsByEntryId.entries()) {
+    if (recordGroup.length < 2) {
+      continue;
+    }
+    const entry = unmatchedById.get(entryId);
+    if (!entry) {
+      continue;
+    }
+    if (recordGroup.some((rec) => usedByAi.has(rec.id))) {
+      continue;
+    }
+    const samePeriod = recordGroup.every(
+      (rec) => rec.appliedPeriod === entry.appliedPeriod,
+    );
+    if (!samePeriod) {
+      continue;
+    }
+    const sum = recordGroup.reduce((acc, rec) => acc + rec.amount, 0);
+    if (
+      !amountsWithinTolerance(
+        sum,
+        entry.amount,
+        PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
+      )
+    ) {
+      continue;
+    }
+    nextByEntryId[entry.id] = buildAnalysisItem(
+      entry.id,
+      resolveStatusForMatchedRecords(entry, recordGroup),
+      { splitMatched: true },
+    );
+    matchedEntryIds.add(entry.id);
+    for (const rec of recordGroup) {
+      usedByAi.add(rec.id);
+    }
+  }
+
+  // Forward split / 1:1 from remaining pairs (group by record)
+  const entriesByRecordId = new Map<string, ProfitCostEntry[]>();
+  for (const [entryId, recordGroup] of recordsByEntryId.entries()) {
+    if (matchedEntryIds.has(entryId) || recordGroup.length !== 1) {
+      continue;
+    }
+    const entry = unmatchedById.get(entryId);
+    const record = recordGroup[0];
+    if (!entry || !record || usedByAi.has(record.id)) {
+      continue;
+    }
     const list = entriesByRecordId.get(record.id);
     if (list) {
       list.push(entry);
@@ -755,14 +920,12 @@ export function mergeProfitCostEvidenceAiMatches(
     }
   }
 
-  const nextByEntryId: Record<string, ProfitCostEvidenceAnalysisItem> = {
-    ...pass1.result.byEntryId,
-  };
-  const usedByAi = new Set<string>();
-
   for (const [recordId, group] of entriesByRecordId.entries()) {
     const record = unusedById.get(recordId);
-    if (!record) {
+    if (!record || usedByAi.has(recordId)) {
+      continue;
+    }
+    if (group.some((entry) => matchedEntryIds.has(entry.id))) {
       continue;
     }
     if (group.length === 1) {
@@ -780,6 +943,7 @@ export function mergeProfitCostEvidenceAiMatches(
         entry.id,
         resolveStatusForMatchedRecord(entry, record.kind),
       );
+      matchedEntryIds.add(entry.id);
       usedByAi.add(recordId);
     } else if (group.length >= 2) {
       const samePeriod = group.every(
@@ -804,6 +968,7 @@ export function mergeProfitCostEvidenceAiMatches(
           resolveStatusForMatchedRecord(entry, record.kind),
           { splitMatched: true },
         );
+        matchedEntryIds.add(entry.id);
       }
       usedByAi.add(recordId);
     }

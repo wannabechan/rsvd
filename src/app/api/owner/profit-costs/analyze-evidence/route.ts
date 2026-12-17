@@ -31,15 +31,17 @@ type CandidateRecordInput = {
 
 const SYSTEM_PROMPT = [
   "You are a Korean accounting assistant matching remaining unmatched business cost entries against unused Hometax purchase evidence records (세금계산서, 계산서, 매입지출증빙).",
-  "Deterministic 1:1 exact matches were already handled. Your job is ONLY to find high-confidence remaining matches that code logic missed:",
+  "Deterministic matches were already handled. Your job is ONLY to find high-confidence remaining matches that code logic missed:",
   "- Missing or mistyped business registration numbers where vendorName clearly corresponds to the cost entry name (e.g., brand/colloquial name vs legal entity name).",
-  "- Split / multi-entry monthly consolidated invoices: 2+ cost entries that belong to one evidence record. Prefer same vendor. All cost entries AND the record MUST share the same appliedPeriod (YYYY-MM). Their amounts may sum to the record amount within ±100 KRW (not only exact).",
+  "- Forward split: 2+ cost entries ↔ 1 evidence record. Prefer same vendor. All cost entries AND the record MUST share the same appliedPeriod (YYYY-MM). Cost amounts may sum to the record amount within ±100 KRW.",
+  "- Reverse split: 1 cost entry ↔ 2+ evidence records. Prefer same vendor. The cost AND all records MUST share the same appliedPeriod. Record amounts may sum to the cost amount within ±100 KRW.",
   "- Same vendor where amounts match within ±100 KRW (1:1) and taxType may differ (e.g., 과세 vs 비과세).",
   "Strict rules:",
   "- Only return matches with confidence >= 0.85.",
-  "- Never guess when |amount difference| > 100 KRW (1:1 or sum vs record), when appliedPeriod differs for a multi-entry/split match, or when multiple candidates are equally plausible.",
-  "- For split matches, return one match object per cost entryId, all pointing at the same recordId.",
-  "- Each entryId may appear at most once.",
+  "- Never guess when |amount difference| > 100 KRW (1:1, cost-sum vs record, or record-sum vs cost), when appliedPeriod differs for a split match, or when multiple candidates are equally plausible.",
+  "- Forward split: one match object per cost entryId, all pointing at the same recordId (each entryId once).",
+  "- Reverse split: multiple match objects with the same entryId, each pointing at a different recordId (each recordId once in that group).",
+  "- Do not mix forward and reverse for the same entryId/recordId.",
   '- Return ONLY a JSON object with shape: { "matches": [{ "entryId": string, "recordId": string, "confidence": number }] }.',
 ].join("\n");
 
@@ -176,7 +178,7 @@ export async function POST(request: Request) {
         : [];
 
     const matches: ProfitEvidenceAiMatch[] = [];
-    const seenEntries = new Set<string>();
+    const seenPairs = new Set<string>();
     for (const item of rawMatches) {
       if (!item || typeof item !== "object") continue;
       const obj = item as Record<string, unknown>;
@@ -185,15 +187,16 @@ export async function POST(request: Request) {
         typeof obj.recordId === "string" ? obj.recordId.trim() : "";
       const confidence =
         typeof obj.confidence === "number" ? obj.confidence : 0;
+      const pairKey = `${entryId}::${recordId}`;
       if (
         !validEntryIds.has(entryId) ||
         !validRecordIds.has(recordId) ||
-        seenEntries.has(entryId) ||
+        seenPairs.has(pairKey) ||
         confidence < MIN_CONFIDENCE
       ) {
         continue;
       }
-      seenEntries.add(entryId);
+      seenPairs.add(pairKey);
       matches.push({ entryId, recordId, confidence });
     }
 
