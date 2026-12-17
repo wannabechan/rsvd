@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import {
+  formatProfitCostBulkAppliedPeriodExcelLabel,
   listProfitCostBulkAppliedPeriodOptions,
   PROFIT_COST_BULK_EXCEL_HEADERS,
   PROFIT_COST_BULK_MAX_ROWS,
@@ -34,20 +35,49 @@ export async function GET() {
 
     const now = new Date();
     const accounts = listProfitCostAccounts();
-    const periodOptions = listProfitCostBulkAppliedPeriodOptions(now);
+    const periodOptions = listProfitCostBulkAppliedPeriodOptions(now).map(
+      formatProfitCostBulkAppliedPeriodExcelLabel,
+    );
 
     PROFIT_COST_TAX_OPTIONS.forEach((v, i) => {
-      optionsSheet.getCell(`A${i + 1}`).value = v;
+      const cell = optionsSheet.getCell(`A${i + 1}`);
+      cell.numFmt = "@";
+      cell.value = v;
     });
     accounts.forEach((v, i) => {
-      optionsSheet.getCell(`B${i + 1}`).value = v;
+      const cell = optionsSheet.getCell(`B${i + 1}`);
+      cell.numFmt = "@";
+      cell.value = v;
     });
     periodOptions.forEach((v, i) => {
-      optionsSheet.getCell(`C${i + 1}`).value = v;
+      const cell = optionsSheet.getCell(`C${i + 1}`);
+      cell.numFmt = "@";
+      cell.value = v;
     });
     PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS.forEach((v, i) => {
-      optionsSheet.getCell(`D${i + 1}`).value = v;
+      const cell = optionsSheet.getCell(`D${i + 1}`);
+      cell.numFmt = "@";
+      cell.value = v;
     });
+
+    // Cross-sheet list DV is unreliable in Excel; named ranges are stable.
+    // ExcelJS API: definedNames.add(location, name) — location first.
+    workbook.definedNames.add(
+      `'_options'!$A$1:$A$${PROFIT_COST_TAX_OPTIONS.length}`,
+      "RsvdBulkTaxTypes",
+    );
+    workbook.definedNames.add(
+      `'_options'!$B$1:$B$${accounts.length}`,
+      "RsvdBulkAccounts",
+    );
+    workbook.definedNames.add(
+      `'_options'!$C$1:$C$${periodOptions.length}`,
+      "RsvdBulkPeriods",
+    );
+    workbook.definedNames.add(
+      `'_options'!$D$1:$D$${PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS.length}`,
+      "RsvdBulkPayMethods",
+    );
 
     sheet.columns = [
       { width: 22 },
@@ -63,26 +93,23 @@ export async function GET() {
     headerRow.font = { bold: true };
     headerRow.alignment = { vertical: "middle", horizontal: "center" };
 
+    const samplePeriod = formatProfitCostBulkAppliedPeriodExcelLabel("2027-01");
     const sampleRow = sheet.addRow([
       "예시마트",
       150000,
       "과세",
       "식자재",
-      "2027-01",
+      samplePeriod,
       new Date(Date.UTC(2027, 0, 13)),
       "카드",
     ]);
     sampleRow.font = { color: { argb: "FF64716A" } };
+    sampleRow.getCell(5).numFmt = "@";
 
-    const taxFormula = `_options!$A$1:$A$${PROFIT_COST_TAX_OPTIONS.length}`;
-    const accountFormula = `_options!$B$1:$B$${accounts.length}`;
-    const periodFormula = `_options!$C$1:$C$${periodOptions.length}`;
-    const methodFormula = `_options!$D$1:$D$${PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS.length}`;
-
-    const strictListValidation = (formula: string): ExcelJS.DataValidation => ({
+    const strictListValidation = (namedRange: string): ExcelJS.DataValidation => ({
       type: "list",
       allowBlank: false,
-      formulae: [formula],
+      formulae: [namedRange],
       showErrorMessage: true,
       errorStyle: "error",
       errorTitle: "입력 오류",
@@ -100,10 +127,11 @@ export async function GET() {
       error: "0보다 큰 숫자만 입력하세요.",
     };
 
+    // Allow blank: 결제요청 rows ignore 결제일; paid rows still validated on upload.
     const dateValidation: ExcelJS.DataValidation = {
       type: "date",
       operator: "between",
-      allowBlank: false,
+      allowBlank: true,
       formulae: [new Date(Date.UTC(2000, 0, 1)), new Date(Date.UTC(2099, 11, 31))],
       showErrorMessage: true,
       errorStyle: "error",
@@ -117,18 +145,21 @@ export async function GET() {
       amountCell.numFmt = "#,##0";
       amountCell.dataValidation = amountValidation;
 
-      sheet.getCell(`C${r}`).dataValidation = strictListValidation(taxFormula);
+      sheet.getCell(`C${r}`).dataValidation =
+        strictListValidation("RsvdBulkTaxTypes");
       sheet.getCell(`D${r}`).dataValidation =
-        strictListValidation(accountFormula);
-      sheet.getCell(`E${r}`).dataValidation =
-        strictListValidation(periodFormula);
+        strictListValidation("RsvdBulkAccounts");
+
+      const periodCell = sheet.getCell(`E${r}`);
+      periodCell.numFmt = "@";
+      periodCell.dataValidation = strictListValidation("RsvdBulkPeriods");
 
       const dateCell = sheet.getCell(`F${r}`);
       dateCell.numFmt = "yyyy-mm-dd";
       dateCell.dataValidation = dateValidation;
 
       sheet.getCell(`G${r}`).dataValidation =
-        strictListValidation(methodFormula);
+        strictListValidation("RsvdBulkPayMethods");
     }
 
     const buffer = await workbook.xlsx.writeBuffer();

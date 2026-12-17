@@ -4,8 +4,10 @@
  */
 
 import {
+  formatProfitCostStamp,
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
+  isProfitCostPaymentRequestMethod,
   normalizeProfitCostNameForStorage,
   profitCostNameSimilarity,
   type ProfitCostEntry,
@@ -25,7 +27,7 @@ export const PROFIT_COST_BULK_NOTICE_STORE_BEFORE = "선택하신 ";
 export const PROFIT_COST_BULK_NOTICE_STORE_AFTER = "에 대한 비용만 등록하세요.";
 
 export const PROFIT_COST_BULK_NOTICE_PAID_ONLY =
-  "결제가 완료된 비용만 등록하세요.";
+  "결제방법은 카드/현금/기타/결제요청 중 선택하세요. 결제요청은 미결제 등록이며 결제일은 무시됩니다.";
 
 export const PROFIT_COST_BULK_NOTICE_4 = "등록하실 비용 파일 작성 후 업로드 하세요.";
 
@@ -72,6 +74,7 @@ export const PROFIT_COST_BULK_PAYMENT_METHOD_OPTIONS = [
   "카드",
   "현금",
   "기타",
+  "결제요청",
 ] as const;
 
 export type ProfitCostBulkPaymentMethod =
@@ -99,6 +102,21 @@ export function listProfitCostBulkAppliedPeriodOptions(
     out.push(`${y}-${m}`);
   }
   return out;
+}
+
+/**
+ * Excel dropdown label for applied period. Use `YYYY.MM` (not `YYYY-MM`) so
+ * Excel does not auto-coerce the value into a date and then reject the list pick.
+ * Upload parsing still normalizes to `YYYY-MM` via `parseBulkAppliedPeriod`.
+ */
+export function formatProfitCostBulkAppliedPeriodExcelLabel(
+  periodYm: string,
+): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(periodYm.trim());
+  if (!match) {
+    return periodYm.trim();
+  }
+  return `${match[1]}.${match[2]}`;
 }
 
 export function formatProfitCostBulkAnalyzingMessage(percent: number): string {
@@ -336,6 +354,7 @@ export function isBulkSampleExampleRow(cells: readonly unknown[]): boolean {
 
 export function parseAndValidateBulkCostRow(
   cells: readonly unknown[],
+  now = new Date(),
 ): { ok: true; row: ProfitCostBulkParsedRow } | { ok: false } {
   const nameRaw = cells[0] == null ? "" : String(cells[0]);
   const name = normalizeProfitCostNameForStorage(nameRaw);
@@ -343,8 +362,11 @@ export function parseAndValidateBulkCostRow(
   const taxTypeRaw = cells[2] == null ? "" : String(cells[2]).trim();
   const account = cells[3] == null ? "" : String(cells[3]).trim();
   const appliedPeriod = parseBulkAppliedPeriod(cells[4]);
-  const stampedAt = parseBulkPaymentStamp(cells[5]);
   const paymentMethodRaw = cells[6] == null ? "" : String(cells[6]).trim();
+  const paymentRequest = isProfitCostPaymentRequestMethod(paymentMethodRaw);
+  const stampedAt = paymentRequest
+    ? formatProfitCostStamp(now)
+    : parseBulkPaymentStamp(cells[5]);
 
   if (
     !name ||
@@ -366,7 +388,7 @@ export function parseAndValidateBulkCostRow(
       taxType: taxTypeRaw,
       account,
       appliedPeriod,
-      paymentCompleted: true,
+      paymentCompleted: !paymentRequest,
       stampedAt,
       paymentMethod: paymentMethodRaw,
     },

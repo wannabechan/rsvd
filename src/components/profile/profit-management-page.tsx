@@ -63,7 +63,6 @@ import {
   PROFIT_COST_CANCEL_LABEL,
   PROFIT_COST_CART_ARIA_LABEL,
   PROFIT_COST_CONFIRM_LABEL,
-  PROFIT_COST_CONFIRM_PAYMENT_LABEL,
   PROFIT_COST_DELETE_CONFIRM_MESSAGE,
   PROFIT_COST_DELETE_LABEL,
   PROFIT_COST_EDIT_DONE_LABEL,
@@ -89,10 +88,11 @@ import {
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
   PROFIT_COST_PERIOD_PLACEHOLDER,
+  PROFIT_COST_REGISTER_SUBMIT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
   PROFIT_SIMPLE_PL_LINK_LABEL,
   PROFIT_TAX_INVOICE_LINK_LABEL,
-  PROFIT_COST_REQUEST_PAYMENT_LABEL,
+  paymentCompletedFromPaymentMethod,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   PROFIT_RESULT_EMPTY_MESSAGE,
@@ -1175,6 +1175,13 @@ export function ProfitManagementPage() {
     if (amount == null || !draft.taxType || !draft.paymentMethod) {
       return;
     }
+    // Create: classify from payment method. Edit: only when explicitly passed.
+    const resolvedPaymentCompleted =
+      paymentCompleted !== undefined
+        ? paymentCompleted
+        : draft.editingId
+          ? undefined
+          : paymentCompletedFromPaymentMethod(draft.paymentMethod);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());
     setSaving(true);
@@ -1198,8 +1205,8 @@ export function ProfitManagementPage() {
           businessRegistrationNumber,
           purchaseLink: link,
         };
-        if (paymentCompleted !== undefined) {
-          body.paymentCompleted = paymentCompleted;
+        if (resolvedPaymentCompleted !== undefined) {
+          body.paymentCompleted = resolvedPaymentCompleted;
         }
         submitAbortRef.current?.abort();
         const patchController = new AbortController();
@@ -1240,9 +1247,7 @@ export function ProfitManagementPage() {
         return;
       }
 
-      const busy: CreateSubmitBusy =
-        paymentCompleted === true ? "confirm" : "request";
-      setCreateSubmitBusy(busy);
+      setCreateSubmitBusy("register");
       let matchedName: string | null = null;
       nameMatchAbortRef.current?.abort();
       const matchController = new AbortController();
@@ -1285,20 +1290,21 @@ export function ProfitManagementPage() {
         }
       }
 
+      const createPaid = Boolean(resolvedPaymentCompleted);
       if (matchedName) {
         setCreateSubmitBusy(null);
         setSaving(false);
         setNameMatchModal({
           currentName: name,
           matchedName,
-          paymentCompleted: Boolean(paymentCompleted),
+          paymentCompleted: createPaid,
         });
         return;
       }
 
       const created = await createCostEntry({
         name,
-        paymentCompleted: Boolean(paymentCompleted),
+        paymentCompleted: createPaid,
       });
       if (!created) {
         setCreateSubmitBusy(null);
@@ -2345,7 +2351,7 @@ export function ProfitManagementPage() {
                     {PROFIT_COST_EDIT_DONE_LABEL}
                   </button>
                 </div>
-              ) : isStaffDesk ? (
+              ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -2358,57 +2364,16 @@ export function ProfitManagementPage() {
                   <button
                     type="button"
                     disabled={saving}
-                    aria-busy={createSubmitBusy === "request"}
+                    aria-busy={createSubmitBusy === "register"}
                     onClick={() => {
-                      void submitDraft(false);
+                      void submitDraft();
                     }}
                     className={`${CONFIRM_BTN_CLASS} disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
                   >
-                    {createSubmitBusy === "request" ? (
+                    {createSubmitBusy === "register" ? (
                       <ButtonSpinner tone="on-brand" />
                     ) : (
-                      PROFIT_COST_REQUEST_PAYMENT_LABEL
-                    )}
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-10 gap-2">
-                  <button
-                    type="button"
-                    onClick={closeCostForm}
-                    disabled={saving}
-                    className={`${CANCEL_BTN_CLASS} col-span-2 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
-                  >
-                    {PROFIT_COST_CANCEL_LABEL}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    aria-busy={createSubmitBusy === "request"}
-                    onClick={() => {
-                      void submitDraft(false);
-                    }}
-                    className={`${CONFIRM_BTN_CLASS} col-span-4 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
-                  >
-                    {createSubmitBusy === "request" ? (
-                      <ButtonSpinner tone="on-brand" />
-                    ) : (
-                      PROFIT_COST_REQUEST_PAYMENT_LABEL
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    aria-busy={createSubmitBusy === "confirm"}
-                    onClick={() => {
-                      void submitDraft(true);
-                    }}
-                    className={`${CONFIRM_BTN_CLASS} col-span-4 disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
-                  >
-                    {createSubmitBusy === "confirm" ? (
-                      <ButtonSpinner tone="on-brand" />
-                    ) : (
-                      PROFIT_COST_CONFIRM_PAYMENT_LABEL
+                      PROFIT_COST_REGISTER_SUBMIT_LABEL
                     )}
                   </button>
                 </div>

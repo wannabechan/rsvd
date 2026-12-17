@@ -7,9 +7,11 @@ import {
 import {
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
+  isProfitCostPaymentRequestMethod,
   normalizeProfitCostNameForStorage,
   normalizeProfitCostPaymentMethod,
   parseProfitCostAmount,
+  paymentCompletedFromPaymentMethod,
 } from "@/domain/profit-management";
 import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
 import { createProfitCostEntriesBulk } from "@/lib/profit-cost-store";
@@ -101,6 +103,14 @@ export async function POST(request: Request) {
         );
       }
 
+      const normalizedMethod = normalizeProfitCostPaymentMethod(paymentMethod);
+      const paymentCompleted =
+        typeof row?.paymentCompleted === "boolean"
+          ? row.paymentCompleted
+          : paymentCompletedFromPaymentMethod(paymentMethod);
+      // 결제요청 rows must stay unpaid even if the client stamp/flag is odd.
+      const unpaid = isProfitCostPaymentRequestMethod(paymentMethod);
+
       prepared.push({
         spaceId: access.space.id,
         storeName,
@@ -110,12 +120,12 @@ export async function POST(request: Request) {
         name,
         amount,
         taxType,
-        paymentMethod: normalizeProfitCostPaymentMethod(paymentMethod),
+        paymentMethod: normalizedMethod,
         account,
         appliedPeriod,
         businessRegistrationNumber: "",
         purchaseLink: "",
-        paymentCompleted: true,
+        paymentCompleted: unpaid ? false : paymentCompleted,
       });
     }
 

@@ -14,7 +14,7 @@ export type NameMatchModalState = {
   paymentCompleted: boolean;
 };
 
-export type CreateSubmitBusy = "request" | "confirm" | null;
+export type CreateSubmitBusy = "register" | null;
 
 /** Matches cart (2rem) + gap-2 (0.5rem) + 결제완료 label≈2.5rem + gap-1.5 + toggle (2.75rem). */
 export const PROFIT_COST_LIST_TRAILING_WIDTH_CLASS = "w-[8.125rem]";

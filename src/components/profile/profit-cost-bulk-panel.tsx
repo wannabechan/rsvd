@@ -419,7 +419,9 @@ export function ProfitCostBulkPanel(props: {
                             {formatProfitCostAppliedYyMm(row.appliedPeriod)}
                           </td>
                           <td className="whitespace-nowrap px-2.5 py-2 tabular-nums">
-                            {formatProfitCostRegisteredDateTime(row.stampedAt)}
+                            {row.paymentCompleted
+                              ? formatProfitCostRegisteredDateTime(row.stampedAt)
+                              : "—"}
                           </td>
                           <td className="whitespace-nowrap px-2.5 py-2">
                             {row.paymentMethod}

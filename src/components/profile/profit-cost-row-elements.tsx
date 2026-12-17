@@ -48,6 +48,25 @@ export function ProfitCostPaymentMethodSymbol({
       </svg>
     );
   }
+  if (method === "결제요청") {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={shared}
+        role="img"
+        aria-label={method}
+      >
+        <circle cx="8" cy="8" r="6" />
+        <path d="M8 4.75v4.1" />
+        <circle cx="8" cy="11.1" r="0.55" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
   return (
     <svg
       viewBox="0 0 16 16"

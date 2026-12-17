@@ -57,6 +57,7 @@ export const PROFIT_COST_PAYMENT_METHOD_OPTIONS = [
   "카드결제",
   "현금결제",
   "기타결제",
+  "결제요청",
 ] as const;
 
 export type ProfitCostPaymentMethod =
@@ -68,6 +69,22 @@ export function isKnownProfitCostPaymentMethod(
   return (PROFIT_COST_PAYMENT_METHOD_OPTIONS as readonly string[]).includes(
     value.trim(),
   );
+}
+
+/** Payment-method sentinel for unpaid (결제요청) create/import. */
+export function isProfitCostPaymentRequestMethod(
+  value: string | null | undefined,
+): boolean {
+  return (value ?? "").trim() === "결제요청";
+}
+
+/**
+ * Create-form classification: `결제요청` → unpaid; card/cash/other → paid.
+ */
+export function paymentCompletedFromPaymentMethod(
+  value: string | null | undefined,
+): boolean {
+  return !isProfitCostPaymentRequestMethod(value);
 }
 
 /**
@@ -247,6 +264,9 @@ export const PROFIT_COST_EDIT_DONE_LABEL = "수정완료";
 export const PROFIT_COST_REQUEST_PAYMENT_LABEL = "결제요청";
 
 export const PROFIT_COST_CONFIRM_PAYMENT_LABEL = "결제완료";
+
+/** Create-form primary submit (classifies paid vs 결제요청 via payment method). */
+export const PROFIT_COST_REGISTER_SUBMIT_LABEL = "비용등록";
 
 export const PROFIT_COST_PAYMENT_TOGGLE_LABEL = "결제완료";
 
