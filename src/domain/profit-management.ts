@@ -317,6 +317,12 @@ export const PROFIT_COST_CART_ARIA_LABEL = "구매 링크 열기";
  */
 export const PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER = "비용외송금";
 
+/** Labor account — amounts hidden from non-owners except their own rows. */
+export const PROFIT_COST_ACCOUNT_LABOR = "인건비";
+
+/** Fixed mosaic shown when a labor amount must stay hidden. */
+export const PROFIT_COST_AMOUNT_MASKED_DISPLAY = "₩***,***";
+
 /** Cost account groups — items sorted 가나다 within each group. */
 export const PROFIT_COST_ACCOUNT_GROUPS: ReadonlyArray<{
   readonly items: readonly string[];
@@ -394,6 +400,11 @@ export type ProfitCostEntry = {
   businessRegistrationNumber: string;
   purchaseLink: string;
   paymentCompleted: boolean;
+  /**
+   * Response-only: amount was redacted for this viewer.
+   * Never persisted to storage.
+   */
+  amountHidden?: boolean;
 };
 
 /**
@@ -407,6 +418,125 @@ export function isProfitCostEntryOwnedByEmail(
   const author = entry.authorEmail.trim().toLowerCase();
   const self = email.trim().toLowerCase();
   return Boolean(author.includes("@") && self.includes("@") && author === self);
+}
+
+export function isProfitCostLaborAccount(account: string): boolean {
+  return account.trim() === PROFIT_COST_ACCOUNT_LABOR;
+}
+
+/**
+ * Non-owners must not see others' 인건비 amounts (own rows stay visible for edit).
+ */
+export function shouldHideProfitCostLaborAmount(input: {
+  account: string;
+  authorEmail: string;
+  viewerEmail: string;
+  viewerIsStoreOwner: boolean;
+}): boolean {
+  if (input.viewerIsStoreOwner) {
+    return false;
+  }
+  if (!isProfitCostLaborAccount(input.account)) {
+    return false;
+  }
+  return !isProfitCostEntryOwnedByEmail(
+    { authorEmail: input.authorEmail },
+    input.viewerEmail,
+  );
+}
+
+/**
+ * Zero amount + `amountHidden` for labor rows the viewer must not see.
+ * Never write the result back to storage.
+ */
+export function redactProfitCostEntryForViewer(
+  entry: ProfitCostEntry,
+  viewer: { email: string; isStoreOwner: boolean },
+): ProfitCostEntry {
+  if (
+    !shouldHideProfitCostLaborAmount({
+      account: entry.account,
+      authorEmail: entry.authorEmail,
+      viewerEmail: viewer.email,
+      viewerIsStoreOwner: viewer.isStoreOwner,
+    })
+  ) {
+    if (entry.amountHidden) {
+      return { ...entry, amountHidden: false };
+    }
+    return entry;
+  }
+  return { ...entry, amount: 0, amountHidden: true };
+}
+
+export function redactProfitCostEntriesForViewer(
+  entries: readonly ProfitCostEntry[],
+  viewer: { email: string; isStoreOwner: boolean },
+): ProfitCostEntry[] {
+  return entries.map((entry) => redactProfitCostEntryForViewer(entry, viewer));
+}
+
+/** List-row amount: real `₩1,234` or mosaic `₩***,***`. */
+export function formatProfitCostEntryListAmountDisplay(
+  entry: Pick<ProfitCostEntry, "amount" | "amountHidden">,
+): string {
+  if (entry.amountHidden) {
+    return PROFIT_COST_AMOUNT_MASKED_DISPLAY;
+  }
+  return `₩${formatProfitCostAmountDisplay(entry.amount)}`;
+}
+
+/** Any 인건비 row in the period (including amount-hidden response rows). */
+export function profitPlPeriodHasLaborCosts(
+  entries: readonly Pick<ProfitCostEntry, "account" | "appliedPeriod">[],
+  periodYm: string,
+): boolean {
+  return entries.some(
+    (entry) =>
+      entry.appliedPeriod === periodYm &&
+      isProfitCostLaborAccount(entry.account),
+  );
+}
+
+/**
+ * Non-owner P&L: mosaic 인건비 row and any aggregate that includes it
+ * (총비용 / 간이손익 / detail amounts).
+ */
+export function shouldMaskProfitPlLaborRelatedAmounts(input: {
+  viewerIsStoreOwner: boolean;
+  hasLaborCostsInPeriod: boolean;
+}): boolean {
+  return !input.viewerIsStoreOwner && input.hasLaborCostsInPeriod;
+}
+
+export function formatProfitPlAmountOrMasked(
+  amount: number,
+  masked: boolean,
+): string {
+  if (masked) {
+    return PROFIT_COST_AMOUNT_MASKED_DISPLAY;
+  }
+  return formatProfitCostAmountDisplay(amount);
+}
+
+export function formatProfitPlWonOrMasked(
+  amount: number,
+  masked: boolean,
+): string {
+  if (masked) {
+    return PROFIT_COST_AMOUNT_MASKED_DISPLAY;
+  }
+  return formatProfitPlSalesDisplay(amount);
+}
+
+export function formatProfitPlSignedWonOrMasked(
+  amount: number,
+  masked: boolean,
+): string {
+  if (masked) {
+    return PROFIT_COST_AMOUNT_MASKED_DISPLAY;
+  }
+  return formatProfitPlSignedWonDisplay(amount);
 }
 
 export function createProfitCostId(): string {

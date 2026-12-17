@@ -6,6 +6,7 @@ import {
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostAppliedYyMm,
+  formatProfitCostEntryListAmountDisplay,
   formatProfitCostStoreChipLabel,
   isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
@@ -14,9 +15,14 @@ import {
   nextProfitSelectedSpaceId,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
+  PROFIT_COST_ACCOUNT_LABOR,
   PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
+  PROFIT_COST_AMOUNT_MASKED_DISPLAY,
   purchaseInfoHttpHref,
+  redactProfitCostEntryForViewer,
   resolveProfitSelectedSpaceId,
+  shouldHideProfitCostLaborAmount,
+  shouldMaskProfitPlLaborRelatedAmounts,
   type ProfitCostEntry,
 } from "./profit-management.ts";
 
@@ -166,6 +172,77 @@ describe("profit-management pure helpers", () => {
       false,
     );
     assert.equal(rows.find((row) => row.account === "식자재")?.amountExclVat, 10000);
+  });
+
+  it("masks others' 인건비 amounts for non-owners, keeps own and owner view", () => {
+    const labor: ProfitCostEntry = {
+      id: "c1",
+      spaceId: "s1",
+      storeName: "매장",
+      stampedAt: "260314 12:00",
+      authorNickname: "스태프",
+      authorEmail: "staff@example.com",
+      name: "알바",
+      amount: 300000,
+      taxType: "비과세",
+      paymentMethod: "현금결제",
+      account: PROFIT_COST_ACCOUNT_LABOR,
+      appliedPeriod: "2026-03",
+      businessRegistrationNumber: "",
+      purchaseLink: "",
+      paymentCompleted: true,
+    };
+    assert.equal(
+      shouldHideProfitCostLaborAmount({
+        account: labor.account,
+        authorEmail: labor.authorEmail,
+        viewerEmail: "boss@example.com",
+        viewerIsStoreOwner: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldHideProfitCostLaborAmount({
+        account: labor.account,
+        authorEmail: labor.authorEmail,
+        viewerEmail: "staff@example.com",
+        viewerIsStoreOwner: false,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldHideProfitCostLaborAmount({
+        account: labor.account,
+        authorEmail: labor.authorEmail,
+        viewerEmail: "other@example.com",
+        viewerIsStoreOwner: false,
+      }),
+      true,
+    );
+    const redacted = redactProfitCostEntryForViewer(labor, {
+      email: "other@example.com",
+      isStoreOwner: false,
+    });
+    assert.equal(redacted.amount, 0);
+    assert.equal(redacted.amountHidden, true);
+    assert.equal(
+      formatProfitCostEntryListAmountDisplay(redacted),
+      PROFIT_COST_AMOUNT_MASKED_DISPLAY,
+    );
+    assert.equal(
+      shouldMaskProfitPlLaborRelatedAmounts({
+        viewerIsStoreOwner: false,
+        hasLaborCostsInPeriod: true,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldMaskProfitPlLaborRelatedAmounts({
+        viewerIsStoreOwner: true,
+        hasLaborCostsInPeriod: true,
+      }),
+      false,
+    );
   });
 
   it("counts paid/total costs for store chip labels under period filter", () => {

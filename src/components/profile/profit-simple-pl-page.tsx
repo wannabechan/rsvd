@@ -16,15 +16,20 @@ import {
   formatProfitCostAmountDisplay,
   formatProfitCostListFilterMonthLabel,
   formatProfitPlAccountDetailTitle,
+  formatProfitPlAmountOrMasked,
   formatProfitPlCostTableTitle,
   formatProfitPlSalesDisplay,
   formatProfitPlSalesModalTitle,
   formatProfitPlSignedWonDisplay,
+  formatProfitPlSignedWonOrMasked,
   formatProfitPlSummaryTitle,
+  isProfitCostLaborAccount,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
   parseProfitCostAmount,
+  profitPlPeriodHasLaborCosts,
   PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
+  PROFIT_COST_AMOUNT_MASKED_DISPLAY,
   PROFIT_COST_CONFIRM_LABEL,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
@@ -44,6 +49,7 @@ import {
   PROFIT_RESULT_EMPTY_MESSAGE,
   PROFIT_SIMPLE_PL_TITLE,
   sanitizeProfitCostAmountInput,
+  shouldMaskProfitPlLaborRelatedAmounts,
   type ProfitCostEntry,
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
@@ -288,6 +294,13 @@ export function ProfitSimplePlPage() {
       buildProfitPlCostBreakdown(entries, selectedPeriodYm, savedSalesAmount),
     [entries, selectedPeriodYm, savedSalesAmount],
   );
+  const maskLaborRelated = shouldMaskProfitPlLaborRelatedAmounts({
+    viewerIsStoreOwner: isOwnerDesk,
+    hasLaborCostsInPeriod: profitPlPeriodHasLaborCosts(
+      entries,
+      selectedPeriodYm,
+    ),
+  });
   const accountDetail = useMemo(
     () =>
       selectedStore && selectedAccount
@@ -295,6 +308,10 @@ export function ProfitSimplePlPage() {
         : null,
     [entries, selectedAccount, selectedPeriodYm, selectedStore],
   );
+  const maskSelectedAccountDetail =
+    maskLaborRelated &&
+    selectedAccount != null &&
+    isProfitCostLaborAccount(selectedAccount);
   const periodFilterOptions = useMemo(
     () => listProfitCostListFilterMonthOptions(),
     [],
@@ -633,7 +650,11 @@ export function ProfitSimplePlPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {breakdownRows.map((row) => (
+                    {breakdownRows.map((row) => {
+                      const maskRow =
+                        maskLaborRelated &&
+                        isProfitCostLaborAccount(row.account);
+                      return (
                       <tr
                         key={row.account}
                         className="border-b border-rsvd-border last:border-b-0"
@@ -650,13 +671,19 @@ export function ProfitSimplePlPage() {
                           </button>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
-                          {formatProfitCostAmountDisplay(row.amountExclVat)}
+                          {formatProfitPlAmountOrMasked(
+                            row.amountExclVat,
+                            maskRow,
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
-                          {row.salesShareLabel}
+                          {maskRow
+                            ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
+                            : row.salesShareLabel}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
@@ -664,10 +691,15 @@ export function ProfitSimplePlPage() {
                         {PROFIT_PL_TOTAL_LABEL}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
-                        {formatProfitCostAmountDisplay(totalExclVat)}
+                        {formatProfitPlAmountOrMasked(
+                          totalExclVat,
+                          maskLaborRelated,
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
-                        {totalSalesShareLabel}
+                        {maskLaborRelated
+                          ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
+                          : totalSalesShareLabel}
                       </td>
                     </tr>
                   </tfoot>
@@ -697,7 +729,10 @@ export function ProfitSimplePlPage() {
                         {PROFIT_PL_SUMMARY_ROW_LABELS.totalCost}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
-                        {formatProfitPlSignedWonDisplay(totalExclVat)}
+                        {formatProfitPlSignedWonOrMasked(
+                          totalExclVat,
+                          maskLaborRelated,
+                        )}
                       </td>
                     </tr>
                     <tr className="bg-rsvd-bg font-medium text-rsvd-text">
@@ -706,8 +741,9 @@ export function ProfitSimplePlPage() {
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         {savedSalesAmount !== null
-                          ? formatProfitPlSignedWonDisplay(
+                          ? formatProfitPlSignedWonOrMasked(
                               savedSalesAmount - totalExclVat,
+                              maskLaborRelated,
                             )
                           : "-"}
                       </td>
@@ -854,10 +890,15 @@ export function ProfitSimplePlPage() {
                           {row.name}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
-                          {formatProfitCostAmountDisplay(row.amountExclVat)}
+                          {formatProfitPlAmountOrMasked(
+                            row.amountExclVat,
+                            maskSelectedAccountDetail,
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
-                          {row.sharePercentLabel}
+                          {maskSelectedAccountDetail
+                            ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
+                            : row.sharePercentLabel}
                         </td>
                       </tr>
                     ))}
@@ -868,12 +909,17 @@ export function ProfitSimplePlPage() {
                         {PROFIT_PL_TOTAL_LABEL}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
-                        {formatProfitCostAmountDisplay(
+                        {formatProfitPlAmountOrMasked(
                           accountDetail.totalExclVat,
+                          maskSelectedAccountDetail,
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
-                        {accountDetail.totalExclVat > 0 ? "100.0%" : ""}
+                        {maskSelectedAccountDetail
+                          ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
+                          : accountDetail.totalExclVat > 0
+                            ? "100.0%"
+                            : ""}
                       </td>
                     </tr>
                   </tfoot>

@@ -34,6 +34,7 @@ import {
   countProfitCostsPaidAndTotalForStorePeriod,
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
+  formatProfitCostEntryListAmountDisplay,
   formatProfitCostListAmountSummary,
   formatProfitCostFormHeader,
   formatProfitCostNameMatchUnifyLabel,
@@ -2463,7 +2464,7 @@ export function ProfitManagementPage() {
                         <>
                           <span className="min-w-0 truncate">{entry.name}</span>
                           <span className="shrink-0 tabular-nums">
-                            ₩{formatProfitCostAmountDisplay(entry.amount)}
+                            {formatProfitCostEntryListAmountDisplay(entry)}
                           </span>
                           <span
                             className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
@@ -2576,7 +2577,7 @@ export function ProfitManagementPage() {
               })}
             </ul>
           )}
-          {visibleEntries.length > 0 ? (
+          {isOwnerDesk && visibleEntries.length > 0 ? (
             <>
               <hr
                 className="mx-4 mt-4 border-0 border-t border-rsvd-border"

@@ -9,6 +9,7 @@ import {
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
+  redactProfitCostEntriesForViewer,
   type ProfitCostEntry,
   type ProfitCostPaymentMethod,
 } from "@/domain/profit-management";
@@ -77,7 +78,11 @@ export async function GET(request: Request) {
       access.space.id,
       access.space.adminEmail,
     );
-    return NextResponse.json({ ok: true, entries });
+    const visible = redactProfitCostEntriesForViewer(entries, {
+      email: auth.email,
+      isStoreOwner: access.role === "owner",
+    });
+    return NextResponse.json({ ok: true, entries: visible });
   } catch (error) {
     console.error("owner profit-costs GET failed", error);
     return NextResponse.json(
