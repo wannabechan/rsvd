@@ -5,6 +5,7 @@ import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   formatProfitCostBulkAnalyzingMessage,
   formatProfitCostBulkErrorCountMessage,
+  formatProfitCostBulkPreviewSummary,
   isBulkHeaderRowValid,
   isBulkRowDuplicateOfExisting,
   isBulkRowEmpty,
@@ -432,7 +433,14 @@ export function ProfitCostBulkPanel(props: {
                   </table>
                 </div>
 
-                <div className="mt-4 grid grid-cols-3 gap-2">
+                <p
+                  className="mt-3 text-center text-sm font-medium tabular-nums text-rsvd-text"
+                  aria-live="polite"
+                >
+                  {formatProfitCostBulkPreviewSummary(modal.rows)}
+                </p>
+
+                <div className="mt-3 grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     disabled={modal.kind === "committing"}

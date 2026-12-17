@@ -758,14 +758,34 @@ export function formatProfitCostFormHeader(input: {
   return `${store} - ${PROFIT_COST_REGISTER_STAMP_PREFIX}${formatProfitCostRegisteredDateTime(input.stampedAt)}`;
 }
 
-/** Newest first by initial `stampedAt` (`yymmdd hh:mm`); id as tie-break. */
-export function sortProfitCostEntriesByRegisteredAtDesc(
+/**
+ * Cost list order:
+ * 1) 적용연월 newest
+ * 2) unpaid (결제요청) before paid
+ * 3) 등록연월 (from stampedAt) newest
+ * 4) name 가나다
+ * then id as tie-break.
+ */
+export function sortProfitCostEntriesForList(
   entries: readonly ProfitCostEntry[],
 ): ProfitCostEntry[] {
   return [...entries].sort((a, b) => {
-    const byStamp = b.stampedAt.localeCompare(a.stampedAt);
-    if (byStamp !== 0) {
-      return byStamp;
+    const byApplied = b.appliedPeriod.localeCompare(a.appliedPeriod);
+    if (byApplied !== 0) {
+      return byApplied;
+    }
+    if (a.paymentCompleted !== b.paymentCompleted) {
+      return a.paymentCompleted ? 1 : -1;
+    }
+    const aReg = registrationPeriodFromStamp(a.stampedAt) ?? "";
+    const bReg = registrationPeriodFromStamp(b.stampedAt) ?? "";
+    const byReg = bReg.localeCompare(aReg);
+    if (byReg !== 0) {
+      return byReg;
+    }
+    const byName = a.name.localeCompare(b.name, "ko");
+    if (byName !== 0) {
+      return byName;
     }
     return b.id.localeCompare(a.id);
   });

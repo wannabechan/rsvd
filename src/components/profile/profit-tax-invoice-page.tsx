@@ -34,7 +34,7 @@ import {
   PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL,
   PROFIT_TAX_INVOICE_TITLE,
   profitCostTaxTypeUsesStrikeThrough,
-  sortProfitCostEntriesByRegisteredAtDesc,
+  sortProfitCostEntriesForList,
   type ProfitCostEntry,
   type ProfitCostListPeriodFilter,
   type ProfitCostStoreOption,
@@ -285,7 +285,7 @@ export function ProfitTaxInvoicePage() {
     () =>
       selectedSpaceId == null
         ? []
-        : sortProfitCostEntriesByRegisteredAtDesc(
+        : sortProfitCostEntriesForList(
             entries.filter(
               (row) =>
                 row.spaceId === selectedSpaceId &&

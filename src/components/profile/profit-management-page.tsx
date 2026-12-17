@@ -106,7 +106,7 @@ import {
   PROFIT_COST_UNPAID_EMAIL_PLACEHOLDER,
   registrationPeriodFromStamp,
   sanitizeProfitCostAmountInput,
-  sortProfitCostEntriesByRegisteredAtDesc,
+  sortProfitCostEntriesForList,
   type ProfitCostEntry,
   type ProfitCostListPeriodFilter,
   type ProfitCostPaymentMethod,
@@ -653,7 +653,7 @@ export function ProfitManagementPage() {
     () =>
       selectedSpaceId == null
         ? []
-        : sortProfitCostEntriesByRegisteredAtDesc(
+        : sortProfitCostEntriesForList(
             selectedSpaceEntries.filter((row) =>
               entryMatchesProfitCostListPeriodFilter(
                 row.appliedPeriod,
@@ -1144,7 +1144,7 @@ export function ProfitManagementPage() {
         return false;
       }
       setEntries((current) =>
-        sortProfitCostEntriesByRegisteredAtDesc([...current, data.entry!]),
+        sortProfitCostEntriesForList([...current, data.entry!]),
       );
       return true;
     } catch (error) {
@@ -1837,7 +1837,7 @@ export function ProfitManagementPage() {
             }}
             onCommitted={(newEntries) => {
               setEntries((current) =>
-                sortProfitCostEntriesByRegisteredAtDesc([
+                sortProfitCostEntriesForList([
                   ...current,
                   ...newEntries,
                 ]),

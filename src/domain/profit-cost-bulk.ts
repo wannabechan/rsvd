@@ -4,6 +4,7 @@
  */
 
 import {
+  formatProfitCostAmountDisplay,
   formatProfitCostStamp,
   isKnownProfitCostAccount,
   isKnownProfitCostTaxType,
@@ -126,6 +127,14 @@ export function formatProfitCostBulkAnalyzingMessage(percent: number): string {
 
 export function formatProfitCostBulkErrorCountMessage(count: number): string {
   return `${count}개 목록에 오류가 있습니다.`;
+}
+
+/** Preview modal footer: `n건 / ₩m` with thousands separators. */
+export function formatProfitCostBulkPreviewSummary(
+  rows: readonly Pick<ProfitCostBulkParsedRow, "amount">[],
+): string {
+  const total = rows.reduce((sum, row) => sum + row.amount, 0);
+  return `${rows.length}건 / ₩${formatProfitCostAmountDisplay(total)}`;
 }
 
 export type ProfitCostBulkParsedRow = {

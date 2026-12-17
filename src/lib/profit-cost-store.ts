@@ -9,7 +9,7 @@ import {
   isProfitCostEntryOwnedByEmail,
   normalizeProfitCostEntry,
   normalizeProfitCostNameForStorage,
-  sortProfitCostEntriesByRegisteredAtDesc,
+  sortProfitCostEntriesForList,
   type ProfitCostEntry,
 } from "@/domain/profit-management";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
@@ -60,7 +60,7 @@ async function writeSpace(
 export async function listProfitCostsForSpace(
   spaceId: string,
 ): Promise<ProfitCostEntry[]> {
-  return sortProfitCostEntriesByRegisteredAtDesc(await readSpace(spaceId));
+  return sortProfitCostEntriesForList(await readSpace(spaceId));
 }
 
 /**
@@ -95,7 +95,7 @@ export async function ensureProfitCostAuthorEmailsForSpace(
   if (changed) {
     await writeSpace(sid, next);
   }
-  return sortProfitCostEntriesByRegisteredAtDesc(next);
+  return sortProfitCostEntriesForList(next);
 }
 
 export async function createProfitCostEntry(
