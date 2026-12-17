@@ -276,7 +276,7 @@ export function isReservationDayMorningDue(
 
 /**
  * Shared-slot chip above composer: inactive on/after reservation-day 00:05
- * (Asia/Seoul).
+ * (Asia/Seoul). Guest self-service cancel uses this gate.
  */
 export function isSharedReservationSlotChipDisabled(input: {
   selectedDate: string | null | undefined;
@@ -287,6 +287,44 @@ export function isSharedReservationSlotChipDisabled(input: {
     "00:05",
     input.now ?? new Date(),
   );
+}
+
+/** Admin-registered store cancel: blocked from slot start − 3h (Asia/Seoul). */
+export const ADMIN_RESERVATION_CANCEL_CUTOFF_BEFORE_SLOT_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Cancel cutoff for the shared slot-chip X / cancel wizard.
+ * - Guest: reservation-day 00:05 (Asia/Seoul)
+ * - Admin-registered (store cancel): reserved slot start − 3h
+ */
+export function isReservationCancelCutoffReached(input: {
+  selectedDate: string | null | undefined;
+  selectedTime?: string | null | undefined;
+  adminRegistered?: boolean;
+  now?: Date;
+}): boolean {
+  const now = input.now ?? new Date();
+  if (input.adminRegistered) {
+    const dateKey =
+      typeof input.selectedDate === "string" ? input.selectedDate.trim() : "";
+    const time =
+      typeof input.selectedTime === "string" ? input.selectedTime.trim() : "";
+    if (!dateKey || !time) {
+      return false;
+    }
+    const slotStart = reservationSlotStartsAt(dateKey, time);
+    if (!slotStart) {
+      return false;
+    }
+    return (
+      now.getTime() >=
+      slotStart.getTime() - ADMIN_RESERVATION_CANCEL_CUTOFF_BEFORE_SLOT_MS
+    );
+  }
+  return isSharedReservationSlotChipDisabled({
+    selectedDate: input.selectedDate,
+    now,
+  });
 }
 
 export function createReservationDayMorningMessage(
@@ -374,6 +412,18 @@ export function modernizeReservationChatMessageText(
     return reservationRequestSentText(store || spaceHint || "매장", nickname);
   }
 
+  // Legacy cancel ask (님께서): "{이름} 님께서 {매장} 예약 취소를 희망하시는 게 맞을까요? {슬롯} 예약을 취소하시겠습니까?"
+  const legacyCancelAskKkeseo =
+    /^(.+?) 님께서 (.+?) 예약 취소를 희망하시는 게 맞을까요\? (\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
+  const cancelAskKkeseoMatch = trimmed.match(legacyCancelAskKkeseo);
+  if (cancelAskKkeseoMatch) {
+    const legacyName = (cancelAskKkeseoMatch[1] ?? "").trim() || nickname;
+    const legacyStore =
+      (cancelAskKkeseoMatch[2] ?? "").trim() || spaceHint || "매장";
+    const legacySlot = (cancelAskKkeseoMatch[3] ?? "").trim();
+    return `${legacyName} 님의 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
+  }
+
   // Legacy cancel ask: "{이름} 님의 {매장} {슬롯} 예약을 취소하시겠습니까?"
   const legacyCancelAsk =
     /^(.+?) 님의 (.+?) (\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
@@ -383,7 +433,7 @@ export function modernizeReservationChatMessageText(
     const legacyStore =
       (cancelAskMatch[2] ?? "").trim() || spaceHint || "매장";
     const legacySlot = (cancelAskMatch[3] ?? "").trim();
-    return `${legacyName} 님께서 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
+    return `${legacyName} 님의 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
   }
 
   // Legacy owner reject ask → single confirm sentence with slot.
@@ -466,7 +516,7 @@ export type GuestReservationCancelFlowKind =
   | "continue"
   | "final_ask"
   | "done"
-  /** Day-of cutoff (00:05): abort cancel and keep the reservation. */
+  /** Cancel cutoff reached: abort cancel and keep the reservation. */
   | "day_blocked"
   /** Withdraw a submitted request before the owner decides (shared). */
   | "request_cancel";
@@ -907,7 +957,7 @@ export function reservationCancelAskText(
   const slot =
     formatSharedReservationSlotChipLabel(dateKey, time) ??
     `${dateKey} ${time}`.trim();
-  return `${name} 님께서 ${store} 예약 취소를 희망하시는 게 맞을까요? ${slot} 예약을 취소하시겠습니까?`;
+  return `${name} 님의 ${store} 예약 취소를 희망하시는 게 맞을까요? ${slot} 예약을 취소하시겠습니까?`;
 }
 
 export function reservationCancelContinueText(
@@ -946,10 +996,18 @@ export function reservationRequestCancelText(
   return `${name} 님께서 ${day} ${store} 예약 요청을 취소하였습니다.`;
 }
 
-/** After reservation-day 00:05 — cancel wizard cannot proceed. */
+/** Guest: after reservation-day 00:05 — cancel wizard cannot proceed. */
 export function reservationCancelDayBlockedText(spaceName: string): string {
   const store = spaceName.trim() || "매장";
   return `당일 취소는 불가능합니다. ${store} 방문 예약을 유지합니다.`;
+}
+
+/** Admin-registered: after slot start − 3h — store cancel cannot proceed. */
+export function reservationAdminCancelCutoffBlockedText(
+  spaceName: string,
+): string {
+  const store = spaceName.trim() || "매장";
+  return `예약 시간 3시간 전 이후에는 취소할 수 없습니다. ${store} 방문 예약을 유지합니다.`;
 }
 
 export function createGuestReservationCancelFlowMessage(
@@ -959,6 +1017,7 @@ export function createGuestReservationCancelFlowMessage(
     spaceName: string;
     dateKey: string;
     time: string;
+    adminRegistered?: boolean;
   },
 ): ChatMessage {
   const text =
@@ -974,7 +1033,9 @@ export function createGuestReservationCancelFlowMessage(
         : kind === "final_ask"
           ? reservationCancelFinalAskText()
           : kind === "day_blocked"
-            ? reservationCancelDayBlockedText(input.spaceName)
+            ? input.adminRegistered
+              ? reservationAdminCancelCutoffBlockedText(input.spaceName)
+              : reservationCancelDayBlockedText(input.spaceName)
             : kind === "request_cancel"
               ? reservationRequestCancelText(
                   input.nickname,

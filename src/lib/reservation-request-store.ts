@@ -32,7 +32,7 @@ import {
   isReservationCancelOrRejectDoneMessageId,
   isReservationDayMorningDue,
   isReservationMessagingOpen,
-  isSharedReservationSlotChipDisabled,
+  isReservationCancelCutoffReached,
   listUnreadReservationMessagingEvents,
   modernizeReservationChatMessageText,
   reservationDayMorningMessageId,
@@ -68,7 +68,13 @@ import {
   visitReviewSlotKey,
   type VisitReviewChoice,
 } from "@/domain/visit-review";
-import { isCatchtableAdminNickname } from "@/domain/catchtable-message";
+import {
+  CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT,
+  CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
+  createCatchtableCancelDisclaimerMessageId,
+  createCatchtableRegisterDisclaimerMessageId,
+  isCatchtableAdminNickname,
+} from "@/domain/catchtable-message";
 import {
   bookingWindowRange,
   buildClubSlotClosures,
@@ -2134,10 +2140,15 @@ export async function applyGuestReservationCancelFlowStep(input: {
     return null;
   }
 
-  // Day-of cancel cutoff (00:05): any cancel action → keep reservation + notice.
+  // Cancel cutoff: guest day-of 00:05; admin-registered slot−3h.
+  // Past cutoff → keep reservation + notice (any cancel action).
   const kind: GuestReservationCancelFlowKind =
     input.kind !== "day_blocked" &&
-    isSharedReservationSlotChipDisabled({ selectedDate: dateKey })
+    isReservationCancelCutoffReached({
+      selectedDate: dateKey,
+      selectedTime: time,
+      adminRegistered: isAdminRegistered,
+    })
       ? "day_blocked"
       : input.kind;
 
@@ -2162,6 +2173,7 @@ export async function applyGuestReservationCancelFlowStep(input: {
     spaceName,
     dateKey,
     time,
+    adminRegistered: isAdminRegistered,
   });
   const existing = authz.record.thread.messages ?? [];
   const createdMs = Math.max(
@@ -2175,7 +2187,22 @@ export async function applyGuestReservationCancelFlowStep(input: {
     text: systemMessage.text,
     createdAt: createdIso,
   };
-  const messages = trimReservationChatMessagesToCap([...existing, persisted]);
+  const catchtableCancelDisclaimer: PersistedChatMessage[] =
+    kind === "done" && isCatchtableAdminNickname(nickname)
+      ? [
+          {
+            id: createCatchtableCancelDisclaimerMessageId(),
+            role: "system",
+            text: CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT,
+            createdAt: new Date(createdMs + 1).toISOString(),
+          },
+        ]
+      : [];
+  const messages = trimReservationChatMessagesToCap([
+    ...existing,
+    persisted,
+    ...catchtableCancelDisclaimer,
+  ]);
 
   if (kind === "done") {
     // Club cancel first (fail-closed) whenever a Club id was stored on approve.
@@ -2871,6 +2898,18 @@ export async function createAdminRegisteredReservation(input: {
     sessionEndedAt: null,
   });
   const priorMessages = existing?.thread.messages ?? [];
+  const confirmedCreatedMs = confirmed.createdAt.getTime();
+  const catchtableRegisterDisclaimer: PersistedChatMessage[] =
+    isCatchtableAdminNickname(nickname)
+      ? [
+          {
+            id: createCatchtableRegisterDisclaimerMessageId(),
+            role: "system",
+            text: CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
+            createdAt: new Date(confirmedCreatedMs + 1).toISOString(),
+          },
+        ]
+      : [];
   const messages = archivePastReservationCardWidgets(
     trimReservationChatMessagesToCap([
       ...priorMessages,
@@ -2885,6 +2924,7 @@ export async function createAdminRegisteredReservation(input: {
           ? { reservationSummary: confirmed.reservationSummary }
           : {}),
       },
+      ...catchtableRegisterDisclaimer,
     ]),
   );
   const thread: PersistedReservationChatThread = {

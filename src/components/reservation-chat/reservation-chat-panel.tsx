@@ -58,7 +58,7 @@ import {
   compareChatMessagesByTime,
   formatFreeChatCountdownLabel,
   formatSharedReservationSlotChipLabel,
-  isSharedReservationSlotChipDisabled,
+  isReservationCancelCutoffReached,
   mergeChatMessagesById,
   modernizeReservationChatMessageText,
   OWNER_RESERVATION_REJECT_REASONS,
@@ -1488,8 +1488,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const guestEmail = viewingAsOwner ? ownerGuestEmail : user!.email;
     const cutoffBlocked =
       kind !== "day_blocked" &&
-      isSharedReservationSlotChipDisabled({
+      isReservationCancelCutoffReached({
         selectedDate,
+        selectedTime,
+        adminRegistered: viewingAsOwner && adminRegistered,
         now: new Date(nowMs),
       });
     const effectiveKind: GuestReservationCancelFlowKind = cutoffBlocked
@@ -1501,6 +1503,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
       spaceName: space.name,
       dateKey: selectedDate,
       time: selectedTime,
+      adminRegistered: viewingAsOwner && adminRegistered,
     });
     pinChatListToBottom();
     setMessages((current) =>
@@ -1785,8 +1788,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     selectedTime,
   );
 
-  const sharedSlotChipDisabled = isSharedReservationSlotChipDisabled({
+  const sharedSlotChipDisabled = isReservationCancelCutoffReached({
     selectedDate,
+    selectedTime,
+    adminRegistered: viewingAsOwner && adminRegistered,
     now: new Date(nowMs),
   });
   /** Store can cancel admin-registered bookings via the same chip X + wizard. */

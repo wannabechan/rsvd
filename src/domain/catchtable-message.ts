@@ -27,6 +27,22 @@ export const CATCHTABLE_CANCEL_PICK_PROMPT =
 export const CATCHTABLE_CANCEL_NONE_TEXT =
   "취소할 캐치테이블 예약을 찾지 못했습니다.";
 
+/** Chat system row after Catchtable admin-register confirm. */
+export const CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT =
+  "본 신규 예약 건은 캐치테이블 메세지 분석을 통해 등록된 내역으로서 rsvd. 내에서 해당 예약이 등록됩니다. 캐치테이블 플랫폼의 내역 관리와는 무관합니다.";
+
+/** Chat system row after Catchtable admin-reservation cancel (chip or CT cancel). */
+export const CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT =
+  "본 취소 예약 건은 캐치테이블 메세지 분석을 통해 등록된 내역으로서 rsvd. 내에서 해당 예약이 취소됩니다. 캐치테이블 플랫폼의 내역 관리와는 무관합니다.";
+
+export function createCatchtableRegisterDisclaimerMessageId(): string {
+  return `catchtable-register-disclaimer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function createCatchtableCancelDisclaimerMessageId(): string {
+  return `catchtable-cancel-disclaimer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export const CATCHTABLE_LEAD_EXCEPTION_CANCEL_BUTTON = "취소";
 export const CATCHTABLE_LEAD_EXCEPTION_PROCEED_BUTTON = "예외 등록";
 
