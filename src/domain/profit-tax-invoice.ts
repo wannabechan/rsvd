@@ -226,8 +226,8 @@ const EVIDENCE_STATUS_SORT_ORDER: Record<ProfitEvidenceMatchStatus, number> = {
   notApplicable: 7,
 };
 
-/** AI Pass 2 amount tolerance (KRW). Pass 1 stays exact. */
-export const PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW = 100;
+/** Amount tolerance (KRW) for Pass 1 and Pass 2 (AI) evidence matching. */
+export const PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW = 100;
 
 export const PROFIT_EVIDENCE_SPLIT_MATCH_SUFFIX = " · 분할매칭";
 
@@ -509,6 +509,7 @@ function preferredKindsForEntry(
 
 /**
  * Pass 1 (deterministic code logic) matching.
+ * Amounts may differ by up to {@link PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW}.
  * Returns the Pass 1 analysis result along with remaining unmatched entries
  * and unused Hometax records that can optionally be sent to Pass 2 (AI).
  */
@@ -540,7 +541,7 @@ export function analyzeProfitCostEvidencePass1(
     }
   }
 
-  // 2A. 1:1 exact match (bizreg + appliedPeriod + amount)
+  // 2A. 1:1 match (bizreg + appliedPeriod + amount within tolerance)
   const unmatchedWithBizReg: ProfitCostEntry[] = [];
   for (const entry of pendingWithBizReg) {
     const bizReg = normalizeBizRegDigits(entry.businessRegistrationNumber);
@@ -554,7 +555,11 @@ export function analyzeProfitCostEvidencePass1(
           rec.kind === kind &&
           rec.businessRegistrationNumber === bizReg &&
           rec.appliedPeriod === entry.appliedPeriod &&
-          rec.amount === entry.amount,
+          amountsWithinTolerance(
+            rec.amount,
+            entry.amount,
+            PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
+          ),
       );
       if (candidate) {
         matched = candidate;
@@ -598,7 +603,11 @@ export function analyzeProfitCostEvidencePass1(
         !usedRecordIds.has(rec.id) &&
         rec.businessRegistrationNumber === bizReg &&
         rec.appliedPeriod === period &&
-        rec.amount === sumAmount,
+        amountsWithinTolerance(
+          rec.amount,
+          sumAmount,
+          PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
+        ),
     );
     if (candidate) {
       usedRecordIds.add(candidate.id);
@@ -618,7 +627,11 @@ export function analyzeProfitCostEvidencePass1(
       (rec) =>
         !usedRecordIds.has(rec.id) &&
         rec.appliedPeriod === entry.appliedPeriod &&
-        rec.amount === entry.amount,
+        amountsWithinTolerance(
+          rec.amount,
+          entry.amount,
+          PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
+        ),
     );
 
     let chosen: HometaxEvidenceRecord | null = null;
@@ -696,7 +709,7 @@ export function analyzeProfitCostEvidencePass1(
 /**
  * Merges validated Pass 2 AI matches into a Pass 1 result.
  * Only upgrades entries that are currently `"missing"` and match an unused record.
- * Amounts may differ by up to {@link PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW}.
+ * Amounts may differ by up to {@link PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW}.
  * Multi-entry (split) matches require the same `appliedPeriod` as the record.
  */
 export function mergeProfitCostEvidenceAiMatches(
@@ -758,7 +771,7 @@ export function mergeProfitCostEvidenceAiMatches(
         !amountsWithinTolerance(
           entry.amount,
           record.amount,
-          PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW,
+          PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
         )
       ) {
         continue;
@@ -780,7 +793,7 @@ export function mergeProfitCostEvidenceAiMatches(
         !amountsWithinTolerance(
           sum,
           record.amount,
-          PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW,
+          PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
         )
       ) {
         continue;
@@ -834,7 +847,7 @@ function monthIndexFromYYYYMM(period: string): number | null {
 /**
  * Narrows unused Hometax records before sending to Pass 2 AI assist:
  * - Restricts to `targetPeriod` ± 1 month when `targetPeriod` (`YYYY-MM`) is given.
- * - Keeps records within ±{@link PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW} of an
+ * - Keeps records within ±{@link PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW} of an
  *   unmatched entry amount, or up to the unmatched total (+ tolerance) for
  *   possible multi-entry (split) matches.
  */
@@ -851,7 +864,7 @@ export function filterHometaxRecordsForAiAssist(
     (acc, e) => acc + e.amount,
     0,
   );
-  const tolerance = PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW;
+  const tolerance = PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW;
 
   return unusedRecords.filter((rec) => {
     if (targetIdx !== null) {

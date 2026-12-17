@@ -205,6 +205,63 @@ describe("analyzeProfitCostEvidencePass1", () => {
     ]);
   });
 
+  it("allows Pass 1 amount matches within ±100 KRW", () => {
+    const record: HometaxEvidenceRecord = {
+      id: "taxInvoice:narae",
+      kind: "taxInvoice",
+      appliedPeriod: "2026-03",
+      businessRegistrationNumber: "1410315197",
+      amount: 1_075_189,
+      vendorName: "나래유통",
+    };
+
+    const withBiz = analyzeProfitCostEvidencePass1(
+      [
+        makeEntry({
+          id: "tol-biz",
+          amount: 1_075_239,
+          taxType: "과세",
+          businessRegistrationNumber: "1410315197",
+        }),
+      ],
+      [record],
+    );
+    assert.equal(withBiz.result.byEntryId["tol-biz"]?.label, "세금계산서 발행");
+
+    const withoutBiz = analyzeProfitCostEvidencePass1(
+      [
+        makeEntry({
+          id: "tol-nobiz",
+          name: "나래유통",
+          amount: 1_075_239,
+          taxType: "과세",
+          businessRegistrationNumber: "",
+        }),
+      ],
+      [record],
+    );
+    assert.equal(
+      withoutBiz.result.byEntryId["tol-nobiz"]?.label,
+      "세금계산서 발행",
+    );
+
+    const overTolerance = analyzeProfitCostEvidencePass1(
+      [
+        makeEntry({
+          id: "tol-over",
+          amount: 1_075_500,
+          taxType: "과세",
+          businessRegistrationNumber: "1410315197",
+        }),
+      ],
+      [record],
+    );
+    assert.equal(
+      overTolerance.result.byEntryId["tol-over"]?.label,
+      "증빙 누락",
+    );
+  });
+
   it("excludes 해당없음 from evidence matching as passed notApplicable", () => {
     const entries: ProfitCostEntry[] = [
       makeEntry({
