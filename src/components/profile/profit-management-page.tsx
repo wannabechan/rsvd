@@ -1872,10 +1872,11 @@ export function ProfitManagementPage() {
                   }
                   setFormError(null);
                   clearRequiredHint("name");
+                  const name = normalizeProfitCostNameForStorage(
+                    event.target.value,
+                  );
                   setDraft((current) =>
-                    current
-                      ? { ...current, name: event.target.value }
-                      : current,
+                    current ? { ...current, name } : current,
                   );
                 }}
                 onBlur={() => {
