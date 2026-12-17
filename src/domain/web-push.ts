@@ -212,3 +212,29 @@ export function buildProfitPaymentRequestPushPayload(input: {
     badgeCount: normalizeBadgeCount(input.badgeCount),
   };
 }
+
+/** Supervisor bulk 결제요청 summary → store owner only. */
+export function buildProfitPaymentRequestBulkPushPayload(input: {
+  spaceName: string;
+  authorNickname: string;
+  unpaidCount: number;
+  totalAmountLabel: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const author = input.authorNickname.trim() || "스태프";
+  const count = Math.max(0, Math.trunc(input.unpaidCount));
+  const amount = input.totalAmountLabel.trim();
+  const body = amount
+    ? `${author}님이 결제요청 ${count}건 (합계 ${amount}원) 등록`
+    : `${author}님이 결제요청 ${count}건 등록`;
+  return {
+    title: `${space} 결제 요청`,
+    body,
+    url: input.url || "/profile/profit",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}

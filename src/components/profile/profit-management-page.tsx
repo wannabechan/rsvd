@@ -641,6 +641,14 @@ export function ProfitManagementPage() {
       ? null
       : (stores.find((row) => row.id === selectedSpaceId) ?? null);
 
+  /** Staff-desk store with role=staff only (not supervisor). */
+  const isStaffOnlySelectedStore =
+    isStaffDesk && selectedStore?.staffRole !== "supervisor";
+  /** Owner desk, or supervisor on the selected staff-desk store. */
+  const canUseBulkCost =
+    isOwnerDesk ||
+    (isStaffDesk && selectedStore?.staffRole === "supervisor");
+
   const selectedSpaceEntries = useMemo(
     () =>
       selectedSpaceId == null
@@ -695,11 +703,15 @@ export function ProfitManagementPage() {
     setTaxOpen(false);
     setPeriodOpen(false);
     setAmountFocused(false);
-    setDraft(emptyDraft(selectedStore.name, user?.nickname ?? "회원"));
+    const next = emptyDraft(selectedStore.name, user?.nickname ?? "회원");
+    if (isStaffOnlySelectedStore) {
+      next.paymentMethod = "결제요청";
+    }
+    setDraft(next);
   }
 
   function openBulkCostPanel() {
-    if (!isOwnerDesk) {
+    if (!canUseBulkCost) {
       return;
     }
     if (!selectedStore) {
@@ -1044,7 +1056,9 @@ export function ProfitManagementPage() {
       name: entry.name,
       amount: String(entry.amount),
       taxType: entry.taxType,
-      paymentMethod: entry.paymentMethod,
+      paymentMethod: isStaffOnlySelectedStore
+        ? "결제요청"
+        : entry.paymentMethod,
       account: entry.account,
       appliedPeriod: entry.appliedPeriod,
       businessRegistrationNumber: entry.businessRegistrationNumber || "",
@@ -1708,7 +1722,7 @@ export function ProfitManagementPage() {
                   >
                     <ProfitCostAddIcon />
                   </button>
-                  {isOwnerDesk ? (
+                  {canUseBulkCost ? (
                     <button
                       type="button"
                       aria-label={PROFIT_COST_BULK_ADD_ARIA_LABEL}
@@ -2023,9 +2037,9 @@ export function ProfitManagementPage() {
                   aria-haspopup="listbox"
                   aria-expanded={paymentMethodOpen}
                   aria-controls={paymentMethodListId}
-                  disabled={formFieldsLocked}
+                  disabled={formFieldsLocked || isStaffOnlySelectedStore}
                   onClick={() => {
-                    if (areFormFieldsLocked()) {
+                    if (areFormFieldsLocked() || isStaffOnlySelectedStore) {
                       return;
                     }
                     setAccountOpen(false);
@@ -2048,9 +2062,11 @@ export function ProfitManagementPage() {
                     {draft.paymentMethod ||
                       PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER}
                   </span>
-                  <ProfitCostComboChevron />
+                  {isStaffOnlySelectedStore ? null : (
+                    <ProfitCostComboChevron />
+                  )}
                 </button>
-                {paymentMethodOpen ? (
+                {paymentMethodOpen && !isStaffOnlySelectedStore ? (
                   <ul
                     id={paymentMethodListId}
                     role="listbox"

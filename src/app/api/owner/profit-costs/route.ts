@@ -4,13 +4,18 @@ import {
   isKnownProfitCostPaymentMethod,
   isKnownProfitCostTaxType,
   isProfitCostEntryOwnedByEmail,
+  isProfitCostPaymentRequestMethod,
   normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
   type ProfitCostEntry,
+  type ProfitCostPaymentMethod,
 } from "@/domain/profit-management";
-import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
+import {
+  profitCostRoleCanConfirmPayment,
+  resolveProfitCostSpaceAccess,
+} from "@/lib/profit-cost-access";
 import { rememberProfitCostBizRegNo } from "@/lib/profit-cost-bizreg-suggest";
 import { notifyProfitPaymentRequest } from "@/lib/profit-cost-push";
 import {
@@ -158,8 +163,15 @@ export async function POST(request: Request) {
       );
     }
     const profile = await getUserProfile(auth.email);
-    const paymentCompleted =
-      access.role === "staff" ? false : Boolean(body.paymentCompleted);
+    // Staff: 결제요청 only. Owner/supervisor: honor body, but 결제요청 method → unpaid.
+    let paymentMethod: ProfitCostPaymentMethod = paymentMethodRaw;
+    let paymentCompleted = Boolean(body.paymentCompleted);
+    if (!profitCostRoleCanConfirmPayment(access.role)) {
+      paymentMethod = "결제요청";
+      paymentCompleted = false;
+    } else if (isProfitCostPaymentRequestMethod(paymentMethod)) {
+      paymentCompleted = false;
+    }
     const entry = await createProfitCostEntry({
       spaceId: access.space.id,
       storeName: access.space.name.trim() || "매장",
@@ -169,7 +181,7 @@ export async function POST(request: Request) {
       name,
       amount,
       taxType: taxTypeRaw,
-      paymentMethod: paymentMethodRaw,
+      paymentMethod,
       account,
       appliedPeriod,
       businessRegistrationNumber,
@@ -189,8 +201,8 @@ export async function POST(request: Request) {
         businessRegistrationNumber,
       );
     }
-    // Staff/supervisor 결제요청 only (owner self-register never pushes).
-    if (access.role === "staff" && !entry.paymentCompleted) {
+    // Staff/supervisor unpaid → owner push (owner self-register never pushes).
+    if (access.role !== "owner" && !entry.paymentCompleted) {
       after(async () => {
         await notifyProfitPaymentRequest({
           spaceId: entry.spaceId,
@@ -258,7 +270,8 @@ export async function PATCH(request: Request) {
       );
     }
 
-    if (access.role === "staff") {
+    // Staff desk (staff + supervisor): own rows only; no paymentCompleted toggle.
+    if (access.role !== "owner") {
       if (!isProfitCostEntryOwnedByEmail(existing, auth.email)) {
         return NextResponse.json(
           { ok: false, error: "직접 등록 항목이 아닙니다." },
@@ -353,7 +366,7 @@ export async function PATCH(request: Request) {
       const fieldKeys = Object.keys(patch).filter(
         (key) => key !== "paymentCompleted",
       );
-      if (fieldKeys.length > 0 || access.role === "staff") {
+      if (fieldKeys.length > 0 || access.role !== "owner") {
         return NextResponse.json(
           { ok: false, error: "결제완료된 비용은 수정할 수 없습니다." },
           { status: 409 },
@@ -420,7 +433,7 @@ export async function DELETE(request: Request) {
     if (!access.ok) {
       return access.response;
     }
-    if (access.role === "staff") {
+    if (access.role !== "owner") {
       const existing = (await listProfitCostsForSpace(access.space.id)).find(
         (row) => row.id === id,
       );

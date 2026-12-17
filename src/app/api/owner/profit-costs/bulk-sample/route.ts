@@ -11,16 +11,19 @@ import {
   listProfitCostAccounts,
   PROFIT_COST_TAX_OPTIONS,
 } from "@/domain/profit-management";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 
-/** GET — download sample `.xlsx` for owner bulk cost upload. */
+/** GET — download sample `.xlsx` for owner / supervisor bulk cost upload. */
 export async function GET() {
   try {
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
     }
-    if (!auth.user.hasProfitManagement) {
+    const canBulkSample =
+      auth.user.hasProfitManagement &&
+      (auth.user.ownerVerified || Boolean(auth.user.hasActiveSupervisorDesk));
+    if (!canBulkSample) {
       return NextResponse.json(
         { ok: false, error: "권한이 없습니다." },
         { status: 403 },

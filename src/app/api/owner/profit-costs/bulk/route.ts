@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   isKnownBulkPaymentMethod,
   PROFIT_COST_BULK_MAX_ROWS,
@@ -13,12 +13,16 @@ import {
   parseProfitCostAmount,
   paymentCompletedFromPaymentMethod,
 } from "@/domain/profit-management";
-import { resolveProfitCostSpaceAccess } from "@/lib/profit-cost-access";
+import {
+  profitCostRoleCanBulkRegister,
+  resolveProfitCostSpaceAccess,
+} from "@/lib/profit-cost-access";
+import { notifyProfitPaymentRequestBulk } from "@/lib/profit-cost-push";
 import { createProfitCostEntriesBulk } from "@/lib/profit-cost-store";
-import { requireOwnerSession } from "@/lib/session";
+import { requireSessionUser } from "@/lib/session";
 import { getUserProfile, isUserStoreConfigured } from "@/lib/user-store";
 
-/** POST — atomic bulk create of cost rows for one owned profit-enabled store. */
+/** POST — atomic bulk create for owner or store supervisor. */
 export async function POST(request: Request) {
   try {
     if (!isUserStoreConfigured()) {
@@ -27,7 +31,7 @@ export async function POST(request: Request) {
         { status: 503 },
       );
     }
-    const auth = await requireOwnerSession();
+    const auth = await requireSessionUser();
     if (!auth.ok) {
       return auth.response;
     }
@@ -58,7 +62,7 @@ export async function POST(request: Request) {
     }
 
     const access = await resolveProfitCostSpaceAccess(auth.email, spaceId);
-    if (!access.ok || access.role !== "owner") {
+    if (!access.ok || !profitCostRoleCanBulkRegister(access.role)) {
       return NextResponse.json(
         { ok: false, error: access.ok ? "권한이 없습니다." : access.error },
         { status: access.ok ? 403 : access.status },
@@ -104,12 +108,12 @@ export async function POST(request: Request) {
       }
 
       const normalizedMethod = normalizeProfitCostPaymentMethod(paymentMethod);
-      const paymentCompleted =
-        typeof row?.paymentCompleted === "boolean"
+      const unpaid = isProfitCostPaymentRequestMethod(paymentMethod);
+      const paymentCompleted = unpaid
+        ? false
+        : typeof row?.paymentCompleted === "boolean"
           ? row.paymentCompleted
           : paymentCompletedFromPaymentMethod(paymentMethod);
-      // 결제요청 rows must stay unpaid even if the client stamp/flag is odd.
-      const unpaid = isProfitCostPaymentRequestMethod(paymentMethod);
 
       prepared.push({
         spaceId: access.space.id,
@@ -125,7 +129,7 @@ export async function POST(request: Request) {
         appliedPeriod,
         businessRegistrationNumber: "",
         purchaseLink: "",
-        paymentCompleted: unpaid ? false : paymentCompleted,
+        paymentCompleted,
       });
     }
 
@@ -138,6 +142,28 @@ export async function POST(request: Request) {
         { ok: false, error: "등록 과정에 오류 발생" },
         { status: 500 },
       );
+    }
+
+    // Supervisor bulk: one summary push when any unpaid rows were created.
+    if (access.role === "supervisor") {
+      const unpaidRows = entries.filter((row) => !row.paymentCompleted);
+      if (unpaidRows.length > 0) {
+        const unpaidTotalAmount = unpaidRows.reduce(
+          (sum, row) => sum + row.amount,
+          0,
+        );
+        after(async () => {
+          await notifyProfitPaymentRequestBulk({
+            spaceId: access.space.id,
+            spaceName: storeName,
+            ownerEmail: access.space.adminEmail,
+            authorEmail: auth.email,
+            authorNickname: profile.nickname,
+            unpaidCount: unpaidRows.length,
+            unpaidTotalAmount,
+          });
+        });
+      }
     }
 
     return NextResponse.json({ ok: true, entries });

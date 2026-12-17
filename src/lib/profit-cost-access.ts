@@ -13,13 +13,30 @@ import {
   getOwnedCatalogSpaceById,
   listOwnedProfitEnabledSpaceIds,
 } from "@/lib/admin-catalog";
-import { listActiveStoreStaffSpaceIds } from "@/lib/store-staff";
+import {
+  getViewerStaffSpaceSets,
+  listActiveStoreStaffSpaceIds,
+} from "@/lib/store-staff";
 
-export type ProfitCostSpaceRole = "owner" | "staff";
+export type ProfitCostSpaceRole = "owner" | "supervisor" | "staff";
 
 export type ProfitCostSpaceAccess =
   | { ok: true; space: AdminSpace; role: ProfitCostSpaceRole }
   | { ok: false; status: 403 | 404; error: string };
+
+/** Owner + supervisor may register paid costs; staff is 결제요청-only. */
+export function profitCostRoleCanConfirmPayment(
+  role: ProfitCostSpaceRole,
+): boolean {
+  return role === "owner" || role === "supervisor";
+}
+
+/** Owner + supervisor may use bulk cost upload for an accessible store. */
+export function profitCostRoleCanBulkRegister(
+  role: ProfitCostSpaceRole,
+): boolean {
+  return role === "owner" || role === "supervisor";
+}
 
 /** Active-staff space ids that also have admin 손익관리 ON. */
 export async function listStaffProfitEnabledSpaceIds(
@@ -50,11 +67,18 @@ export async function listStaffProfitEnabledSpaceIds(
   return out;
 }
 
-/** Store chips for staff cost desk (active + profit ON). */
+/** Store chips for staff cost desk (active + profit ON), with membership role. */
 export async function listStaffProfitEnabledStoreOptions(
   email: string,
 ): Promise<ProfitCostStoreOption[]> {
-  const ids = await listStaffProfitEnabledSpaceIds(email);
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return [];
+  }
+  const [{ supervisedSpaceIds }, ids] = await Promise.all([
+    getViewerStaffSpaceSets(normalized),
+    listStaffProfitEnabledSpaceIds(normalized),
+  ]);
   const out: ProfitCostStoreOption[] = [];
   for (const id of ids) {
     const space = await getCatalogSpaceById(id);
@@ -64,6 +88,7 @@ export async function listStaffProfitEnabledStoreOptions(
     out.push({
       id: space.id,
       name: space.name.trim() || "매장",
+      staffRole: supervisedSpaceIds.has(space.id) ? "supervisor" : "staff",
     });
   }
   return out;
@@ -83,7 +108,7 @@ export async function listProfitCostNameMatchSpaceIds(
   return listStaffProfitEnabledSpaceIds(email);
 }
 
-/** Owner of the store, or active staff on a profit-enabled store. */
+/** Owner of the store, or active staff/supervisor on a profit-enabled store. */
 export async function resolveProfitCostSpaceAccess(
   email: string,
   spaceId: string,
@@ -117,9 +142,14 @@ export async function resolveProfitCostSpaceAccess(
       error: "손익관리가 켜진 매장이 아닙니다.",
     };
   }
-  const staffIds = await listActiveStoreStaffSpaceIds(normalized);
-  if (!staffIds.includes(space.id)) {
+  const { staffedSpaceIds, supervisedSpaceIds } =
+    await getViewerStaffSpaceSets(normalized);
+  if (!staffedSpaceIds.has(space.id)) {
     return { ok: false, status: 403, error: "권한이 없습니다." };
   }
-  return { ok: true, space, role: "staff" };
+  return {
+    ok: true,
+    space,
+    role: supervisedSpaceIds.has(space.id) ? "supervisor" : "staff",
+  };
 }

@@ -353,9 +353,13 @@ export const PROFIT_COST_ACCOUNT_GROUPS: ReadonlyArray<{
   },
 ];
 
+export type ProfitCostStoreStaffRole = "staff" | "supervisor";
+
 export type ProfitCostStoreOption = {
   id: string;
   name: string;
+  /** Staff desk chips only — membership role on that space. */
+  staffRole?: ProfitCostStoreStaffRole;
 };
 
 export type ProfitCostPeriodOption = {
