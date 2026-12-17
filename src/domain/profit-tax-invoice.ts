@@ -8,6 +8,15 @@ import type {
   ProfitTaxInvoiceUploadSlotKey,
 } from "@/domain/profit-management";
 
+/** Local KRW grouping so node:test can load this file without path aliases. */
+function formatEvidenceAmountDisplay(amount: number): string {
+  const rounded = Math.round(amount);
+  if (!Number.isFinite(rounded)) {
+    return "0";
+  }
+  return String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 function normalizeHeaderCell(value: unknown): string {
   return String(value ?? "")
     .replace(/[\s\r\n]+/g, "")
@@ -170,6 +179,8 @@ export type ProfitCostEvidenceAnalysisItem = {
   label: string;
   tone: ProfitEvidenceTone;
   passed: boolean;
+  /** True when one evidence record covers 2+ cost entries (sum match). */
+  splitMatched: boolean;
 };
 
 export type ProfitCostEvidenceAnalysisResult = {
@@ -177,6 +188,8 @@ export type ProfitCostEvidenceAnalysisResult = {
   passedCount: number;
   failedCount: number;
   byEntryId: Record<string, ProfitCostEvidenceAnalysisItem>;
+  /** Upload evidence rows still unused after the final analysis pass. */
+  unusedRecords: HometaxEvidenceRecord[];
 };
 
 const EVIDENCE_STATUS_META: Record<
@@ -201,6 +214,25 @@ const EVIDENCE_STATUS_META: Record<
   missing: { label: "증빙 누락", tone: "danger", passed: false },
 };
 
+/** List sort after analysis: missing → tax → tax mismatch → invoice → … */
+const EVIDENCE_STATUS_SORT_ORDER: Record<ProfitEvidenceMatchStatus, number> = {
+  missing: 0,
+  taxInvoice: 1,
+  taxInvoiceTaxMismatch: 2,
+  invoice: 3,
+  invoiceTaxMismatch: 4,
+  cashReceipt: 5,
+  card: 6,
+  notApplicable: 7,
+};
+
+/** AI Pass 2 amount tolerance (KRW). Pass 1 stays exact. */
+export const PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW = 100;
+
+export const PROFIT_EVIDENCE_SPLIT_MATCH_SUFFIX = " · 분할매칭";
+
+export const PROFIT_EVIDENCE_UNMATCHED_EXCLUDE_LABEL = "매칭제외";
+
 export const PROFIT_TAX_INVOICE_ANALYSIS_DISCLAIMER =
   "※ 입력 내용 및 자료의 정확도에 따라 분석 결과에 오차가 있을 수 있습니다.";
 
@@ -212,6 +244,68 @@ export function formatProfitEvidencePrimaryProgressLabel(
 
 export function formatProfitEvidenceAiProgressLabel(percent: number): string {
   return `AI분석 (${Math.max(0, Math.min(100, Math.round(percent)))}%)`;
+}
+
+export function formatProfitEvidenceStatusLabel(
+  item: Pick<ProfitCostEvidenceAnalysisItem, "label" | "splitMatched">,
+): string {
+  return item.splitMatched
+    ? `${item.label}${PROFIT_EVIDENCE_SPLIT_MATCH_SUFFIX}`
+    : item.label;
+}
+
+export function labelForHometaxEvidenceKind(
+  kind: ProfitTaxInvoiceUploadSlotKey,
+): string {
+  switch (kind) {
+    case "taxInvoice":
+      return "세금계산서";
+    case "invoice":
+      return "계산서";
+    case "cashReceipt":
+      return "매입지출증빙";
+  }
+}
+
+/** Unmatched upload row L1: `{vendor} ₩{amount} ({kind})`. */
+export function formatHometaxEvidenceUnmatchedPrimaryLine(
+  record: Pick<HometaxEvidenceRecord, "vendorName" | "amount" | "kind">,
+): string {
+  const vendor = record.vendorName.trim() || "상호미상";
+  return `${vendor} ₩${formatEvidenceAmountDisplay(record.amount)} (${labelForHometaxEvidenceKind(record.kind)})`;
+}
+
+/**
+ * Stable-sort cost rows by evidence status order; within the same status keep
+ * the incoming list order (already newest-applied-period first, etc.).
+ */
+export function sortProfitCostEntriesForEvidenceAnalysis(
+  entries: readonly ProfitCostEntry[],
+  byEntryId: Readonly<Record<string, ProfitCostEvidenceAnalysisItem>>,
+): ProfitCostEntry[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      const statusA = byEntryId[a.entry.id]?.status;
+      const statusB = byEntryId[b.entry.id]?.status;
+      const orderA =
+        statusA != null ? EVIDENCE_STATUS_SORT_ORDER[statusA] : 999;
+      const orderB =
+        statusB != null ? EVIDENCE_STATUS_SORT_ORDER[statusB] : 999;
+      if (orderA !== orderB) {
+        return orderA - orderB;
+      }
+      return a.index - b.index;
+    })
+    .map(({ entry }) => entry);
+}
+
+function amountsWithinTolerance(
+  left: number,
+  right: number,
+  toleranceKrw: number,
+): boolean {
+  return Math.abs(left - right) <= toleranceKrw;
 }
 
 export type ProfitEvidenceAiMatch = {
@@ -374,6 +468,7 @@ export function parseHometaxEvidenceRows(
 function buildAnalysisItem(
   entryId: string,
   status: ProfitEvidenceMatchStatus,
+  options?: { splitMatched?: boolean },
 ): ProfitCostEvidenceAnalysisItem {
   const meta = EVIDENCE_STATUS_META[status];
   return {
@@ -382,6 +477,7 @@ function buildAnalysisItem(
     label: meta.label,
     tone: meta.tone,
     passed: meta.passed,
+    splitMatched: options?.splitMatched === true,
   };
 }
 
@@ -510,6 +606,7 @@ export function analyzeProfitCostEvidencePass1(
         byEntryId[entry.id] = buildAnalysisItem(
           entry.id,
           resolveStatusForMatchedRecord(entry, candidate.kind),
+          { splitMatched: true },
         );
       }
     }
@@ -589,6 +686,7 @@ export function analyzeProfitCostEvidencePass1(
       passedCount,
       failedCount,
       byEntryId,
+      unusedRecords,
     },
     unmatchedEntries,
     unusedRecords,
@@ -598,6 +696,8 @@ export function analyzeProfitCostEvidencePass1(
 /**
  * Merges validated Pass 2 AI matches into a Pass 1 result.
  * Only upgrades entries that are currently `"missing"` and match an unused record.
+ * Amounts may differ by up to {@link PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW}.
+ * Multi-entry (split) matches require the same `appliedPeriod` as the record.
  */
 export function mergeProfitCostEvidenceAiMatches(
   pass1: ProfitCostEvidencePass1Output,
@@ -645,6 +745,7 @@ export function mergeProfitCostEvidenceAiMatches(
   const nextByEntryId: Record<string, ProfitCostEvidenceAnalysisItem> = {
     ...pass1.result.byEntryId,
   };
+  const usedByAi = new Set<string>();
 
   for (const [recordId, group] of entriesByRecordId.entries()) {
     const record = unusedById.get(recordId);
@@ -653,20 +754,45 @@ export function mergeProfitCostEvidenceAiMatches(
     }
     if (group.length === 1) {
       const entry = group[0]!;
+      if (
+        !amountsWithinTolerance(
+          entry.amount,
+          record.amount,
+          PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW,
+        )
+      ) {
+        continue;
+      }
       nextByEntryId[entry.id] = buildAnalysisItem(
         entry.id,
         resolveStatusForMatchedRecord(entry, record.kind),
       );
+      usedByAi.add(recordId);
     } else if (group.length >= 2) {
-      const sum = group.reduce((acc, item) => acc + item.amount, 0);
-      if (sum === record.amount) {
-        for (const entry of group) {
-          nextByEntryId[entry.id] = buildAnalysisItem(
-            entry.id,
-            resolveStatusForMatchedRecord(entry, record.kind),
-          );
-        }
+      const samePeriod = group.every(
+        (entry) => entry.appliedPeriod === record.appliedPeriod,
+      );
+      if (!samePeriod) {
+        continue;
       }
+      const sum = group.reduce((acc, item) => acc + item.amount, 0);
+      if (
+        !amountsWithinTolerance(
+          sum,
+          record.amount,
+          PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW,
+        )
+      ) {
+        continue;
+      }
+      for (const entry of group) {
+        nextByEntryId[entry.id] = buildAnalysisItem(
+          entry.id,
+          resolveStatusForMatchedRecord(entry, record.kind),
+          { splitMatched: true },
+        );
+      }
+      usedByAi.add(recordId);
     }
   }
 
@@ -685,6 +811,7 @@ export function mergeProfitCostEvidenceAiMatches(
     passedCount,
     failedCount,
     byEntryId: nextByEntryId,
+    unusedRecords: pass1.unusedRecords.filter((rec) => !usedByAi.has(rec.id)),
   };
 }
 
@@ -707,8 +834,9 @@ function monthIndexFromYYYYMM(period: string): number | null {
 /**
  * Narrows unused Hometax records before sending to Pass 2 AI assist:
  * - Restricts to `targetPeriod` ± 1 month when `targetPeriod` (`YYYY-MM`) is given.
- * - Drops records whose amount is neither an exact match for an unmatched entry
- *   nor within the total sum of unmatched entries (for monthly consolidated invoices).
+ * - Keeps records within ±{@link PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW} of an
+ *   unmatched entry amount, or up to the unmatched total (+ tolerance) for
+ *   possible multi-entry (split) matches.
  */
 export function filterHometaxRecordsForAiAssist(
   unusedRecords: readonly HometaxEvidenceRecord[],
@@ -719,11 +847,11 @@ export function filterHometaxRecordsForAiAssist(
     return [];
   }
   const targetIdx = targetPeriod ? monthIndexFromYYYYMM(targetPeriod) : null;
-  const entryAmounts = new Set(unmatchedEntries.map((e) => e.amount));
   const totalUnmatchedAmount = unmatchedEntries.reduce(
     (acc, e) => acc + e.amount,
     0,
   );
+  const tolerance = PROFIT_EVIDENCE_AI_AMOUNT_TOLERANCE_KRW;
 
   return unusedRecords.filter((rec) => {
     if (targetIdx !== null) {
@@ -732,9 +860,16 @@ export function filterHometaxRecordsForAiAssist(
         return false;
       }
     }
-    if (entryAmounts.has(rec.amount)) {
+    if (
+      unmatchedEntries.some((entry) =>
+        amountsWithinTolerance(entry.amount, rec.amount, tolerance),
+      )
+    ) {
       return true;
     }
-    return unmatchedEntries.length >= 2 && rec.amount <= totalUnmatchedAmount;
+    return (
+      unmatchedEntries.length >= 2 &&
+      rec.amount <= totalUnmatchedAmount + tolerance
+    );
   });
 }

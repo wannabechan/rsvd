@@ -40,8 +40,12 @@ import {
   type ProfitCostStoreOption,
 } from "@/domain/profit-management";
 import {
+  formatHometaxEvidenceUnmatchedPrimaryLine,
   formatProfitEvidenceAnalysisSummary,
+  formatProfitEvidenceStatusLabel,
+  PROFIT_EVIDENCE_UNMATCHED_EXCLUDE_LABEL,
   PROFIT_TAX_INVOICE_ANALYSIS_DISCLAIMER,
+  sortProfitCostEntriesForEvidenceAnalysis,
   type ProfitCostEvidenceAnalysisResult,
   type ProfitEvidenceTone,
 } from "@/domain/profit-tax-invoice";
@@ -298,6 +302,18 @@ export function ProfitTaxInvoicePage() {
     [entries, listPeriodFilter, selectedSpaceId],
   );
 
+  const displayedEntries = useMemo(() => {
+    if (!analysisResult) {
+      return visibleEntries;
+    }
+    return sortProfitCostEntriesForEvidenceAnalysis(
+      visibleEntries,
+      analysisResult.byEntryId,
+    );
+  }, [analysisResult, visibleEntries]);
+
+  const unusedEvidenceRecords = analysisResult?.unusedRecords ?? [];
+
   if (!isReady || !isLoggedIn || !canAccess) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -500,7 +516,7 @@ export function ProfitTaxInvoicePage() {
             className="m-0 w-full border-0 border-t border-rsvd-border"
             aria-hidden="true"
           />
-          {visibleEntries.length === 0 ? (
+          {displayedEntries.length === 0 ? (
             <p
               className="mt-4 px-4 text-sm text-rsvd-disabled-bg"
               role="status"
@@ -513,7 +529,7 @@ export function ProfitTaxInvoicePage() {
               className="mt-4 flex flex-col gap-3 px-4"
               aria-label="분석 대상 비용"
             >
-              {visibleEntries.map((entry) => {
+              {displayedEntries.map((entry) => {
                 const analysisItem = analysisResult?.byEntryId[entry.id] ?? null;
                 return (
                   <li
@@ -573,11 +589,11 @@ export function ProfitTaxInvoicePage() {
                     </div>
                     {analysisItem ? (
                       <span
-                        className={`shrink-0 whitespace-nowrap text-right text-xs font-medium ${evidenceToneClassName(
+                        className={`max-w-[9.5rem] shrink-0 text-right text-xs font-medium leading-snug ${evidenceToneClassName(
                           analysisItem.tone,
                         )}`}
                       >
-                        {analysisItem.label}
+                        {formatProfitEvidenceStatusLabel(analysisItem)}
                       </span>
                     ) : null}
                   </li>
@@ -585,6 +601,37 @@ export function ProfitTaxInvoicePage() {
               })}
             </ul>
           )}
+          {analysisResult && unusedEvidenceRecords.length > 0 ? (
+            <>
+              <hr
+                className="m-0 mt-4 w-full border-0 border-t border-rsvd-border"
+                aria-hidden="true"
+              />
+              <ul
+                className="mt-4 flex flex-col gap-3 px-4"
+                aria-label="매칭되지 않은 증빙 자료"
+              >
+                {unusedEvidenceRecords.map((record) => (
+                  <li
+                    key={record.id}
+                    className="flex min-w-0 flex-nowrap items-center gap-2 text-sm text-rsvd-text"
+                  >
+                    <div className="min-w-0 flex-1 text-left">
+                      <span className="block min-w-0 truncate font-medium text-rsvd-text">
+                        {formatHometaxEvidenceUnmatchedPrimaryLine(record)}
+                      </span>
+                      <span className="mt-0.5 block tabular-nums text-xs text-rsvd-text-muted">
+                        {record.appliedPeriod}
+                      </span>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-right text-xs font-medium text-rsvd-text-muted">
+                      {PROFIT_EVIDENCE_UNMATCHED_EXCLUDE_LABEL}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {analysisResult ? (
             <>
               <hr

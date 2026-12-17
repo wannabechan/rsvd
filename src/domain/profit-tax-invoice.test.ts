@@ -4,9 +4,12 @@ import type { ProfitCostEntry } from "./profit-management.ts";
 import {
   analyzeProfitCostEvidencePass1,
   filterHometaxRecordsForAiAssist,
+  formatHometaxEvidenceUnmatchedPrimaryLine,
   formatProfitEvidenceAnalysisSummary,
+  formatProfitEvidenceStatusLabel,
   mergeProfitCostEvidenceAiMatches,
   parseHometaxEvidenceRows,
+  sortProfitCostEntriesForEvidenceAnalysis,
   validateHometaxEvidenceRows,
   type HometaxEvidenceRecord,
 } from "./profit-tax-invoice.ts";
@@ -170,6 +173,13 @@ describe("analyzeProfitCostEvidencePass1", () => {
     );
     assert.equal(pass1.result.byEntryId["sum-1"]?.label, "세금계산서 발행");
     assert.equal(pass1.result.byEntryId["sum-2"]?.label, "세금계산서 발행");
+    assert.equal(pass1.result.byEntryId["sum-1"]?.splitMatched, true);
+    assert.equal(pass1.result.byEntryId["sum-2"]?.splitMatched, true);
+    assert.equal(
+      formatProfitEvidenceStatusLabel(pass1.result.byEntryId["sum-1"]!),
+      "세금계산서 발행 · 분할매칭",
+    );
+    assert.equal(pass1.result.byEntryId["tax-1"]?.splitMatched, false);
     assert.equal(pass1.result.byEntryId["nobiz-1"]?.label, "매입지출증빙 발행");
     assert.equal(pass1.result.byEntryId["missing-1"]?.label, "증빙 누락");
     assert.equal(
@@ -178,6 +188,21 @@ describe("analyzeProfitCostEvidencePass1", () => {
     );
     assert.equal(pass1.unmatchedEntries.length, 1);
     assert.equal(pass1.unusedRecords.length, 0);
+    assert.equal(pass1.result.unusedRecords.length, 0);
+
+    const sortedIds = sortProfitCostEntriesForEvidenceAnalysis(
+      entries,
+      pass1.result.byEntryId,
+    ).map((entry) => entry.id);
+    assert.deepEqual(sortedIds, [
+      "missing-1",
+      "tax-1",
+      "sum-1",
+      "sum-2",
+      "mismatch-1",
+      "nobiz-1",
+      "card-1",
+    ]);
   });
 
   it("excludes 해당없음 from evidence matching as passed notApplicable", () => {
@@ -265,5 +290,97 @@ describe("filterHometaxRecordsForAiAssist & mergeProfitCostEvidenceAiMatches", (
     assert.equal(merged.passedCount, 1);
     assert.equal(merged.failedCount, 0);
     assert.equal(merged.byEntryId["e1"]?.label, "세금계산서 발행");
+    assert.equal(merged.byEntryId["e1"]?.splitMatched, false);
+    assert.deepEqual(
+      merged.unusedRecords.map((rec) => rec.id),
+      ["r-old"],
+    );
+  });
+
+  it("accepts AI split matches within ±100 KRW on the same appliedPeriod", () => {
+    const entries = [
+      makeEntry({
+        id: "s1",
+        amount: 40_000,
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "",
+        name: "거래처D-1",
+      }),
+      makeEntry({
+        id: "s2",
+        amount: 60_050,
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "",
+        name: "거래처D-2",
+      }),
+    ];
+    const records: HometaxEvidenceRecord[] = [
+      {
+        id: "r-split",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "6666666666",
+        amount: 100_000,
+        vendorName: "거래처D",
+      },
+    ];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, records);
+    assert.equal(pass1.result.failedCount, 2);
+
+    const merged = mergeProfitCostEvidenceAiMatches(pass1, [
+      { entryId: "s1", recordId: "r-split", confidence: 0.9 },
+      { entryId: "s2", recordId: "r-split", confidence: 0.9 },
+    ]);
+    assert.equal(merged.passedCount, 2);
+    assert.equal(merged.byEntryId["s1"]?.splitMatched, true);
+    assert.equal(merged.byEntryId["s2"]?.splitMatched, true);
+    assert.equal(merged.unusedRecords.length, 0);
+  });
+
+  it("rejects AI split matches when appliedPeriod differs", () => {
+    const entries = [
+      makeEntry({
+        id: "s1",
+        amount: 40_000,
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "",
+      }),
+      makeEntry({
+        id: "s2",
+        amount: 60_000,
+        appliedPeriod: "2026-04",
+        businessRegistrationNumber: "",
+      }),
+    ];
+    const records: HometaxEvidenceRecord[] = [
+      {
+        id: "r-split",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "6666666666",
+        amount: 100_000,
+        vendorName: "거래처D",
+      },
+    ];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, records);
+    const merged = mergeProfitCostEvidenceAiMatches(pass1, [
+      { entryId: "s1", recordId: "r-split", confidence: 0.9 },
+      { entryId: "s2", recordId: "r-split", confidence: 0.9 },
+    ]);
+    assert.equal(merged.failedCount, 2);
+    assert.equal(merged.unusedRecords.length, 1);
+  });
+});
+
+describe("formatHometaxEvidenceUnmatchedPrimaryLine", () => {
+  it("formats vendor, won amount, and kind label", () => {
+    assert.equal(
+      formatHometaxEvidenceUnmatchedPrimaryLine({
+        vendorName: "테스트상사",
+        amount: 110_000,
+        kind: "taxInvoice",
+      }),
+      "테스트상사 ₩110,000 (세금계산서)",
+    );
   });
 });

@@ -26,7 +26,6 @@ import {
   PROFIT_COST_BULK_NOTICE_1,
   PROFIT_COST_BULK_NOTICE_3,
   PROFIT_COST_BULK_NOTICE_4,
-  PROFIT_COST_BULK_NOTICE_PAID_ONLY,
   PROFIT_COST_BULK_NOTICE_STORE_AFTER,
   PROFIT_COST_BULK_NOTICE_STORE_BEFORE,
   PROFIT_COST_BULK_RESET_LABEL,
@@ -280,7 +279,6 @@ export function ProfitCostBulkPanel(props: {
           </span>
           {PROFIT_COST_BULK_NOTICE_STORE_AFTER}
         </p>
-        <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_PAID_ONLY}</p>
         <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_3}</p>
         <p className="mt-1">· {PROFIT_COST_BULK_NOTICE_4}</p>
       </div>

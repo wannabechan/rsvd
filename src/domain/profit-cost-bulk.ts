@@ -27,9 +27,6 @@ export const PROFIT_COST_BULK_NOTICE_3 =
 export const PROFIT_COST_BULK_NOTICE_STORE_BEFORE = "선택하신 ";
 export const PROFIT_COST_BULK_NOTICE_STORE_AFTER = "에 대한 비용만 등록하세요.";
 
-export const PROFIT_COST_BULK_NOTICE_PAID_ONLY =
-  "결제방법은 카드/현금/기타/결제요청 중 선택하세요. 결제요청은 미결제 등록이며 결제일은 무시됩니다.";
-
 export const PROFIT_COST_BULK_NOTICE_4 = "등록하실 비용 파일 작성 후 업로드 하세요.";
 
 export const PROFIT_COST_BULK_FILE_PLACEHOLDER = "엑셀 파일 작성 후 업로드";

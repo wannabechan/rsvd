@@ -131,8 +131,8 @@ describe("profit-management pure helpers", () => {
         share: row.sharePercentLabel,
       })),
       [
-        { id: "s1", amount: 40000, share: "100.0%" },
-        { id: "s2", amount: 0, share: "0.0%" },
+        { id: "s1", amount: 40000, share: "" },
+        { id: "s2", amount: 0, share: "" },
       ],
     );
     assert.equal(summary.totalSales, 50000);

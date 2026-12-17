@@ -1652,13 +1652,6 @@ export function buildProfitPlAllStoresSummary(input: {
       totalCost,
     );
   }
-  for (const row of profitRows) {
-    row.sharePercentLabel = formatProfitPlSharePercentLabel(
-      row.amount,
-      simpleProfit,
-    );
-  }
-
   return {
     salesRows,
     costRows,
