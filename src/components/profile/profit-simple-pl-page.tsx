@@ -74,6 +74,26 @@ function fieldInputClass(): string {
   return `${INPUT_CLASS_BASE} placeholder:text-rsvd-text-muted bg-rsvd-surface`;
 }
 
+/** Fold toggle triangle next to 총매출 / 총비용 on the all-store summary. */
+function AllStoresFoldTriangle({ expanded }: { expanded: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-[0.65em] w-[0.65em] shrink-0 items-center justify-center"
+    >
+      <svg
+        viewBox="0 0 12 8"
+        className={`absolute h-[0.65em] w-[0.65em] text-rsvd-text-muted transition-transform ${
+          expanded ? "rotate-180" : ""
+        }`}
+        aria-hidden="true"
+      >
+        <path fill="currentColor" d="M1.2 1.5h9.6L6 6.5 1.2 1.5z" />
+      </svg>
+    </span>
+  );
+}
+
 /** 간이손익표 — store strip + month filter; results TBD. Owner only. */
 export function ProfitSimplePlPage() {
   const router = useRouter();
@@ -103,6 +123,8 @@ export function ProfitSimplePlPage() {
     currentProfitCostPeriodYm,
   );
   const [selectedAccount, setSelectedAccount] = useState<string | null>(null);
+  const [allStoresSalesExpanded, setAllStoresSalesExpanded] = useState(false);
+  const [allStoresCostExpanded, setAllStoresCostExpanded] = useState(false);
   const periodFilterListId = useId();
   const periodFilterWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -818,7 +840,20 @@ export function ProfitSimplePlPage() {
                       <tbody>
                         <tr className="border-b border-rsvd-border">
                           <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
-                            {PROFIT_PL_SUMMARY_ROW_LABELS.totalSales}
+                            <button
+                              type="button"
+                              aria-expanded={allStoresSalesExpanded}
+                              aria-label={`${PROFIT_PL_SUMMARY_ROW_LABELS.totalSales} 매장별 내역 ${allStoresSalesExpanded ? "접기" : "펼치기"}`}
+                              onClick={() => {
+                                setAllStoresSalesExpanded((open) => !open);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-left font-normal text-rsvd-text"
+                            >
+                              {PROFIT_PL_SUMMARY_ROW_LABELS.totalSales}
+                              <AllStoresFoldTriangle
+                                expanded={allStoresSalesExpanded}
+                              />
+                            </button>
                           </td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
                             {formatProfitPlSignedWonDisplay(
@@ -826,22 +861,37 @@ export function ProfitSimplePlPage() {
                             )}
                           </td>
                         </tr>
-                        {allStoresSummary.salesRows.map((row) => (
-                          <tr
-                            key={`sales-${row.spaceId}`}
-                            className="border-b border-rsvd-border"
-                          >
-                            <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
-                              {formatProfitPlStoreDetailLabel(row.storeName)}
-                            </td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
-                              {formatProfitPlSignedWonDisplay(row.amount)}
-                            </td>
-                          </tr>
-                        ))}
+                        {allStoresSalesExpanded
+                          ? allStoresSummary.salesRows.map((row) => (
+                              <tr
+                                key={`sales-${row.spaceId}`}
+                                className="border-b border-rsvd-border"
+                              >
+                                <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
+                                  {formatProfitPlStoreDetailLabel(row.storeName)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                                  {formatProfitPlSignedWonDisplay(row.amount)}
+                                </td>
+                              </tr>
+                            ))
+                          : null}
                         <tr className="border-b border-rsvd-border">
                           <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
-                            {PROFIT_PL_SUMMARY_ROW_LABELS.totalCost}
+                            <button
+                              type="button"
+                              aria-expanded={allStoresCostExpanded}
+                              aria-label={`${PROFIT_PL_SUMMARY_ROW_LABELS.totalCost} 매장별 내역 ${allStoresCostExpanded ? "접기" : "펼치기"}`}
+                              onClick={() => {
+                                setAllStoresCostExpanded((open) => !open);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-left font-normal text-rsvd-text"
+                            >
+                              {PROFIT_PL_SUMMARY_ROW_LABELS.totalCost}
+                              <AllStoresFoldTriangle
+                                expanded={allStoresCostExpanded}
+                              />
+                            </button>
                           </td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
                             {formatProfitPlSignedWonDisplay(
@@ -849,19 +899,21 @@ export function ProfitSimplePlPage() {
                             )}
                           </td>
                         </tr>
-                        {allStoresSummary.costRows.map((row) => (
-                          <tr
-                            key={`cost-${row.spaceId}`}
-                            className="border-b border-rsvd-border"
-                          >
-                            <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
-                              {formatProfitPlStoreDetailLabel(row.storeName)}
-                            </td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
-                              {formatProfitPlSignedWonDisplay(row.amount)}
-                            </td>
-                          </tr>
-                        ))}
+                        {allStoresCostExpanded
+                          ? allStoresSummary.costRows.map((row) => (
+                              <tr
+                                key={`cost-${row.spaceId}`}
+                                className="border-b border-rsvd-border"
+                              >
+                                <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
+                                  {formatProfitPlStoreDetailLabel(row.storeName)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                                  {formatProfitPlSignedWonDisplay(row.amount)}
+                                </td>
+                              </tr>
+                            ))
+                          : null}
                         <tr className="bg-rsvd-bg font-medium text-rsvd-text">
                           <td className="px-3 py-2.5 text-left">
                             {PROFIT_PL_SUMMARY_ROW_LABELS.simpleProfit}

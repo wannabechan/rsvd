@@ -51,7 +51,7 @@ describe("profit-management pure helpers", () => {
       formatProfitPlAllStoresSummaryTitle("사장님닉", "2026/03"),
       "사장님닉 - 2026/03 전체 손익",
     );
-    assert.equal(formatProfitPlStoreDetailLabel("엘쁠라또"), "··· 엘쁠라또");
+    assert.equal(formatProfitPlStoreDetailLabel("엘쁠라또"), "- 엘쁠라또");
 
     const base = {
       storeName: "매장",

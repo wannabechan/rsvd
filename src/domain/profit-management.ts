@@ -1542,7 +1542,7 @@ export function formatProfitPlAllStoresSummaryTitle(
 
 /** Indented store detail label under 총매출 / 총비용. */
 export function formatProfitPlStoreDetailLabel(storeName: string): string {
-  return `··· ${storeName.trim() || "매장"}`;
+  return `- ${storeName.trim() || "매장"}`;
 }
 
 export const PROFIT_PL_SUMMARY_ROW_LABELS = {
