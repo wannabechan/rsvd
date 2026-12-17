@@ -89,14 +89,17 @@ export function isKnownBulkPaymentMethod(
   );
 }
 
-/** Applied period `YYYY-MM` options: 6 months before through 12 months after `now`. */
+/**
+ * Applied period `YYYY-MM` options: 6 months before through 12 months after `now`.
+ * Newest first (matches single-cost 적용연월 combo / Excel sample DV).
+ */
 export function listProfitCostBulkAppliedPeriodOptions(
   now = new Date(),
 ): string[] {
   const baseYear = now.getFullYear();
   const baseMonth = now.getMonth(); // 0-indexed
   const out: string[] = [];
-  for (let offset = -6; offset <= 12; offset += 1) {
+  for (let offset = 12; offset >= -6; offset -= 1) {
     const d = new Date(baseYear, baseMonth + offset, 1);
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
