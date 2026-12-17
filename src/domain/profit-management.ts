@@ -1540,9 +1540,28 @@ export function formatProfitPlAllStoresSummaryTitle(
   return `${nickname.trim()} - ${periodLabel} 전체 손익`;
 }
 
-/** Indented store detail label under 총매출 / 총비용. */
-export function formatProfitPlStoreDetailLabel(storeName: string): string {
-  return `- ${storeName.trim() || "매장"}`;
+/** One-decimal share of part/total, e.g. `45.2%`. Empty when total ≤ 0. */
+export function formatProfitPlSharePercentLabel(
+  amount: number,
+  total: number,
+): string {
+  if (!(total > 0)) {
+    return "";
+  }
+  return `${((amount / total) * 100).toFixed(1)}%`;
+}
+
+/**
+ * Indented store detail label under 총매출 / 총비용.
+ * Optional share: `- 매장A 45.2%`.
+ */
+export function formatProfitPlStoreDetailLabel(
+  storeName: string,
+  sharePercentLabel?: string,
+): string {
+  const name = `- ${storeName.trim() || "매장"}`;
+  const share = (sharePercentLabel ?? "").trim();
+  return share ? `${name} ${share}` : name;
 }
 
 export const PROFIT_PL_SUMMARY_ROW_LABELS = {
@@ -1555,6 +1574,8 @@ export type ProfitPlStoreAmountRow = {
   spaceId: string;
   storeName: string;
   amount: number;
+  /** Share of parent total, e.g. `45.2%` (empty when total is 0). */
+  sharePercentLabel: string;
 };
 
 /**
@@ -1597,14 +1618,29 @@ export function buildProfitPlAllStoresSummary(input: {
       spaceId: store.id,
       storeName: store.name,
       amount: sales,
+      sharePercentLabel: "",
     });
     costRows.push({
       spaceId: store.id,
       storeName: store.name,
       amount: totalExclVat,
+      sharePercentLabel: "",
     });
     totalSales += sales;
     totalCost += totalExclVat;
+  }
+
+  for (const row of salesRows) {
+    row.sharePercentLabel = formatProfitPlSharePercentLabel(
+      row.amount,
+      totalSales,
+    );
+  }
+  for (const row of costRows) {
+    row.sharePercentLabel = formatProfitPlSharePercentLabel(
+      row.amount,
+      totalCost,
+    );
   }
 
   return {

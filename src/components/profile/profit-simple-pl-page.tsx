@@ -868,7 +868,10 @@ export function ProfitSimplePlPage() {
                                 className="border-b border-rsvd-border"
                               >
                                 <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
-                                  {formatProfitPlStoreDetailLabel(row.storeName)}
+                                  {formatProfitPlStoreDetailLabel(
+                                    row.storeName,
+                                    row.sharePercentLabel,
+                                  )}
                                 </td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
                                   {formatProfitPlSignedWonDisplay(row.amount)}
@@ -906,7 +909,10 @@ export function ProfitSimplePlPage() {
                                 className="border-b border-rsvd-border"
                               >
                                 <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
-                                  {formatProfitPlStoreDetailLabel(row.storeName)}
+                                  {formatProfitPlStoreDetailLabel(
+                                    row.storeName,
+                                    row.sharePercentLabel,
+                                  )}
                                 </td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
                                   {formatProfitPlSignedWonDisplay(row.amount)}

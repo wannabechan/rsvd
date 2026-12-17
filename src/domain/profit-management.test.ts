@@ -52,6 +52,10 @@ describe("profit-management pure helpers", () => {
       "사장님닉 - 2026/03 전체 손익",
     );
     assert.equal(formatProfitPlStoreDetailLabel("엘쁠라또"), "- 엘쁠라또");
+    assert.equal(
+      formatProfitPlStoreDetailLabel("엘쁠라또", "45.2%"),
+      "- 엘쁠라또 45.2%",
+    );
 
     const base = {
       storeName: "매장",
@@ -99,17 +103,25 @@ describe("profit-management pure helpers", () => {
       },
     });
     assert.deepEqual(
-      summary.salesRows.map((row) => ({ id: row.spaceId, amount: row.amount })),
+      summary.salesRows.map((row) => ({
+        id: row.spaceId,
+        amount: row.amount,
+        share: row.sharePercentLabel,
+      })),
       [
-        { id: "s1", amount: 50000 },
-        { id: "s2", amount: 0 },
+        { id: "s1", amount: 50000, share: "100.0%" },
+        { id: "s2", amount: 0, share: "0.0%" },
       ],
     );
     assert.deepEqual(
-      summary.costRows.map((row) => ({ id: row.spaceId, amount: row.amount })),
+      summary.costRows.map((row) => ({
+        id: row.spaceId,
+        amount: row.amount,
+        share: row.sharePercentLabel,
+      })),
       [
-        { id: "s1", amount: 10000 },
-        { id: "s2", amount: 0 },
+        { id: "s1", amount: 10000, share: "100.0%" },
+        { id: "s2", amount: 0, share: "0.0%" },
       ],
     );
     assert.equal(summary.totalSales, 50000);
