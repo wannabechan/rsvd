@@ -613,9 +613,7 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
         { adminRegistered: registered },
       );
       setAdminRegistered(registered);
-      if (registered !== Boolean(activeChat?.adminRegistered)) {
-        patchActiveChat({ adminRegistered: registered });
-      }
+      patchActiveChat({ adminRegistered: registered });
       const tipId =
         visibleRemoteMessages[visibleRemoteMessages.length - 1]?.id ?? null;
       const tipIsTerminalDone = isReservationCancelOrRejectDoneMessageId(tipId);
@@ -1428,9 +1426,10 @@ export function ReservationChatPanel({ space }: ReservationChatPanelProps) {
     const decision =
       request.ownerDecision ?? serverThread.ownerDecision ?? null;
     setAdminRegistered(registered);
-    if (registered !== Boolean(activeChat?.adminRegistered)) {
-      patchActiveChat({ adminRegistered: registered });
-    }
+    // Always write through (including false) so the header 「관리자예약」 chip
+    // clears after admin-register cancel; skipping when equal can leave a
+    // stale true on activeChat after cancel-done.
+    patchActiveChat({ adminRegistered: registered });
     setOwnerDecision(decision);
     setRequestSubmitted(serverThread.requestSubmitted);
     setIsReservationActive(serverThread.isReservationActive);

@@ -2305,14 +2305,20 @@ export async function applyGuestReservationCancelFlowStep(input: {
     const archivedMessages = clearInteractiveBookingWidgets(stampedMessages);
     const {
       adminRegistered: _threadAdmin,
+      catchtableRegistered: _threadCt,
       ...threadBase
     } = authz.record.thread;
     const {
       rsvClubReservationId: _clearedClubId,
-      ...recordWithoutClubId
+      adminRegistered: _recordAdmin,
+      adminRegisteredByEmail: _recordAdminBy,
+      catchtableRegistered: _recordCt,
+      ...recordWithoutAdminMarks
     } = authz.record;
+    // Strip admin/catchtable marks in the cancel-done payload itself (not only
+    // via withoutAdminRegisteredFlags) so the chip cannot linger on the response.
     let updated: ReservationRequestRecord = {
-      ...recordWithoutClubId,
+      ...recordWithoutAdminMarks,
       spaceName: authz.spaceName,
       ownerDecision: null,
       ...(asStoreOperator
