@@ -93,6 +93,7 @@ import {
   PROFIT_SIMPLE_PL_LINK_LABEL,
   PROFIT_TAX_INVOICE_LINK_LABEL,
   paymentCompletedFromPaymentMethod,
+  profitCostTaxTypeUsesStrikeThrough,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
   PROFIT_RESULT_EMPTY_MESSAGE,
@@ -2431,7 +2432,9 @@ export function ProfitManagementPage() {
                           </span>
                           <span
                             className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
-                              entry.taxType === "비과세" ? "line-through" : ""
+                              profitCostTaxTypeUsesStrikeThrough(entry.taxType)
+                                ? "line-through"
+                                : ""
                             }`}
                           >
                             vat

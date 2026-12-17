@@ -4,10 +4,10 @@
  */
 
 import {
-  isKnownProfitCostTaxType,
+  isSuggestableProfitCostTaxType,
   normalizeProfitCostNameForSuggest,
-  PROFIT_COST_TAX_OPTIONS,
   PROFIT_COST_TAX_SUGGEST_CONFIDENCE_MIN,
+  PROFIT_COST_TAX_SUGGEST_OPTIONS,
   PROFIT_COST_TAX_SUGGEST_TIMEOUT_MS,
   type ProfitCostTaxSuggestResult,
   type ProfitCostTaxType,
@@ -37,7 +37,7 @@ export async function getCachedProfitCostTaxType(
   }
   const raw = await getRedis().get<string>(cacheKey(ownerEmail, normalized));
   const taxType = typeof raw === "string" ? raw.trim() : "";
-  if (!isKnownProfitCostTaxType(taxType)) {
+  if (!isSuggestableProfitCostTaxType(taxType)) {
     return null;
   }
   return taxType;
@@ -53,7 +53,8 @@ export async function rememberProfitCostTaxType(
   }
   const normalized = normalizeProfitCostNameForSuggest(costName);
   const trimmed = taxType.trim();
-  if (!normalized || !isKnownProfitCostTaxType(trimmed)) {
+  // 해당없음 is manual-only — do not cache for name-based autofill.
+  if (!normalized || !isSuggestableProfitCostTaxType(trimmed)) {
     return;
   }
   await getRedis().set(cacheKey(ownerEmail, normalized), trimmed);
@@ -79,11 +80,11 @@ async function suggestWithOpenAi(
     "confidence is 0 to 1.",
     "Typical 과세: 식자재·음료·소모품·광고·외주 등 일반 매입.",
     "Typical 비과세: 일부 인건비·이자·세금공과금 성격 등; if unsure prefer null.",
-    "Never invent a value outside 과세/비과세.",
+    "Never invent a value outside 과세/비과세. Never return 해당없음.",
   ].join(" ");
   const user = [
     `Cost name: ${costName}`,
-    `Allowed taxType: ${JSON.stringify(PROFIT_COST_TAX_OPTIONS)}`,
+    `Allowed taxType: ${JSON.stringify(PROFIT_COST_TAX_SUGGEST_OPTIONS)}`,
   ].join("\n");
 
   const parsed = (await requestProfitCostSuggestJson({
@@ -101,7 +102,7 @@ async function suggestWithOpenAi(
   const confidenceRaw =
     typeof parsed.confidence === "number" ? parsed.confidence : 0;
   const confidence = Math.max(0, Math.min(1, confidenceRaw));
-  if (!isKnownProfitCostTaxType(taxTypeRaw)) {
+  if (!isSuggestableProfitCostTaxType(taxTypeRaw)) {
     return { taxType: null, confidence };
   }
   return { taxType: taxTypeRaw, confidence };

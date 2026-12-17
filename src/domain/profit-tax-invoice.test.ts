@@ -179,6 +179,41 @@ describe("analyzeProfitCostEvidencePass1", () => {
     assert.equal(pass1.unmatchedEntries.length, 1);
     assert.equal(pass1.unusedRecords.length, 0);
   });
+
+  it("excludes 해당없음 from evidence matching as passed notApplicable", () => {
+    const entries: ProfitCostEntry[] = [
+      makeEntry({
+        id: "na-1",
+        taxType: "해당없음",
+        amount: 80_000,
+        businessRegistrationNumber: "1111111111",
+      }),
+      makeEntry({
+        id: "missing-1",
+        amount: 99_000,
+        businessRegistrationNumber: "9999999999",
+      }),
+    ];
+    const records: HometaxEvidenceRecord[] = [
+      {
+        id: "taxInvoice:1",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "1111111111",
+        amount: 80_000,
+        vendorName: "거래처A",
+      },
+    ];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, records);
+    assert.equal(pass1.result.byEntryId["na-1"]?.status, "notApplicable");
+    assert.equal(pass1.result.byEntryId["na-1"]?.passed, true);
+    assert.equal(pass1.result.byEntryId["missing-1"]?.status, "missing");
+    assert.equal(pass1.unusedRecords.length, 1);
+    assert.deepEqual(
+      pass1.unmatchedEntries.map((e) => e.id),
+      ["missing-1"],
+    );
+  });
 });
 
 describe("filterHometaxRecordsForAiAssist & mergeProfitCostEvidenceAiMatches", () => {

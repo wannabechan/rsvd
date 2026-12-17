@@ -93,19 +93,6 @@ export async function GET() {
     headerRow.font = { bold: true };
     headerRow.alignment = { vertical: "middle", horizontal: "center" };
 
-    const samplePeriod = formatProfitCostBulkAppliedPeriodExcelLabel("2027-01");
-    const sampleRow = sheet.addRow([
-      "예시마트",
-      150000,
-      "과세",
-      "식자재",
-      samplePeriod,
-      new Date(Date.UTC(2027, 0, 13)),
-      "카드",
-    ]);
-    sampleRow.font = { color: { argb: "FF64716A" } };
-    sampleRow.getCell(5).numFmt = "@";
-
     const strictListValidation = (namedRange: string): ExcelJS.DataValidation => ({
       type: "list",
       allowBlank: false,

@@ -154,6 +154,7 @@ export type HometaxEvidenceRecord = {
 
 export type ProfitEvidenceMatchStatus =
   | "card"
+  | "notApplicable"
   | "taxInvoice"
   | "invoice"
   | "cashReceipt"
@@ -183,6 +184,7 @@ const EVIDENCE_STATUS_META: Record<
   { label: string; tone: ProfitEvidenceTone; passed: boolean }
 > = {
   card: { label: "카드결제 건", tone: "muted", passed: true },
+  notApplicable: { label: "해당없음", tone: "muted", passed: true },
   taxInvoice: { label: "세금계산서 발행", tone: "success", passed: true },
   invoice: { label: "계산서 발행", tone: "success", passed: true },
   cashReceipt: { label: "매입지출증빙 발행", tone: "success", passed: true },
@@ -424,8 +426,12 @@ export function analyzeProfitCostEvidencePass1(
   const pendingWithBizReg: ProfitCostEntry[] = [];
   const pendingWithoutBizReg: ProfitCostEntry[] = [];
 
-  // 1. Card payments
+  // 1. Skip 해당없음 (not evidence-match targets); card payments pass.
   for (const entry of entries) {
+    if (entry.taxType === "해당없음") {
+      byEntryId[entry.id] = buildAnalysisItem(entry.id, "notApplicable");
+      continue;
+    }
     if (entry.paymentMethod === "카드결제") {
       byEntryId[entry.id] = buildAnalysisItem(entry.id, "card");
       continue;

@@ -33,6 +33,7 @@ import {
   PROFIT_TAX_INVOICE_FILTER_ARIA_LABEL,
   PROFIT_TAX_INVOICE_FILTER_BASIS_LABEL,
   PROFIT_TAX_INVOICE_TITLE,
+  profitCostTaxTypeUsesStrikeThrough,
   sortProfitCostEntriesByRegisteredAtDesc,
   type ProfitCostEntry,
   type ProfitCostListPeriodFilter,
@@ -527,7 +528,9 @@ export function ProfitTaxInvoicePage() {
                         </span>
                         <span
                           className={`shrink-0 text-xs font-normal text-rsvd-text-muted ${
-                            entry.taxType === "비과세" ? "line-through" : ""
+                            profitCostTaxTypeUsesStrikeThrough(entry.taxType)
+                              ? "line-through"
+                              : ""
                           }`}
                         >
                           vat

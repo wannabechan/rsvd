@@ -246,9 +246,15 @@ export type ProfitCostListPeriodFilter =
   | `month:${string}`;
 
 /** Tax combo options (가나다 order not needed — fixed pair). */
-export const PROFIT_COST_TAX_OPTIONS = ["과세", "비과세"] as const;
+export const PROFIT_COST_TAX_OPTIONS = ["과세", "비과세", "해당없음"] as const;
+
+/** Name-based tax suggest may only return these (해당없음 is manual-only). */
+export const PROFIT_COST_TAX_SUGGEST_OPTIONS = ["과세", "비과세"] as const;
 
 export type ProfitCostTaxType = (typeof PROFIT_COST_TAX_OPTIONS)[number];
+
+export type ProfitCostSuggestableTaxType =
+  (typeof PROFIT_COST_TAX_SUGGEST_OPTIONS)[number];
 
 export const PROFIT_COST_CANCEL_LABEL = "취소";
 
@@ -666,6 +672,29 @@ export function isKnownProfitCostTaxType(
   value: string,
 ): value is ProfitCostTaxType {
   return (PROFIT_COST_TAX_OPTIONS as readonly string[]).includes(value.trim());
+}
+
+export function isSuggestableProfitCostTaxType(
+  value: string,
+): value is ProfitCostSuggestableTaxType {
+  return (PROFIT_COST_TAX_SUGGEST_OPTIONS as readonly string[]).includes(
+    value.trim(),
+  );
+}
+
+/** `해당없음` — excluded from tax-invoice evidence matching. */
+export function isProfitCostTaxNotApplicable(
+  value: string | null | undefined,
+): boolean {
+  return (value ?? "").trim() === "해당없음";
+}
+
+/** List UI: strike through 과세-style mark for 비과세 / 해당없음. */
+export function profitCostTaxTypeUsesStrikeThrough(
+  value: string | null | undefined,
+): boolean {
+  const tax = (value ?? "").trim();
+  return tax === "비과세" || tax === "해당없음";
 }
 
 /** Digits only for the amount field. */
@@ -1343,12 +1372,12 @@ export type ProfitPlCostBreakdownRow = {
 
 /**
  * Supply value excluding 10% VAT.
- * `과세` → rounded `amount / 1.1`; `비과세` → `amount` as-is.
+ * `과세` → rounded `amount / 1.1`; `비과세` / `해당없음` → `amount` as-is.
  */
 export function profitCostAmountExclVat(
   entry: Pick<ProfitCostEntry, "amount" | "taxType">,
 ): number {
-  if (entry.taxType === "비과세") {
+  if (entry.taxType === "비과세" || entry.taxType === "해당없음") {
     return entry.amount;
   }
   return Math.round(entry.amount / 1.1);
