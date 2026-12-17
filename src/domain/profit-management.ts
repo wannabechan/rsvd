@@ -1540,19 +1540,19 @@ export function formatProfitPlAllStoresSummaryTitle(
   return `${nickname.trim()} - ${periodLabel} 전체 손익`;
 }
 
-/** One-decimal share of part/total, e.g. `45.2%`. Empty when total ≤ 0. */
+/** One-decimal share of part/total, e.g. `45.2%`. Empty when total is 0. */
 export function formatProfitPlSharePercentLabel(
   amount: number,
   total: number,
 ): string {
-  if (!(total > 0)) {
+  if (total === 0) {
     return "";
   }
   return `${((amount / total) * 100).toFixed(1)}%`;
 }
 
 /**
- * Indented store detail label under 총매출 / 총비용.
+ * Indented store detail label under 총매출 / 총비용 / 간이손익.
  * Optional share: `- 매장A 45.2%`.
  */
 export function formatProfitPlStoreDetailLabel(
@@ -1595,12 +1595,14 @@ export function buildProfitPlAllStoresSummary(input: {
 }): {
   salesRows: ProfitPlStoreAmountRow[];
   costRows: ProfitPlStoreAmountRow[];
+  profitRows: ProfitPlStoreAmountRow[];
   totalSales: number;
   totalCost: number;
   simpleProfit: number;
 } {
   const salesRows: ProfitPlStoreAmountRow[] = [];
   const costRows: ProfitPlStoreAmountRow[] = [];
+  const profitRows: ProfitPlStoreAmountRow[] = [];
   let totalSales = 0;
   let totalCost = 0;
 
@@ -1614,6 +1616,7 @@ export function buildProfitPlAllStoresSummary(input: {
       input.periodYm,
       sales,
     );
+    const profit = sales - totalExclVat;
     salesRows.push({
       spaceId: store.id,
       storeName: store.name,
@@ -1626,10 +1629,17 @@ export function buildProfitPlAllStoresSummary(input: {
       amount: totalExclVat,
       sharePercentLabel: "",
     });
+    profitRows.push({
+      spaceId: store.id,
+      storeName: store.name,
+      amount: profit,
+      sharePercentLabel: "",
+    });
     totalSales += sales;
     totalCost += totalExclVat;
   }
 
+  const simpleProfit = totalSales - totalCost;
   for (const row of salesRows) {
     row.sharePercentLabel = formatProfitPlSharePercentLabel(
       row.amount,
@@ -1642,13 +1652,20 @@ export function buildProfitPlAllStoresSummary(input: {
       totalCost,
     );
   }
+  for (const row of profitRows) {
+    row.sharePercentLabel = formatProfitPlSharePercentLabel(
+      row.amount,
+      simpleProfit,
+    );
+  }
 
   return {
     salesRows,
     costRows,
+    profitRows,
     totalSales,
     totalCost,
-    simpleProfit: totalSales - totalCost,
+    simpleProfit,
   };
 }
 

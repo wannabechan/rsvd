@@ -124,6 +124,17 @@ describe("profit-management pure helpers", () => {
         { id: "s2", amount: 0, share: "0.0%" },
       ],
     );
+    assert.deepEqual(
+      summary.profitRows.map((row) => ({
+        id: row.spaceId,
+        amount: row.amount,
+        share: row.sharePercentLabel,
+      })),
+      [
+        { id: "s1", amount: 40000, share: "100.0%" },
+        { id: "s2", amount: 0, share: "0.0%" },
+      ],
+    );
     assert.equal(summary.totalSales, 50000);
     assert.equal(summary.totalCost, 10000);
     assert.equal(summary.simpleProfit, 40000);

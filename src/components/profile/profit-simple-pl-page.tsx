@@ -125,6 +125,7 @@ export function ProfitSimplePlPage() {
   const [selectedAccount, setSelectedAccount] = useState<string | null>(null);
   const [allStoresSalesExpanded, setAllStoresSalesExpanded] = useState(false);
   const [allStoresCostExpanded, setAllStoresCostExpanded] = useState(false);
+  const [allStoresProfitExpanded, setAllStoresProfitExpanded] = useState(false);
   const periodFilterListId = useId();
   const periodFilterWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -920,9 +921,22 @@ export function ProfitSimplePlPage() {
                               </tr>
                             ))
                           : null}
-                        <tr className="bg-rsvd-bg font-medium text-rsvd-text">
+                        <tr className="border-b border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
                           <td className="px-3 py-2.5 text-left">
-                            {PROFIT_PL_SUMMARY_ROW_LABELS.simpleProfit}
+                            <button
+                              type="button"
+                              aria-expanded={allStoresProfitExpanded}
+                              aria-label={`${PROFIT_PL_SUMMARY_ROW_LABELS.simpleProfit} 매장별 내역 ${allStoresProfitExpanded ? "접기" : "펼치기"}`}
+                              onClick={() => {
+                                setAllStoresProfitExpanded((open) => !open);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-left font-medium text-rsvd-text"
+                            >
+                              {PROFIT_PL_SUMMARY_ROW_LABELS.simpleProfit}
+                              <AllStoresFoldTriangle
+                                expanded={allStoresProfitExpanded}
+                              />
+                            </button>
                           </td>
                           <td className="px-3 py-2.5 text-right tabular-nums">
                             {formatProfitPlSignedWonDisplay(
@@ -930,6 +944,24 @@ export function ProfitSimplePlPage() {
                             )}
                           </td>
                         </tr>
+                        {allStoresProfitExpanded
+                          ? allStoresSummary.profitRows.map((row) => (
+                              <tr
+                                key={`profit-${row.spaceId}`}
+                                className="border-b border-rsvd-border last:border-b-0"
+                              >
+                                <td className="px-3 py-2.5 pl-6 text-left font-normal text-rsvd-text-muted">
+                                  {formatProfitPlStoreDetailLabel(
+                                    row.storeName,
+                                    row.sharePercentLabel,
+                                  )}
+                                </td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                                  {formatProfitPlSignedWonDisplay(row.amount)}
+                                </td>
+                              </tr>
+                            ))
+                          : null}
                       </tbody>
                     </table>
                   </div>
