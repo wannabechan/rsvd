@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -1974,29 +1975,39 @@ export function ProfitManagementPage() {
                     {PROFIT_COST_TAX_OPTIONS.map((item) => {
                       const selected = item === draft.taxType;
                       return (
-                        <li key={item} role="option" aria-selected={selected}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormError(null);
-                              clearRequiredHint("taxType");
-                              setDraft((current) =>
-                                current
-                                  ? { ...current, taxType: item }
-                                  : current,
-                              );
-                              setTaxOpen(false);
-                              rememberTaxChoice(draft.name, item);
-                            }}
-                            className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
-                              selected
-                                ? "bg-rsvd-tint text-rsvd-text"
-                                : "text-rsvd-text hover:bg-rsvd-bg"
-                            }`}
-                          >
-                            {item}
-                          </button>
-                        </li>
+                        <Fragment key={item}>
+                          {item === "해당없음" ? (
+                            <li role="presentation">
+                              <hr
+                                className="mx-3 my-1 border-0 border-t border-rsvd-border"
+                                aria-hidden="true"
+                              />
+                            </li>
+                          ) : null}
+                          <li role="option" aria-selected={selected}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormError(null);
+                                clearRequiredHint("taxType");
+                                setDraft((current) =>
+                                  current
+                                    ? { ...current, taxType: item }
+                                    : current,
+                                );
+                                setTaxOpen(false);
+                                rememberTaxChoice(draft.name, item);
+                              }}
+                              className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                                selected
+                                  ? "bg-rsvd-tint text-rsvd-text"
+                                  : "text-rsvd-text hover:bg-rsvd-bg"
+                              }`}
+                            >
+                              {item}
+                            </button>
+                          </li>
+                        </Fragment>
                       );
                     })}
                   </ul>
@@ -2048,32 +2059,38 @@ export function ProfitManagementPage() {
                     {PROFIT_COST_PAYMENT_METHOD_OPTIONS.map((item) => {
                       const selected = item === draft.paymentMethod;
                       return (
-                        <li
-                          key={item}
-                          role="option"
-                          aria-selected={selected}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormError(null);
-                              clearRequiredHint("paymentMethod");
-                              setDraft((current) =>
-                                current
-                                  ? { ...current, paymentMethod: item }
-                                  : current,
-                              );
-                              setPaymentMethodOpen(false);
-                            }}
-                            className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
-                              selected
-                                ? "bg-rsvd-tint text-rsvd-text"
-                                : "text-rsvd-text hover:bg-rsvd-bg"
-                            }`}
-                          >
-                            {item}
-                          </button>
-                        </li>
+                        <Fragment key={item}>
+                          {item === "결제요청" ? (
+                            <li role="presentation">
+                              <hr
+                                className="mx-3 my-1 border-0 border-t border-rsvd-border"
+                                aria-hidden="true"
+                              />
+                            </li>
+                          ) : null}
+                          <li role="option" aria-selected={selected}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormError(null);
+                                clearRequiredHint("paymentMethod");
+                                setDraft((current) =>
+                                  current
+                                    ? { ...current, paymentMethod: item }
+                                    : current,
+                                );
+                                setPaymentMethodOpen(false);
+                              }}
+                              className={`flex w-full px-3.5 py-2.5 text-left text-sm transition ${
+                                selected
+                                  ? "bg-rsvd-tint text-rsvd-text"
+                                  : "text-rsvd-text hover:bg-rsvd-bg"
+                              }`}
+                            >
+                              {item}
+                            </button>
+                          </li>
+                        </Fragment>
                       );
                     })}
                   </ul>
