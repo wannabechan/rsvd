@@ -424,16 +424,36 @@ export function modernizeReservationChatMessageText(
     return `${legacyName} 님의 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
   }
 
+  // Collapse duplicated hope clauses from prior modernize false-positives.
+  const cancelAskHopeCount = (
+    trimmed.match(/예약 취소를 희망하시는 게 맞을까요\?/g) ?? []
+  ).length;
+  if (cancelAskHopeCount > 1) {
+    const cancelAskDup =
+      /^(.+?) 님의 (.+?)(?: 예약 취소를 희망하시는 게 맞을까요\?)+ (\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
+    const dupMatch = trimmed.match(cancelAskDup);
+    if (dupMatch) {
+      const legacyName = (dupMatch[1] ?? "").trim() || nickname;
+      const legacyStore = (dupMatch[2] ?? "").trim() || spaceHint || "매장";
+      const legacySlot = (dupMatch[3] ?? "").trim();
+      return `${legacyName} 님의 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
+    }
+  }
+
   // Legacy cancel ask: "{이름} 님의 {매장} {슬롯} 예약을 취소하시겠습니까?"
-  const legacyCancelAsk =
-    /^(.+?) 님의 (.+?) (\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
-  const cancelAskMatch = trimmed.match(legacyCancelAsk);
-  if (cancelAskMatch) {
-    const legacyName = (cancelAskMatch[1] ?? "").trim() || nickname;
-    const legacyStore =
-      (cancelAskMatch[2] ?? "").trim() || spaceHint || "매장";
-    const legacySlot = (cancelAskMatch[3] ?? "").trim();
-    return `${legacyName} 님의 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
+  // Skip when already modern — otherwise the hope clause is captured as "store"
+  // and duplicated on every hydrate/modernize pass.
+  if (!/예약 취소를 희망하시는 게 맞을까요\?/.test(trimmed)) {
+    const legacyCancelAsk =
+      /^(.+?) 님의 (.+?) (\d{1,2}월 \d{1,2}일 \d{2}:\d{2}) 예약을 취소하시겠습니까\?$/;
+    const cancelAskMatch = trimmed.match(legacyCancelAsk);
+    if (cancelAskMatch) {
+      const legacyName = (cancelAskMatch[1] ?? "").trim() || nickname;
+      const legacyStore =
+        (cancelAskMatch[2] ?? "").trim() || spaceHint || "매장";
+      const legacySlot = (cancelAskMatch[3] ?? "").trim();
+      return `${legacyName} 님의 ${legacyStore} 예약 취소를 희망하시는 게 맞을까요? ${legacySlot} 예약을 취소하시겠습니까?`;
+    }
   }
 
   // Legacy owner reject ask → single confirm sentence with slot.

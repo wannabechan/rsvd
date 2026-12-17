@@ -209,9 +209,11 @@ export function mergeOwnerDayReservationsWithClubHolds(
         !dayRsvd.some((row) => clubHoldMatchesRsvdReservation(hold, row)),
     ),
   );
+  // Same order as listOwnerStoreReservationsForDate: time → store → nickname.
   return [...dayRsvd, ...clubRows].sort(
     (a, b) =>
       a.time.localeCompare(b.time) ||
+      a.spaceName.localeCompare(b.spaceName, "ko") ||
       a.guestNickname.localeCompare(b.guestNickname, "ko"),
   );
 }

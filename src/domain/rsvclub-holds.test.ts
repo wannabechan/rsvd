@@ -145,7 +145,7 @@ describe("rsvclub-holds merge", () => {
     assert.equal(clampRsvClubHoldsDateRange("bad", "2026-01-02"), null);
   });
 
-  it("merges day modal rows sorted by time", () => {
+  it("merges day modal rows sorted by time then store name", () => {
     const rows = mergeOwnerDayReservationsWithClubHolds(
       [
         {
@@ -157,12 +157,21 @@ describe("rsvclub-holds merge", () => {
           time: "19:00",
           partySize: 2,
         },
+        {
+          spaceId: "s2",
+          spaceName: "나루",
+          guestEmail: "b@x.com",
+          guestNickname: "같은시간",
+          dateKey: "2026-12-20",
+          time: "18:00",
+          partySize: 2,
+        },
       ],
       [
         {
           id: "c1",
-          spaceId: "s1",
-          spaceName: "한옥",
+          spaceId: "s3",
+          spaceName: "다온",
           dateKey: "2026-12-20",
           time: "18:00",
           guestCount: 3,
@@ -172,10 +181,13 @@ describe("rsvclub-holds merge", () => {
       ],
       "2026-12-20",
     );
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 3);
     assert.equal(rows[0]?.time, "18:00");
-    assert.equal(rows[0]?.guestNickname, "Club손님");
-    assert.equal(isClubHoldGuestEmail(rows[0]!.guestEmail), true);
+    assert.equal(rows[0]?.spaceName, "나루");
+    assert.equal(rows[1]?.time, "18:00");
+    assert.equal(rows[1]?.spaceName, "다온");
+    assert.equal(rows[2]?.time, "19:00");
+    assert.equal(isClubHoldGuestEmail(rows[1]!.guestEmail), true);
     assert.equal(clubHoldGuestEmail("c1"), "club-hold:c1");
   });
 

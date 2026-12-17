@@ -314,14 +314,18 @@ export function guestReservationCountsByDate(
   return counts;
 }
 
-/** One guest's upcoming approved reservations on a date, soonest first. */
+/** One guest's upcoming approved reservations on a date: time then store name. */
 export function listGuestDayReservations(
   upcoming: readonly UpcomingGuestReservation[],
   dateKey: string,
 ): UpcomingGuestReservation[] {
   return upcoming
     .filter((row) => row.dateKey === dateKey)
-    .sort((a, b) => a.startsAtMs - b.startsAtMs);
+    .sort(
+      (a, b) =>
+        a.startsAtMs - b.startsAtMs ||
+        a.spaceName.localeCompare(b.spaceName, "ko"),
+    );
 }
 
 export function ownerStoreReservationTeamCountsByDate(
@@ -337,7 +341,19 @@ export function ownerStoreReservationTeamCountsByDate(
   return counts;
 }
 
-/** Day modal rows: that date's holds (including past dates), earliest time first. */
+/** Day modal compare: time → store name → nickname (가나다). */
+export function compareOwnerStoreDayReservations(
+  a: Pick<OwnerStoreDayReservation, "time" | "spaceName" | "guestNickname">,
+  b: Pick<OwnerStoreDayReservation, "time" | "spaceName" | "guestNickname">,
+): number {
+  return (
+    a.time.localeCompare(b.time) ||
+    a.spaceName.localeCompare(b.spaceName, "ko") ||
+    a.guestNickname.localeCompare(b.guestNickname, "ko")
+  );
+}
+
+/** Day modal rows: that date's holds (including past dates), time then store name. */
 export function listOwnerStoreReservationsForDate(
   records: readonly ReservationRequestRecord[],
   dateKey: string,
@@ -345,11 +361,7 @@ export function listOwnerStoreReservationsForDate(
 ): OwnerStoreDayReservation[] {
   return listOwnerStoreReservationHolds(records, now, { includePast: true })
     .filter((row) => row.dateKey === dateKey)
-    .sort(
-      (a, b) =>
-        a.time.localeCompare(b.time) ||
-        a.guestNickname.localeCompare(b.guestNickname, "ko"),
-    );
+    .sort(compareOwnerStoreDayReservations);
 }
 
 const OWNER_DAY_MODAL_WEEKDAY_SHORT = [
