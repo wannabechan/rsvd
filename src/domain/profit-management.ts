@@ -1295,7 +1295,8 @@ export function registrationPeriodFromStamp(stampedAt: string): string | null {
 }
 
 /**
- * 등록연월 해당 년 1–12월 + 다음 해 3개월.
+ * Applied-period combo for single cost registration.
+ * Stamp year Jan–Dec + next-year Jan–Mar, newest first.
  * Falls back to the current local year when the stamp cannot be parsed.
  */
 export function listProfitCostPeriodOptions(
@@ -1304,17 +1305,17 @@ export function listProfitCostPeriodOptions(
   const parsed = parseProfitCostStampYearMonth(stampedAt);
   const year = parsed?.year ?? new Date().getFullYear();
   const out: ProfitCostPeriodOption[] = [];
-  for (let month = 1; month <= 12; month += 1) {
-    out.push({
-      value: formatProfitCostPeriodValue(year, month),
-      label: formatProfitCostPeriodLabel(year, month),
-    });
-  }
   const nextYear = year + 1;
-  for (let month = 1; month <= 3; month += 1) {
+  for (let month = 3; month >= 1; month -= 1) {
     out.push({
       value: formatProfitCostPeriodValue(nextYear, month),
       label: formatProfitCostPeriodLabel(nextYear, month),
+    });
+  }
+  for (let month = 12; month >= 1; month -= 1) {
+    out.push({
+      value: formatProfitCostPeriodValue(year, month),
+      label: formatProfitCostPeriodLabel(year, month),
     });
   }
   return out;

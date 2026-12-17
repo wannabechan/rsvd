@@ -12,6 +12,7 @@ import {
   isProfitCostEntryOwnedByEmail,
   isProfitCostExcludedFromSimplePlTotal,
   isValidOptionalPurchaseLink,
+  listProfitCostPeriodOptions,
   nextProfitSelectedSpaceId,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
@@ -32,6 +33,14 @@ describe("profit-management pure helpers", () => {
     assert.equal(formatProfitCostAmountDisplay(1234567), "1,234,567");
     assert.equal(formatProfitCostAppliedYyMm("2026-03"), "26/03");
     assert.equal(formatProfitCostAppliedYyMm("2026-12"), "26/12");
+  });
+
+  it("lists single-cost applied period options newest first", () => {
+    const options = listProfitCostPeriodOptions("260315 12:00");
+    assert.equal(options[0]?.value, "2027-03");
+    assert.equal(options[3]?.value, "2026-12");
+    assert.equal(options.at(-1)?.value, "2026-01");
+    assert.equal(options.length, 15);
   });
 
   it("normalizes cost names for storage", () => {
