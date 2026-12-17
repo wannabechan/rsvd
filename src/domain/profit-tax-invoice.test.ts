@@ -7,6 +7,7 @@ import {
   formatHometaxEvidenceUnmatchedPrimaryLine,
   formatProfitEvidenceAnalysisSummary,
   formatProfitEvidenceStatusLabel,
+  listProfitEvidenceBizRegFills,
   mergeProfitCostEvidenceAiMatches,
   parseHometaxEvidenceRows,
   sortProfitCostEntriesForEvidenceAnalysis,
@@ -300,6 +301,51 @@ describe("analyzeProfitCostEvidencePass1", () => {
     assert.equal(pass1.unusedRecords.length, 0);
   });
 
+  it("matches no-bizreg reverse split by vendor name + unique subset sum", () => {
+    const entries: ProfitCostEntry[] = [
+      makeEntry({
+        id: "earth-1",
+        name: "얼스와인",
+        amount: 1_438_250,
+        taxType: "과세",
+        businessRegistrationNumber: "",
+        paymentMethod: "결제요청",
+        paymentCompleted: false,
+      }),
+    ];
+    const records: HometaxEvidenceRecord[] = [
+      {
+        id: "taxInvoice:e1",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "7518702581",
+        amount: 442_035,
+        vendorName: "주식회사 얼스와인",
+      },
+      {
+        id: "taxInvoice:e2",
+        kind: "taxInvoice",
+        appliedPeriod: "2026-03",
+        businessRegistrationNumber: "7518702581",
+        amount: 996_215,
+        vendorName: "주식회사 얼스와인",
+      },
+    ];
+    const pass1 = analyzeProfitCostEvidencePass1(entries, records);
+    assert.equal(pass1.result.byEntryId["earth-1"]?.splitMatched, true);
+    assert.equal(
+      pass1.result.byEntryId["earth-1"]?.suggestedBusinessRegistrationNumber,
+      "7518702581",
+    );
+    assert.deepEqual(
+      listProfitEvidenceBizRegFills(entries, pass1.result).map((row) => ({
+        id: row.entryId,
+        biz: row.businessRegistrationNumber,
+      })),
+      [{ id: "earth-1", biz: "7518702581" }],
+    );
+  });
+
   it("excludes 해당없음 from evidence matching as passed notApplicable", () => {
     const entries: ProfitCostEntry[] = [
       makeEntry({
@@ -439,7 +485,8 @@ describe("filterHometaxRecordsForAiAssist & mergeProfitCostEvidenceAiMatches", (
         amount: 100_000,
         appliedPeriod: "2026-03",
         businessRegistrationNumber: "",
-        name: "거래처E",
+        // Name intentionally unrelated so Pass 1 no-bizreg reverse split skips.
+        name: "기타매입",
       }),
     ];
     const records: HometaxEvidenceRecord[] = [
@@ -469,6 +516,10 @@ describe("filterHometaxRecordsForAiAssist & mergeProfitCostEvidenceAiMatches", (
     ]);
     assert.equal(merged.passedCount, 1);
     assert.equal(merged.byEntryId["rev"]?.splitMatched, true);
+    assert.equal(
+      merged.byEntryId["rev"]?.suggestedBusinessRegistrationNumber,
+      "7777777777",
+    );
     assert.equal(merged.unusedRecords.length, 0);
   });
 

@@ -43,6 +43,7 @@ import {
   formatHometaxEvidenceUnmatchedPrimaryLine,
   formatProfitEvidenceAnalysisSummary,
   formatProfitEvidenceStatusLabel,
+  listProfitEvidenceBizRegFills,
   PROFIT_EVIDENCE_UNMATCHED_EXCLUDE_LABEL,
   PROFIT_TAX_INVOICE_ANALYSIS_DISCLAIMER,
   sortProfitCostEntriesForEvidenceAnalysis,
@@ -660,6 +661,45 @@ export function ProfitTaxInvoicePage() {
           }}
           onAnalysisComplete={(result) => {
             setAnalysisResult(result);
+            const fills = listProfitEvidenceBizRegFills(visibleEntries, result);
+            if (fills.length === 0) {
+              return;
+            }
+            void (async () => {
+              const updatedById = new Map<string, ProfitCostEntry>();
+              await Promise.all(
+                fills.map(async (fill) => {
+                  try {
+                    const response = await fetch("/api/owner/profit-costs", {
+                      method: "PATCH",
+                      credentials: "same-origin",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        id: fill.entryId,
+                        spaceId: fill.spaceId,
+                        businessRegistrationNumber:
+                          fill.businessRegistrationNumber,
+                      }),
+                    });
+                    const data = (await response.json()) as {
+                      ok?: boolean;
+                      entry?: ProfitCostEntry;
+                    };
+                    if (response.ok && data.ok && data.entry) {
+                      updatedById.set(data.entry.id, data.entry);
+                    }
+                  } catch {
+                    // Keep analysis result even if a bizreg backfill fails.
+                  }
+                }),
+              );
+              if (updatedById.size === 0) {
+                return;
+              }
+              setEntries((current) =>
+                current.map((row) => updatedById.get(row.id) ?? row),
+              );
+            })();
           }}
         />
       ) : null}

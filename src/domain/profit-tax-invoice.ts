@@ -179,8 +179,13 @@ export type ProfitCostEvidenceAnalysisItem = {
   label: string;
   tone: ProfitEvidenceTone;
   passed: boolean;
-  /** True when one evidence record covers 2+ cost entries (sum match). */
+  /** True when one evidence covers 2+ costs, or one cost covers 2+ evidence. */
   splitMatched: boolean;
+  /**
+   * Digits-only bizreg from matched evidence when all matched records share one.
+   * Used to backfill empty cost `businessRegistrationNumber` after analysis.
+   */
+  suggestedBusinessRegistrationNumber?: string;
 };
 
 export type ProfitCostEvidenceAnalysisResult = {
@@ -533,12 +538,31 @@ export function parseHometaxEvidenceRows(
   return records;
 }
 
+function sharedBizRegFromRecords(
+  matchedRecords: readonly HometaxEvidenceRecord[],
+): string {
+  const regs = new Set<string>();
+  for (const rec of matchedRecords) {
+    const digits = normalizeBizRegDigits(rec.businessRegistrationNumber);
+    if (digits) {
+      regs.add(digits);
+    }
+  }
+  return regs.size === 1 ? [...regs][0]! : "";
+}
+
 function buildAnalysisItem(
   entryId: string,
   status: ProfitEvidenceMatchStatus,
-  options?: { splitMatched?: boolean },
+  options?: {
+    splitMatched?: boolean;
+    matchedRecords?: readonly HometaxEvidenceRecord[];
+  },
 ): ProfitCostEvidenceAnalysisItem {
   const meta = EVIDENCE_STATUS_META[status];
+  const suggested = options?.matchedRecords
+    ? sharedBizRegFromRecords(options.matchedRecords)
+    : "";
   return {
     entryId,
     status,
@@ -546,7 +570,51 @@ function buildAnalysisItem(
     tone: meta.tone,
     passed: meta.passed,
     splitMatched: options?.splitMatched === true,
+    ...(suggested
+      ? { suggestedBusinessRegistrationNumber: suggested }
+      : {}),
   };
+}
+
+/** Empty-bizreg cost rows that can be backfilled from a confident evidence match. */
+export function listProfitEvidenceBizRegFills(
+  entries: readonly ProfitCostEntry[],
+  result: Pick<ProfitCostEvidenceAnalysisResult, "byEntryId">,
+): Array<{
+  entryId: string;
+  spaceId: string;
+  businessRegistrationNumber: string;
+}> {
+  const out: Array<{
+    entryId: string;
+    spaceId: string;
+    businessRegistrationNumber: string;
+  }> = [];
+  for (const entry of entries) {
+    if (normalizeBizRegDigits(entry.businessRegistrationNumber)) {
+      continue;
+    }
+    if (entry.paymentCompleted) {
+      continue;
+    }
+    const item = result.byEntryId[entry.id];
+    if (!item?.passed || !item.suggestedBusinessRegistrationNumber) {
+      continue;
+    }
+    if (
+      item.status === "card" ||
+      item.status === "notApplicable" ||
+      item.status === "missing"
+    ) {
+      continue;
+    }
+    out.push({
+      entryId: entry.id,
+      spaceId: entry.spaceId,
+      businessRegistrationNumber: item.suggestedBusinessRegistrationNumber,
+    });
+  }
+  return out;
 }
 
 function resolveStatusForMatchedRecord(
@@ -640,6 +708,7 @@ export function analyzeProfitCostEvidencePass1(
       byEntryId[entry.id] = buildAnalysisItem(
         entry.id,
         resolveStatusForMatchedRecord(entry, matched.kind),
+        { matchedRecords: [matched] },
       );
     } else {
       unmatchedWithBizReg.push(entry);
@@ -683,7 +752,7 @@ export function analyzeProfitCostEvidencePass1(
         byEntryId[entry.id] = buildAnalysisItem(
           entry.id,
           resolveStatusForMatchedRecord(entry, candidate.kind),
-          { splitMatched: true },
+          { splitMatched: true, matchedRecords: [candidate] },
         );
       }
     }
@@ -715,7 +784,7 @@ export function analyzeProfitCostEvidencePass1(
     byEntryId[entry.id] = buildAnalysisItem(
       entry.id,
       resolveStatusForMatchedRecords(entry, subset),
-      { splitMatched: true },
+      { splitMatched: true, matchedRecords: subset },
     );
   }
 
@@ -769,8 +838,61 @@ export function analyzeProfitCostEvidencePass1(
       byEntryId[entry.id] = buildAnalysisItem(
         entry.id,
         resolveStatusForMatchedRecord(entry, chosen.kind),
+        { matchedRecords: [chosen] },
       );
     }
+  }
+
+  // 3B. No-bizreg reverse split when vendor name + month + unique subset sum is clear
+  for (const entry of pendingWithoutBizReg) {
+    if (byEntryId[entry.id]) {
+      continue;
+    }
+    const nameMatched = records.filter(
+      (rec) =>
+        !usedRecordIds.has(rec.id) &&
+        rec.appliedPeriod === entry.appliedPeriod &&
+        normalizeBizRegDigits(rec.businessRegistrationNumber).length > 0 &&
+        namesLikelyMatch(entry.name, rec.vendorName),
+    );
+    if (nameMatched.length < 2) {
+      continue;
+    }
+
+    const byBizReg = new Map<string, HometaxEvidenceRecord[]>();
+    for (const rec of nameMatched) {
+      const bizReg = normalizeBizRegDigits(rec.businessRegistrationNumber);
+      const list = byBizReg.get(bizReg);
+      if (list) {
+        list.push(rec);
+      } else {
+        byBizReg.set(bizReg, [rec]);
+      }
+    }
+
+    const viableSubsets: HometaxEvidenceRecord[][] = [];
+    for (const pool of byBizReg.values()) {
+      const subset = findEvidenceSubsetForAmount(
+        pool,
+        entry.amount,
+        PROFIT_EVIDENCE_AMOUNT_TOLERANCE_KRW,
+      );
+      if (subset) {
+        viableSubsets.push(subset);
+      }
+    }
+    if (viableSubsets.length !== 1) {
+      continue;
+    }
+    const subset = viableSubsets[0]!;
+    for (const rec of subset) {
+      usedRecordIds.add(rec.id);
+    }
+    byEntryId[entry.id] = buildAnalysisItem(
+      entry.id,
+      resolveStatusForMatchedRecords(entry, subset),
+      { splitMatched: true, matchedRecords: subset },
+    );
   }
 
   // 4. Mark any remaining entries as missing
@@ -893,7 +1015,7 @@ export function mergeProfitCostEvidenceAiMatches(
     nextByEntryId[entry.id] = buildAnalysisItem(
       entry.id,
       resolveStatusForMatchedRecords(entry, recordGroup),
-      { splitMatched: true },
+      { splitMatched: true, matchedRecords: recordGroup },
     );
     matchedEntryIds.add(entry.id);
     for (const rec of recordGroup) {
@@ -942,6 +1064,7 @@ export function mergeProfitCostEvidenceAiMatches(
       nextByEntryId[entry.id] = buildAnalysisItem(
         entry.id,
         resolveStatusForMatchedRecord(entry, record.kind),
+        { matchedRecords: [record] },
       );
       matchedEntryIds.add(entry.id);
       usedByAi.add(recordId);
@@ -966,7 +1089,7 @@ export function mergeProfitCostEvidenceAiMatches(
         nextByEntryId[entry.id] = buildAnalysisItem(
           entry.id,
           resolveStatusForMatchedRecord(entry, record.kind),
-          { splitMatched: true },
+          { splitMatched: true, matchedRecords: [record] },
         );
         matchedEntryIds.add(entry.id);
       }
