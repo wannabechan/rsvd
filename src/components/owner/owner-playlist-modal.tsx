@@ -102,7 +102,7 @@ export function OwnerPlaylistModal({
       }}
     >
       <div className="flex w-full max-w-[380px] flex-col gap-4 rounded-2xl border border-rsvd-border bg-rsvd-surface p-4 shadow-lg">
-        <h2 className="text-sm font-medium text-rsvd-text">
+        <h2 className="text-center text-sm font-medium text-rsvd-text">
           {OWNER_PLAYLIST_MODAL_TITLE}
         </h2>
         <p className="text-sm leading-relaxed text-rsvd-text">
