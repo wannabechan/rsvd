@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  OWNER_PLAYLIST_CANCEL_LABEL,
   OWNER_PLAYLIST_MODAL_BODY,
   OWNER_PLAYLIST_MODAL_TITLE,
   OWNER_PLAYLIST_SAVE_LABEL,
@@ -32,6 +33,7 @@ export function OwnerPlaylistModal({
     if (!open) {
       return;
     }
+    // Re-open shows the last valid saved link.
     setUrl(initialUrl);
     setSaving(false);
   }, [open, initialUrl]);
@@ -77,7 +79,7 @@ export function OwnerPlaylistModal({
         onClose();
         return;
       }
-      // Invalid or soft-fail: ignore URL and close quietly.
+      // Invalid or soft-fail: keep the previous saved link, just close.
       onClose();
     } catch {
       onClose();
@@ -112,20 +114,37 @@ export function OwnerPlaylistModal({
             value={url}
             disabled={saving}
             placeholder={OWNER_PLAYLIST_URL_PLACEHOLDER}
+            onFocus={() => {
+              setUrl("");
+            }}
             onChange={(event) => setUrl(event.target.value)}
             className="w-full rounded-xl border border-rsvd-border bg-rsvd-bg px-3 py-2.5 text-sm text-rsvd-text outline-none placeholder:text-rsvd-text-muted focus:outline focus:outline-2 focus:outline-offset-3 focus:outline-[var(--rsvd-focus)] disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
           />
         </label>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => {
-            void handleSave();
-          }}
-          className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
-        >
-          {saving ? <ButtonSpinner tone="on-brand" /> : OWNER_PLAYLIST_SAVE_LABEL}
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl border border-rsvd-brand bg-rsvd-surface text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-disabled-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+          >
+            {OWNER_PLAYLIST_CANCEL_LABEL}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              void handleSave();
+            }}
+            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+          >
+            {saving ? (
+              <ButtonSpinner tone="on-brand" />
+            ) : (
+              OWNER_PLAYLIST_SAVE_LABEL
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ export const OWNER_PLAYLIST_MODAL_BODY =
   "손님들과 공유하고 싶은 사장님의 뮤직 플레이리스트 링크를 저장해주세요. 유튜브, 스포티파이, 멜론 링크를 지원합니다.";
 export const OWNER_PLAYLIST_URL_PLACEHOLDER = "플레이리스트 URL";
 export const OWNER_PLAYLIST_SAVE_LABEL = "저장";
+export const OWNER_PLAYLIST_CANCEL_LABEL = "취소";
 export const OWNER_PLAYLIST_MODAL_TITLE = "플레이리스트";
 
 export function isOwnerPlaylistProvider(
