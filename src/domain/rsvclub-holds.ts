@@ -12,8 +12,8 @@ import {
 
 /** Poll while owner/staff calendar page is open. */
 export const RSV_CLUB_HOLDS_POLL_MS = 15_000;
-/** Keep Club-native past holds this many Seoul days (≈3 months). */
-export const RSV_CLUB_HOLDS_PAST_RETENTION_DAYS = 90;
+/** Keep Club-native past holds this many Seoul days (≈2 months). */
+export const RSV_CLUB_HOLDS_PAST_RETENTION_DAYS = 60;
 /** Forward poll window from Seoul today. */
 export const RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS = 120;
 /**
@@ -29,7 +29,7 @@ const MAX_HOLD_PHONE_LEN = 32;
  * Default Club holds window (Asia/Seoul):
  * `today − {@link RSV_CLUB_HOLDS_PAST_RETENTION_DAYS}` →
  * `today + {@link RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS}`.
- * Cache prune uses the same `from` so older snapshots drop after ~3 months.
+ * Cache prune uses the same `from` so older snapshots drop after ~2 months.
  */
 export function defaultRsvClubHoldsDateRange(
   now: Date = new Date(),
@@ -245,7 +245,7 @@ export function mergeOwnerDayReservationsWithClubHolds(
  * - Missing from fetch, `dateKey >= today` (Asia/Seoul): **drop** (cancel / move away).
  * - Outside `[fromDateKey, toDateKey]`: keep as-is until pruned by a later window.
  * - After merge, drop rows with `dateKey < fromDateKey`
- *   (past-retention window prune, typically today−90d Seoul).
+ *   (past-retention window prune, typically today−60d Seoul).
  */
 export function mergeCachedRsvClubHolds(input: {
   cached: readonly RsvClubNativeHold[];

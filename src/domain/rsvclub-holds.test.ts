@@ -149,12 +149,12 @@ describe("rsvclub-holds merge", () => {
     assert.equal(clampRsvClubHoldsDateRange("bad", "2026-01-02"), null);
   });
 
-  it("default range keeps ~3 months past and 120d future (Seoul)", () => {
+  it("default range keeps ~2 months past and 120d future (Seoul)", () => {
     const now = new Date("2026-12-18T12:00:00+09:00");
     const range = defaultRsvClubHoldsDateRange(now);
-    assert.equal(range.fromDateKey, "2026-09-19");
+    assert.equal(range.fromDateKey, "2026-10-19");
     assert.equal(range.toDateKey, "2027-04-17");
-    assert.equal(RSV_CLUB_HOLDS_PAST_RETENTION_DAYS, 90);
+    assert.equal(RSV_CLUB_HOLDS_PAST_RETENTION_DAYS, 60);
     assert.equal(RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS, 120);
     assert.equal(
       RSV_CLUB_HOLDS_MAX_RANGE_DAYS,

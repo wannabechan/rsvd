@@ -71,7 +71,7 @@ import {
 } from "@/domain/rsvclub-holds";
 
 /** How many months before the current month are reachable by scrolling up. */
-const PROFILE_CALENDAR_PAST_MONTH_COUNT = 3;
+const PROFILE_CALENDAR_PAST_MONTH_COUNT = 2;
 import type { SpaceItem } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
@@ -421,10 +421,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     if (!scroller || !target) {
       return;
     }
-    // Past months sit above; pin the calendar scroller to the current month.
+    // Past months sit above; pin to current month, then nudge 15px further down.
     const scrollerTop = scroller.getBoundingClientRect().top;
     const targetTop = target.getBoundingClientRect().top;
-    scroller.scrollTop += targetTop - scrollerTop;
+    scroller.scrollTop += targetTop - scrollerTop + 15;
   }, [
     loading,
     showOwnerStoreCalendar,
