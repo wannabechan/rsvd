@@ -119,8 +119,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
         spaceMatchesHomeSearchQuery(space, lovedSearchQuery),
       )
     : otherSpaces;
-  // First grid row (2 cols) sits inside the ivory wash; remaining rows stay on white.
-  const lovedFirstRow = filteredOtherSpaces.slice(0, 2);
+  // First two list rows sit inside the ivory wash; the rest stay on white.
+  const lovedFirstRows = filteredOtherSpaces.slice(0, 2);
   const lovedRestRows = filteredOtherSpaces.slice(2);
   const needsFavoriteAttention = myLikedSpaces.length === 0;
 
@@ -156,7 +156,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
 
         {/*
           Full-bleed ivory wash: starts at the single rule and fades out by the
-          bottom of the first loved-stores card row (--rsvd-bg is the lightest
+          bottom of the first loved-stores list rows (--rsvd-bg is the lightest
           tinted token on the white shell).
         */}
         <div className="mt-[30px] -mx-4 bg-gradient-to-b from-rsvd-bg to-transparent">
@@ -222,8 +222,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
                       : "표시할 매장이 없습니다."}
                   </p>
                 ) : (
-                  <SpaceGrid
-                    spaces={lovedFirstRow}
+                  <SpaceRowList
+                    spaces={lovedFirstRows}
                     heartOutline
                     slotLabelsBySpaceId={favoriteReservationLabels}
                     slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
@@ -235,8 +235,8 @@ export function SpaceList({ spaces }: SpaceListProps) {
         </div>
 
         {lovedRestRows.length > 0 ? (
-          <div className="mt-[26px]">
-            <SpaceGrid
+          <div className="mt-[18px]">
+            <SpaceRowList
               spaces={lovedRestRows}
               heartOutline
               slotLabelsBySpaceId={favoriteReservationLabels}
@@ -282,6 +282,44 @@ function SpaceGrid({
           slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
           slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
           priority={index < 4}
+          showReservedMark={Boolean(slotLabelsBySpaceId?.[space.id])}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One store per row — loved feed and live search results. */
+function SpaceRowList({
+  spaces,
+  heartOutline = false,
+  showMessenger = true,
+  slotLabelsBySpaceId,
+  slotLabelBlinkBySpaceId,
+}: {
+  spaces: SpaceItem[];
+  heartOutline?: boolean;
+  showMessenger?: boolean;
+  slotLabelsBySpaceId?: Readonly<Record<string, string>>;
+  slotLabelBlinkBySpaceId?: Readonly<Record<string, boolean>>;
+}) {
+  return (
+    <div className="flex flex-col gap-[18px]">
+      {spaces.map((space, index) => (
+        <SpaceCard
+          key={space.id}
+          space={space}
+          variant="row"
+          heartOutline={heartOutline}
+          showMessenger={
+            showMessenger &&
+            !space.viewerOwnsSpace &&
+            !space.viewerStaffsSpace &&
+            !space.viewerSupervisesSpace
+          }
+          slotLabel={slotLabelsBySpaceId?.[space.id] ?? null}
+          slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
+          priority={index < 6}
           showReservedMark={Boolean(slotLabelsBySpaceId?.[space.id])}
         />
       ))}

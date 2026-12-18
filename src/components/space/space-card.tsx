@@ -26,6 +26,16 @@ const SPACE_CARD_META_LINE_CLASS =
 /** Title row matches messenger tap target even when the CTA is hidden. */
 const SPACE_CARD_TITLE_ROW_CLASS =
   "flex min-h-[2.625rem] min-w-0 items-center gap-2";
+/**
+ * Loved-feed row thumb ≈ 1/4 of the prior 2-col card image width
+ * (that card was ~(100% − gap) / 2).
+ */
+const SPACE_CARD_ROW_THUMB_CLASS =
+  "relative block w-[calc((100%-0.75rem)/8)] shrink-0 overflow-hidden rounded-xl";
+const SPACE_CARD_ROW_META_LINE_CLASS =
+  "mt-0 block w-full min-w-0 truncate text-left text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text";
+const SPACE_CARD_ROW_TITLE_ROW_CLASS =
+  "flex min-h-[1.75rem] min-w-0 items-center gap-2";
 
 type SpaceCardProps = {
   space: SpaceItem;
@@ -45,6 +55,11 @@ type SpaceCardProps = {
   chatReturnPath?: string;
   /** Above-the-fold card: load thumbnail eagerly with high fetch priority. */
   priority?: boolean;
+  /**
+   * `grid` = 2-col home card (default).
+   * `row` = one store per line (loved feed / search results).
+   */
+  variant?: "grid" | "row";
 };
 
 export function SpaceCard({
@@ -56,6 +71,7 @@ export function SpaceCard({
   showReservedMark = false,
   chatReturnPath,
   priority = false,
+  variant = "grid",
 }: SpaceCardProps) {
   const router = useRouter();
   const { user, isLoggedIn, isReady } = useAuth();
@@ -68,6 +84,7 @@ export function SpaceCard({
   const showNewMark =
     !showReservedMark && isNewSpaceForHomeFeed(space.createdAt);
   const slotText = typeof slotLabel === "string" ? slotLabel.trim() : "";
+  const isRow = variant === "row";
 
   function openReservationChat() {
     if (!showMessenger || !isReady) {
@@ -108,6 +125,136 @@ export function SpaceCard({
     <div aria-hidden="true" className="aspect-[3/4] w-full bg-rsvd-tint" />
   );
 
+  const cornerMarkClass = isRow
+    ? "pointer-events-none absolute bottom-1 right-1 text-[0.55rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow"
+    : "pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow";
+  const cornerMark = showReservedMark ? (
+    <span className={cornerMarkClass}>reserved</span>
+  ) : showNewMark ? (
+    <span className={cornerMarkClass}>new</span>
+  ) : null;
+
+  const titleRow = (
+    <div
+      className={isRow ? SPACE_CARD_ROW_TITLE_ROW_CLASS : SPACE_CARD_TITLE_ROW_CLASS}
+    >
+      <h2
+        className={
+          isRow
+            ? "min-w-0 flex-1 truncate text-[0.95rem] font-medium text-rsvd-text"
+            : "min-w-0 flex-1 truncate text-[1.1221875rem] font-medium text-rsvd-text"
+        }
+        title={space.name}
+      >
+        {space.name}
+      </h2>
+      {showMessenger ? (
+        <button
+          type="button"
+          aria-label={`${space.name} 예약챗`}
+          onClick={openReservationChat}
+          className={
+            isRow
+              ? "inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text underline underline-offset-2 transition hover:bg-rsvd-tint"
+              : "inline-flex h-[2.625rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text underline underline-offset-2 transition hover:bg-rsvd-tint"
+          }
+        >
+          예약챗
+        </button>
+      ) : isRow ? null : (
+        <span
+          aria-hidden="true"
+          className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0"
+        />
+      )}
+    </div>
+  );
+
+  const metaLineClass = isRow
+    ? SPACE_CARD_ROW_META_LINE_CLASS
+    : SPACE_CARD_META_LINE_CLASS;
+
+  const addressOrSlot = slotText ? (
+    <p
+      title={slotText}
+      className={`${metaLineClass} ${
+        slotLabelBlink ? "rsvd-status-blink text-rsvd-danger" : ""
+      }`}
+    >
+      {slotText}
+    </p>
+  ) : space.address.trim() ? (
+    <SpaceAddressCopy
+      spaceId={space.id}
+      name={space.name}
+      address={space.address}
+      className={metaLineClass}
+    />
+  ) : (
+    <span className={metaLineClass} aria-hidden="true">
+      {"\u00A0"}
+    </span>
+  );
+
+  const likersAndHeart = (
+    <div
+      className={`flex min-w-0 items-center justify-between gap-2 ${
+        isRow ? "" : "mt-auto pt-3"
+      }`}
+    >
+      {recentReservers.length > 0 ? (
+        <div className="flex min-w-0 items-center" aria-label="단골 사용자">
+          {recentReservers.map((reserver, index) => (
+            <SpaceLikerAvatar
+              key={reserver.id}
+              reserver={reserver}
+              className="h-[1.05rem] w-[1.05rem] ring-1 ring-rsvd-surface"
+              textClassName="text-[0.5rem]"
+              style={{ marginLeft: index === 0 ? 0 : -4 }}
+            />
+          ))}
+        </div>
+      ) : (
+        <span aria-hidden="true" className="min-w-0" />
+      )}
+      <div className="inline-flex shrink-0 -translate-y-[2px] items-center gap-0.5 text-rsvd-text-muted">
+        <span
+          className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
+        >
+          <HeartIcon
+            filled={!heartOutline}
+            strokeWidth={heartOutline ? 1 : 1.5}
+            nonScalingStroke={heartOutline}
+            className={`text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
+          />
+        </span>
+        <span className="translate-y-[2px] text-[0.72rem]">
+          {displayLikeCount(space.totalLikeCount)}
+        </span>
+      </div>
+    </div>
+  );
+
+  if (isRow) {
+    return (
+      <article className="flex min-w-0 items-stretch gap-3">
+        <Link
+          href={detailHref}
+          className={SPACE_CARD_ROW_THUMB_CLASS}
+          aria-label={`${space.name} 상세 보기`}
+        >
+          {thumbnailMedia}
+          {cornerMark}
+        </Link>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+          {titleRow}
+          <div className="min-w-0">{addressOrSlot}</div>
+          {likersAndHeart}
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article className="flex h-full min-w-0 flex-col">
       <Link
@@ -117,98 +264,14 @@ export function SpaceCard({
       >
         <div className="relative overflow-hidden rounded-2xl">
           {thumbnailMedia}
-          {showReservedMark ? (
-            <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
-              reserved
-            </span>
-          ) : showNewMark ? (
-            <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
-              new
-            </span>
-          ) : null}
+          {cornerMark}
         </div>
       </Link>
 
-      <div className={`mt-2 ${SPACE_CARD_TITLE_ROW_CLASS}`}>
-        <h2
-          className="min-w-0 flex-1 truncate text-[1.1221875rem] font-medium text-rsvd-text"
-          title={space.name}
-        >
-          {space.name}
-        </h2>
-        {showMessenger ? (
-          <button
-            type="button"
-            aria-label={`${space.name} 예약챗`}
-            onClick={openReservationChat}
-            className="inline-flex h-[2.625rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text underline underline-offset-2 transition hover:bg-rsvd-tint"
-          >
-            예약챗
-          </button>
-        ) : (
-          <span
-            aria-hidden="true"
-            className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0"
-          />
-        )}
-      </div>
+      <div className="mt-2">{titleRow}</div>
 
-      <div className="mt-2 min-h-[1.25rem] min-w-0">
-        {slotText ? (
-          <p
-            title={slotText}
-            className={`${SPACE_CARD_META_LINE_CLASS} ${
-              slotLabelBlink ? "rsvd-status-blink text-rsvd-danger" : ""
-            }`}
-          >
-            {slotText}
-          </p>
-        ) : space.address.trim() ? (
-          <SpaceAddressCopy
-            spaceId={space.id}
-            name={space.name}
-            address={space.address}
-            className={SPACE_CARD_META_LINE_CLASS}
-          />
-        ) : (
-          <span className={SPACE_CARD_META_LINE_CLASS} aria-hidden="true">
-            {"\u00A0"}
-          </span>
-        )}
-      </div>
-
-      <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-3">
-        {recentReservers.length > 0 ? (
-          <div className="flex min-w-0 items-center" aria-label="단골 사용자">
-            {recentReservers.map((reserver, index) => (
-              <SpaceLikerAvatar
-                key={reserver.id}
-                reserver={reserver}
-                className="h-[1.05rem] w-[1.05rem] ring-1 ring-rsvd-surface"
-                textClassName="text-[0.5rem]"
-                style={{ marginLeft: index === 0 ? 0 : -4 }}
-              />
-            ))}
-          </div>
-        ) : (
-          <span aria-hidden="true" className="min-w-0" />
-        )}
-        <div className="inline-flex shrink-0 -translate-y-[2px] items-center gap-0.5 text-rsvd-text-muted">
-          <span
-            className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
-          >
-            <HeartIcon
-              filled={!heartOutline}
-              strokeWidth={heartOutline ? 1 : 1.5}
-              nonScalingStroke={heartOutline}
-              className={`text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
-            />
-          </span>
-          <span className="translate-y-[2px] text-[0.72rem]">
-            {displayLikeCount(space.totalLikeCount)}
-          </span>
-        </div>
-      </div>
+      <div className="mt-2 min-h-[1.25rem] min-w-0">{addressOrSlot}</div>
+      {likersAndHeart}
     </article>
   );
 }
