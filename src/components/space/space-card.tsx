@@ -216,46 +216,50 @@ export function SpaceCard({
     </span>
   );
 
-  const likersRow =
-    recentReservers.length > 0 ? (
-      <div className="flex min-w-0 items-center" aria-label="단골 사용자">
-        {recentReservers.map((reserver, index) => (
-          <SpaceLikerAvatar
-            key={reserver.id}
-            reserver={reserver}
-            className="h-[1.05rem] w-[1.05rem] ring-1 ring-rsvd-surface"
-            textClassName="text-[0.5rem]"
-            style={{ marginLeft: index === 0 ? 0 : -4 }}
+  const likersAndHeart = (
+    <div
+      className={`flex min-w-0 items-center justify-between gap-2 ${
+        isRow ? "mt-[6px]" : "mt-auto pt-3"
+      }`}
+    >
+      {recentReservers.length > 0 ? (
+        <div className="flex min-w-0 items-center" aria-label="단골 사용자">
+          {recentReservers.map((reserver, index) => (
+            <SpaceLikerAvatar
+              key={reserver.id}
+              reserver={reserver}
+              className="h-[1.05rem] w-[1.05rem] ring-1 ring-rsvd-surface"
+              textClassName="text-[0.5rem]"
+              style={{ marginLeft: index === 0 ? 0 : -4 }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="h-[1.05rem] w-[1.05rem] shrink-0 rounded-full bg-rsvd-border"
           />
-        ))}
-      </div>
-    ) : (
-      <div className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate text-[0.72rem] text-rsvd-text-muted">
+            {SPACE_FIRST_REGULAR_CTA}
+          </span>
+        </div>
+      )}
+      <div className="inline-flex shrink-0 -translate-y-[2px] items-center gap-0.5 text-rsvd-text-muted">
         <span
-          aria-hidden="true"
-          className="h-[1.05rem] w-[1.05rem] shrink-0 rounded-full bg-rsvd-border"
-        />
-        <span className="min-w-0 truncate text-[0.72rem] text-rsvd-text-muted">
-          {SPACE_FIRST_REGULAR_CTA}
+          className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
+        >
+          <HeartIcon
+            filled={!heartOutline}
+            strokeWidth={heartOutline ? 1 : 1.5}
+            nonScalingStroke={heartOutline}
+            className={`text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
+          />
+        </span>
+        <span className="translate-y-[2px] text-[0.72rem]">
+          {displayLikeCount(space.totalLikeCount)}
         </span>
       </div>
-    );
-
-  const heartRow = (
-    <div className="inline-flex items-center gap-0.5 text-rsvd-text-muted">
-      <span
-        className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
-      >
-        <HeartIcon
-          filled={!heartOutline}
-          strokeWidth={heartOutline ? 1 : 1.5}
-          nonScalingStroke={heartOutline}
-          className={`text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
-        />
-      </span>
-      <span className="translate-y-[2px] text-[0.72rem]">
-        {displayLikeCount(space.totalLikeCount)}
-      </span>
     </div>
   );
 
@@ -273,8 +277,7 @@ export function SpaceCard({
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
           {titleRow}
           <div className="min-w-0">{addressOrSlot}</div>
-          <div className="mt-[3px] min-w-0">{likersRow}</div>
-          <div className="min-w-0">{heartRow}</div>
+          {likersAndHeart}
         </div>
       </article>
     );
@@ -296,10 +299,7 @@ export function SpaceCard({
       <div className="mt-2">{titleRow}</div>
 
       <div className="mt-2 min-h-[1.25rem] min-w-0">{addressOrSlot}</div>
-      <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-3">
-        {likersRow}
-        <div className="-translate-y-[2px]">{heartRow}</div>
-      </div>
+      {likersAndHeart}
     </article>
   );
 }
