@@ -265,7 +265,7 @@ export function SpaceCard({
 
   if (isRow) {
     return (
-      <article className="flex min-w-0 items-center gap-3">
+      <article className="flex min-w-0 items-center gap-[15px]">
         <Link
           href={detailHref}
           className={SPACE_CARD_ROW_THUMB_CLASS}
