@@ -2203,6 +2203,7 @@ export function adminSpaceToPublicItem(space: AdminSpace): SpaceItem {
     images,
     contact: space.contact,
     onlineLink: "",
+    musicPlaylist: space.musicPlaylist ?? null,
     totalLikeCount: regularMembers.length,
     totalReservationCount: Number(space.totalReservationCount) || 0,
     lastReservedAt: space.lastReservedAt || "",

@@ -4,6 +4,7 @@
  */
 
 import { spaceMatchesAnyInterestRegion } from "@/domain/interest-region";
+import type { OwnerPlaylistLink } from "@/domain/owner-playlist";
 import type { SpaceBookingRules } from "@/domain/reservation-availability";
 
 export type SpaceReserver = {
@@ -58,6 +59,8 @@ export type SpaceItem = {
   images: string[];
   contact: string;
   onlineLink: string;
+  /** Owner-shared music playlist when set. */
+  musicPlaylist?: OwnerPlaylistLink | null;
   /** Liked (단골) user count. Display with displayLikeCount(). */
   totalLikeCount: number;
   /** Cumulative reservation count for home-feed ranking. */

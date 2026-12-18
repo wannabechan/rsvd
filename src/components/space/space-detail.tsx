@@ -9,6 +9,7 @@ import { useReservationChat } from "@/components/reservation-chat/reservation-ch
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
+import { SpaceMusicPlaylistOverlay } from "@/components/space/space-music-playlist-overlay";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { SpaceReservationHoursBox } from "@/components/space/space-reservation-hours-box";
@@ -280,6 +281,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         reservedBadgeLabel={reservationHoursSummary?.reservedLabel ?? null}
         isNewBadge={isNewSpaceForHomeFeed(patchedSpace.createdAt)}
         showPhone
+        bottomLeftActions={
+          patchedSpace.musicPlaylist ? (
+            <SpaceMusicPlaylistOverlay playlist={patchedSpace.musicPlaylist} />
+          ) : null
+        }
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">

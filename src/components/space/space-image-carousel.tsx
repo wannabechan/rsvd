@@ -47,6 +47,8 @@ type SpaceImageCarouselProps = {
   onNextSlide?: () => void;
   showPrevSlide?: boolean;
   showNextSlide?: boolean;
+  /** Bottom pagination dots (default on; owner-home store carousel turns off). */
+  showSlideDots?: boolean;
 };
 
 export function SpaceImageCarousel({
@@ -69,6 +71,7 @@ export function SpaceImageCarousel({
   onNextSlide,
   showPrevSlide = false,
   showNextSlide = false,
+  showSlideDots = true,
 }: SpaceImageCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   /** Slide index at gesture start — used to cap momentum to ±1 slide. */
@@ -336,7 +339,7 @@ export function SpaceImageCarousel({
         </button>
       ) : null}
 
-      {slides.length > 1 ? (
+      {showSlideDots && slides.length > 1 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
           {slides.map((_, index) => (
             <span

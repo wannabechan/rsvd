@@ -8,6 +8,7 @@ import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
+import { SpaceMusicPlaylistOverlay } from "@/components/space/space-music-playlist-overlay";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
 import { HeartIcon } from "@/components/ui/heart-icon";
@@ -23,10 +24,7 @@ import {
   applyOwnerSpaceOrder,
   OWNER_SPACE_ORDER_BUTTON_LABEL,
 } from "@/domain/owner-space-order";
-import {
-  type OwnerPlaylistLink,
-  type OwnerPlaylistProvider,
-} from "@/domain/owner-playlist";
+import type { OwnerPlaylistLink } from "@/domain/owner-playlist";
 import {
   displayLikeCount,
   spaceRegularsToAvatarStack,
@@ -91,16 +89,6 @@ type OwnerHomeView = {
   recentReservers: SpaceReserver[];
   musicPlaylist: OwnerPlaylistLink | null;
 };
-
-function playlistProviderLogo(provider: OwnerPlaylistProvider): string {
-  if (provider === "youtube") {
-    return brandLogos.logoYoutube;
-  }
-  if (provider === "melon") {
-    return brandLogos.logoMelon;
-  }
-  return brandLogos.logoSpotify;
-}
 
 /** Thumbnail top-left actions (수정 always; 영업시간·예외일·comanager once info is complete). */
 const OWNER_HOME_ACTIONS: ReadonlyArray<{
@@ -475,7 +463,14 @@ export function OwnerHome() {
         }
         bottomLeftActions={
           Boolean(user?.ownerVerified) && view.complete ? (
-            <div className="flex items-center gap-1.5">
+            view.musicPlaylist ? (
+              <SpaceMusicPlaylistOverlay
+                playlist={view.musicPlaylist}
+                onRecordClick={() => {
+                  setPlaylistModalOpen(true);
+                }}
+              />
+            ) : (
               <button
                 type="button"
                 aria-label={OWNER_HOME_PLAYLIST_LABEL}
@@ -486,28 +481,11 @@ export function OwnerHome() {
               >
                 <OwnerHomeSymbol
                   src={brandLogos.symbolPlaylist}
-                  className={`h-[2.375rem] w-[2.375rem]${
-                    view.musicPlaylist ? " owner-home-playlist-spin" : ""
-                  }`}
+                  className="h-[2.375rem] w-[2.375rem]"
                   selfTone={false}
                 />
               </button>
-              {view.musicPlaylist ? (
-                <a
-                  href={view.musicPlaylist.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${view.musicPlaylist.provider} 플레이리스트 열기`}
-                  className="pointer-events-auto inline-flex items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
-                >
-                  <OwnerHomeSymbol
-                    src={playlistProviderLogo(view.musicPlaylist.provider)}
-                    className="h-[2.31rem] w-[5.775rem]"
-                    selfTone={false}
-                  />
-                </a>
-              ) : null}
-            </div>
+            )
           ) : null
         }
         bottomRightActions={
@@ -550,6 +528,7 @@ export function OwnerHome() {
         }}
         showPrevSlide={views.length > 1 && selectedIndex > 0}
         showNextSlide={views.length > 1 && selectedIndex < views.length - 1}
+        showSlideDots={false}
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">
