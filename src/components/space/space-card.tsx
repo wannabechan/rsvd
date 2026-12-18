@@ -27,11 +27,11 @@ const SPACE_CARD_META_LINE_CLASS =
 const SPACE_CARD_TITLE_ROW_CLASS =
   "flex min-h-[2.625rem] min-w-0 items-center gap-2";
 /**
- * Loved-feed row thumb: wider than the prior 1/8 strip so the text column
- * narrows; height stretches to match the 3-line body (object-cover fill).
+ * Loved-feed row thumb: same 3:4 ratio as favorite-grid thumbs; fixed width
+ * keeps the text column narrower than a full-bleed card.
  */
 const SPACE_CARD_ROW_THUMB_CLASS =
-  "relative block w-[5.75rem] shrink-0 self-stretch overflow-hidden rounded-md";
+  "relative block w-[5.75rem] shrink-0 overflow-hidden rounded-md";
 const SPACE_CARD_ROW_META_LINE_CLASS =
   "mt-0 block w-full min-w-0 truncate text-left text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text";
 const SPACE_CARD_ROW_TITLE_ROW_CLASS =
@@ -119,46 +119,48 @@ export function SpaceCard({
       loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : undefined}
       decoding="async"
-      className={
-        isRow
-          ? "absolute inset-0 h-full w-full object-cover"
-          : "aspect-[3/4] w-full object-cover"
-      }
+      className="aspect-[3/4] w-full object-cover"
     />
   ) : (
-    <div
-      aria-hidden="true"
-      className={
-        isRow
-          ? "absolute inset-0 h-full w-full bg-rsvd-tint"
-          : "aspect-[3/4] w-full bg-rsvd-tint"
-      }
-    />
+    <div aria-hidden="true" className="aspect-[3/4] w-full bg-rsvd-tint" />
   );
 
-  const cornerMarkClass = isRow
-    ? "pointer-events-none absolute bottom-1 right-1 text-[0.55rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow"
-    : "pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow";
-  const cornerMark = showReservedMark ? (
-    <span className={cornerMarkClass}>reserved</span>
-  ) : showNewMark ? (
-    <span className={cornerMarkClass}>new</span>
-  ) : null;
+  const statusChipLabel = showReservedMark
+    ? "reserved"
+    : showNewMark
+      ? "new"
+      : null;
+  // Grid cards keep the corner overlay; row (loved feed) uses a name-side chip.
+  const cornerMark =
+    !isRow && statusChipLabel ? (
+      <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+        {statusChipLabel}
+      </span>
+    ) : null;
+  const statusChip =
+    isRow && statusChipLabel ? (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-rsvd-accent px-1.5 py-[0.12rem] text-[0.61875rem] font-medium leading-none text-rsvd-text">
+        {statusChipLabel}
+      </span>
+    ) : null;
 
   const titleRow = (
     <div
       className={isRow ? SPACE_CARD_ROW_TITLE_ROW_CLASS : SPACE_CARD_TITLE_ROW_CLASS}
     >
-      <h2
-        className={
-          isRow
-            ? "min-w-0 flex-1 truncate text-[0.95rem] font-medium text-rsvd-text"
-            : "min-w-0 flex-1 truncate text-[1.1221875rem] font-medium text-rsvd-text"
-        }
-        title={space.name}
-      >
-        {space.name}
-      </h2>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <h2
+          className={
+            isRow
+              ? "min-w-0 truncate text-[0.95rem] font-medium text-rsvd-text"
+              : "min-w-0 flex-1 truncate text-[1.1221875rem] font-medium text-rsvd-text"
+          }
+          title={space.name}
+        >
+          {space.name}
+        </h2>
+        {statusChip}
+      </div>
       {showMessenger ? (
         <button
           type="button"
@@ -248,7 +250,7 @@ export function SpaceCard({
 
   if (isRow) {
     return (
-      <article className="flex min-w-0 items-stretch gap-3">
+      <article className="flex min-w-0 items-center gap-3">
         <Link
           href={detailHref}
           className={SPACE_CARD_ROW_THUMB_CLASS}
