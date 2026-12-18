@@ -21,7 +21,8 @@ export const OWNER_PLAYLIST_MODAL_BODY =
 export const OWNER_PLAYLIST_URL_PLACEHOLDER = "플레이리스트 URL";
 export const OWNER_PLAYLIST_SAVE_LABEL = "저장";
 export const OWNER_PLAYLIST_CANCEL_LABEL = "취소";
-export const OWNER_PLAYLIST_MODAL_TITLE = "플레이리스트";
+export const OWNER_PLAYLIST_DELETE_LABEL = "삭제";
+export const OWNER_PLAYLIST_MODAL_TITLE = "매장 플레이리스트가 있다면?";
 
 export function isOwnerPlaylistProvider(
   value: unknown,

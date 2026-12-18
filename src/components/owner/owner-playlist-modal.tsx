@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   OWNER_PLAYLIST_CANCEL_LABEL,
+  OWNER_PLAYLIST_DELETE_LABEL,
   OWNER_PLAYLIST_MODAL_BODY,
   OWNER_PLAYLIST_MODAL_TITLE,
   OWNER_PLAYLIST_SAVE_LABEL,
@@ -101,6 +102,9 @@ export function OwnerPlaylistModal({
       }}
     >
       <div className="flex w-full max-w-[380px] flex-col gap-4 rounded-2xl border border-rsvd-border bg-rsvd-surface p-4 shadow-lg">
+        <h2 className="text-sm font-medium text-rsvd-text">
+          {OWNER_PLAYLIST_MODAL_TITLE}
+        </h2>
         <p className="text-sm leading-relaxed text-rsvd-text">
           {OWNER_PLAYLIST_MODAL_BODY}
         </p>
@@ -134,9 +138,19 @@ export function OwnerPlaylistModal({
             type="button"
             disabled={saving}
             onClick={() => {
+              setUrl("");
+            }}
+            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl border border-rsvd-brand bg-rsvd-surface text-sm font-medium text-rsvd-brand transition hover:bg-rsvd-tint disabled:border-rsvd-disabled-bg disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+          >
+            {OWNER_PLAYLIST_DELETE_LABEL}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
               void handleSave();
             }}
-            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
+            className="inline-flex h-11 min-w-0 flex-[2] items-center justify-center rounded-xl bg-rsvd-brand text-sm font-medium text-rsvd-on-brand transition hover:bg-rsvd-brand-strong disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text"
           >
             {saving ? (
               <ButtonSpinner tone="on-brand" />
