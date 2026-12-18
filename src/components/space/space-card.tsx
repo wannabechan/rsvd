@@ -27,11 +27,11 @@ const SPACE_CARD_META_LINE_CLASS =
 const SPACE_CARD_TITLE_ROW_CLASS =
   "flex min-h-[2.625rem] min-w-0 items-center gap-2";
 /**
- * Loved-feed row thumb ≈ 1/4 of the prior 2-col card image width
- * (that card was ~(100% − gap) / 2).
+ * Loved-feed row thumb: wider than the prior 1/8 strip so the text column
+ * narrows; height stretches to match the 3-line body (object-cover fill).
  */
 const SPACE_CARD_ROW_THUMB_CLASS =
-  "relative block w-[calc((100%-0.75rem)/8)] shrink-0 overflow-hidden rounded-xl";
+  "relative block w-[5.75rem] shrink-0 self-stretch overflow-hidden rounded-md";
 const SPACE_CARD_ROW_META_LINE_CLASS =
   "mt-0 block w-full min-w-0 truncate text-left text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text";
 const SPACE_CARD_ROW_TITLE_ROW_CLASS =
@@ -119,10 +119,21 @@ export function SpaceCard({
       loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : undefined}
       decoding="async"
-      className="aspect-[3/4] w-full object-cover"
+      className={
+        isRow
+          ? "absolute inset-0 h-full w-full object-cover"
+          : "aspect-[3/4] w-full object-cover"
+      }
     />
   ) : (
-    <div aria-hidden="true" className="aspect-[3/4] w-full bg-rsvd-tint" />
+    <div
+      aria-hidden="true"
+      className={
+        isRow
+          ? "absolute inset-0 h-full w-full bg-rsvd-tint"
+          : "aspect-[3/4] w-full bg-rsvd-tint"
+      }
+    />
   );
 
   const cornerMarkClass = isRow
