@@ -25,6 +25,7 @@ import {
   isNewSpaceForHomeFeed,
   OWNER_OWN_SPACE_LIKE_FEEDBACK_MS,
   OWNER_OWN_SPACE_LIKE_FEEDBACK_TEXT,
+  SPACE_OWN_STORE_LABEL,
   toTelHref,
   type SpaceItem,
 } from "@/domain/space";
@@ -357,7 +358,11 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
             >
               예약챗
             </button>
-          ) : null}
+          ) : (
+            <span className="-translate-y-[1px] inline-flex h-[3.320625rem] shrink-0 items-center justify-center whitespace-nowrap px-[0.575rem] text-[0.966rem] font-normal leading-[1.4375rem] text-rsvd-text">
+              {SPACE_OWN_STORE_LABEL}
+            </span>
+          )}
         </div>
       </div>
 

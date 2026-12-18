@@ -125,6 +125,15 @@ export function canViewerRegisterSpaceLike(space: Pick<SpaceItem, "viewerOwnsSpa
   return !space.viewerOwnsSpace;
 }
 
+/**
+ * Replaces the guest “예약챗” CTA for owner / active staff / supervisor
+ * viewing their own managed store (same size, no underline, not a button).
+ */
+export const SPACE_OWN_STORE_LABEL = "우리매장";
+
+/** Home card empty-liker row: invite the first regular beside a placeholder circle. */
+export const SPACE_FIRST_REGULAR_CTA = "첫번째 단골이 되세요.";
+
 /** Detail heart tap on own store: brief notice (like still ignored). */
 export const OWNER_OWN_SPACE_LIKE_FEEDBACK_TEXT = "사장님 매장입니다!";
 /** How long the own-store heart notice stays visible. */

@@ -119,9 +119,11 @@ export function SpaceList({ spaces }: SpaceListProps) {
         spaceMatchesHomeSearchQuery(space, lovedSearchQuery),
       )
     : otherSpaces;
-  // First two list rows sit inside the ivory wash; the rest stay on white.
-  const lovedFirstRows = filteredOtherSpaces.slice(0, 2);
-  const lovedRestRows = filteredOtherSpaces.slice(2);
+  // No favorites yet → same 2-col card grid as 단골집. After ≥1 favorite → row list.
+  const useLovedRowLayout = myLikedSpaces.length > 0;
+  // First two items sit inside the ivory wash; the rest stay on white.
+  const lovedFirstChunk = filteredOtherSpaces.slice(0, 2);
+  const lovedRestChunk = filteredOtherSpaces.slice(2);
   const needsFavoriteAttention = myLikedSpaces.length === 0;
 
   function closeLovedSearch() {
@@ -221,9 +223,16 @@ export function SpaceList({ spaces }: SpaceListProps) {
                       ? "검색 결과가 없습니다."
                       : "표시할 매장이 없습니다."}
                   </p>
-                ) : (
+                ) : useLovedRowLayout ? (
                   <SpaceRowList
-                    spaces={lovedFirstRows}
+                    spaces={lovedFirstChunk}
+                    heartOutline
+                    slotLabelsBySpaceId={favoriteReservationLabels}
+                    slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
+                  />
+                ) : (
+                  <SpaceGrid
+                    spaces={lovedFirstChunk}
                     heartOutline
                     slotLabelsBySpaceId={favoriteReservationLabels}
                     slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
@@ -234,14 +243,23 @@ export function SpaceList({ spaces }: SpaceListProps) {
           </div>
         </div>
 
-        {lovedRestRows.length > 0 ? (
-          <div className="mt-[18px]">
-            <SpaceRowList
-              spaces={lovedRestRows}
-              heartOutline
-              slotLabelsBySpaceId={favoriteReservationLabels}
-              slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
-            />
+        {lovedRestChunk.length > 0 ? (
+          <div className={useLovedRowLayout ? "mt-[18px]" : "mt-[26px]"}>
+            {useLovedRowLayout ? (
+              <SpaceRowList
+                spaces={lovedRestChunk}
+                heartOutline
+                slotLabelsBySpaceId={favoriteReservationLabels}
+                slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
+              />
+            ) : (
+              <SpaceGrid
+                spaces={lovedRestChunk}
+                heartOutline
+                slotLabelsBySpaceId={favoriteReservationLabels}
+                slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
+              />
+            )}
           </div>
         ) : null}
       </div>
