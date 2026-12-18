@@ -147,6 +147,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
                 spaces={myLikedSpaces}
                 slotLabelsBySpaceId={favoriteReservationLabels}
                 slotLabelBlinkBySpaceId={favoriteReservationBlinkBySpaceId}
+                showPlaylistRecord
               />
             </div>
           ) : (
@@ -277,12 +278,14 @@ function SpaceGrid({
   showMessenger = true,
   slotLabelsBySpaceId,
   slotLabelBlinkBySpaceId,
+  showPlaylistRecord = false,
 }: {
   spaces: SpaceItem[];
   heartOutline?: boolean;
   showMessenger?: boolean;
   slotLabelsBySpaceId?: Readonly<Record<string, string>>;
   slotLabelBlinkBySpaceId?: Readonly<Record<string, boolean>>;
+  showPlaylistRecord?: boolean;
 }) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-[26px]">
@@ -301,6 +304,7 @@ function SpaceGrid({
           slotLabelBlink={Boolean(slotLabelBlinkBySpaceId?.[space.id])}
           priority={index < 4}
           showReservedMark={Boolean(slotLabelsBySpaceId?.[space.id])}
+          showPlaylistRecord={showPlaylistRecord}
         />
       ))}
     </div>

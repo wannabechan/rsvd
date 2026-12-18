@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
+import { SpaceMusicPlaylistOverlay } from "@/components/space/space-music-playlist-overlay";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
   displayLikeCount,
@@ -62,6 +63,11 @@ type SpaceCardProps = {
    * `row` = one store per line (loved feed / search results).
    */
   variant?: "grid" | "row";
+  /**
+   * Home “내가 애정하는 단골집”: decorative spinning record on the thumb
+   * when a music playlist is saved (no tap action, no provider logo).
+   */
+  showPlaylistRecord?: boolean;
 };
 
 export function SpaceCard({
@@ -74,6 +80,7 @@ export function SpaceCard({
   chatReturnPath,
   priority = false,
   variant = "grid",
+  showPlaylistRecord = false,
 }: SpaceCardProps) {
   const router = useRouter();
   const { user, isLoggedIn, isReady } = useAuth();
@@ -138,6 +145,16 @@ export function SpaceCard({
       <span className="pointer-events-none absolute bottom-3 right-3 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
         {statusChipLabel}
       </span>
+    ) : null;
+  const playlistRecord =
+    showPlaylistRecord && space.musicPlaylist ? (
+      <div className="pointer-events-none absolute bottom-2 left-2 z-[1]">
+        <SpaceMusicPlaylistOverlay
+          playlist={space.musicPlaylist}
+          recordOnly
+          showProviderLogo={false}
+        />
+      </div>
     ) : null;
   const statusChip =
     isRow && statusChipLabel ? (
@@ -293,6 +310,7 @@ export function SpaceCard({
         <div className="relative overflow-hidden rounded-2xl">
           {thumbnailMedia}
           {cornerMark}
+          {playlistRecord}
         </div>
       </Link>
 

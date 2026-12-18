@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type {
   OwnerPlaylistLink,
   OwnerPlaylistProvider,
@@ -7,7 +8,7 @@ import type {
 import { brandLogos } from "@/lib/brand-assets";
 
 const RECORD_CONTROL =
-  "pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow";
+  "inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow";
 
 function playlistProviderLogo(provider: OwnerPlaylistProvider): string {
   if (provider === "youtube") {
@@ -48,15 +49,21 @@ type SpaceMusicPlaylistOverlayProps = {
   playlist: OwnerPlaylistLink;
   /**
    * Owner home: record opens the save modal.
-   * Detail page: omit so both record and provider badge open the playlist URL.
+   * Detail: omit with interactive record → both open the playlist URL.
    */
   onRecordClick?: () => void;
+  /** Home “내가 애정하는 단골집”: record only, no tap action. */
+  recordOnly?: boolean;
+  /** When false, hide the provider wordmark (home favorites). Default true. */
+  showProviderLogo?: boolean;
 };
 
-/** Thumbnail bottom-left: spinning record + provider wordmark. */
+/** Thumbnail bottom-left: spinning record (+ optional provider wordmark). */
 export function SpaceMusicPlaylistOverlay({
   playlist,
   onRecordClick,
+  recordOnly = false,
+  showProviderLogo = true,
 }: SpaceMusicPlaylistOverlayProps) {
   const recordGlyph = (
     <MaskSymbol
@@ -72,37 +79,52 @@ export function SpaceMusicPlaylistOverlay({
     />
   );
 
-  return (
-    <div className="flex items-center gap-1.5">
-      {onRecordClick ? (
-        <button
-          type="button"
-          aria-label="playlist"
-          onClick={onRecordClick}
-          className={RECORD_CONTROL}
-        >
-          {recordGlyph}
-        </button>
-      ) : (
-        <a
-          href={playlist.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="플레이리스트 열기"
-          className={RECORD_CONTROL}
-        >
-          {recordGlyph}
-        </a>
-      )}
+  let recordNode: ReactNode;
+  if (recordOnly) {
+    recordNode = (
+      <span className={`pointer-events-none ${RECORD_CONTROL}`} aria-hidden="true">
+        {recordGlyph}
+      </span>
+    );
+  } else if (onRecordClick) {
+    recordNode = (
+      <button
+        type="button"
+        aria-label="playlist"
+        onClick={onRecordClick}
+        className={`pointer-events-auto ${RECORD_CONTROL}`}
+      >
+        {recordGlyph}
+      </button>
+    );
+  } else {
+    recordNode = (
       <a
         href={playlist.url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${playlist.provider} 플레이리스트 열기`}
-        className="pointer-events-auto inline-flex -translate-x-[5px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+        aria-label="플레이리스트 열기"
+        className={`pointer-events-auto ${RECORD_CONTROL}`}
       >
-        {providerGlyph}
+        {recordGlyph}
       </a>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {recordNode}
+      {showProviderLogo && !recordOnly ? (
+        <a
+          href={playlist.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${playlist.provider} 플레이리스트 열기`}
+          className="pointer-events-auto inline-flex -translate-x-[5px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+        >
+          {providerGlyph}
+        </a>
+      ) : null}
     </div>
   );
 }

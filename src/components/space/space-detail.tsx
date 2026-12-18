@@ -8,11 +8,11 @@ import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loadin
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { SpaceAddressCopy } from "@/components/space/space-address-copy";
 import { SpaceHoursBox } from "@/components/space/space-hours-box";
+import { SpaceHoursExtraBox } from "@/components/space/space-hours-extra-box";
 import { SpaceImageCarousel } from "@/components/space/space-image-carousel";
 import { SpaceMusicPlaylistOverlay } from "@/components/space/space-music-playlist-overlay";
 import { SpaceNoticeText } from "@/components/space/space-notice-text";
 import { SpaceLikerAvatar } from "@/components/space/space-liker-avatar";
-import { SpaceReservationHoursBox } from "@/components/space/space-reservation-hours-box";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import {
@@ -384,14 +384,24 @@ export function SpaceDetail({ space }: SpaceDetailProps) {
         </section>
       ) : null}
 
+      <SpaceHoursBox lines={patchedSpace.weeklyHoursLines} />
       {reservationHoursSummary ? (
-        <SpaceReservationHoursBox summary={reservationHoursSummary} />
-      ) : (
-        <SpaceHoursBox
-          lines={patchedSpace.weeklyHoursLines}
-          loyaltyIndexLine={loyaltyIndexLine}
+        <SpaceHoursExtraBox
+          aria-label="예약 현황"
+          dangerFirstLine
+          lines={[
+            reservationHoursSummary.upcomingLine,
+            reservationHoursSummary.lastVisitLine,
+            reservationHoursSummary.reservationCountLine,
+            reservationHoursSummary.loyaltyIndexLine,
+          ]}
         />
-      )}
+      ) : loyaltyIndexLine ? (
+        <SpaceHoursExtraBox
+          aria-label="단골지수"
+          lines={[loyaltyIndexLine]}
+        />
+      ) : null}
 
       <SpaceAddressCopy
         spaceId={patchedSpace.id}
