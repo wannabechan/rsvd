@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
@@ -52,6 +52,7 @@ import {
   listOwnerStoreReservationHolds,
   listOwnerStoreReservationsForDate,
   listProfileCalendarMonthKeys,
+  profileCalendarCurrentMonthKey,
   type UpcomingGuestReservation,
   listUpcomingApprovedGuestReservations,
   monthStartFromKey,
@@ -68,6 +69,9 @@ import {
   RSV_CLUB_HOLDS_POLL_MS,
   type RsvClubNativeHold,
 } from "@/domain/rsvclub-holds";
+
+/** How many months before the current month are reachable by scrolling up. */
+const PROFILE_CALENDAR_PAST_MONTH_COUNT = 3;
 import type { SpaceItem } from "@/domain/space";
 import { routes } from "@/lib/routes";
 
@@ -282,27 +286,20 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       ),
     [reservedDateKeys, ownerTeamCountsByDate],
   );
-  const clubHoldsCalendarRange = useMemo(
-    () => defaultRsvClubHoldsDateRange(),
+  const todayKey = useMemo(() => toSeoulDateKey(new Date()), []);
+  const currentMonthKey = useMemo(
+    () => profileCalendarCurrentMonthKey(new Date()),
     [],
   );
-
   const monthKeys = useMemo(
     () =>
-      listProfileCalendarMonthKeys(
-        new Date(),
-        lastReservationDateKey,
-        // Show months covered by Club past-retention (~90d), not only “this month”.
-        clubHoldsCalendarRange.fromDateKey,
-      ),
-    [lastReservationDateKey, clubHoldsCalendarRange.fromDateKey],
+      listProfileCalendarMonthKeys(new Date(), lastReservationDateKey, {
+        pastMonthCount: PROFILE_CALENDAR_PAST_MONTH_COUNT,
+      }),
+    [lastReservationDateKey],
   );
-  const firstMonthKey = monthKeys[0] ?? null;
-  const restMonthKeys = monthKeys.slice(1);
-  const firstMonthStart = firstMonthKey
-    ? monthStartFromKey(firstMonthKey)
-    : null;
-  const todayKey = useMemo(() => toSeoulDateKey(new Date()), []);
+  const calendarScrollRef = useRef<HTMLDivElement | null>(null);
+  const currentMonthRef = useRef<HTMLDivElement | null>(null);
   const guestCountsByDate = useMemo(
     () => guestReservationCountsByDate(guestUpcoming),
     [guestUpcoming],
@@ -415,6 +412,27 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     );
   }, [guestDayModalDateKey, guestUpcoming, spacesById]);
 
+  useEffect(() => {
+    if (loading || (showOwnerStoreCalendar && clubHoldsLoading)) {
+      return;
+    }
+    const scroller = calendarScrollRef.current;
+    const target = currentMonthRef.current;
+    if (!scroller || !target) {
+      return;
+    }
+    // Past months sit above; pin the calendar scroller to the current month.
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    const targetTop = target.getBoundingClientRect().top;
+    scroller.scrollTop += targetTop - scrollerTop;
+  }, [
+    loading,
+    showOwnerStoreCalendar,
+    clubHoldsLoading,
+    currentMonthKey,
+    monthKeys,
+  ]);
+
   if (!isReady || !isLoggedIn) {
     return (
       <div className="flex flex-1 flex-col bg-rsvd-surface">
@@ -503,163 +521,154 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
-      <div className="px-4 pb-24 pt-4">
-        <section aria-labelledby="upcoming-reservations-heading">
-          <div className="mt-[3px] flex items-center gap-3">
-            <h2
-              id="upcoming-reservations-heading"
-              className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
-            >
-              {formatUpcomingReservationsHeading(todayKey, {
-                ownerStoreCalendar: showOwnerStoreCalendar,
-              })}
-            </h2>
-            {canToggleOwnerCalendar ? (
-              <OwnerCalendarToggle
-                on={ownerCalendarOn}
-                onToggle={() => {
-                  setOwnerCalendarOn((current) => !current);
-                  setDayModalDateKey(null);
-                  setGuestDayModalDateKey(null);
-                }}
-              />
-            ) : null}
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-rsvd-surface">
+      <section
+        aria-labelledby="upcoming-reservations-heading"
+        className="shrink-0 px-4 pt-4"
+      >
+        <div className="mt-[3px] flex items-center gap-3">
+          <h2
+            id="upcoming-reservations-heading"
+            className="min-w-0 flex-1 text-sm font-medium text-rsvd-text"
+          >
+            {formatUpcomingReservationsHeading(todayKey, {
+              ownerStoreCalendar: showOwnerStoreCalendar,
+            })}
+          </h2>
+          {canToggleOwnerCalendar ? (
+            <OwnerCalendarToggle
+              on={ownerCalendarOn}
+              onToggle={() => {
+                setOwnerCalendarOn((current) => !current);
+                setDayModalDateKey(null);
+                setGuestDayModalDateKey(null);
+              }}
+            />
+          ) : null}
+        </div>
+        {loading || (showOwnerStoreCalendar && clubHoldsLoading) ? (
+          <div className="mt-[17px]">
+            <ChromeBodyLoadingMessage className="px-0 py-0" />
           </div>
-          {loading ||
-          (showOwnerStoreCalendar && clubHoldsLoading) ? (
-            <div className="mt-[17px]">
-              <ChromeBodyLoadingMessage className="px-0 py-0" />
-            </div>
-          ) : showOwnerStoreCalendar ? (
-            ownerTodayReservations.length > 0 ? (
-              <ul className="mt-[17px] divide-y divide-rsvd-border text-[0.7875rem]">
-                {ownerTodayReservations.map((row) => {
-                  const fromClub = isClubHoldGuestEmail(row.guestEmail);
-                  const memoSelf = isGuestMemoSelfTarget(
-                    user?.email,
-                    row.guestEmail,
-                  );
-                  return (
-                    <li
-                      key={`${row.spaceId}:${row.guestEmail}:${row.time}`}
-                      className="flex items-center gap-2 py-2.5 text-rsvd-text"
-                    >
-                      <span className="w-12 shrink-0 tabular-nums font-medium">
-                        {row.time}
-                      </span>
-                      <span className="min-w-0 flex-[1.2] truncate">
-                        {fromClub ? (
-                          <>
-                            {row.guestNickname}
-                            <span className="text-rsvd-text-muted">
-                              {OWNER_DAY_MODAL_CLUB_NAME_SUFFIX}
-                            </span>
-                          </>
-                        ) : memoSelf ? (
+        ) : showOwnerStoreCalendar ? (
+          ownerTodayReservations.length > 0 ? (
+            <ul className="mt-[17px] divide-y divide-rsvd-border text-[0.7875rem]">
+              {ownerTodayReservations.map((row) => {
+                const fromClub = isClubHoldGuestEmail(row.guestEmail);
+                const memoSelf = isGuestMemoSelfTarget(
+                  user?.email,
+                  row.guestEmail,
+                );
+                return (
+                  <li
+                    key={`${row.spaceId}:${row.guestEmail}:${row.time}`}
+                    className="flex items-center gap-2 py-2.5 text-rsvd-text"
+                  >
+                    <span className="w-12 shrink-0 tabular-nums font-medium">
+                      {row.time}
+                    </span>
+                    <span className="min-w-0 flex-[1.2] truncate">
+                      {fromClub ? (
+                        <>
+                          {row.guestNickname}
+                          <span className="text-rsvd-text-muted">
+                            {OWNER_DAY_MODAL_CLUB_NAME_SUFFIX}
+                          </span>
+                        </>
+                      ) : memoSelf ? (
+                        <span className="truncate">{row.guestNickname}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openOwnerTodayGuestMemo(row)}
+                          className="inline-flex max-w-full items-baseline text-left text-rsvd-text transition hover:text-rsvd-brand"
+                          aria-label={`${row.guestNickname} 님 메모 열기`}
+                        >
                           <span className="truncate">{row.guestNickname}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openOwnerTodayGuestMemo(row)}
-                            className="inline-flex max-w-full items-baseline text-left text-rsvd-text transition hover:text-rsvd-brand"
-                            aria-label={`${row.guestNickname} 님 메모 열기`}
+                          <sup
+                            className="ml-0.5 shrink-0 text-[0.65em] leading-none"
+                            aria-hidden="true"
                           >
-                            <span className="truncate">{row.guestNickname}</span>
-                            <sup
-                              className="ml-0.5 shrink-0 text-[0.65em] leading-none"
-                              aria-hidden="true"
-                            >
-                              *
-                            </sup>
-                          </button>
-                        )}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-rsvd-text-muted">
-                        {row.spaceName}
-                      </span>
-                      <span className="shrink-0 tabular-nums text-rsvd-text-muted">
-                        {row.partySize != null ? `${row.partySize}명` : "-"}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="mt-[17px] text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
-                {OWNER_TODAY_RESERVATIONS_EMPTY_MESSAGE}
-              </p>
-            )
-          ) : upcomingCards.length > 0 ? (
-            <div className="mt-[17px] grid grid-cols-2 gap-x-3 gap-y-[26px]">
-              {upcomingCards.map((card) => (
-                <SpaceCard
-                  key={card.space.id}
-                  space={card.space}
-                  heartOutline={!card.space.likedByCurrentUser}
-                  slotLabel={card.slotLabel}
-                  slotLabelBlink={card.slotLabelBlink}
-                  showReservedMark
-                  chatReturnPath={routes.profileCalendar}
-                />
-              ))}
-            </div>
+                            *
+                          </sup>
+                        </button>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-rsvd-text-muted">
+                      {row.spaceName}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-rsvd-text-muted">
+                      {row.partySize != null ? `${row.partySize}명` : "-"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <p className="mt-[17px] text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
-              {UPCOMING_RESERVATIONS_EMPTY_MESSAGE}
+              {OWNER_TODAY_RESERVATIONS_EMPTY_MESSAGE}
             </p>
-          )}
-        </section>
-
-        {/*
-          Ivory wash only through the first month calendar, resolving to white
-          (--rsvd-surface) at that calendar’s bottom. Later months stay on white.
-        */}
-        <div className="mt-[30px] -mx-4 bg-gradient-to-b from-rsvd-bg to-rsvd-surface">
-          <hr
-            className="m-0 w-full border-0 border-t border-rsvd-border"
-            aria-hidden="true"
-          />
-          <div className="px-4">
-            <section aria-label="예약 캘린더" className="mt-[30px]">
-              {firstMonthKey && firstMonthStart ? (
-                <ProfileMonthCalendar
-                  key={firstMonthKey}
-                  monthStart={firstMonthStart}
-                  todayKey={todayKey}
-                  reservedDateKeys={calendarReservedDateKeys}
-                  guestCountsByDate={calendarGuestCountsByDate}
-                  ownerTeamCountsByDate={calendarOwnerTeamCountsByDate}
-                  onSelectTeamDate={setDayModalDateKey}
-                  onSelectGuestDate={setGuestDayModalDateKey}
-                />
-              ) : null}
-            </section>
+          )
+        ) : upcomingCards.length > 0 ? (
+          <div className="mt-[17px] grid grid-cols-2 gap-x-3 gap-y-[26px]">
+            {upcomingCards.map((card) => (
+              <SpaceCard
+                key={card.space.id}
+                space={card.space}
+                heartOutline={!card.space.likedByCurrentUser}
+                slotLabel={card.slotLabel}
+                slotLabelBlink={card.slotLabelBlink}
+                showReservedMark
+                chatReturnPath={routes.profileCalendar}
+              />
+            ))}
           </div>
-        </div>
+        ) : (
+          <p className="mt-[17px] text-[1.1375rem] leading-relaxed text-rsvd-text-muted">
+            {UPCOMING_RESERVATIONS_EMPTY_MESSAGE}
+          </p>
+        )}
+      </section>
 
-        {restMonthKeys.length > 0 ? (
-          <div className="mt-8 space-y-8 bg-rsvd-surface pb-6">
-            {restMonthKeys.map((monthKey) => {
+      {/*
+        Only the calendar column scrolls. Past months sit above the current
+        month; entry scrolls to the current month so the viewport starts there.
+      */}
+      <div className="mt-[30px] flex min-h-0 flex-1 flex-col overflow-hidden">
+        <hr
+          className="m-0 w-full shrink-0 border-0 border-t border-rsvd-border"
+          aria-hidden="true"
+        />
+        <div
+          ref={calendarScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-rsvd-bg to-rsvd-surface pb-24"
+        >
+          <section aria-label="예약 캘린더" className="space-y-8 px-4 pt-[30px]">
+            {monthKeys.map((monthKey) => {
               const monthStart = monthStartFromKey(monthKey);
               if (!monthStart) {
                 return null;
               }
+              const isCurrentMonth = monthKey === currentMonthKey;
               return (
-                <ProfileMonthCalendar
+                <div
                   key={monthKey}
-                  monthStart={monthStart}
-                  todayKey={todayKey}
-                  reservedDateKeys={calendarReservedDateKeys}
-                  guestCountsByDate={calendarGuestCountsByDate}
-                  ownerTeamCountsByDate={calendarOwnerTeamCountsByDate}
-                  onSelectTeamDate={setDayModalDateKey}
-                  onSelectGuestDate={setGuestDayModalDateKey}
-                />
+                  ref={isCurrentMonth ? currentMonthRef : undefined}
+                >
+                  <ProfileMonthCalendar
+                    monthStart={monthStart}
+                    todayKey={todayKey}
+                    reservedDateKeys={calendarReservedDateKeys}
+                    guestCountsByDate={calendarGuestCountsByDate}
+                    ownerTeamCountsByDate={calendarOwnerTeamCountsByDate}
+                    onSelectTeamDate={setDayModalDateKey}
+                    onSelectGuestDate={setGuestDayModalDateKey}
+                  />
+                </div>
               );
             })}
-          </div>
-        ) : null}
+          </section>
+        </div>
       </div>
 
       {dayModalDateKey && dayModalRows.length > 0 ? (

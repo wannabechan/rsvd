@@ -449,32 +449,26 @@ export function latestProfileCalendarAnchorDateKey(
 
 /**
  * Month keys `YYYY-MM` covering:
- * - back through the month of `earliestReservationDateKey` (or current month)
- * - forward at least two more months, or through `lastReservationDateKey`
- * Used so Club past-retention (~90d) months stay visible on the profile calendar.
+ * - optional past months before the current month (`pastMonthCount`, default 0)
+ * - current month through at least two more months, or through `lastReservationDateKey`
+ * Profile calendar scrolls to the current month first; past months are above.
  */
 export function listProfileCalendarMonthKeys(
   now: Date,
   lastReservationDateKey: string | null,
-  earliestReservationDateKey: string | null = null,
+  options?: { pastMonthCount?: number },
 ): string[] {
-  let start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const pastMonthCount = Math.max(
+    0,
+    Math.floor(Number(options?.pastMonthCount) || 0),
+  );
+  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const start = new Date(
+    currentMonthStart.getFullYear(),
+    currentMonthStart.getMonth() - pastMonthCount,
+    1,
+  );
   let end = new Date(now.getFullYear(), now.getMonth() + 2, 1);
-
-  const earliestKey =
-    typeof earliestReservationDateKey === "string"
-      ? earliestReservationDateKey.trim()
-      : "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(earliestKey)) {
-    const year = Number(earliestKey.slice(0, 4));
-    const month = Number(earliestKey.slice(5, 7)) - 1;
-    if (Number.isFinite(year) && Number.isFinite(month)) {
-      const earliestMonth = new Date(year, month, 1);
-      if (earliestMonth.getTime() < start.getTime()) {
-        start = earliestMonth;
-      }
-    }
-  }
 
   const lastKey =
     typeof lastReservationDateKey === "string"
@@ -502,6 +496,13 @@ export function listProfileCalendarMonthKeys(
     keys.push(`${year}-${month}`);
   }
   return keys;
+}
+
+/** `YYYY-MM` for the calendar month containing `now`. */
+export function profileCalendarCurrentMonthKey(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
 }
 
 export function monthStartFromKey(monthKey: string): Date | null {
