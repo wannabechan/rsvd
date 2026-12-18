@@ -18,6 +18,7 @@ import {
   isValidOptionalPurchaseLink,
   listProfitCostPeriodOptions,
   nextProfitSelectedSpaceId,
+  resolveProfitDeskPeriodYm,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   PROFIT_COST_ACCOUNT_LABOR,
@@ -349,6 +350,29 @@ describe("profit-management pure helpers", () => {
         hasLaborCostsInPeriod: true,
       }),
       false,
+    );
+  });
+
+  it("resolves shared desk period against available month options", () => {
+    const options = [
+      { value: "2026-12" },
+      { value: "2026-11" },
+      { value: "2026-10" },
+    ];
+    assert.equal(
+      resolveProfitDeskPeriodYm({
+        sharedPeriodYm: "2026-11",
+        monthOptions: options,
+      }),
+      "2026-11",
+    );
+    assert.equal(
+      resolveProfitDeskPeriodYm({
+        sharedPeriodYm: "2024-01",
+        monthOptions: options,
+        fallbackPeriodYm: "2026-10",
+      }),
+      "2026-10",
     );
   });
 

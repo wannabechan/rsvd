@@ -35,8 +35,9 @@ import {
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostEntryListAmountDisplay,
-  formatProfitCostListAmountSummary,
   formatProfitCostFormHeader,
+  formatProfitPlSalesDisplay,
+  summarizeProfitCostListAmounts,
   formatProfitCostNameMatchUnifyLabel,
   formatProfitCostStoreChipLabel,
   labelForProfitCostListPeriodFilter,
@@ -122,6 +123,10 @@ import {
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 import {
+  getProfitSelectedPeriodYm,
+  setProfitSelectedPeriodYm,
+} from "@/lib/profit-selected-period";
+import {
   getProfitSelectedSpaceId,
   setProfitSelectedSpaceId,
 } from "@/lib/profit-selected-space";
@@ -193,8 +198,23 @@ export function ProfitManagementPage() {
   const [amountFocused, setAmountFocused] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [listFilterOpen, setListFilterOpen] = useState(false);
+  const listFilterMonthOptions = useMemo(
+    () => listProfitCostListFilterMonthOptions(),
+    [],
+  );
   const [listPeriodFilter, setListPeriodFilter] =
-    useState<ProfitCostListPeriodFilter>(PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT);
+    useState<ProfitCostListPeriodFilter>(() => {
+      const sharedYm = getProfitSelectedPeriodYm();
+      if (
+        sharedYm &&
+        listProfitCostListFilterMonthOptions().some(
+          (option) => option.value === sharedYm,
+        )
+      ) {
+        return `month:${sharedYm}`;
+      }
+      return PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT;
+    });
   const [selectStoreHint, setSelectStoreHint] = useState(false);
   const [notOwnFlashEntryId, setNotOwnFlashEntryId] = useState<string | null>(
     null,
@@ -681,9 +701,9 @@ export function ProfitManagementPage() {
     [listPeriodFilter, selectedSpaceEntries, selectedSpaceId],
   );
 
-  const listFilterMonthOptions = useMemo(
-    () => listProfitCostListFilterMonthOptions(),
-    [],
+  const visibleListAmountSummary = useMemo(
+    () => summarizeProfitCostListAmounts(visibleEntries),
+    [visibleEntries],
   );
 
   /** Paid entries: view-only edit mode (owner + staff). */
@@ -1866,6 +1886,7 @@ export function ProfitManagementPage() {
                                 type="button"
                                 onClick={() => {
                                   setListPeriodFilter(value);
+                                  setProfitSelectedPeriodYm(option.value);
                                   setListFilterOpen(false);
                                 }}
                                 className={`flex w-full px-3 py-2 text-left text-[0.9rem] tabular-nums transition ${
@@ -2628,12 +2649,20 @@ export function ProfitManagementPage() {
                 className="mx-4 mt-4 border-0 border-t border-rsvd-border"
                 aria-hidden="true"
               />
-              <p
-                className="mt-3 whitespace-pre-line px-4 pb-1 text-left text-sm font-medium tabular-nums text-rsvd-text"
+              <div
+                className="mt-[15px] px-4 pb-1 text-left text-sm font-normal tabular-nums text-rsvd-text"
                 aria-live="polite"
               >
-                {formatProfitCostListAmountSummary(visibleEntries)}
-              </p>
+                <p>
+                  {`총합 ${formatProfitPlSalesDisplay(visibleListAmountSummary.total)}`}
+                </p>
+                <p>
+                  {`완료: ${formatProfitPlSalesDisplay(visibleListAmountSummary.paid)}`}
+                </p>
+                <p className="text-rsvd-danger">
+                  {`미결제: ${formatProfitPlSalesDisplay(visibleListAmountSummary.unpaid)}`}
+                </p>
+              </div>
             </>
           ) : null}
         </div>

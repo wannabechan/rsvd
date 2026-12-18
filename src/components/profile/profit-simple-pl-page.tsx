@@ -31,6 +31,7 @@ import {
   listProfitCostStoreOptions,
   parseProfitCostAmount,
   profitPlPeriodHasLaborCosts,
+  resolveProfitDeskPeriodYm,
   PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
   PROFIT_COST_AMOUNT_MASKED_DISPLAY,
   PROFIT_COST_CONFIRM_LABEL,
@@ -59,6 +60,10 @@ import {
 import { brandLogos } from "@/lib/brand-assets";
 import { ProfitCostComboChevron } from "@/components/profile/profit-cost-row-elements";
 import { routes } from "@/lib/routes";
+import {
+  getProfitSelectedPeriodYm,
+  setProfitSelectedPeriodYm,
+} from "@/lib/profit-selected-period";
 import {
   getProfitSelectedSpaceId,
   setProfitSelectedSpaceId,
@@ -119,8 +124,16 @@ export function ProfitSimplePlPage() {
   const selectStoreHintTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
-  const [selectedPeriodYm, setSelectedPeriodYm] = useState(
-    currentProfitCostPeriodYm,
+  const periodFilterOptions = useMemo(
+    () => listProfitCostListFilterMonthOptions(),
+    [],
+  );
+  const [selectedPeriodYm, setSelectedPeriodYm] = useState(() =>
+    resolveProfitDeskPeriodYm({
+      sharedPeriodYm: getProfitSelectedPeriodYm(),
+      monthOptions: listProfitCostListFilterMonthOptions(),
+      fallbackPeriodYm: currentProfitCostPeriodYm(),
+    }),
   );
   const [selectedAccount, setSelectedAccount] = useState<string | null>(null);
   const [allStoresSalesExpanded, setAllStoresSalesExpanded] = useState(false);
@@ -386,10 +399,6 @@ export function ProfitSimplePlPage() {
     maskLaborRelated &&
     selectedAccount != null &&
     isProfitCostLaborAccount(selectedAccount);
-  const periodFilterOptions = useMemo(
-    () => listProfitCostListFilterMonthOptions(),
-    [],
-  );
 
   if (!isReady || !isLoggedIn || !canAccess || !isOwnerDesk) {
     return (
@@ -656,6 +665,7 @@ export function ProfitSimplePlPage() {
                           type="button"
                           onClick={() => {
                             setSelectedPeriodYm(option.value);
+                            setProfitSelectedPeriodYm(option.value);
                             setPeriodFilterOpen(false);
                           }}
                           className={`flex w-full px-3 py-2 text-left text-[0.9rem] tabular-nums transition ${

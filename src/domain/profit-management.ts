@@ -1171,6 +1171,37 @@ export function currentProfitCostPeriodYm(now = new Date()): string {
   );
 }
 
+/** True when `value` is a canonical applied-period `YYYY-MM`. */
+export function isProfitCostPeriodYm(value: string | null | undefined): boolean {
+  return /^(\d{4})-(0[1-9]|1[0-2])$/.test((value ?? "").trim());
+}
+
+/**
+ * Prefer a shared desk month when it appears in `monthOptions`; otherwise the
+ * first option (usually current month).
+ */
+export function resolveProfitDeskPeriodYm(input: {
+  sharedPeriodYm: string | null | undefined;
+  monthOptions: readonly Pick<ProfitCostPeriodOption, "value">[];
+  fallbackPeriodYm?: string;
+}): string {
+  const shared = (input.sharedPeriodYm ?? "").trim();
+  if (
+    isProfitCostPeriodYm(shared) &&
+    input.monthOptions.some((option) => option.value === shared)
+  ) {
+    return shared;
+  }
+  const fallback = (input.fallbackPeriodYm ?? "").trim();
+  if (
+    isProfitCostPeriodYm(fallback) &&
+    input.monthOptions.some((option) => option.value === fallback)
+  ) {
+    return fallback;
+  }
+  return input.monthOptions[0]?.value ?? currentProfitCostPeriodYm();
+}
+
 /** Current month first, then 11 prior months (`yyyy/mm`). */
 export function listProfitCostListFilterMonthOptions(
   now = new Date(),
