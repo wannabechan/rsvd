@@ -35,6 +35,8 @@ export const brandLogos = {
   symbolCommunity: "/img/rsvd_logo_symbol_community.png",
   /** Payment / billing feature symbol. */
   symbolPayment: "/img/rsvd_logo_symbol_payment.png",
+  /** Filename keeps the source typo (`playllist`). Owner-home playlist action. */
+  symbolPlaylist: "/img/rsvd_logo_symbol_playllist.png",
 } as const;
 
 export const brandFavicons = {

@@ -93,16 +93,22 @@ const OWNER_HOME_ACTIONS: ReadonlyArray<{
 const OWNER_HOME_COMANAGER_LABEL = "comanager";
 /** Owner & supervisor “관리자 예약 등록” (complete stores only). */
 const OWNER_HOME_INFO_LABEL = "관리자 예약 등록";
+/** Owner-home playlist action (complete stores; destination TBD). */
+const OWNER_HOME_PLAYLIST_LABEL = "playlist";
 
-/** Same box as the detail-page phone control. */
+/** Same box as the detail-page phone control (add-store +). */
 const OWNER_HOME_CONTROL =
   "pointer-events-auto inline-flex h-[2.375rem] w-[2.375rem] items-center justify-center";
+
+/** Thumbnail feature symbols: 90% of phone-control box; gap between buttons unchanged. */
+const OWNER_HOME_ACTION_CONTROL =
+  "pointer-events-auto inline-flex h-[2.1375rem] w-[2.1375rem] items-center justify-center";
 
 /** Glyph tone matches the phone control: on-brand white at 75% with the same shadow. */
 const OWNER_HOME_PHONE_TONE = `${OWNER_HOME_CONTROL} text-rsvd-on-brand opacity-75 drop-shadow`;
 
 /** Faint disc so the white glyph stays readable on the photo. */
-const OWNER_HOME_ACTION_CLASS = `${OWNER_HOME_CONTROL} rounded-full bg-rsvd-surface/25 backdrop-blur-sm`;
+const OWNER_HOME_ACTION_CLASS = `${OWNER_HOME_ACTION_CONTROL} rounded-full bg-rsvd-surface/25 backdrop-blur-sm`;
 
 /**
  * White overlay glyph via CSS mask — paints on first frame (no canvas/blob).
@@ -112,7 +118,7 @@ function OwnerHomeSymbol({ src }: { src: string }) {
   return (
     <span
       aria-hidden="true"
-      className="h-[1.45rem] w-[1.45rem] bg-rsvd-on-brand opacity-75 drop-shadow"
+      className="h-[1.305rem] w-[1.305rem] bg-rsvd-on-brand opacity-75 drop-shadow"
       style={{
         WebkitMaskImage: `url(${src})`,
         WebkitMaskRepeat: "no-repeat",
@@ -209,6 +215,15 @@ function OwnerHomeActions({
             className={OWNER_HOME_ACTION_CLASS}
           >
             <OwnerHomeSymbol src={brandLogos.symbolInfo} />
+          </button>
+        ) : null}
+        {showOwnerTools && complete ? (
+          <button
+            type="button"
+            aria-label={OWNER_HOME_PLAYLIST_LABEL}
+            className={OWNER_HOME_ACTION_CLASS}
+          >
+            <OwnerHomeSymbol src={brandLogos.symbolPlaylist} />
           </button>
         ) : null}
       </div>
