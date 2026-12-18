@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-context";
@@ -300,6 +307,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   );
   const calendarScrollRef = useRef<HTMLDivElement | null>(null);
   const currentMonthRef = useRef<HTMLDivElement | null>(null);
+  const [calendarAligned, setCalendarAligned] = useState(false);
   const guestCountsByDate = useMemo(
     () => guestReservationCountsByDate(guestUpcoming),
     [guestUpcoming],
@@ -412,8 +420,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     );
   }, [guestDayModalDateKey, guestUpcoming, spacesById]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loading || (showOwnerStoreCalendar && clubHoldsLoading)) {
+      setCalendarAligned(false);
       return;
     }
     const scroller = calendarScrollRef.current;
@@ -421,10 +430,11 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     if (!scroller || !target) {
       return;
     }
-    // Past months sit above; pin to current month, then nudge 15px upward.
+    // Past months sit above; pin before paint so the first frame is current month.
     const scrollerTop = scroller.getBoundingClientRect().top;
     const targetTop = target.getBoundingClientRect().top;
-    scroller.scrollTop += targetTop - scrollerTop - 15;
+    scroller.scrollTop += targetTop - scrollerTop - 22;
+    setCalendarAligned(true);
   }, [
     loading,
     showOwnerStoreCalendar,
@@ -632,7 +642,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
 
       {/*
         Only the calendar column scrolls. Past months sit above the current
-        month; entry scrolls to the current month so the viewport starts there.
+        month; layout effect pins scroll before paint (hidden until aligned).
       */}
       <div className="mt-[30px] flex min-h-0 flex-1 flex-col overflow-hidden">
         <hr
@@ -641,7 +651,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         />
         <div
           ref={calendarScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-rsvd-bg to-rsvd-surface pb-24"
+          className={`min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-rsvd-bg to-rsvd-surface pb-24 ${
+            calendarAligned ? "" : "invisible"
+          }`}
         >
           <section aria-label="예약 캘린더" className="space-y-8 px-4 pt-[30px]">
             {monthKeys.map((monthKey) => {
