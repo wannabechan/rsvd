@@ -500,7 +500,7 @@ export function OwnerHome() {
                 >
                   <OwnerHomeSymbol
                     src={playlistProviderLogo(view.musicPlaylist.provider)}
-                    className="h-[1.05rem] w-[2.625rem]"
+                    className="h-[2.31rem] w-[5.775rem]"
                     selfTone={false}
                   />
                 </a>
