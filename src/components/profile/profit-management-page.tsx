@@ -45,7 +45,9 @@ import {
   listProfitCostListFilterMonthOptions,
   listProfitCostPeriodOptions,
   listProfitCostStoreOptions,
+  monthYmFromProfitCostListPeriodFilter,
   nextProfitSelectedSpaceId,
+  profitCostListPeriodFilterFromSharedYm,
   resolveProfitSelectedSpaceId,
   missingProfitCostRequiredFields,
   normalizeProfitCostNameForStorage,
@@ -123,6 +125,7 @@ import {
 } from "@/domain/profit-management";
 import { routes } from "@/lib/routes";
 import {
+  clearProfitSelectedPeriodYm,
   getProfitSelectedPeriodYm,
   setProfitSelectedPeriodYm,
 } from "@/lib/profit-selected-period";
@@ -203,18 +206,13 @@ export function ProfitManagementPage() {
     [],
   );
   const [listPeriodFilter, setListPeriodFilter] =
-    useState<ProfitCostListPeriodFilter>(() => {
-      const sharedYm = getProfitSelectedPeriodYm();
-      if (
-        sharedYm &&
-        listProfitCostListFilterMonthOptions().some(
-          (option) => option.value === sharedYm,
-        )
-      ) {
-        return `month:${sharedYm}`;
-      }
-      return PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT;
-    });
+    useState<ProfitCostListPeriodFilter>(
+      () =>
+        profitCostListPeriodFilterFromSharedYm(
+          getProfitSelectedPeriodYm(),
+          listProfitCostListFilterMonthOptions(),
+        ) ?? PROFIT_COST_LIST_PERIOD_FILTER_DEFAULT,
+    );
   const [selectStoreHint, setSelectStoreHint] = useState(false);
   const [notOwnFlashEntryId, setNotOwnFlashEntryId] = useState<string | null>(
     null,
@@ -323,6 +321,28 @@ export function ProfitManagementPage() {
       router.replace(routes.profileCalendar);
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, router]);
+
+  // Apply shared month written by 증빙/간이손익 (client session; not SSR).
+  useEffect(() => {
+    const fromShared = profitCostListPeriodFilterFromSharedYm(
+      getProfitSelectedPeriodYm(),
+      listFilterMonthOptions,
+    );
+    if (fromShared) {
+      setListPeriodFilter(fromShared);
+    }
+  }, [listFilterMonthOptions]);
+
+  function syncSharedPeriodFromCostListFilter(
+    filter: ProfitCostListPeriodFilter,
+  ) {
+    const monthYm = monthYmFromProfitCostListPeriodFilter(filter);
+    if (monthYm) {
+      setProfitSelectedPeriodYm(monthYm);
+      return;
+    }
+    clearProfitSelectedPeriodYm();
+  }
 
   // Leaving this desk (chrome nav / route change): discard in-progress input.
   useEffect(() => {
@@ -1710,6 +1730,7 @@ export function ProfitManagementPage() {
                 type="button"
                 onClick={() => {
                   setProfitSelectedSpaceId(selectedSpaceId);
+                  syncSharedPeriodFromCostListFilter(listPeriodFilter);
                   beginChromeBodyNav(routes.profileProfitTaxInvoice);
                   router.push(routes.profileProfitTaxInvoice);
                 }}
@@ -1721,6 +1742,7 @@ export function ProfitManagementPage() {
                 type="button"
                 onClick={() => {
                   setProfitSelectedSpaceId(selectedSpaceId);
+                  syncSharedPeriodFromCostListFilter(listPeriodFilter);
                   beginChromeBodyNav(routes.profileProfitPl);
                   router.push(routes.profileProfitPl);
                 }}
@@ -1890,6 +1912,7 @@ export function ProfitManagementPage() {
                                 type="button"
                                 onClick={() => {
                                   setListPeriodFilter(option.value);
+                                  clearProfitSelectedPeriodYm();
                                   setListFilterOpen(false);
                                 }}
                                 className={`flex w-full px-3 py-2 text-left text-[0.9rem] transition ${

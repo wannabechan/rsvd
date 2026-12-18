@@ -18,6 +18,8 @@ import {
   isValidOptionalPurchaseLink,
   listProfitCostPeriodOptions,
   nextProfitSelectedSpaceId,
+  monthYmFromProfitCostListPeriodFilter,
+  profitCostListPeriodFilterFromSharedYm,
   resolveProfitDeskPeriodYm,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
@@ -374,6 +376,28 @@ describe("profit-management pure helpers", () => {
       }),
       "2026-10",
     );
+  });
+
+  it("maps shared YM to cost list month filter and parses month filters", () => {
+    const options = [{ value: "2026-12" }, { value: "2026-11" }];
+    assert.equal(
+      profitCostListPeriodFilterFromSharedYm("2026-11", options),
+      "month:2026-11",
+    );
+    assert.equal(
+      profitCostListPeriodFilterFromSharedYm(null, options),
+      null,
+    );
+    assert.equal(
+      profitCostListPeriodFilterFromSharedYm("2024-01", options),
+      null,
+    );
+    assert.equal(
+      monthYmFromProfitCostListPeriodFilter("month:2026-11"),
+      "2026-11",
+    );
+    assert.equal(monthYmFromProfitCostListPeriodFilter("from-3m"), null);
+    assert.equal(monthYmFromProfitCostListPeriodFilter("from-1y"), null);
   });
 
   it("formats owner list amount summary as multiline left-oriented copy", () => {

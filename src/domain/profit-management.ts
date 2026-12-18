@@ -1202,6 +1202,35 @@ export function resolveProfitDeskPeriodYm(input: {
   return input.monthOptions[0]?.value ?? currentProfitCostPeriodYm();
 }
 
+/** `YYYY-MM` from a `month:` list filter; null for `from-3m` / `from-1y`. */
+export function monthYmFromProfitCostListPeriodFilter(
+  filter: ProfitCostListPeriodFilter,
+): string | null {
+  if (!filter.startsWith("month:")) {
+    return null;
+  }
+  const ym = filter.slice("month:".length).trim();
+  return isProfitCostPeriodYm(ym) ? ym : null;
+}
+
+/**
+ * Cost-desk list filter from shared YM. Returns null when shared is empty or
+ * not in `monthOptions` (range filters stay as-is until a desk writes a month).
+ */
+export function profitCostListPeriodFilterFromSharedYm(
+  sharedPeriodYm: string | null | undefined,
+  monthOptions: readonly Pick<ProfitCostPeriodOption, "value">[],
+): Extract<ProfitCostListPeriodFilter, `month:${string}`> | null {
+  const shared = (sharedPeriodYm ?? "").trim();
+  if (
+    !isProfitCostPeriodYm(shared) ||
+    !monthOptions.some((option) => option.value === shared)
+  ) {
+    return null;
+  }
+  return `month:${shared}`;
+}
+
 /** Current month first, then 11 prior months (`yyyy/mm`). */
 export function listProfitCostListFilterMonthOptions(
   now = new Date(),

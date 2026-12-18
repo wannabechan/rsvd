@@ -128,6 +128,7 @@ export function ProfitTaxInvoicePage() {
       const periodYm = resolveProfitDeskPeriodYm({
         sharedPeriodYm: getProfitSelectedPeriodYm(),
         monthOptions: listFilterMonthOptions,
+        fallbackPeriodYm: listFilterMonthOptions[0]?.value,
       });
       return `month:${periodYm}`;
     });
@@ -154,6 +155,26 @@ export function ProfitTaxInvoicePage() {
       router.replace(routes.profileProfit);
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, isOwnerDesk, router]);
+
+  // Re-read shared YM on client mount (SSR has no sessionStorage).
+  // Do not write fallback latest into shared — cost range filters stay intact
+  // until the user explicitly picks a month here.
+  useEffect(() => {
+    const periodYm = resolveProfitDeskPeriodYm({
+      sharedPeriodYm: getProfitSelectedPeriodYm(),
+      monthOptions: listFilterMonthOptions,
+      fallbackPeriodYm: listFilterMonthOptions[0]?.value,
+    });
+    setListPeriodFilter(`month:${periodYm}`);
+  }, [listFilterMonthOptions]);
+
+  // Leaving 증빙 desk clears in-progress analysis UI.
+  useEffect(() => {
+    return () => {
+      setAnalysisResult(null);
+      setUploadModalOpen(false);
+    };
+  }, []);
 
   useEffect(() => {
     if (!listFilterOpen) {

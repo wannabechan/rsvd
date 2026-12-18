@@ -152,6 +152,18 @@ export function ProfitSimplePlPage() {
     ),
   );
 
+  // Re-read shared YM on client mount (SSR has no sessionStorage).
+  // Do not write fallback latest into shared — cost range filters stay intact
+  // until the user explicitly picks a month here.
+  useEffect(() => {
+    const periodYm = resolveProfitDeskPeriodYm({
+      sharedPeriodYm: getProfitSelectedPeriodYm(),
+      monthOptions: periodFilterOptions,
+      fallbackPeriodYm: currentProfitCostPeriodYm(),
+    });
+    setSelectedPeriodYm(periodYm);
+  }, [periodFilterOptions]);
+
   useEffect(() => {
     if (!isReady) {
       return;
