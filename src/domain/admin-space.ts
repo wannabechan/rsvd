@@ -7,7 +7,7 @@ import type { BusinessRegistration } from "@/domain/business-registration";
 import {
   normalizeOwnerPlaylistLink,
   type OwnerPlaylistLink,
-} from "@/domain/owner-playlist";
+} from "./owner-playlist.ts";
 import type { SpaceRegularMember } from "@/domain/space";
 
 export const WEEKDAY_KEYS = [
