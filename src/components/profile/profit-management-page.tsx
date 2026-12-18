@@ -86,10 +86,13 @@ import {
   normalizeProfitCostBusinessRegistrationNumber,
   PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
+  PROFIT_COST_PAID_METHOD_MODAL_MESSAGE,
+  PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS,
   PROFIT_COST_PAYMENT_METHOD_OPTIONS,
   PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER,
   PROFIT_COST_PAYMENT_TOGGLE_ARIA_LABEL,
   PROFIT_COST_PAYMENT_TOGGLE_LABEL,
+  isProfitCostPaymentRequestMethod,
   PROFIT_COST_PERIOD_PLACEHOLDER,
   PROFIT_COST_REGISTER_SUBMIT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
@@ -111,6 +114,7 @@ import {
   sortProfitCostEntriesForList,
   type ProfitCostEntry,
   type ProfitCostListPeriodFilter,
+  type ProfitCostPaidPaymentMethod,
   type ProfitCostPaymentMethod,
   type ProfitCostRequiredField,
   type ProfitCostStoreOption,
@@ -201,6 +205,8 @@ export function ProfitManagementPage() {
   const [unpaidConfirmEmail, setUnpaidConfirmEmail] = useState("");
   const [unpaidConfirmEmailError, setUnpaidConfirmEmailError] = useState(false);
   const unpaidEmailInputRef = useRef<HTMLInputElement | null>(null);
+  const [paidMethodConfirmEntry, setPaidMethodConfirmEntry] =
+    useState<ProfitCostEntry | null>(null);
   const accountListId = useId();
   const paymentMethodListId = useId();
   const taxListId = useId();
@@ -273,6 +279,7 @@ export function ProfitManagementPage() {
     setUnpaidConfirmEntry(null);
     setUnpaidConfirmEmail("");
     setUnpaidConfirmEmailError(false);
+    setPaidMethodConfirmEntry(null);
     setNameMatchModal(null);
     setCreateSubmitBusy(null);
     setSaving(false);
@@ -1496,18 +1503,28 @@ export function ProfitManagementPage() {
   async function applyPaymentCompleted(
     entry: ProfitCostEntry,
     paymentCompleted: boolean,
+    paymentMethod?: ProfitCostPaidPaymentMethod,
   ) {
     setSaving(true);
     try {
+      const body: {
+        id: string;
+        spaceId: string;
+        paymentCompleted: boolean;
+        paymentMethod?: ProfitCostPaidPaymentMethod;
+      } = {
+        id: entry.id,
+        spaceId: entry.spaceId,
+        paymentCompleted,
+      };
+      if (paymentMethod) {
+        body.paymentMethod = paymentMethod;
+      }
       const response = await fetch("/api/owner/profit-costs", {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: entry.id,
-          spaceId: entry.spaceId,
-          paymentCompleted,
-        }),
+        body: JSON.stringify(body),
       });
       const data = (await response.json()) as {
         ok: boolean;
@@ -1527,6 +1544,7 @@ export function ProfitManagementPage() {
           ? {
               ...current,
               paymentCompleted: data.entry!.paymentCompleted,
+              paymentMethod: data.entry!.paymentMethod,
             }
           : current,
       );
@@ -1542,6 +1560,29 @@ export function ProfitManagementPage() {
     }
   }
 
+  function closePaidMethodConfirmModal() {
+    if (saving) {
+      return;
+    }
+    setPaidMethodConfirmEntry(null);
+  }
+
+  async function confirmPaidMethodTransition(
+    paymentMethod: ProfitCostPaidPaymentMethod,
+  ) {
+    if (!paidMethodConfirmEntry || saving) {
+      return;
+    }
+    const ok = await applyPaymentCompleted(
+      paidMethodConfirmEntry,
+      true,
+      paymentMethod,
+    );
+    if (ok) {
+      setPaidMethodConfirmEntry(null);
+    }
+  }
+
   async function togglePaymentCompleted(entry: ProfitCostEntry) {
     if (isStaffDesk || saving) {
       return;
@@ -1550,6 +1591,10 @@ export function ProfitManagementPage() {
       setUnpaidConfirmEntry(entry);
       setUnpaidConfirmEmail("");
       setUnpaidConfirmEmailError(false);
+      return;
+    }
+    if (isProfitCostPaymentRequestMethod(entry.paymentMethod)) {
+      setPaidMethodConfirmEntry(entry);
       return;
     }
     await applyPaymentCompleted(entry, true);
@@ -2584,7 +2629,7 @@ export function ProfitManagementPage() {
                 aria-hidden="true"
               />
               <p
-                className="mt-3 px-4 pb-1 text-center text-sm font-medium tabular-nums text-rsvd-text"
+                className="mt-3 whitespace-pre-line px-4 pb-1 text-left text-sm font-medium tabular-nums text-rsvd-text"
                 aria-live="polite"
               >
                 {formatProfitCostListAmountSummary(visibleEntries)}
@@ -2630,6 +2675,53 @@ export function ProfitManagementPage() {
                 {PROFIT_COST_DELETE_LABEL}
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {paidMethodConfirmEntry ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-rsvd-text/40 px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profit-cost-paid-method-title"
+          onClick={closePaidMethodConfirmModal}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-rsvd-border bg-rsvd-surface p-5 shadow-sm"
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
+          >
+            <p
+              id="profit-cost-paid-method-title"
+              className="text-center text-sm font-medium text-rsvd-text"
+            >
+              {PROFIT_COST_PAID_METHOD_MODAL_MESSAGE}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              {PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS.map((method) => (
+                <button
+                  key={method}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    void confirmPaidMethodTransition(method);
+                  }}
+                  className={`${CONFIRM_BTN_CLASS} w-full disabled:bg-rsvd-disabled-bg disabled:text-rsvd-disabled-text`}
+                >
+                  {method}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={closePaidMethodConfirmModal}
+              className={`${CANCEL_BTN_CLASS} mt-3 w-full`}
+            >
+              {PROFIT_COST_CANCEL_LABEL}
+            </button>
           </div>
         </div>
       ) : null}

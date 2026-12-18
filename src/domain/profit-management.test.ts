@@ -8,6 +8,7 @@ import {
   formatProfitCostAmountDisplay,
   formatProfitCostAppliedYyMm,
   formatProfitCostEntryListAmountDisplay,
+  formatProfitCostListAmountSummary,
   formatProfitCostStoreChipLabel,
   formatProfitPlAllStoresSummaryTitle,
   formatProfitPlStoreDetailLabel,
@@ -348,6 +349,16 @@ describe("profit-management pure helpers", () => {
         hasLaborCostsInPeriod: true,
       }),
       false,
+    );
+  });
+
+  it("formats owner list amount summary as multiline left-oriented copy", () => {
+    assert.equal(
+      formatProfitCostListAmountSummary([
+        { amount: 1_000_000, paymentCompleted: true },
+        { amount: 250_000, paymentCompleted: false },
+      ]),
+      ["총합 ₩1,250,000", "완료: ₩1,000,000", "미결제: ₩250,000"].join("\n"),
     );
   });
 

@@ -60,8 +60,21 @@ export const PROFIT_COST_PAYMENT_METHOD_OPTIONS = [
   "결제요청",
 ] as const;
 
+/** Paid methods offered when toggling 결제요청 → 결제완료 on the list. */
+export const PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS = [
+  "카드결제",
+  "현금결제",
+  "기타결제",
+] as const;
+
+export type ProfitCostPaidPaymentMethod =
+  (typeof PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS)[number];
+
 export type ProfitCostPaymentMethod =
   (typeof PROFIT_COST_PAYMENT_METHOD_OPTIONS)[number];
+
+export const PROFIT_COST_PAID_METHOD_MODAL_MESSAGE =
+  "아래 중 결제방법을 선택하세요.";
 
 export function isKnownProfitCostPaymentMethod(
   value: string,
@@ -1444,13 +1457,18 @@ export function summarizeProfitCostListAmounts(
 }
 
 /**
- * Visible list footer: `₩total (완료: ₩paid, 미결제: ₩unpaid)`.
+ * Owner list footer (multiline, left-aligned in UI):
+ * `총합 ₩total` / `완료: ₩paid` / `미결제: ₩unpaid`.
  */
 export function formatProfitCostListAmountSummary(
   entries: readonly Pick<ProfitCostEntry, "amount" | "paymentCompleted">[],
 ): string {
   const { total, paid, unpaid } = summarizeProfitCostListAmounts(entries);
-  return `${formatProfitPlSalesDisplay(total)} (완료: ${formatProfitPlSalesDisplay(paid)}, 미결제: ${formatProfitPlSalesDisplay(unpaid)})`;
+  return [
+    `총합 ${formatProfitPlSalesDisplay(total)}`,
+    `완료: ${formatProfitPlSalesDisplay(paid)}`,
+    `미결제: ${formatProfitPlSalesDisplay(unpaid)}`,
+  ].join("\n");
 }
 
 export function formatProfitPlSalesModalTitle(
