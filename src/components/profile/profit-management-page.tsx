@@ -1734,7 +1734,7 @@ export function ProfitManagementPage() {
                   beginChromeBodyNav(routes.profileProfitTaxInvoice);
                   router.push(routes.profileProfitTaxInvoice);
                 }}
-                className="shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted"
+                className="hidden shrink-0 px-0 text-left text-xs font-normal text-rsvd-text-muted md:inline"
               >
                 {PROFIT_TAX_INVOICE_LINK_LABEL}
               </button>

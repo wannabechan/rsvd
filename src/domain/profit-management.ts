@@ -243,7 +243,7 @@ export const PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL = "증빙자료분석";
 export const PROFIT_TAX_INVOICE_UPLOAD_NOTES = [
   "반드시 홈택스에서 내려받은 엑셀 파일을 업로드하세요.",
   "3개 자료를 모두 정확히 업로드해야 분석이 가능합니다.",
-  "여러 파일을 한 번에 선택하면 형식에 맞는 항목으로 자동 등록됩니다.",
+  "3가지 증빙 자료를 한 번에 선택하여 업로드할 수 있습니다.",
 ] as const;
 
 export const PROFIT_TAX_INVOICE_UPLOAD_BATCH_LIMIT_MESSAGE =
