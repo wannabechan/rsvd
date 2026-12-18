@@ -498,7 +498,7 @@ export function OwnerHome() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${view.musicPlaylist.provider} 플레이리스트 열기`}
-                  className={`pointer-events-auto ${OWNER_HOME_PHONE_TONE}`}
+                  className="pointer-events-auto inline-flex items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
                 >
                   <OwnerHomeSymbol
                     src={playlistProviderLogo(view.musicPlaylist.provider)}
