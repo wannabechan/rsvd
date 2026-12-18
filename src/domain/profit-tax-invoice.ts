@@ -145,6 +145,88 @@ export function validateHometaxEvidenceRows(
   return true;
 }
 
+export const HOMETAX_EVIDENCE_SLOT_KEYS = [
+  "taxInvoice",
+  "invoice",
+  "cashReceipt",
+] as const satisfies readonly ProfitTaxInvoiceUploadSlotKey[];
+
+/** Per-file client parse limit (spreadsheet stays in the browser). */
+export const HOMETAX_EVIDENCE_MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Total size across one multi-select pick. */
+export const HOMETAX_EVIDENCE_MAX_BATCH_BYTES = 30 * 1024 * 1024;
+/** Max files in one multi-select pick (3 kinds + a couple of extras). */
+export const HOMETAX_EVIDENCE_MAX_BATCH_FILES = 5;
+
+/**
+ * Detect which upload slot a sheet matches. Returns null when none or more
+ * than one slot would accept the same rows (ambiguous).
+ */
+export function detectHometaxEvidenceSlot(
+  rows: readonly (readonly unknown[])[],
+): ProfitTaxInvoiceUploadSlotKey | null {
+  const matches = HOMETAX_EVIDENCE_SLOT_KEYS.filter((key) =>
+    validateHometaxEvidenceRows(rows, key),
+  );
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+export type HometaxEvidenceBatchAssignResult = {
+  /** Unique exact matches: slot → index into the detections array. */
+  assignments: Partial<Record<ProfitTaxInvoiceUploadSlotKey, number>>;
+  /** Kinds that appeared 2+ times — do not fill these slots. */
+  duplicateSlots: ProfitTaxInvoiceUploadSlotKey[];
+  /** Indices with no exact single-slot match. */
+  unmatchedIndices: number[];
+};
+
+/**
+ * Route a multi-file pick onto the three evidence slots.
+ * Same kind twice or more → that kind is rejected (listed in `duplicateSlots`)
+ * and never assigned.
+ */
+export function assignHometaxEvidenceBatchSlots(
+  detections: readonly (ProfitTaxInvoiceUploadSlotKey | null)[],
+): HometaxEvidenceBatchAssignResult {
+  const bySlot: Record<ProfitTaxInvoiceUploadSlotKey, number[]> = {
+    taxInvoice: [],
+    invoice: [],
+    cashReceipt: [],
+  };
+  const unmatchedIndices: number[] = [];
+  detections.forEach((slot, index) => {
+    if (!slot) {
+      unmatchedIndices.push(index);
+      return;
+    }
+    bySlot[slot].push(index);
+  });
+
+  const assignments: Partial<Record<ProfitTaxInvoiceUploadSlotKey, number>> =
+    {};
+  const duplicateSlots: ProfitTaxInvoiceUploadSlotKey[] = [];
+  for (const key of HOMETAX_EVIDENCE_SLOT_KEYS) {
+    const indices = bySlot[key];
+    if (indices.length === 1) {
+      assignments[key] = indices[0]!;
+    } else if (indices.length >= 2) {
+      duplicateSlots.push(key);
+    }
+  }
+  return { assignments, duplicateSlots, unmatchedIndices };
+}
+
+/** True when a multi-select batch exceeds count or total-byte limits. */
+export function isHometaxEvidenceBatchOverLimit(input: {
+  fileCount: number;
+  totalBytes: number;
+}): boolean {
+  return (
+    input.fileCount > HOMETAX_EVIDENCE_MAX_BATCH_FILES ||
+    input.totalBytes > HOMETAX_EVIDENCE_MAX_BATCH_BYTES
+  );
+}
+
 const TAX_VENDOR_HEADERS = ["상호", "공급자상호", "거래처명"] as const;
 const CASH_VENDOR_HEADERS = ["가맹점명", "상호", "거래처명"] as const;
 

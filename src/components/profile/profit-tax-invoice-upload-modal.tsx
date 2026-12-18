@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   PROFIT_TAX_INVOICE_ANALYZE_BUTTON_LABEL,
   PROFIT_TAX_INVOICE_REUPLOAD_BUTTON_LABEL,
+  PROFIT_TAX_INVOICE_UPLOAD_BATCH_LIMIT_MESSAGE,
   PROFIT_TAX_INVOICE_UPLOAD_BUTTON_LABEL,
   PROFIT_TAX_INVOICE_UPLOAD_CANCEL_LABEL,
   PROFIT_TAX_INVOICE_UPLOAD_MODAL_TITLE,
@@ -14,9 +15,13 @@ import {
 } from "@/domain/profit-management";
 import {
   analyzeProfitCostEvidencePass1,
+  assignHometaxEvidenceBatchSlots,
+  detectHometaxEvidenceSlot,
   filterHometaxRecordsForAiAssist,
   formatProfitEvidenceAiProgressLabel,
   formatProfitEvidencePrimaryProgressLabel,
+  HOMETAX_EVIDENCE_MAX_FILE_BYTES,
+  isHometaxEvidenceBatchOverLimit,
   mergeProfitCostEvidenceAiMatches,
   parseHometaxEvidenceRows,
   validateHometaxEvidenceRows,
@@ -36,10 +41,27 @@ type SlotStatus = "idle" | "missing" | "invalid";
 
 const EXCEL_ACCEPT =
   ".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
+
+const EMPTY_FILES: Record<ProfitTaxInvoiceUploadSlotKey, File | null> = {
+  taxInvoice: null,
+  invoice: null,
+  cashReceipt: null,
+};
+
+const EMPTY_STATUS: Record<ProfitTaxInvoiceUploadSlotKey, SlotStatus> = {
+  taxInvoice: "idle",
+  invoice: "idle",
+  cashReceipt: "idle",
+};
+
+const EMPTY_ROWS: Record<ProfitTaxInvoiceUploadSlotKey, unknown[][] | null> = {
+  taxInvoice: null,
+  invoice: null,
+  cashReceipt: null,
+};
 
 async function readFirstSheetRows(file: File): Promise<unknown[][] | null> {
-  if (file.size <= 0 || file.size > MAX_UPLOAD_FILE_BYTES) {
+  if (file.size <= 0 || file.size > HOMETAX_EVIDENCE_MAX_FILE_BYTES) {
     return null;
   }
   try {
@@ -76,33 +98,16 @@ export function ProfitTaxInvoiceUploadModal({
   onClose,
   onAnalysisComplete,
 }: ProfitTaxInvoiceUploadModalProps) {
-  const [files, setFiles] = useState<
-    Record<ProfitTaxInvoiceUploadSlotKey, File | null>
-  >({
-    taxInvoice: null,
-    invoice: null,
-    cashReceipt: null,
-  });
-  const [slotStatus, setSlotStatus] = useState<
-    Record<ProfitTaxInvoiceUploadSlotKey, SlotStatus>
-  >({
-    taxInvoice: "idle",
-    invoice: "idle",
-    cashReceipt: "idle",
-  });
+  const [files, setFiles] = useState(EMPTY_FILES);
+  const [slotStatus, setSlotStatus] = useState(EMPTY_STATUS);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [analysisPhase, setAnalysisPhase] = useState<"idle" | "primary" | "ai">(
     "idle",
   );
   const [progress, setProgress] = useState(0);
   const analyzing = analysisPhase !== "idle";
 
-  const rowsBySlotRef = useRef<
-    Record<ProfitTaxInvoiceUploadSlotKey, unknown[][] | null>
-  >({
-    taxInvoice: null,
-    invoice: null,
-    cashReceipt: null,
-  });
+  const rowsBySlotRef = useRef({ ...EMPTY_ROWS });
   const inputRefs = useRef<
     Record<ProfitTaxInvoiceUploadSlotKey, HTMLInputElement | null>
   >({
@@ -142,30 +147,102 @@ export function ProfitTaxInvoiceUploadModal({
     return null;
   }
 
-  async function handleFileChange(
-    key: ProfitTaxInvoiceUploadSlotKey,
-    file: File | null,
+  async function handleFilesPicked(
+    sourceKey: ProfitTaxInvoiceUploadSlotKey,
+    fileList: FileList | null,
   ) {
-    if (!file) {
+    if (!fileList || fileList.length === 0) {
       return;
     }
-    const rows = await readFirstSheetRows(file);
-    const valid = rows !== null && validateHometaxEvidenceRows(rows, key);
-    if (!valid) {
-      rowsBySlotRef.current[key] = null;
-      setFiles((prev) => ({ ...prev, [key]: null }));
-      setSlotStatus((prev) => ({ ...prev, [key]: "invalid" }));
+    const picked = Array.from(fileList);
+    const totalBytes = picked.reduce((sum, file) => sum + file.size, 0);
+    if (
+      isHometaxEvidenceBatchOverLimit({
+        fileCount: picked.length,
+        totalBytes,
+      }) ||
+      picked.some(
+        (file) => file.size <= 0 || file.size > HOMETAX_EVIDENCE_MAX_FILE_BYTES,
+      )
+    ) {
+      setBatchError(PROFIT_TAX_INVOICE_UPLOAD_BATCH_LIMIT_MESSAGE);
       return;
     }
-    rowsBySlotRef.current[key] = rows;
-    setFiles((prev) => ({ ...prev, [key]: file }));
-    setSlotStatus((prev) => ({ ...prev, [key]: "idle" }));
+    setBatchError(null);
+
+    // Single file on a slot button: keep exemplary per-slot validation.
+    if (picked.length === 1) {
+      const file = picked[0]!;
+      const rows = await readFirstSheetRows(file);
+      const valid =
+        rows !== null && validateHometaxEvidenceRows(rows, sourceKey);
+      if (!valid) {
+        rowsBySlotRef.current[sourceKey] = null;
+        setFiles((prev) => ({ ...prev, [sourceKey]: null }));
+        setSlotStatus((prev) => ({ ...prev, [sourceKey]: "invalid" }));
+        return;
+      }
+      rowsBySlotRef.current[sourceKey] = rows;
+      setFiles((prev) => ({ ...prev, [sourceKey]: file }));
+      setSlotStatus((prev) => ({ ...prev, [sourceKey]: "idle" }));
+      return;
+    }
+
+    // Multi-file: detect formats and auto-route; duplicate kinds are rejected.
+    const parsed = await Promise.all(
+      picked.map(async (file) => {
+        const rows = await readFirstSheetRows(file);
+        const slot = rows ? detectHometaxEvidenceSlot(rows) : null;
+        return { file, rows, slot };
+      }),
+    );
+    if (!mountedRef.current) {
+      return;
+    }
+
+    const routed = assignHometaxEvidenceBatchSlots(
+      parsed.map((item) => item.slot),
+    );
+
+    setFiles((prev) => {
+      const next = { ...prev };
+      for (const key of routed.duplicateSlots) {
+        next[key] = null;
+        rowsBySlotRef.current[key] = null;
+      }
+      for (const [key, index] of Object.entries(routed.assignments) as [
+        ProfitTaxInvoiceUploadSlotKey,
+        number,
+      ][]) {
+        const item = parsed[index];
+        if (!item?.rows) {
+          continue;
+        }
+        next[key] = item.file;
+        rowsBySlotRef.current[key] = item.rows;
+      }
+      return next;
+    });
+
+    setSlotStatus((prev) => {
+      const next = { ...prev };
+      for (const key of routed.duplicateSlots) {
+        next[key] = "invalid";
+      }
+      for (const key of Object.keys(
+        routed.assignments,
+      ) as ProfitTaxInvoiceUploadSlotKey[]) {
+        next[key] = "idle";
+      }
+      return next;
+    });
   }
 
   async function handleAnalyze() {
     if (analyzing) {
       return;
     }
+    setBatchError(null);
     const nextStatus: Record<ProfitTaxInvoiceUploadSlotKey, SlotStatus> = {
       taxInvoice: files.taxInvoice ? "idle" : "missing",
       invoice: files.invoice ? "idle" : "missing",
@@ -337,10 +414,10 @@ export function ProfitTaxInvoiceUploadModal({
                   }}
                   type="file"
                   accept={EXCEL_ACCEPT}
+                  multiple
                   disabled={analyzing}
                   onChange={(event) => {
-                    const picked = event.target.files?.[0] ?? null;
-                    void handleFileChange(slot.key, picked);
+                    void handleFilesPicked(slot.key, event.target.files);
                     event.target.value = "";
                   }}
                   className="hidden"
@@ -367,6 +444,12 @@ export function ProfitTaxInvoiceUploadModal({
             <p key={line}>· {line}</p>
           ))}
         </div>
+
+        {batchError ? (
+          <p className="text-xs text-rsvd-danger" role="alert">
+            {batchError}
+          </p>
+        ) : null}
 
         <hr
           className="m-0 w-full border-0 border-t border-rsvd-border"

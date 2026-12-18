@@ -3,10 +3,15 @@ import { describe, it } from "node:test";
 import type { ProfitCostEntry } from "./profit-management.ts";
 import {
   analyzeProfitCostEvidencePass1,
+  assignHometaxEvidenceBatchSlots,
+  detectHometaxEvidenceSlot,
   filterHometaxRecordsForAiAssist,
   formatHometaxEvidenceUnmatchedPrimaryLine,
   formatProfitEvidenceAnalysisSummary,
   formatProfitEvidenceStatusLabel,
+  HOMETAX_EVIDENCE_MAX_BATCH_BYTES,
+  HOMETAX_EVIDENCE_MAX_BATCH_FILES,
+  isHometaxEvidenceBatchOverLimit,
   listProfitEvidenceBizRegFills,
   mergeProfitCostEvidenceAiMatches,
   parseHometaxEvidenceRows,
@@ -64,6 +69,72 @@ describe("validateHometaxEvidenceRows", () => {
     assert.equal(validateHometaxEvidenceRows(cashReceiptRows, "cashReceipt"), true);
     assert.equal(validateHometaxEvidenceRows(cashReceiptRows, "taxInvoice"), false);
     assert.equal(validateHometaxEvidenceRows(cashReceiptRows, "invoice"), false);
+  });
+
+  it("detects a unique evidence slot from sheet headers", () => {
+    assert.equal(detectHometaxEvidenceSlot(taxInvoiceRows), "taxInvoice");
+    assert.equal(detectHometaxEvidenceSlot(invoiceRows), "invoice");
+    assert.equal(detectHometaxEvidenceSlot(cashReceiptRows), "cashReceipt");
+    assert.equal(detectHometaxEvidenceSlot([[" unrelated "]]), null);
+  });
+});
+
+describe("assignHometaxEvidenceBatchSlots", () => {
+  it("assigns unique kinds and rejects duplicate kinds", () => {
+    assert.deepEqual(
+      assignHometaxEvidenceBatchSlots([
+        "taxInvoice",
+        "invoice",
+        "cashReceipt",
+      ]),
+      {
+        assignments: {
+          taxInvoice: 0,
+          invoice: 1,
+          cashReceipt: 2,
+        },
+        duplicateSlots: [],
+        unmatchedIndices: [],
+      },
+    );
+
+    assert.deepEqual(
+      assignHometaxEvidenceBatchSlots([
+        "taxInvoice",
+        "taxInvoice",
+        "invoice",
+        null,
+      ]),
+      {
+        assignments: { invoice: 2 },
+        duplicateSlots: ["taxInvoice"],
+        unmatchedIndices: [3],
+      },
+    );
+  });
+
+  it("flags over-limit multi-select batches", () => {
+    assert.equal(
+      isHometaxEvidenceBatchOverLimit({
+        fileCount: HOMETAX_EVIDENCE_MAX_BATCH_FILES,
+        totalBytes: HOMETAX_EVIDENCE_MAX_BATCH_BYTES,
+      }),
+      false,
+    );
+    assert.equal(
+      isHometaxEvidenceBatchOverLimit({
+        fileCount: HOMETAX_EVIDENCE_MAX_BATCH_FILES + 1,
+        totalBytes: 1,
+      }),
+      true,
+    );
+    assert.equal(
+      isHometaxEvidenceBatchOverLimit({
+        fileCount: 1,
+        totalBytes: HOMETAX_EVIDENCE_MAX_BATCH_BYTES + 1,
+      }),
+      true,
+    );
   });
 });
 
