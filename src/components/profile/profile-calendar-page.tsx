@@ -421,10 +421,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     if (!scroller || !target) {
       return;
     }
-    // Past months sit above; pin to current month, then nudge 15px further down.
+    // Past months sit above; pin to current month, then nudge 15px upward.
     const scrollerTop = scroller.getBoundingClientRect().top;
     const targetTop = target.getBoundingClientRect().top;
-    scroller.scrollTop += targetTop - scrollerTop + 15;
+    scroller.scrollTop += targetTop - scrollerTop - 15;
   }, [
     loading,
     showOwnerStoreCalendar,
