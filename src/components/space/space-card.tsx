@@ -245,9 +245,9 @@ export function SpaceCard({
           </span>
         </div>
       )}
-      <div className="inline-flex shrink-0 -translate-y-[2px] items-center gap-0.5 text-rsvd-text-muted">
+      <div className="inline-flex shrink-0 items-center gap-0.5 text-rsvd-text-muted">
         <span
-          className={`inline-flex translate-y-[1px] items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
+          className={`inline-flex items-center justify-center ${LIKE_ICON_SIZE_CLASS}`}
         >
           <HeartIcon
             filled={!heartOutline}
@@ -256,7 +256,7 @@ export function SpaceCard({
             className={`text-rsvd-danger ${LIKE_ICON_SIZE_CLASS}`}
           />
         </span>
-        <span className="translate-y-[2px] text-[0.72rem]">
+        <span className="text-[0.72rem] leading-none">
           {displayLikeCount(space.totalLikeCount)}
         </span>
       </div>
