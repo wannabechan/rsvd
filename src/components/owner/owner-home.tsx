@@ -486,7 +486,9 @@ export function OwnerHome() {
               >
                 <OwnerHomeSymbol
                   src={brandLogos.symbolPlaylist}
-                  className="owner-home-playlist-spin h-[2.375rem] w-[2.375rem]"
+                  className={`h-[2.375rem] w-[2.375rem]${
+                    view.musicPlaylist ? " owner-home-playlist-spin" : ""
+                  }`}
                   selfTone={false}
                 />
               </button>

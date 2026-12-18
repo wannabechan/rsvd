@@ -228,7 +228,7 @@ textarea {
 }
 
 .owner-home-playlist-spin {
-  animation: owner-home-playlist-spin 18s linear infinite;
+  animation: owner-home-playlist-spin 2s linear infinite;
   will-change: transform;
 }
 
