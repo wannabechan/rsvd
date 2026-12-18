@@ -6,7 +6,8 @@
 import type { OwnerStoreDayReservation } from "./profile-calendar.ts";
 import {
   addDays,
-  toDateKey as formatDateKey,
+  parseDateKey,
+  toSeoulDateKey,
 } from "./reservation-availability.ts";
 
 /** Poll while owner/staff calendar page is open. */
@@ -16,13 +17,13 @@ export const RSV_CLUB_HOLDS_MAX_RANGE_DAYS = 186;
 const MAX_HOLD_NAME_LEN = 100;
 const MAX_HOLD_PHONE_LEN = 32;
 
-/** Calendar default window: month start → today+120d (within max range). */
+/** Calendar default window: Seoul month start → Seoul today+120d (within max range). */
 export function defaultRsvClubHoldsDateRange(
   now: Date = new Date(),
 ): { fromDateKey: string; toDateKey: string } {
-  const today = formatDateKey(now);
+  const today = toSeoulDateKey(now);
   const fromDateKey = `${today.slice(0, 8)}01`;
-  const untilDateKey = formatDateKey(addDays(now, 120));
+  const untilDateKey = toSeoulDateKey(addDays(parseDateKey(today), 120));
   return clampRsvClubHoldsDateRange(fromDateKey, untilDateKey) ?? {
     fromDateKey,
     toDateKey: fromDateKey,
@@ -49,7 +50,7 @@ export function clampRsvClubHoldsDateRange(
   if (Number.isNaN(fromDate.getTime())) {
     return null;
   }
-  const maxTo = formatDateKey(addDays(fromDate, RSV_CLUB_HOLDS_MAX_RANGE_DAYS));
+  const maxTo = toSeoulDateKey(addDays(fromDate, RSV_CLUB_HOLDS_MAX_RANGE_DAYS));
   return { fromDateKey: from, toDateKey: to > maxTo ? maxTo : to };
 }
 
@@ -222,8 +223,8 @@ export function mergeOwnerDayReservationsWithClubHolds(
  * Merge Club `/holds` poll into a local cache for one space.
  *
  * - Fetched rows upsert by id (latest Club payload wins).
- * - Missing from fetch, `dateKey < today`: **keep** (Club often drops past).
- * - Missing from fetch, `dateKey >= today`: **drop** (cancel / move away).
+ * - Missing from fetch, `dateKey < today` (Asia/Seoul): **keep** (Club often drops past).
+ * - Missing from fetch, `dateKey >= today` (Asia/Seoul): **drop** (cancel / move away).
  * - Outside `[fromDateKey, toDateKey]`: keep as-is until pruned by a later window.
  * - After merge, drop rows with `dateKey < fromDateKey` (calendar window prune).
  */

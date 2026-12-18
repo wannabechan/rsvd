@@ -191,6 +191,27 @@ describe("rsvclub-holds merge", () => {
     assert.equal(clubHoldGuestEmail("c1"), "club-hold:c1");
   });
 
+  it("keeps Seoul-yesterday when Club omits it and todayKey is Seoul today", () => {
+    // Regresses UTC-midnight bug: Seoul 12/18 00:00–08:59 is still UTC 12/17;
+    // todayKey must be Seoul so 12/17 is retained, not treated as “today”.
+    const merged = mergeCachedRsvClubHolds({
+      cached: [
+        hold({ id: "dec16", dateKey: "2026-12-16", time: "19:00" }),
+        hold({ id: "dec17", dateKey: "2026-12-17", time: "19:00" }),
+      ],
+      fetched: [],
+      fromDateKey: "2026-12-01",
+      toDateKey: "2027-04-01",
+      todayKey: "2026-12-18",
+      spaceId: "s1",
+      spaceName: "한옥",
+    });
+    assert.deepEqual(
+      merged.map((row) => row.id).sort(),
+      ["dec16", "dec17"],
+    );
+  });
+
   it("keeps past Club holds when poll omits them, drops today/future misses", () => {
     const cached = [
       hold({ id: "past", dateKey: "2026-12-15", time: "19:00" }),

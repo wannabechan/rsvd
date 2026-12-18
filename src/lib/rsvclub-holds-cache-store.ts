@@ -8,7 +8,7 @@ import {
   mergeCachedRsvClubHolds,
   type RsvClubNativeHold,
 } from "@/domain/rsvclub-holds";
-import { toDateKey as dateKeyFromDate } from "@/domain/reservation-availability";
+import { toSeoulDateKey } from "@/domain/reservation-availability";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 
 const KEY_PREFIX = "rsvd:rsvclub:holds-cache:v1:";
@@ -97,7 +97,8 @@ export async function mergeAndPersistRsvClubHolds(input: {
     fetched: input.fetched,
     fromDateKey,
     toDateKey,
-    todayKey: dateKeyFromDate(input.now ?? new Date()),
+    // Club + calendar use Asia/Seoul; UTC server midnight must not drop “yesterday”.
+    todayKey: toSeoulDateKey(input.now ?? new Date()),
     spaceId,
     spaceName: input.spaceName,
   });
