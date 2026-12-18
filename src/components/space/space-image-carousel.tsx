@@ -35,8 +35,10 @@ type SpaceImageCarouselProps = {
   emptyClassName?: string;
   /** Controls pinned to the top-left of the thumbnail (owner home actions). */
   topLeftActions?: ReactNode;
-  /** Controls pinned to the bottom-left of the thumbnail (owner home sort). */
+  /** Controls pinned to the bottom-left of the thumbnail. */
   bottomLeftActions?: ReactNode;
+  /** Controls immediately left of the bottom-right badge (owner home sort). */
+  bottomRightActions?: ReactNode;
   /** Controlled slide index (owner-home store carousel). */
   activeIndex?: number;
   onActiveIndexChange?: (index: number) => void;
@@ -60,6 +62,7 @@ export function SpaceImageCarousel({
   emptyClassName = "bg-rsvd-tint",
   topLeftActions = null,
   bottomLeftActions = null,
+  bottomRightActions = null,
   activeIndex: controlledIndex,
   onActiveIndexChange,
   onPrevSlide,
@@ -298,16 +301,17 @@ export function SpaceImageCarousel({
         </div>
       ) : null}
 
-      {bottomLeftActions || badgeLabel ? (
+      {bottomLeftActions || bottomRightActions || badgeLabel ? (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center">{bottomLeftActions}</div>
-          {badgeLabel ? (
-            <span className="shrink-0 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
-              {badgeLabel}
-            </span>
-          ) : (
-            <span aria-hidden="true" />
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {bottomRightActions}
+            {badgeLabel ? (
+              <span className="shrink-0 text-[1.18125rem] font-medium leading-none text-rsvd-on-brand opacity-75 drop-shadow">
+                {badgeLabel}
+              </span>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

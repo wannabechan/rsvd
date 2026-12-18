@@ -114,11 +114,22 @@ const OWNER_HOME_ACTION_CLASS = `${OWNER_HOME_ACTION_CONTROL} rounded-full bg-rs
  * White overlay glyph via CSS mask — paints on first frame (no canvas/blob).
  * Same approach as the profit P&L edit pencil.
  */
-function OwnerHomeSymbol({ src }: { src: string }) {
+function OwnerHomeSymbol({
+  src,
+  className = "h-[1.305rem] w-[1.305rem]",
+  /** When false, parent supplies opacity/shadow (sort / + tone). */
+  selfTone = true,
+}: {
+  src: string;
+  className?: string;
+  selfTone?: boolean;
+}) {
   return (
     <span
       aria-hidden="true"
-      className="h-[1.305rem] w-[1.305rem] bg-rsvd-on-brand opacity-75 drop-shadow"
+      className={`bg-rsvd-on-brand ${
+        selfTone ? "opacity-75 drop-shadow" : ""
+      } ${className}`}
       style={{
         WebkitMaskImage: `url(${src})`,
         WebkitMaskRepeat: "no-repeat",
@@ -215,15 +226,6 @@ function OwnerHomeActions({
             className={OWNER_HOME_ACTION_CLASS}
           >
             <OwnerHomeSymbol src={brandLogos.symbolInfo} />
-          </button>
-        ) : null}
-        {showOwnerTools && complete ? (
-          <button
-            type="button"
-            aria-label={OWNER_HOME_PLAYLIST_LABEL}
-            className={OWNER_HOME_ACTION_CLASS}
-          >
-            <OwnerHomeSymbol src={brandLogos.symbolPlaylist} />
           </button>
         ) : null}
       </div>
@@ -447,6 +449,21 @@ export function OwnerHome() {
           />
         }
         bottomLeftActions={
+          Boolean(user?.ownerVerified) && view.complete ? (
+            <button
+              type="button"
+              aria-label={OWNER_HOME_PLAYLIST_LABEL}
+              className={`pointer-events-auto ${OWNER_HOME_PHONE_TONE}`}
+            >
+              <OwnerHomeSymbol
+                src={brandLogos.symbolPlaylist}
+                className="h-[2.375rem] w-[2.375rem]"
+                selfTone={false}
+              />
+            </button>
+          ) : null
+        }
+        bottomRightActions={
           showSortStores && Boolean(user?.ownerVerified) ? (
             <button
               type="button"
