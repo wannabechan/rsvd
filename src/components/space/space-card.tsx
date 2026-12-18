@@ -31,7 +31,7 @@ const SPACE_CARD_TITLE_ROW_CLASS =
  * keeps the text column narrower than a full-bleed card.
  */
 const SPACE_CARD_ROW_THUMB_CLASS =
-  "relative block w-[5.75rem] shrink-0 overflow-hidden rounded-md";
+  "relative block w-[5.75rem] shrink-0 overflow-hidden rounded-2xl";
 const SPACE_CARD_ROW_META_LINE_CLASS =
   "mt-0 block w-full min-w-0 truncate text-left text-[0.84rem] font-normal leading-[1.25rem] text-rsvd-text";
 const SPACE_CARD_ROW_TITLE_ROW_CLASS =
@@ -212,7 +212,7 @@ export function SpaceCard({
   const likersAndHeart = (
     <div
       className={`flex min-w-0 items-center justify-between gap-2 ${
-        isRow ? "" : "mt-auto pt-3"
+        isRow ? "mt-[3px]" : "mt-auto pt-3"
       }`}
     >
       {recentReservers.length > 0 ? (
