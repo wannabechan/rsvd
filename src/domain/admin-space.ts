@@ -4,6 +4,10 @@
  */
 
 import type { BusinessRegistration } from "@/domain/business-registration";
+import {
+  normalizeOwnerPlaylistLink,
+  type OwnerPlaylistLink,
+} from "@/domain/owner-playlist";
 import type { SpaceRegularMember } from "@/domain/space";
 
 export const WEEKDAY_KEYS = [
@@ -176,6 +180,11 @@ export type AdminSpace = {
   formerRegularMembers?: SpaceRegularMember[];
   /** ISO timestamp when the catalog space was created. */
   createdAt: string;
+  /**
+   * Owner-shared music playlist (YouTube / Spotify / Melon).
+   * Null/omitted when unset.
+   */
+  musicPlaylist?: OwnerPlaylistLink | null;
 };
 
 export const SPACE_NAME_PLACEHOLDER = "매장 이름을 적어주세요.";
@@ -618,6 +627,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     typeof withInvite.foundingApplicantEmail === "string"
       ? withInvite.foundingApplicantEmail.trim().toLowerCase()
       : "";
+  const musicPlaylist = normalizeOwnerPlaylistLink(withInvite.musicPlaylist);
   const members = Array.isArray(withInvite.regularMembers)
     ? withInvite.regularMembers
     : [];
@@ -635,6 +645,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
       rsvClubSpaceId: rsvClubIntegrationEnabled ? rsvClubSpaceId : "",
       rsvClubSpaceName: rsvClubIntegrationEnabled ? rsvClubSpaceName : "",
       rsvClubMaxCapacity,
+      musicPlaylist,
       regularUserIds: withInvite.regularUserIds ?? [],
       regularMembers: withInvite.regularMembers ?? [],
       currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -653,6 +664,7 @@ export function syncAdminSpaceStats(space: AdminSpace): AdminSpace {
     rsvClubSpaceId: rsvClubIntegrationEnabled ? rsvClubSpaceId : "",
     rsvClubSpaceName: rsvClubIntegrationEnabled ? rsvClubSpaceName : "",
     rsvClubMaxCapacity,
+    musicPlaylist,
     regularMembers: members,
     regularUserIds: members.map((member) => member.userId),
     currentReservationCount: adminSpaceReservationCount(withInvite),
@@ -1172,5 +1184,6 @@ export function createBlankAdminSpace(): AdminSpace {
     regularMembers: [],
     lastReservedAt: "",
     lastLikedAt: "",
+    musicPlaylist: null,
   };
 }

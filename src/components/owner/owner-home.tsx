@@ -24,6 +24,10 @@ import {
   OWNER_SPACE_ORDER_BUTTON_LABEL,
 } from "@/domain/owner-space-order";
 import {
+  type OwnerPlaylistLink,
+  type OwnerPlaylistProvider,
+} from "@/domain/owner-playlist";
+import {
   displayLikeCount,
   spaceRegularsToAvatarStack,
   type SpaceRegularMember,
@@ -62,6 +66,14 @@ const AdminReservationRegisterModal = dynamic(
   { ssr: false },
 );
 
+const OwnerPlaylistModal = dynamic(
+  () =>
+    import("@/components/owner/owner-playlist-modal").then(
+      (m) => m.OwnerPlaylistModal,
+    ),
+  { ssr: false },
+);
+
 const DETAIL_LIKE_ICON_CLASS = "h-[1.875rem] w-[1.875rem]";
 const MAX_DETAIL_RESERVER_AVATARS = 7;
 
@@ -77,7 +89,18 @@ type OwnerHomeView = {
   likeCount: number;
   weeklyHoursLines: string[];
   recentReservers: SpaceReserver[];
+  musicPlaylist: OwnerPlaylistLink | null;
 };
+
+function playlistProviderLogo(provider: OwnerPlaylistProvider): string {
+  if (provider === "youtube") {
+    return brandLogos.logoYoutube;
+  }
+  if (provider === "melon") {
+    return brandLogos.logoMelon;
+  }
+  return brandLogos.logoSpotify;
+}
 
 /** Thumbnail top-left actions (수정 always; 영업시간·예외일·comanager once info is complete). */
 const OWNER_HOME_ACTIONS: ReadonlyArray<{
@@ -324,6 +347,7 @@ function viewFromSpace(space: AdminSpace): OwnerHomeView {
       space.weeklyHours ?? createEmptyWeekSchedule(),
     ),
     recentReservers,
+    musicPlaylist: space.musicPlaylist ?? null,
   };
 }
 
@@ -338,6 +362,7 @@ export function OwnerHome() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [adminReservationOpen, setAdminReservationOpen] = useState(false);
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
 
   useEffect(() => {
     // Server decides owner session (403 → error shown); gating on the local
@@ -450,17 +475,37 @@ export function OwnerHome() {
         }
         bottomLeftActions={
           Boolean(user?.ownerVerified) && view.complete ? (
-            <button
-              type="button"
-              aria-label={OWNER_HOME_PLAYLIST_LABEL}
-              className={`pointer-events-auto ${OWNER_HOME_PHONE_TONE}`}
-            >
-              <OwnerHomeSymbol
-                src={brandLogos.symbolPlaylist}
-                className="h-[2.375rem] w-[2.375rem]"
-                selfTone={false}
-              />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label={OWNER_HOME_PLAYLIST_LABEL}
+                onClick={() => {
+                  setPlaylistModalOpen(true);
+                }}
+                className={`pointer-events-auto ${OWNER_HOME_PHONE_TONE}`}
+              >
+                <OwnerHomeSymbol
+                  src={brandLogos.symbolPlaylist}
+                  className="owner-home-playlist-spin h-[2.375rem] w-[2.375rem]"
+                  selfTone={false}
+                />
+              </button>
+              {view.musicPlaylist ? (
+                <a
+                  href={view.musicPlaylist.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${view.musicPlaylist.provider} 플레이리스트 열기`}
+                  className={`pointer-events-auto ${OWNER_HOME_PHONE_TONE}`}
+                >
+                  <OwnerHomeSymbol
+                    src={playlistProviderLogo(view.musicPlaylist.provider)}
+                    className="h-[1.05rem] w-[2.625rem]"
+                    selfTone={false}
+                  />
+                </a>
+              ) : null}
+            </div>
           ) : null
         }
         bottomRightActions={
@@ -568,6 +613,26 @@ export function OwnerHome() {
             />
           ))}
         </div>
+      ) : null}
+
+      {playlistModalOpen ? (
+        <OwnerPlaylistModal
+          open={playlistModalOpen}
+          spaceId={view.id}
+          initialUrl={view.musicPlaylist?.url ?? ""}
+          onClose={() => {
+            setPlaylistModalOpen(false);
+          }}
+          onSaved={(playlist) => {
+            setViews((current) =>
+              current.map((row) =>
+                row.id === view.id
+                  ? { ...row, musicPlaylist: playlist }
+                  : row,
+              ),
+            );
+          }}
+        />
       ) : null}
 
       {orderModalOpen ? (

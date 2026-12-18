@@ -32,6 +32,7 @@ import {
   type WeekdayKey,
   type WeekdaySchedule,
 } from "@/domain/admin-space";
+import type { OwnerPlaylistLink } from "@/domain/owner-playlist";
 import {
   DEFAULT_PLATFORM_USER_GRADE,
   normalizeAdminUser,
@@ -1309,6 +1310,46 @@ export async function updateCatalogSpaceProfitManagement(
     ...current,
     profitManagementEnabled: nextEnabled,
   };
+  const updated = [...spaces];
+  updated[index] = next;
+  await redis.set(SPACES_KEY, updated);
+  return { ok: true, space: next };
+}
+
+export async function updateCatalogSpaceMusicPlaylist(
+  id: string,
+  musicPlaylist: OwnerPlaylistLink | null,
+): Promise<{ ok: true; space: AdminSpace } | { ok: false }> {
+  await ensureAdminCatalogSeeded();
+  if (!isRedisConfigured()) {
+    throw new Error("Catalog store is not configured.");
+  }
+
+  const redis = getRedis();
+  const spaces = (await redis.get<AdminSpace[]>(SPACES_KEY)) ?? [];
+  const index = spaces.findIndex((space) => space.id === id);
+  if (index < 0) {
+    return { ok: false };
+  }
+
+  const current = syncAdminSpaceStats(spaces[index]);
+  const nextPlaylist = musicPlaylist
+    ? {
+        provider: musicPlaylist.provider,
+        url: musicPlaylist.url.trim(),
+      }
+    : null;
+  const currentPlaylist = current.musicPlaylist ?? null;
+  if (
+    (currentPlaylist?.provider ?? "") === (nextPlaylist?.provider ?? "") &&
+    (currentPlaylist?.url ?? "") === (nextPlaylist?.url ?? "")
+  ) {
+    return { ok: true, space: current };
+  }
+  const next = syncAdminSpaceStats({
+    ...current,
+    musicPlaylist: nextPlaylist,
+  });
   const updated = [...spaces];
   updated[index] = next;
   await redis.set(SPACES_KEY, updated);

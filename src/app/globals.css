@@ -220,6 +220,24 @@ textarea {
   animation: rsvd-add-attention 1.6s ease-in-out infinite;
 }
 
+/* Owner-home playlist glyph: slow clockwise spin while the page is open. */
+@keyframes owner-home-playlist-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.owner-home-playlist-spin {
+  animation: owner-home-playlist-spin 18s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .owner-home-playlist-spin {
+    animation: none;
+  }
+}
+
 @keyframes rsvd-heart-blink {
   0%,
   100% {
