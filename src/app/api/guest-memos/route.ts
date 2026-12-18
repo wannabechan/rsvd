@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
 import { normalizeEmail } from "@/domain/auth";
-import { normalizeGuestMemoText } from "@/domain/guest-memo";
+import {
+  isGuestMemoSelfTarget,
+  normalizeGuestMemoText,
+} from "@/domain/guest-memo";
 import { loyaltyIndexDisplayForRecord } from "@/domain/loyalty-index";
 import { listCatalogSpaces } from "@/lib/admin-catalog";
 import {
@@ -73,6 +76,16 @@ async function resolveGuestMemoScope(
   return { visibleSpaceIds, spaceNameById };
 }
 
+function forbidSelfGuestMemo(viewerEmail: string, guestEmail: string) {
+  if (!isGuestMemoSelfTarget(viewerEmail, guestEmail)) {
+    return null;
+  }
+  return NextResponse.json(
+    { ok: false, error: "권한이 없습니다." },
+    { status: 403 },
+  );
+}
+
 export async function GET(request: Request) {
   try {
     if (!isRedisConfigured()) {
@@ -93,6 +106,10 @@ export async function GET(request: Request) {
         { ok: false, error: "매장과 손님 정보가 필요합니다." },
         { status: 400 },
       );
+    }
+    const selfBlocked = forbidSelfGuestMemo(auth.email, guestEmail);
+    if (selfBlocked) {
+      return selfBlocked;
     }
     const scope = await resolveGuestMemoScope(
       spaceId,
@@ -151,6 +168,10 @@ export async function POST(request: Request) {
         { ok: false, error: "메모 내용을 입력해 주세요." },
         { status: 400 },
       );
+    }
+    const selfBlocked = forbidSelfGuestMemo(auth.email, guestEmail);
+    if (selfBlocked) {
+      return selfBlocked;
     }
     const scope = await resolveGuestMemoScope(
       spaceId,
@@ -233,6 +254,10 @@ export async function PATCH(request: Request) {
         { status: 400 },
       );
     }
+    const selfBlocked = forbidSelfGuestMemo(auth.email, guestEmail);
+    if (selfBlocked) {
+      return selfBlocked;
+    }
     const scope = await resolveGuestMemoScope(
       spaceId,
       auth.email,
@@ -311,6 +336,10 @@ export async function DELETE(request: Request) {
         { ok: false, error: "삭제할 메모 정보가 올바르지 않습니다." },
         { status: 400 },
       );
+    }
+    const selfBlocked = forbidSelfGuestMemo(auth.email, guestEmail);
+    if (selfBlocked) {
+      return selfBlocked;
     }
     const scope = await resolveGuestMemoScope(
       spaceId,

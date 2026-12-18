@@ -32,8 +32,9 @@ import {
   fetchOwnerRsvClubHolds,
   fetchStaffReservationRequestThreads,
 } from "@/data/reservation-request-client";
+import { isGuestMemoSelfTarget } from "@/domain/guest-memo";
 import type { ReservationRequestRecord } from "@/domain/reservation-request";
-import { toDateKey } from "@/domain/reservation-availability";
+import { toDateKey, toSeoulDateKey } from "@/domain/reservation-availability";
 import {
   OWNER_CALENDAR_TOGGLE_ARIA_LABEL,
   OWNER_CALENDAR_TOGGLE_OFF_LABEL,
@@ -291,7 +292,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   const firstMonthStart = firstMonthKey
     ? monthStartFromKey(firstMonthKey)
     : null;
-  const todayKey = useMemo(() => toDateKey(new Date()), []);
+  const todayKey = useMemo(() => toSeoulDateKey(new Date()), []);
   const guestCountsByDate = useMemo(
     () => guestReservationCountsByDate(guestUpcoming),
     [guestUpcoming],
@@ -362,7 +363,9 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
         partySize: row.partySize,
         contactPhone: clubHold?.guestPhone || null,
         fromClub,
-        allowNicknameSelect: !fromClub,
+        allowNicknameSelect:
+          !fromClub &&
+          !isGuestMemoSelfTarget(user?.email, row.guestEmail),
         // Club-native holds have no RSVD chat thread.
         showMessenger: Boolean(
           !fromClub &&
@@ -376,6 +379,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     spacesById,
     clubHoldByGuestEmail,
     isDayModalPast,
+    user?.email,
   ]);
 
   const guestDayRows: DayReservationRow[] = useMemo(() => {
@@ -417,7 +421,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
     if (
       !reservation ||
       !reservation.guestEmail ||
-      isClubHoldGuestEmail(reservation.guestEmail)
+      isClubHoldGuestEmail(reservation.guestEmail) ||
+      isGuestMemoSelfTarget(user?.email, reservation.guestEmail)
     ) {
       return;
     }
@@ -430,7 +435,11 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
   }
 
   function openOwnerTodayGuestMemo(row: (typeof ownerTodayReservations)[number]) {
-    if (!row.guestEmail || isClubHoldGuestEmail(row.guestEmail)) {
+    if (
+      !row.guestEmail ||
+      isClubHoldGuestEmail(row.guestEmail) ||
+      isGuestMemoSelfTarget(user?.email, row.guestEmail)
+    ) {
       return;
     }
     setMemoTarget({
@@ -517,6 +526,10 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
               <ul className="mt-[17px] divide-y divide-rsvd-border text-[0.7875rem]">
                 {ownerTodayReservations.map((row) => {
                   const fromClub = isClubHoldGuestEmail(row.guestEmail);
+                  const memoSelf = isGuestMemoSelfTarget(
+                    user?.email,
+                    row.guestEmail,
+                  );
                   return (
                     <li
                       key={`${row.spaceId}:${row.guestEmail}:${row.time}`}
@@ -533,6 +546,8 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
                               {OWNER_DAY_MODAL_CLUB_NAME_SUFFIX}
                             </span>
                           </>
+                        ) : memoSelf ? (
+                          <span className="truncate">{row.guestNickname}</span>
                         ) : (
                           <button
                             type="button"
@@ -767,10 +782,13 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
                 : "내 방문 예약",
             );
           }
+          if (isToday) {
+            ariaParts.push("오늘");
+          }
           return (
             <div
               key={dateKey}
-              className={`flex h-9 items-center justify-center overflow-visible text-sm ${
+              className={`relative flex h-9 items-center justify-center overflow-visible text-sm ${
                 showTeams
                   ? isPast
                     ? "text-rsvd-text-muted"
@@ -783,6 +801,12 @@ const ProfileMonthCalendar = memo(function ProfileMonthCalendar({
               }`}
               aria-label={ariaParts.join(", ")}
             >
+              {isToday ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-rsvd-brand"
+                />
+              ) : null}
               {showTeams ? (
                 <button
                   type="button"

@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { GuestMemoModal } from "@/components/reservation-chat/guest-memo-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
+import { isGuestMemoSelfTarget } from "@/domain/guest-memo";
 import { reservationChatInProgressLabel } from "@/domain/reservation-chat";
 import { brandLogos } from "@/lib/brand-assets";
 import {
@@ -29,7 +30,8 @@ export function HeaderLogo() {
   const canOpenGuestMemo = Boolean(
     activeChat &&
       activeChat.guestEmail &&
-      (activeChat.asOwner || user?.role === "admin"),
+      (activeChat.asOwner || user?.role === "admin") &&
+      !isGuestMemoSelfTarget(user?.email, activeChat.guestEmail),
   );
   // Active chat pins the symbol; idle dissolve only when logged out.
   // Space detail matches the list: main logo, no guide copy.

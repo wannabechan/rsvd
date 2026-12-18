@@ -119,7 +119,9 @@ export function GuestMemoModal({
   const loyaltyTitleSuffix = loyaltyIndexDisplay
     ? guestMemoLoyaltyTitleSuffix(loyaltyIndexDisplay)
     : "";
-  const headerTitle = `${titleBase}${loyaltyTitleSuffix}`;
+  const headerTitle = loyaltyTitleSuffix
+    ? `${titleBase} ${loyaltyTitleSuffix}`
+    : titleBase;
 
   useEffect(() => {
     if (!open || !spaceId || !guestEmail) {
@@ -331,9 +333,12 @@ export function GuestMemoModal({
           <h2 className="flex min-w-0 flex-1 items-baseline overflow-hidden text-sm font-medium text-rsvd-text">
             <span className="min-w-0 truncate">{titleBase}</span>
             {loyaltyTitleSuffix ? (
-              <span className="shrink-0 font-normal text-rsvd-text-muted">
-                {loyaltyTitleSuffix}
-              </span>
+              <>
+                {" "}
+                <span className="shrink-0 font-normal text-rsvd-text-muted">
+                  {loyaltyTitleSuffix}
+                </span>
+              </>
             ) : null}
           </h2>
           <button

@@ -3,6 +3,8 @@
  * Keep free of React/Next/DOM.
  */
 
+import { normalizeEmail } from "@/domain/auth";
+
 export type GuestMemoEntry = {
   id: string;
   spaceId: string;
@@ -34,7 +36,17 @@ export function guestMemoModalTitle(guestNickname: string): string {
  */
 export function guestMemoLoyaltyTitleSuffix(indexDisplay: string): string {
   const display = indexDisplay.trim() || "10.0";
-  return ` (단골지수 ${display})`;
+  return `(단골지수 ${display})`;
+}
+
+/** True when the viewer is opening a memo about themselves — entry must be blocked. */
+export function isGuestMemoSelfTarget(
+  viewerEmail: string | null | undefined,
+  guestEmail: string | null | undefined,
+): boolean {
+  const viewer = normalizeEmail(viewerEmail);
+  const guest = normalizeEmail(guestEmail);
+  return Boolean(viewer && guest && viewer === guest);
 }
 
 export function normalizeGuestMemoText(raw: unknown): string | null {
