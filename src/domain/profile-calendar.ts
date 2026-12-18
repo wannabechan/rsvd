@@ -448,15 +448,34 @@ export function latestProfileCalendarAnchorDateKey(
 }
 
 /**
- * Month keys `YYYY-MM` from the month containing `now` through at least
- * two more months (3 calendars total), or through the last upcoming reservation.
+ * Month keys `YYYY-MM` covering:
+ * - back through the month of `earliestReservationDateKey` (or current month)
+ * - forward at least two more months, or through `lastReservationDateKey`
+ * Used so Club past-retention (~90d) months stay visible on the profile calendar.
  */
 export function listProfileCalendarMonthKeys(
   now: Date,
   lastReservationDateKey: string | null,
+  earliestReservationDateKey: string | null = null,
 ): string[] {
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  let start = new Date(now.getFullYear(), now.getMonth(), 1);
   let end = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+
+  const earliestKey =
+    typeof earliestReservationDateKey === "string"
+      ? earliestReservationDateKey.trim()
+      : "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(earliestKey)) {
+    const year = Number(earliestKey.slice(0, 4));
+    const month = Number(earliestKey.slice(5, 7)) - 1;
+    if (Number.isFinite(year) && Number.isFinite(month)) {
+      const earliestMonth = new Date(year, month, 1);
+      if (earliestMonth.getTime() < start.getTime()) {
+        start = earliestMonth;
+      }
+    }
+  }
+
   const lastKey =
     typeof lastReservationDateKey === "string"
       ? lastReservationDateKey.trim()

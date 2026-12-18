@@ -12,21 +12,39 @@ import {
 
 /** Poll while owner/staff calendar page is open. */
 export const RSV_CLUB_HOLDS_POLL_MS = 15_000;
-/** Reject / clamp partner holds queries wider than this (DoS / scan guard). */
-export const RSV_CLUB_HOLDS_MAX_RANGE_DAYS = 186;
+/** Keep Club-native past holds this many Seoul days (≈3 months). */
+export const RSV_CLUB_HOLDS_PAST_RETENTION_DAYS = 90;
+/** Forward poll window from Seoul today. */
+export const RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS = 120;
+/**
+ * Reject / clamp partner holds queries wider than past+future windows
+ * (DoS / scan guard).
+ */
+export const RSV_CLUB_HOLDS_MAX_RANGE_DAYS =
+  RSV_CLUB_HOLDS_PAST_RETENTION_DAYS + RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS;
 const MAX_HOLD_NAME_LEN = 100;
 const MAX_HOLD_PHONE_LEN = 32;
 
-/** Calendar default window: Seoul month start → Seoul today+120d (within max range). */
+/**
+ * Default Club holds window (Asia/Seoul):
+ * `today − {@link RSV_CLUB_HOLDS_PAST_RETENTION_DAYS}` →
+ * `today + {@link RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS}`.
+ * Cache prune uses the same `from` so older snapshots drop after ~3 months.
+ */
 export function defaultRsvClubHoldsDateRange(
   now: Date = new Date(),
 ): { fromDateKey: string; toDateKey: string } {
   const today = toSeoulDateKey(now);
-  const fromDateKey = `${today.slice(0, 8)}01`;
-  const untilDateKey = toSeoulDateKey(addDays(parseDateKey(today), 120));
+  const todayDate = parseDateKey(today);
+  const fromDateKey = toSeoulDateKey(
+    addDays(todayDate, -RSV_CLUB_HOLDS_PAST_RETENTION_DAYS),
+  );
+  const untilDateKey = toSeoulDateKey(
+    addDays(todayDate, RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS),
+  );
   return clampRsvClubHoldsDateRange(fromDateKey, untilDateKey) ?? {
-    fromDateKey,
-    toDateKey: fromDateKey,
+    fromDateKey: today,
+    toDateKey: today,
   };
 }
 
@@ -226,7 +244,8 @@ export function mergeOwnerDayReservationsWithClubHolds(
  * - Missing from fetch, `dateKey < today` (Asia/Seoul): **keep** (Club often drops past).
  * - Missing from fetch, `dateKey >= today` (Asia/Seoul): **drop** (cancel / move away).
  * - Outside `[fromDateKey, toDateKey]`: keep as-is until pruned by a later window.
- * - After merge, drop rows with `dateKey < fromDateKey` (calendar window prune).
+ * - After merge, drop rows with `dateKey < fromDateKey`
+ *   (past-retention window prune, typically today−90d Seoul).
  */
 export function mergeCachedRsvClubHolds(input: {
   cached: readonly RsvClubNativeHold[];

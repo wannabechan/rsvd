@@ -282,10 +282,20 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       ),
     [reservedDateKeys, ownerTeamCountsByDate],
   );
+  const clubHoldsCalendarRange = useMemo(
+    () => defaultRsvClubHoldsDateRange(),
+    [],
+  );
 
   const monthKeys = useMemo(
-    () => listProfileCalendarMonthKeys(new Date(), lastReservationDateKey),
-    [lastReservationDateKey],
+    () =>
+      listProfileCalendarMonthKeys(
+        new Date(),
+        lastReservationDateKey,
+        // Show months covered by Club past-retention (~90d), not only “this month”.
+        clubHoldsCalendarRange.fromDateKey,
+      ),
+    [lastReservationDateKey, clubHoldsCalendarRange.fromDateKey],
   );
   const firstMonthKey = monthKeys[0] ?? null;
   const restMonthKeys = monthKeys.slice(1);

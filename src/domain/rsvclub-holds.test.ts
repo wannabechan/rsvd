@@ -3,15 +3,19 @@ import { describe, it } from "node:test";
 import {
   clampRsvClubHoldsDateRange,
   clubHoldGuestEmail,
+  defaultRsvClubHoldsDateRange,
   filterRsvClubHoldsByDateRange,
   isClubHoldGuestEmail,
   mergeCachedRsvClubHolds,
   mergeOwnerDayReservationsWithClubHolds,
   mergeOwnerTeamCountsWithClubHolds,
   parseRsvClubNativeHolds,
+  RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS,
   RSV_CLUB_HOLDS_MAX_RANGE_DAYS,
+  RSV_CLUB_HOLDS_PAST_RETENTION_DAYS,
   type RsvClubNativeHold,
 } from "./rsvclub-holds.ts";
+import { toSeoulDateKey } from "./reservation-availability.ts";
 
 function hold(
   partial: Partial<RsvClubNativeHold> & Pick<RsvClubNativeHold, "id" | "dateKey">,
@@ -143,6 +147,20 @@ describe("rsvclub-holds merge", () => {
     const days = Math.round((to.getTime() - from.getTime()) / 86_400_000);
     assert.ok(days <= RSV_CLUB_HOLDS_MAX_RANGE_DAYS);
     assert.equal(clampRsvClubHoldsDateRange("bad", "2026-01-02"), null);
+  });
+
+  it("default range keeps ~3 months past and 120d future (Seoul)", () => {
+    const now = new Date("2026-12-18T12:00:00+09:00");
+    const range = defaultRsvClubHoldsDateRange(now);
+    assert.equal(range.fromDateKey, "2026-09-19");
+    assert.equal(range.toDateKey, "2027-04-17");
+    assert.equal(RSV_CLUB_HOLDS_PAST_RETENTION_DAYS, 90);
+    assert.equal(RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS, 120);
+    assert.equal(
+      RSV_CLUB_HOLDS_MAX_RANGE_DAYS,
+      RSV_CLUB_HOLDS_PAST_RETENTION_DAYS + RSV_CLUB_HOLDS_FUTURE_WINDOW_DAYS,
+    );
+    assert.equal(toSeoulDateKey(now), "2026-12-18");
   });
 
   it("merges day modal rows sorted by time then store name", () => {

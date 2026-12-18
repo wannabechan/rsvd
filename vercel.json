@@ -12,6 +12,14 @@
     {
       "path": "/api/cron/purge-deactivated-spaces",
       "schedule": "20 1 * * *"
+    },
+    {
+      "path": "/api/cron/rsvclub-holds-sync",
+      "schedule": "0 */6 * * *"
+    },
+    {
+      "path": "/api/cron/rsvclub-holds-sync",
+      "schedule": "5 15 * * *"
     }
   ]
 }
