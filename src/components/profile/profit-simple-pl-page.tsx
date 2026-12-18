@@ -1083,73 +1083,125 @@ export function ProfitSimplePlPage() {
               </p>
             ) : (
               <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-rsvd-border bg-rsvd-surface">
-                <table className="w-full border-collapse text-xs text-rsvd-text">
-                  <thead className="sticky top-0 bg-rsvd-bg">
-                    <tr className="border-b border-rsvd-border text-rsvd-text-muted">
-                      <th
-                        scope="col"
-                        className="px-3 py-2.5 text-left font-medium"
-                      >
-                        {PROFIT_PL_DETAIL_TABLE_HEADERS[0]}
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-3 py-2.5 text-right font-medium"
-                      >
-                        {PROFIT_PL_DETAIL_TABLE_HEADERS[1]}
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-3 py-2.5 text-right font-medium"
-                      >
-                        {PROFIT_PL_DETAIL_TABLE_HEADERS[2]}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {accountDetail.rows.map((row) => (
-                      <tr
-                        key={row.name}
-                        className="border-b border-rsvd-border last:border-b-0"
-                      >
-                        <td className="px-3 py-2.5 text-left font-normal text-rsvd-text">
-                          {row.name}
+                {selectedAccount === PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER ? (
+                  <table className="w-full table-fixed border-collapse text-xs text-rsvd-text">
+                    <thead className="sticky top-0 bg-rsvd-bg">
+                      <tr className="border-b border-rsvd-border text-rsvd-text-muted">
+                        <th
+                          scope="col"
+                          className="w-1/2 px-3 py-2.5 text-left font-medium"
+                        >
+                          {PROFIT_PL_DETAIL_TABLE_HEADERS[0]}
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-1/2 px-3 py-2.5 text-right font-medium"
+                        >
+                          {PROFIT_PL_DETAIL_TABLE_HEADERS[1]}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accountDetail.rows.map((row) => (
+                        <tr
+                          key={row.name}
+                          className="border-b border-rsvd-border last:border-b-0"
+                        >
+                          <td className="max-w-0 truncate px-3 py-2.5 text-left font-normal text-rsvd-text">
+                            {row.name}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                            {formatProfitPlAmountOrMasked(
+                              row.amountExclVat,
+                              maskSelectedAccountDetail,
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
+                        <td className="px-3 py-2.5 text-left">
+                          {PROFIT_PL_TOTAL_LABEL}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                        <td className="px-3 py-2.5 text-right tabular-nums">
                           {formatProfitPlAmountOrMasked(
-                            row.amountExclVat,
+                            accountDetail.totalExclVat,
                             maskSelectedAccountDetail,
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                      </tr>
+                    </tfoot>
+                  </table>
+                ) : (
+                  <table className="w-full border-collapse text-xs text-rsvd-text">
+                    <thead className="sticky top-0 bg-rsvd-bg">
+                      <tr className="border-b border-rsvd-border text-rsvd-text-muted">
+                        <th
+                          scope="col"
+                          className="px-3 py-2.5 text-left font-medium"
+                        >
+                          {PROFIT_PL_DETAIL_TABLE_HEADERS[0]}
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-3 py-2.5 text-right font-medium"
+                        >
+                          {PROFIT_PL_DETAIL_TABLE_HEADERS[1]}
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-3 py-2.5 text-right font-medium"
+                        >
+                          {PROFIT_PL_DETAIL_TABLE_HEADERS[2]}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accountDetail.rows.map((row) => (
+                        <tr
+                          key={row.name}
+                          className="border-b border-rsvd-border last:border-b-0"
+                        >
+                          <td className="max-w-0 truncate px-3 py-2.5 text-left font-normal text-rsvd-text">
+                            {row.name}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text">
+                            {formatProfitPlAmountOrMasked(
+                              row.amountExclVat,
+                              maskSelectedAccountDetail,
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-rsvd-text-muted">
+                            {maskSelectedAccountDetail
+                              ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
+                              : row.sharePercentLabel}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
+                        <td className="px-3 py-2.5 text-left">
+                          {PROFIT_PL_TOTAL_LABEL}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          {formatProfitPlAmountOrMasked(
+                            accountDetail.totalExclVat,
+                            maskSelectedAccountDetail,
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
                           {maskSelectedAccountDetail
                             ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
-                            : row.sharePercentLabel}
+                            : accountDetail.totalExclVat > 0
+                              ? "100.0%"
+                              : ""}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-rsvd-border bg-rsvd-bg font-medium text-rsvd-text">
-                      <td className="px-3 py-2.5 text-left">
-                        {PROFIT_PL_TOTAL_LABEL}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
-                        {formatProfitPlAmountOrMasked(
-                          accountDetail.totalExclVat,
-                          maskSelectedAccountDetail,
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
-                        {maskSelectedAccountDetail
-                          ? PROFIT_COST_AMOUNT_MASKED_DISPLAY
-                          : accountDetail.totalExclVat > 0
-                            ? "100.0%"
-                            : ""}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
+                    </tfoot>
+                  </table>
+                )}
               </div>
             )}
             <button

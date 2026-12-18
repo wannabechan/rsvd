@@ -2650,17 +2650,17 @@ export function ProfitManagementPage() {
                 aria-hidden="true"
               />
               <div
-                className="mt-[15px] px-4 pb-1 text-left text-sm font-normal tabular-nums text-rsvd-text"
+                className="mt-[15px] px-4 pb-1 text-left text-[0.6875rem] font-normal tabular-nums text-rsvd-text"
                 aria-live="polite"
               >
                 <p>
-                  {`총합 ${formatProfitPlSalesDisplay(visibleListAmountSummary.total)}`}
+                  {`· 총합 ${formatProfitPlSalesDisplay(visibleListAmountSummary.total)}`}
                 </p>
                 <p>
-                  {`완료: ${formatProfitPlSalesDisplay(visibleListAmountSummary.paid)}`}
+                  {`· 완료: ${formatProfitPlSalesDisplay(visibleListAmountSummary.paid)}`}
                 </p>
                 <p className="text-rsvd-danger">
-                  {`미결제: ${formatProfitPlSalesDisplay(visibleListAmountSummary.unpaid)}`}
+                  {`· 미결제: ${formatProfitPlSalesDisplay(visibleListAmountSummary.unpaid)}`}
                 </p>
               </div>
             </>

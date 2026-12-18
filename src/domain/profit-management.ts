@@ -1454,7 +1454,7 @@ export const PROFIT_PL_TABLE_HEADERS = [
 ] as const;
 
 export const PROFIT_PL_DETAIL_TABLE_HEADERS = [
-  "비용의 명칭",
+  "비용명칭",
   "금액 (vat제외)",
   "계정 내 비중",
 ] as const;
