@@ -366,15 +366,36 @@ export async function PATCH(request: Request) {
       patch.stampedAt = body.stampedAt.trim();
     }
 
-    // Paid rows are view-only except owner paymentCompleted toggle.
+    // Paid rows: owner may patch amount / tax / paid payment method / account
+    // (and paymentCompleted toggle). Staff stay view-only. 결제요청 is blocked.
     if (existing.paymentCompleted) {
-      const fieldKeys = Object.keys(patch).filter(
-        (key) => key !== "paymentCompleted",
-      );
-      if (fieldKeys.length > 0 || access.role !== "owner") {
+      if (access.role !== "owner") {
         return NextResponse.json(
           { ok: false, error: "결제완료된 비용은 수정할 수 없습니다." },
           { status: 409 },
+        );
+      }
+      const allowedPaidKeys = new Set([
+        "amount",
+        "taxType",
+        "paymentMethod",
+        "account",
+        "paymentCompleted",
+      ]);
+      const fieldKeys = Object.keys(patch);
+      if (fieldKeys.some((key) => !allowedPaidKeys.has(key))) {
+        return NextResponse.json(
+          { ok: false, error: "결제완료된 비용은 수정할 수 없습니다." },
+          { status: 409 },
+        );
+      }
+      if (
+        typeof patch.paymentMethod === "string" &&
+        isProfitCostPaymentRequestMethod(patch.paymentMethod)
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "결제완료 건은 결제요청으로 바꿀 수 없습니다." },
+          { status: 400 },
         );
       }
     }

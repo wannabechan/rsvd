@@ -706,9 +706,23 @@ export function ProfitManagementPage() {
     [visibleEntries],
   );
 
-  /** Paid entries: view-only edit mode (owner + staff). */
+  /**
+   * Paid entries: staff view-only. Owner may still edit amount / tax /
+   * payment method (no 결제요청) / account.
+   */
   function areFormFieldsLocked(): boolean {
+    return Boolean(
+      draft?.editingId && draft.paymentCompleted && !isOwnerDesk,
+    );
+  }
+
+  /** Name / period / link / bizreg stay locked on paid rows for everyone. */
+  function areImmutablePaidFieldsLocked(): boolean {
     return Boolean(draft?.editingId && draft.paymentCompleted);
+  }
+
+  function isOwnerPaidPartialEdit(): boolean {
+    return Boolean(isOwnerDesk && draft?.editingId && draft.paymentCompleted);
   }
 
   function openNewCostForm() {
@@ -836,7 +850,7 @@ export function ProfitManagementPage() {
   }
 
   async function suggestBizRegForName() {
-    if (areFormFieldsLocked() || !draft || bizRegChecking) {
+    if (areImmutablePaidFieldsLocked() || !draft || bizRegChecking) {
       return;
     }
     if (draft.businessRegistrationNumber.trim()) {
@@ -1097,7 +1111,7 @@ export function ProfitManagementPage() {
   }
 
   function openPeriodCombo() {
-    if (areFormFieldsLocked()) {
+    if (areImmutablePaidFieldsLocked()) {
       return;
     }
     setAccountOpen(false);
@@ -1209,6 +1223,14 @@ export function ProfitManagementPage() {
     if (areFormFieldsLocked()) {
       return;
     }
+    const ownerPaidPartial = isOwnerPaidPartialEdit();
+    if (
+      ownerPaidPartial &&
+      isProfitCostPaymentRequestMethod(draft.paymentMethod)
+    ) {
+      setFormError("결제완료 건은 결제요청으로 바꿀 수 없습니다.");
+      return;
+    }
     const missing = missingProfitCostRequiredFields(draft);
     if (missing.length > 0) {
       setRequiredHints(requiredHintsFromMissing(missing));
@@ -1238,18 +1260,27 @@ export function ProfitManagementPage() {
     try {
       if (draft.editingId) {
         const editingId = draft.editingId;
-        const body: Record<string, unknown> = {
-          id: editingId,
-          spaceId: selectedStore.id,
-          name,
-          amount,
-          taxType: draft.taxType,
-          paymentMethod: draft.paymentMethod,
-          account: draft.account,
-          appliedPeriod: draft.appliedPeriod,
-          businessRegistrationNumber,
-          purchaseLink: link,
-        };
+        const body: Record<string, unknown> = ownerPaidPartial
+          ? {
+              id: editingId,
+              spaceId: selectedStore.id,
+              amount,
+              taxType: draft.taxType,
+              paymentMethod: draft.paymentMethod,
+              account: draft.account,
+            }
+          : {
+              id: editingId,
+              spaceId: selectedStore.id,
+              name,
+              amount,
+              taxType: draft.taxType,
+              paymentMethod: draft.paymentMethod,
+              account: draft.account,
+              appliedPeriod: draft.appliedPeriod,
+              businessRegistrationNumber,
+              purchaseLink: link,
+            };
         if (resolvedPaymentCompleted !== undefined) {
           body.paymentCompleted = resolvedPaymentCompleted;
         }
@@ -1660,6 +1691,11 @@ export function ProfitManagementPage() {
   }
 
   const formFieldsLocked = areFormFieldsLocked();
+  const immutablePaidFieldsLocked = areImmutablePaidFieldsLocked();
+  const ownerPaidPartialEdit = isOwnerPaidPartialEdit();
+  const paymentMethodOptions = ownerPaidPartialEdit
+    ? PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS
+    : PROFIT_COST_PAYMENT_METHOD_OPTIONS;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
@@ -1947,9 +1983,9 @@ export function ProfitManagementPage() {
                 type="text"
                 value={draft.name}
                 maxLength={PROFIT_COST_NAME_MAX_LENGTH}
-                disabled={formFieldsLocked}
+                disabled={immutablePaidFieldsLocked}
                 onChange={(event) => {
-                  if (formFieldsLocked) {
+                  if (immutablePaidFieldsLocked) {
                     return;
                   }
                   setFormError(null);
@@ -1962,7 +1998,7 @@ export function ProfitManagementPage() {
                   );
                 }}
                 onBlur={() => {
-                  if (formFieldsLocked) {
+                  if (immutablePaidFieldsLocked) {
                     return;
                   }
                   void suggestBizRegForName();
@@ -2141,11 +2177,11 @@ export function ProfitManagementPage() {
                     aria-label={PROFIT_COST_PAYMENT_METHOD_PLACEHOLDER}
                     className="absolute z-20 mt-1 w-full rounded-xl border border-rsvd-border bg-rsvd-surface py-1 shadow-sm"
                   >
-                    {PROFIT_COST_PAYMENT_METHOD_OPTIONS.map((item) => {
+                    {paymentMethodOptions.map((item) => {
                       const selected = item === draft.paymentMethod;
                       return (
                         <Fragment key={item}>
-                          {item === "결제요청" ? (
+                          {!ownerPaidPartialEdit && item === "결제요청" ? (
                             <li role="presentation">
                               <hr
                                 className="mx-3 my-1 border-0 border-t border-rsvd-border"
@@ -2274,7 +2310,7 @@ export function ProfitManagementPage() {
                 aria-haspopup="listbox"
                 aria-expanded={periodOpen}
                 aria-controls={periodListId}
-                disabled={formFieldsLocked}
+                disabled={immutablePaidFieldsLocked}
                 onClick={openPeriodCombo}
                 className={`${fieldInputClass(Boolean(draft.editingId))} flex items-center justify-between gap-2 text-left disabled:opacity-100`}
               >
@@ -2342,9 +2378,9 @@ export function ProfitManagementPage() {
                 inputMode="url"
                 value={draft.purchaseLink}
                 maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
-                disabled={formFieldsLocked}
+                disabled={immutablePaidFieldsLocked}
                 onChange={(event) => {
-                  if (formFieldsLocked) {
+                  if (immutablePaidFieldsLocked) {
                     return;
                   }
                   setFormError(null);
@@ -2367,7 +2403,7 @@ export function ProfitManagementPage() {
                 type="text"
                 inputMode="numeric"
                 autoComplete="off"
-                disabled={formFieldsLocked || bizRegChecking}
+                disabled={immutablePaidFieldsLocked || bizRegChecking}
                 value={
                   bizRegChecking
                     ? PROFIT_COST_ACCOUNT_CHECKING_LABEL
@@ -2375,7 +2411,7 @@ export function ProfitManagementPage() {
                 }
                 maxLength={PROFIT_COST_BIZ_REG_MAX_DIGITS + 2}
                 onChange={(event) => {
-                  if (formFieldsLocked || bizRegChecking) {
+                  if (immutablePaidFieldsLocked || bizRegChecking) {
                     return;
                   }
                   setFormError(null);
@@ -2389,7 +2425,7 @@ export function ProfitManagementPage() {
                   );
                 }}
                 onBlur={() => {
-                  if (formFieldsLocked || bizRegChecking) {
+                  if (immutablePaidFieldsLocked || bizRegChecking) {
                     return;
                   }
                   const digits = normalizeProfitCostBusinessRegistrationNumber(
