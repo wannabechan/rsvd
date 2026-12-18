@@ -7,6 +7,7 @@ import {
   GUEST_MEMO_EDITED_TAG,
   GUEST_MEMO_EMPTY_TEXT,
   GUEST_MEMO_INPUT_PLACEHOLDER,
+  guestMemoLoyaltyTitleSuffix,
   guestMemoModalTitle,
   type GuestMemoEntry,
 } from "@/domain/guest-memo";
@@ -102,6 +103,9 @@ export function GuestMemoModal({
   onClose,
 }: GuestMemoModalProps) {
   const [memos, setMemos] = useState<GuestMemoEntry[]>([]);
+  const [loyaltyIndexDisplay, setLoyaltyIndexDisplay] = useState<string | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +115,11 @@ export function GuestMemoModal({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const normalizedMe = normalizeEmail(currentUserEmail);
+  const titleBase = guestMemoModalTitle(guestNickname);
+  const loyaltyTitleSuffix = loyaltyIndexDisplay
+    ? guestMemoLoyaltyTitleSuffix(loyaltyIndexDisplay)
+    : "";
+  const headerTitle = `${titleBase}${loyaltyTitleSuffix}`;
 
   useEffect(() => {
     if (!open || !spaceId || !guestEmail) {
@@ -120,6 +129,7 @@ export function GuestMemoModal({
     async function load() {
       setMode({ kind: "create" });
       setDraft("");
+      setLoyaltyIndexDisplay(null);
       setLoading(true);
       setError(null);
       try {
@@ -130,6 +140,7 @@ export function GuestMemoModal({
         const data = (await res.json()) as {
           ok?: boolean;
           memos?: GuestMemoEntry[];
+          loyaltyIndexDisplay?: string;
           error?: string;
         };
         if (cancelled) {
@@ -138,12 +149,19 @@ export function GuestMemoModal({
         if (!res.ok || !data.ok || !Array.isArray(data.memos)) {
           setError(data.error ?? "메모를 불러오지 못했습니다.");
           setMemos([]);
+          setLoyaltyIndexDisplay(null);
         } else {
           setMemos(data.memos);
+          const loyalty =
+            typeof data.loyaltyIndexDisplay === "string"
+              ? data.loyaltyIndexDisplay.trim()
+              : "";
+          setLoyaltyIndexDisplay(loyalty || null);
         }
       } catch {
         if (!cancelled) {
           setError("네트워크 오류가 발생했습니다.");
+          setLoyaltyIndexDisplay(null);
         }
       } finally {
         if (!cancelled) {
@@ -301,7 +319,7 @@ export function GuestMemoModal({
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-3"
       role="dialog"
       aria-modal="true"
-      aria-label={guestMemoModalTitle(guestNickname)}
+      aria-label={headerTitle}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -309,9 +327,14 @@ export function GuestMemoModal({
       }}
     >
       <div className="flex h-[90dvh] w-full max-w-[456px] flex-col overflow-hidden rounded-2xl border border-rsvd-border bg-rsvd-bg shadow-2xl">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-rsvd-border bg-rsvd-surface px-4">
-          <h2 className="min-w-0 truncate text-sm font-medium text-rsvd-text">
-            {guestMemoModalTitle(guestNickname)}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-rsvd-border bg-rsvd-surface px-4">
+          <h2 className="flex min-w-0 flex-1 items-baseline overflow-hidden text-sm font-medium text-rsvd-text">
+            <span className="min-w-0 truncate">{titleBase}</span>
+            {loyaltyTitleSuffix ? (
+              <span className="shrink-0 font-normal text-rsvd-text-muted">
+                {loyaltyTitleSuffix}
+              </span>
+            ) : null}
           </h2>
           <button
             type="button"

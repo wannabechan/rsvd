@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isOwnerDemotionDeactivated } from "@/domain/admin-space";
 import { normalizeEmail } from "@/domain/auth";
 import { normalizeGuestMemoText } from "@/domain/guest-memo";
+import { loyaltyIndexDisplayForRecord } from "@/domain/loyalty-index";
 import { listCatalogSpaces } from "@/lib/admin-catalog";
 import {
   createGuestMemo,
@@ -10,6 +11,10 @@ import {
   updateGuestMemo,
 } from "@/lib/guest-memo-store";
 import { isRedisConfigured } from "@/lib/redis";
+import {
+  getReservationRequest,
+  isReservationRequestStoreConfigured,
+} from "@/lib/reservation-request-store";
 import { requireSessionUser } from "@/lib/session";
 import { listActiveStoreStaffSpaceIds } from "@/lib/store-staff";
 
@@ -105,7 +110,11 @@ export async function GET(request: Request) {
       guestEmail,
       scope.spaceNameById,
     );
-    return NextResponse.json({ ok: true, memos });
+    const loyaltyRecord = isReservationRequestStoreConfigured()
+      ? await getReservationRequest(spaceId, guestEmail)
+      : null;
+    const loyaltyIndexDisplay = loyaltyIndexDisplayForRecord(loyaltyRecord);
+    return NextResponse.json({ ok: true, memos, loyaltyIndexDisplay });
   } catch (error) {
     console.error("guest-memos GET failed", error);
     return NextResponse.json(

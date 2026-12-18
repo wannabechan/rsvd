@@ -28,6 +28,15 @@ export function guestMemoModalTitle(guestNickname: string): string {
   return `${name} 님에 대한 메모`;
 }
 
+/**
+ * Title-right loyalty suffix for the guest memo chat header.
+ * `indexDisplay` is the one-decimal guest↔space 단골지수 string.
+ */
+export function guestMemoLoyaltyTitleSuffix(indexDisplay: string): string {
+  const display = indexDisplay.trim() || "10.0";
+  return ` (단골지수 ${display})`;
+}
+
 export function normalizeGuestMemoText(raw: unknown): string | null {
   if (typeof raw !== "string") {
     return null;
