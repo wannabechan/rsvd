@@ -2650,7 +2650,7 @@ export function ProfitManagementPage() {
                 aria-hidden="true"
               />
               <div
-                className="mt-[15px] px-4 pb-1 text-left text-[0.6875rem] font-normal tabular-nums text-rsvd-text"
+                className="mt-[15px] flex flex-col gap-1 px-4 pb-1 text-left text-xs font-normal leading-relaxed tabular-nums text-rsvd-text"
                 aria-live="polite"
               >
                 <p>
