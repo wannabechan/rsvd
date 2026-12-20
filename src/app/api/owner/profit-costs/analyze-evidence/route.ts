@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { ProfitEvidenceAiMatch } from "@/domain/profit-tax-invoice";
 import { requestProfitCostSuggestJson } from "@/lib/profit-cost-suggest-openai";
-import { consumeProfitCostSuggestQuota } from "@/lib/profit-cost-suggest-rate-limit";
+import { consumeProfitEvidenceAiQuota } from "@/lib/profit-cost-suggest-rate-limit";
 import { requireSessionUser } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
@@ -9,6 +9,8 @@ const AI_TIMEOUT_MS = 25_000;
 const MAX_ENTRIES = 80;
 const MAX_RECORDS = 200;
 const MIN_CONFIDENCE = 0.85;
+/** Reject oversized JSON before parse (entries+records are already capped). */
+const MAX_BODY_BYTES = 128 * 1024;
 
 type CandidateEntryInput = {
   entryId: string;
@@ -137,7 +139,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, matches: [] });
     }
 
-    if (!(await consumeProfitCostSuggestQuota(auth.email))) {
+    const contentLength = Number(request.headers.get("content-length") ?? "0");
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > 0 &&
+      contentLength > MAX_BODY_BYTES
+    ) {
       return NextResponse.json({ ok: true, matches: [] });
     }
 
@@ -149,6 +156,10 @@ export async function POST(request: Request) {
     const records = sanitizeRecords(body.records);
 
     if (entries.length === 0 || records.length === 0) {
+      return NextResponse.json({ ok: true, matches: [] });
+    }
+
+    if (!(await consumeProfitEvidenceAiQuota(auth.email))) {
       return NextResponse.json({ ok: true, matches: [] });
     }
 

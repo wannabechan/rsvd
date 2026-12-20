@@ -18,7 +18,7 @@ import {
   resolveProfitCostSpaceAccess,
 } from "@/lib/profit-cost-access";
 import { rememberProfitCostBizRegNo } from "@/lib/profit-cost-bizreg-suggest";
-import { notifyProfitPaymentRequest } from "@/lib/profit-cost-push";
+import { notifyProfitCostRegistered } from "@/lib/profit-cost-push";
 import {
   createProfitCostEntry,
   deleteProfitCostEntry,
@@ -206,10 +206,10 @@ export async function POST(request: Request) {
         businessRegistrationNumber,
       );
     }
-    // Staff/supervisor unpaid → owner push (owner self-register never pushes).
-    if (access.role !== "owner" && !entry.paymentCompleted) {
+    // Staff/supervisor 결제요청·결제완료 → owner push (owner self-register never pushes).
+    if (access.role !== "owner") {
       after(async () => {
-        await notifyProfitPaymentRequest({
+        await notifyProfitCostRegistered({
           spaceId: entry.spaceId,
           spaceName: entry.storeName,
           ownerEmail: access.space.adminEmail,
@@ -217,6 +217,7 @@ export async function POST(request: Request) {
           authorNickname: entry.authorNickname,
           account: entry.account,
           amount: entry.amount,
+          paymentCompleted: entry.paymentCompleted,
         });
       });
     }
@@ -359,12 +360,7 @@ export async function PATCH(request: Request) {
     if (typeof body.paymentCompleted === "boolean") {
       patch.paymentCompleted = body.paymentCompleted;
     }
-    if (typeof body.storeName === "string") {
-      patch.storeName = body.storeName.trim() || "매장";
-    }
-    if (typeof body.stampedAt === "string") {
-      patch.stampedAt = body.stampedAt.trim();
-    }
+    // Ignore client storeName / stampedAt on PATCH — catalog + create stamp own those.
 
     // Paid rows: owner may patch amount / tax / paid payment method / account
     // (and paymentCompleted toggle). Staff stay view-only. 결제요청 is blocked.

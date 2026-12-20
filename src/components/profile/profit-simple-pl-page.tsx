@@ -31,7 +31,6 @@ import {
   listProfitCostStoreOptions,
   parseProfitCostAmount,
   profitPlPeriodHasLaborCosts,
-  resolveProfitDeskPeriodYm,
   PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
   PROFIT_COST_AMOUNT_MASKED_DISPLAY,
   PROFIT_COST_CONFIRM_LABEL,
@@ -61,13 +60,10 @@ import { brandLogos } from "@/lib/brand-assets";
 import { ProfitCostComboChevron } from "@/components/profile/profit-cost-row-elements";
 import { routes } from "@/lib/routes";
 import {
-  getProfitSelectedPeriodYm,
-  setProfitSelectedPeriodYm,
-} from "@/lib/profit-selected-period";
-import {
   getProfitSelectedSpaceId,
   setProfitSelectedSpaceId,
 } from "@/lib/profit-selected-space";
+import { useSyncedProfitDeskPeriodYm } from "@/lib/use-synced-profit-desk-period-ym";
 
 /** Matches cost-desk trailing combo width (cart + 결제완료 + toggle). */
 const PROFIT_PL_FILTER_WIDTH_CLASS = "w-[8.125rem]";
@@ -128,12 +124,9 @@ export function ProfitSimplePlPage() {
     () => listProfitCostListFilterMonthOptions(),
     [],
   );
-  const [selectedPeriodYm, setSelectedPeriodYm] = useState(() =>
-    resolveProfitDeskPeriodYm({
-      sharedPeriodYm: getProfitSelectedPeriodYm(),
-      monthOptions: listProfitCostListFilterMonthOptions(),
-      fallbackPeriodYm: currentProfitCostPeriodYm(),
-    }),
+  const [selectedPeriodYm, selectPeriodYm] = useSyncedProfitDeskPeriodYm(
+    periodFilterOptions,
+    currentProfitCostPeriodYm(),
   );
   const [selectedAccount, setSelectedAccount] = useState<string | null>(null);
   const [allStoresSalesExpanded, setAllStoresSalesExpanded] = useState(false);
@@ -151,18 +144,6 @@ export function ProfitSimplePlPage() {
         !loadingStores,
     ),
   );
-
-  // Re-read shared YM on client mount (SSR has no sessionStorage).
-  // Do not write fallback latest into shared — cost range filters stay intact
-  // until the user explicitly picks a month here.
-  useEffect(() => {
-    const periodYm = resolveProfitDeskPeriodYm({
-      sharedPeriodYm: getProfitSelectedPeriodYm(),
-      monthOptions: periodFilterOptions,
-      fallbackPeriodYm: currentProfitCostPeriodYm(),
-    });
-    setSelectedPeriodYm(periodYm);
-  }, [periodFilterOptions]);
 
   useEffect(() => {
     if (!isReady) {
@@ -676,8 +657,7 @@ export function ProfitSimplePlPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setSelectedPeriodYm(option.value);
-                            setProfitSelectedPeriodYm(option.value);
+                            selectPeriodYm(option.value);
                             setPeriodFilterOpen(false);
                           }}
                           className={`flex w-full px-3 py-2 text-left text-[0.9rem] tabular-nums transition ${

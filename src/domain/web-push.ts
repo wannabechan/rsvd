@@ -213,6 +213,35 @@ export function buildProfitPaymentRequestPushPayload(input: {
   };
 }
 
+/** Supervisor 결제완료 등록 → store owner only. */
+export function buildProfitPaymentCompletedPushPayload(input: {
+  spaceName: string;
+  authorNickname: string;
+  account: string;
+  amountLabel: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const author = input.authorNickname.trim() || "스태프";
+  const account = input.account.trim();
+  const amount = input.amountLabel.trim();
+  const detail = [account, amount ? `${amount}원` : ""]
+    .filter(Boolean)
+    .join(" ");
+  const body = detail
+    ? `${author}님이 ${detail} 결제완료`
+    : `${author}님이 결제완료 비용을 등록했습니다.`;
+  return {
+    title: `${space} 결제 완료`,
+    body,
+    url: input.url || "/profile/profit",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}
+
 /** Supervisor bulk 결제요청 summary → store owner only. */
 export function buildProfitPaymentRequestBulkPushPayload(input: {
   spaceName: string;
@@ -232,6 +261,61 @@ export function buildProfitPaymentRequestBulkPushPayload(input: {
     : `${author}님이 결제요청 ${count}건 등록`;
   return {
     title: `${space} 결제 요청`,
+    body,
+    url: input.url || "/profile/profit",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}
+
+/** Supervisor bulk 결제완료 summary → store owner only. */
+export function buildProfitPaymentCompletedBulkPushPayload(input: {
+  spaceName: string;
+  authorNickname: string;
+  paidCount: number;
+  totalAmountLabel: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const author = input.authorNickname.trim() || "스태프";
+  const count = Math.max(0, Math.trunc(input.paidCount));
+  const amount = input.totalAmountLabel.trim();
+  const body = amount
+    ? `${author}님이 결제완료 ${count}건 (합계 ${amount}원) 등록`
+    : `${author}님이 결제완료 ${count}건 등록`;
+  return {
+    title: `${space} 결제 완료`,
+    body,
+    url: input.url || "/profile/profit",
+    tag: input.tag,
+    badgeCount: normalizeBadgeCount(input.badgeCount),
+  };
+}
+
+/** Supervisor bulk mixed 결제요청 + 결제완료 summary → store owner only. */
+export function buildProfitCostRegisteredBulkPushPayload(input: {
+  spaceName: string;
+  authorNickname: string;
+  unpaidCount: number;
+  paidCount: number;
+  totalAmountLabel: string;
+  url: string;
+  tag: string;
+  badgeCount: number;
+}): WebPushPayload {
+  const space = input.spaceName.trim() || WEB_PUSH_DEFAULT_TITLE;
+  const author = input.authorNickname.trim() || "스태프";
+  const unpaid = Math.max(0, Math.trunc(input.unpaidCount));
+  const paid = Math.max(0, Math.trunc(input.paidCount));
+  const total = unpaid + paid;
+  const amount = input.totalAmountLabel.trim();
+  const body = amount
+    ? `${author}님이 비용 ${total}건 등록 (결제요청 ${unpaid}건, 결제완료 ${paid}건, 합계 ${amount}원)`
+    : `${author}님이 비용 ${total}건 등록 (결제요청 ${unpaid}건, 결제완료 ${paid}건)`;
+  return {
+    title: `${space} 비용 등록`,
     body,
     url: input.url || "/profile/profit",
     tag: input.tag,

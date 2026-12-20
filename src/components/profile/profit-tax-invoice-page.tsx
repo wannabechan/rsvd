@@ -24,7 +24,6 @@ import {
   labelForProfitCostListPeriodFilter,
   listProfitCostListFilterMonthOptions,
   listProfitCostStoreOptions,
-  resolveProfitDeskPeriodYm,
   PROFIT_COST_APPLIED_PERIOD_PREFIX,
   PROFIT_COST_DESK_BACK_LINK_LABEL,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
@@ -53,13 +52,10 @@ import {
 } from "@/domain/profit-tax-invoice";
 import { routes } from "@/lib/routes";
 import {
-  getProfitSelectedPeriodYm,
-  setProfitSelectedPeriodYm,
-} from "@/lib/profit-selected-period";
-import {
   getProfitSelectedSpaceId,
   setProfitSelectedSpaceId,
 } from "@/lib/profit-selected-space";
+import { useSyncedProfitDeskPeriodYm } from "@/lib/use-synced-profit-desk-period-ym";
 
 const FILTER_TRAILING_WIDTH_CLASS = "w-[8.125rem]";
 
@@ -123,15 +119,12 @@ export function ProfitTaxInvoicePage() {
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [analysisResult, setAnalysisResult] =
     useState<ProfitCostEvidenceAnalysisResult | null>(null);
-  const [listPeriodFilter, setListPeriodFilter] =
-    useState<ProfitCostListPeriodFilter>(() => {
-      const periodYm = resolveProfitDeskPeriodYm({
-        sharedPeriodYm: getProfitSelectedPeriodYm(),
-        monthOptions: listFilterMonthOptions,
-        fallbackPeriodYm: listFilterMonthOptions[0]?.value,
-      });
-      return `month:${periodYm}`;
-    });
+  const [selectedPeriodYm, selectPeriodYm] = useSyncedProfitDeskPeriodYm(
+    listFilterMonthOptions,
+    listFilterMonthOptions[0]?.value,
+  );
+  const listPeriodFilter =
+    `month:${selectedPeriodYm}` as ProfitCostListPeriodFilter;
   const listFilterWrapRef = useRef<HTMLDivElement | null>(null);
   const listFilterListId = useId();
 
@@ -155,18 +148,6 @@ export function ProfitTaxInvoicePage() {
       router.replace(routes.profileProfit);
     }
   }, [isReady, isLoggedIn, user?.hasProfitManagement, isOwnerDesk, router]);
-
-  // Re-read shared YM on client mount (SSR has no sessionStorage).
-  // Do not write fallback latest into shared — cost range filters stay intact
-  // until the user explicitly picks a month here.
-  useEffect(() => {
-    const periodYm = resolveProfitDeskPeriodYm({
-      sharedPeriodYm: getProfitSelectedPeriodYm(),
-      monthOptions: listFilterMonthOptions,
-      fallbackPeriodYm: listFilterMonthOptions[0]?.value,
-    });
-    setListPeriodFilter(`month:${periodYm}`);
-  }, [listFilterMonthOptions]);
 
   // Leaving 증빙 desk clears in-progress analysis UI.
   useEffect(() => {
@@ -521,8 +502,7 @@ export function ProfitTaxInvoicePage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setListPeriodFilter(value);
-                            setProfitSelectedPeriodYm(option.value);
+                            selectPeriodYm(option.value);
                             setListFilterOpen(false);
                             setAnalysisResult(null);
                           }}

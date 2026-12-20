@@ -162,6 +162,10 @@ export const PROFIT_COST_SUGGEST_RATE_LIMIT_WINDOW_SEC = 60;
 /** Max suggest calls per owner per window (covers account+tax+name-match). */
 export const PROFIT_COST_SUGGEST_RATE_LIMIT_MAX = 40;
 
+/** Pass-2 evidence AI (OpenAI) — tighter, fail-closed budget. */
+export const PROFIT_EVIDENCE_AI_RATE_LIMIT_WINDOW_SEC = 60;
+export const PROFIT_EVIDENCE_AI_RATE_LIMIT_MAX = 12;
+
 export const PROFIT_COST_NAME_MATCH_DISTINCT_LABEL = "별도 업체가 맞습니다";
 
 /** `{명칭} 으로 통일` — used for both existing-name and new-name unify buttons. */

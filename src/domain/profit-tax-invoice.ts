@@ -157,6 +157,10 @@ export const HOMETAX_EVIDENCE_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const HOMETAX_EVIDENCE_MAX_BATCH_BYTES = 30 * 1024 * 1024;
 /** Max files in one multi-select pick (3 kinds + a couple of extras). */
 export const HOMETAX_EVIDENCE_MAX_BATCH_FILES = 5;
+/** Cap sheet rows kept after client parse (DoS / memory). */
+export const HOMETAX_EVIDENCE_MAX_SHEET_ROWS = 5_000;
+/** Cap parsed evidence records per workbook. */
+export const HOMETAX_EVIDENCE_MAX_RECORDS = 2_000;
 
 /**
  * Detect which upload slot a sheet matches. Returns null when none or more
@@ -589,8 +593,12 @@ export function parseHometaxEvidenceRows(
   const amountIdx = findColumnIndex(headerCells, amountHeaders);
   const vendorIdx = findColumnIndex(headerCells, vendorHeaders);
 
+  const rowEnd = Math.min(rows.length, headerRowIndex + 1 + HOMETAX_EVIDENCE_MAX_SHEET_ROWS);
   const records: HometaxEvidenceRecord[] = [];
-  for (let r = headerRowIndex + 1; r < rows.length; r += 1) {
+  for (let r = headerRowIndex + 1; r < rowEnd; r += 1) {
+    if (records.length >= HOMETAX_EVIDENCE_MAX_RECORDS) {
+      break;
+    }
     const row = rows[r];
     if (!row || row.length === 0) {
       continue;

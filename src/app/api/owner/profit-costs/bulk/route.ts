@@ -17,7 +17,7 @@ import {
   profitCostRoleCanBulkRegister,
   resolveProfitCostSpaceAccess,
 } from "@/lib/profit-cost-access";
-import { notifyProfitPaymentRequestBulk } from "@/lib/profit-cost-push";
+import { notifyProfitCostRegisteredBulk } from "@/lib/profit-cost-push";
 import { createProfitCostEntriesBulk } from "@/lib/profit-cost-store";
 import { requireSessionUser } from "@/lib/session";
 import { getUserProfile, isUserStoreConfigured } from "@/lib/user-store";
@@ -144,26 +144,28 @@ export async function POST(request: Request) {
       );
     }
 
-    // Supervisor bulk: one summary push when any unpaid rows were created.
-    if (access.role === "supervisor") {
+    // Supervisor bulk: one summary push for 결제요청 and/or 결제완료 rows.
+    if (access.role === "supervisor" && entries.length > 0) {
       const unpaidRows = entries.filter((row) => !row.paymentCompleted);
-      if (unpaidRows.length > 0) {
-        const unpaidTotalAmount = unpaidRows.reduce(
-          (sum, row) => sum + row.amount,
-          0,
-        );
-        after(async () => {
-          await notifyProfitPaymentRequestBulk({
-            spaceId: access.space.id,
-            spaceName: storeName,
-            ownerEmail: access.space.adminEmail,
-            authorEmail: auth.email,
-            authorNickname: profile.nickname,
-            unpaidCount: unpaidRows.length,
-            unpaidTotalAmount,
-          });
+      const paidRows = entries.filter((row) => row.paymentCompleted);
+      const unpaidTotalAmount = unpaidRows.reduce(
+        (sum, row) => sum + row.amount,
+        0,
+      );
+      const paidTotalAmount = paidRows.reduce((sum, row) => sum + row.amount, 0);
+      after(async () => {
+        await notifyProfitCostRegisteredBulk({
+          spaceId: access.space.id,
+          spaceName: storeName,
+          ownerEmail: access.space.adminEmail,
+          authorEmail: auth.email,
+          authorNickname: profile.nickname,
+          unpaidCount: unpaidRows.length,
+          unpaidTotalAmount,
+          paidCount: paidRows.length,
+          paidTotalAmount,
         });
-      }
+      });
     }
 
     return NextResponse.json({ ok: true, entries });

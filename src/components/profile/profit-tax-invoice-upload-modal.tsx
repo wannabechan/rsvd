@@ -21,6 +21,7 @@ import {
   formatProfitEvidenceAiProgressLabel,
   formatProfitEvidencePrimaryProgressLabel,
   HOMETAX_EVIDENCE_MAX_FILE_BYTES,
+  HOMETAX_EVIDENCE_MAX_SHEET_ROWS,
   isHometaxEvidenceBatchOverLimit,
   mergeProfitCostEvidenceAiMatches,
   parseHometaxEvidenceRows,
@@ -76,10 +77,11 @@ async function readFirstSheetRows(file: File): Promise<unknown[][] | null> {
     if (!sheet) {
       return null;
     }
-    return XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
       header: 1,
       defval: "",
     });
+    return rows.slice(0, HOMETAX_EVIDENCE_MAX_SHEET_ROWS);
   } catch {
     return null;
   }
