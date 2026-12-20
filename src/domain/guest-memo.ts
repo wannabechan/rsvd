@@ -4,6 +4,7 @@
  */
 
 import { normalizeEmail } from "./auth.ts";
+import { toSeoulDateKey } from "./reservation-availability.ts";
 import {
   CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT,
   CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
@@ -248,12 +249,7 @@ export function guestMemoSeoulDateKeyFromIso(iso: string): string | null {
   if (!Number.isFinite(ms)) {
     return null;
   }
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(ms));
+  return toSeoulDateKey(new Date(ms));
 }
 
 /**

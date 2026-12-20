@@ -125,6 +125,9 @@ export function SpaceCard({
     <img
       src={thumbnail}
       alt={space.name}
+      width={750}
+      height={1000}
+      sizes={isRow ? "92px" : "(max-width: 480px) 50vw, 240px"}
       loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : undefined}
       decoding="async"

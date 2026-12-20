@@ -100,24 +100,34 @@ function attemptKey(hash: string): string {
   return `${OTP_ATTEMPTS_KEY_PREFIX}${hash}`;
 }
 
+function otpAttemptStoreRequired(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
 export async function readServerOtpAttempts(hash: string): Promise<number> {
-  if (!isRedisConfigured() || !hash) {
+  if (!hash) {
     return 0;
+  }
+  if (!isRedisConfigured()) {
+    return otpAttemptStoreRequired() ? MAX_OTP_ATTEMPTS : 0;
   }
   try {
     const raw = await getRedis().get<number | string>(attemptKey(hash));
     const n = typeof raw === "number" ? raw : Number(raw);
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
   } catch {
-    return 0;
+    return otpAttemptStoreRequired() ? MAX_OTP_ATTEMPTS : 0;
   }
 }
 
 export async function incrementServerOtpAttempts(
   hash: string,
 ): Promise<number> {
-  if (!isRedisConfigured() || !hash) {
+  if (!hash) {
     return 0;
+  }
+  if (!isRedisConfigured()) {
+    return otpAttemptStoreRequired() ? MAX_OTP_ATTEMPTS : 0;
   }
   try {
     const key = attemptKey(hash);
@@ -128,7 +138,7 @@ export async function incrementServerOtpAttempts(
     }
     return count;
   } catch {
-    return 0;
+    return otpAttemptStoreRequired() ? MAX_OTP_ATTEMPTS : 0;
   }
 }
 

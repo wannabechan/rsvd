@@ -64,7 +64,9 @@ import { applyOwnerSpaceOrder } from "@/domain/owner-space-order";
 import { resolveUserRole } from "@/lib/admin";
 import { getOwnerSpaceOrderIds } from "@/lib/owner-space-order-store";
 import { processSpaceImageToWebp } from "@/lib/process-space-image";
+import { cache } from "react";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
+import { fetchRemoteImageBytes } from "@/lib/safe-remote-image-fetch";
 import {
   isStoredSpaceImageUrl,
   saveSpaceImageWebp,
@@ -365,14 +367,7 @@ async function ingestRemoteImageUrl(url: string): Promise<string> {
     return trimmed;
   }
 
-  const response = await fetch(trimmed, {
-    headers: { Accept: "image/*" },
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(`image-fetch-failed:${response.status}`);
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await fetchRemoteImageBytes(trimmed);
   const webp = await processSpaceImageToWebp(bytes);
   const saved = await saveSpaceImageWebp(webp);
   return saved.url;
@@ -465,6 +460,9 @@ export async function listCatalogSpaces(): Promise<AdminSpace[]> {
   const spaces = await getRedis().get<AdminSpace[]>(SPACES_KEY);
   return (spaces ?? []).map(syncAdminSpaceStats);
 }
+
+/** Request-scoped catalog snapshot for public list/detail reads. */
+export const listCatalogSpacesCached = cache(listCatalogSpaces);
 
 /**
  * One-shot: delete the removed sample store (Atelier Nori) from the catalog
@@ -959,13 +957,16 @@ export async function listOwnedProfitEnabledSpaceIds(
  */
 export async function userHasProfitManagementAccess(
   email: string,
-  options?: { activeStaffSpaceIds?: readonly string[] },
+  options?: {
+    activeStaffSpaceIds?: readonly string[];
+    spaces?: readonly AdminSpace[];
+  },
 ): Promise<boolean> {
   const normalized = normalizeEmail(email);
   if (!normalized) {
     return false;
   }
-  const spaces = await listCatalogSpaces();
+  const spaces = options?.spaces ?? (await listCatalogSpaces());
   const profitSpaces = spaces.filter(
     (space) =>
       Boolean(space.profitManagementEnabled) &&
@@ -1077,6 +1078,17 @@ export async function hasDuplicateSpaceName(
       normalizeEmail(space.adminEmail) === owner &&
       normalizeSpaceNameForCompare(space.name || "") === key,
   );
+}
+
+/** Owned space by explicit id, or the owner's matched store when id is omitted. */
+export async function resolveOwnedCatalogSpace(
+  email: string,
+  spaceId?: string,
+): Promise<AdminSpace | null> {
+  const requestedId = spaceId?.trim() ?? "";
+  return requestedId
+    ? getOwnedCatalogSpaceById(email, requestedId)
+    : getCatalogSpaceByAdminEmail(email);
 }
 
 /** One owned space by id, or null when it is missing / not the owner's. */
@@ -2459,7 +2471,7 @@ export async function countLikedPublicSpaces(
 }
 
 export async function listPublicSpaces(viewerEmail?: string): Promise<SpaceItem[]> {
-  const spaces = await listCatalogSpaces();
+  const spaces = await listCatalogSpacesCached();
   // Auth-agnostic: inactive stores stay hidden for guests and logged-in users.
   const active = spaces.filter((space) => space.active === true);
   const normalizedViewerEmail = normalizeEmail(viewerEmail ?? "");
@@ -2520,7 +2532,8 @@ export async function getPublicSpaceById(
   id: string,
   viewerEmail?: string,
 ): Promise<SpaceItem | null> {
-  const space = await getCatalogSpaceById(id);
+  const space =
+    (await listCatalogSpacesCached()).find((row) => row.id === id) ?? null;
   if (!space || space.active !== true) {
     return null;
   }

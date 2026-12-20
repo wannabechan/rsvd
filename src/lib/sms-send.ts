@@ -21,6 +21,10 @@ export async function sendPhoneVerificationCode(
     return;
   }
 
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SMS is not configured");
+  }
+
   console.info(
     `[rsvd] phone OTP (SMS not configured) for ${formatPhoneDisplay(normalized)}: ${code}`,
   );

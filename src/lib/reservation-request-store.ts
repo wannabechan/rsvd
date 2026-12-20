@@ -769,13 +769,32 @@ export async function getGuestBookmarkLoyaltyRanks(
               imageUrl: "",
             },
           ];
+      const memberEmails = candidates.map((member) =>
+        emailFromUserId(member.userId),
+      );
+      const raws = await mgetThreadRecords(
+        memberEmails.map((email) =>
+          email ? threadKey(space.id, email) : "",
+        ).filter(Boolean),
+      );
+      const rawByEmail = new Map<string, ReservationRequestRecord | null>();
+      let rawIndex = 0;
+      for (const email of memberEmails) {
+        if (!email) {
+          continue;
+        }
+        rawByEmail.set(email, raws[rawIndex] ?? null);
+        rawIndex += 1;
+      }
       const rawScores = await Promise.all(
-        candidates.map(async (member) => {
-          const email = emailFromUserId(member.userId);
+        memberEmails.map(async (email) => {
           if (!email) {
             return LOYALTY_INDEX_BASE;
           }
-          const record = await readThreadRecord(space.id, email);
+          const record = await hydrateThreadRecord(
+            rawByEmail.get(email) ?? null,
+            email,
+          );
           if (!record) {
             return LOYALTY_INDEX_BASE;
           }
@@ -865,7 +884,7 @@ export async function getSpaceReservationOccupancy(
     return {};
   }
   const exclude = normalizeEmail(options?.excludeGuestEmail ?? "");
-  const records = await listInboxRecordsForOwner(adminEmail);
+  const records = await listInboxRecordsForOwner(adminEmail, undefined, space.id);
   const holds = records
     .filter((record) => record.spaceId === space.id)
     .filter((record) => !exclude || normalizeEmail(record.guestEmail) !== exclude)
@@ -1213,6 +1232,19 @@ export async function listStaffManagedReservationRequests(
   });
 }
 
+/** One guest thread for space detail / hours, without scanning every guest thread. */
+export async function listGuestReservationRequestsForSpace(
+  guestEmail: string,
+  spaceId: string,
+): Promise<ReservationRequestRecord[]> {
+  await ensureReservationRequestBackfills();
+  const record = await getReservationRequest(spaceId, guestEmail);
+  if (!record) {
+    return [];
+  }
+  return [presentReservationRequestForViewer(record, "guest")];
+}
+
 /** All request threads where this user is the reservation applicant. */
 export async function listGuestReservationRequests(
   guestEmail: string,
@@ -1380,12 +1412,13 @@ export function presentReservationRequestForStaffCalendar(
 async function listInboxRecordsForOwner(
   adminEmail: string,
   preloadedSpaces?: readonly AdminSpace[],
+  spaceId?: string,
 ): Promise<ReservationRequestRecord[]> {
   const normalized = normalizeEmail(adminEmail);
   if (!normalized) {
     return [];
   }
-  const records = await listInboxRecords(normalized);
+  const records = await listInboxRecords(normalized, spaceId);
   if (records.length === 0) {
     return [];
   }
@@ -4357,8 +4390,9 @@ export async function syncReservationRequestsForSpaceChange(input: {
 
 async function listInboxRecords(
   adminEmail: string,
+  spaceId?: string,
 ): Promise<ReservationRequestRecord[]> {
-  return listRecordsByInboxKey(inboxKey(adminEmail));
+  return listRecordsByInboxKey(inboxKey(adminEmail), spaceId);
 }
 
 async function listGuestInboxRecords(
@@ -4369,21 +4403,30 @@ async function listGuestInboxRecords(
 
 async function listRecordsByInboxKey(
   key: string,
+  spaceId?: string,
 ): Promise<ReservationRequestRecord[]> {
   const ids = await getRedis().get<string[] | null>(key);
   if (!Array.isArray(ids) || ids.length === 0) {
     return [];
   }
+  const spaceFilter = spaceId?.trim() ?? "";
   const pairs: Array<{ spaceId: string; guestEmail: string }> = [];
   for (const id of ids) {
     if (typeof id !== "string" || !id.includes(":")) {
       continue;
     }
     const separator = id.indexOf(":");
+    const rowSpaceId = id.slice(0, separator);
+    if (spaceFilter && rowSpaceId !== spaceFilter) {
+      continue;
+    }
     pairs.push({
-      spaceId: id.slice(0, separator),
+      spaceId: rowSpaceId,
       guestEmail: id.slice(separator + 1),
     });
+  }
+  if (pairs.length === 0) {
+    return [];
   }
   // Batch-read all thread keys in one MGET, then hydrate non-null rows in parallel.
   const keys = pairs.map(({ spaceId, guestEmail }) =>

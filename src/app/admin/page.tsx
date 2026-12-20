@@ -1,20 +1,7 @@
-"use client";
+import { AdminSettingsRoutePage } from "@/components/admin/admin-settings-route-page";
+import { assertAdminPageAccess } from "@/lib/admin-page-auth";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { AdminSettingsPage } from "@/components/admin/admin-settings-page";
-import { routes } from "@/lib/routes";
-
-const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
-
-export default function AdminSettingsRoutePage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    if (window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
-      router.replace(routes.adminUsers);
-    }
-  }, [router]);
-
-  return <AdminSettingsPage />;
+export default async function AdminSettingsPageRoute() {
+  await assertAdminPageAccess();
+  return <AdminSettingsRoutePage />;
 }

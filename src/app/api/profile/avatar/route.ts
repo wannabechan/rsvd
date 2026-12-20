@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/domain/auth";
+import { processAvatarImageToWebp } from "@/lib/process-avatar-image";
 import { requireSessionUser } from "@/lib/session";
 import {
   buildAuthUser,
@@ -85,7 +86,23 @@ export async function POST(request: Request) {
       );
     }
 
-    await saveAvatarWebp(auth.email, buffer);
+    let webp: Uint8Array;
+    try {
+      webp = await processAvatarImageToWebp(buffer);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "WebP 이미지만 저장할 수 있습니다." },
+        { status: 400 },
+      );
+    }
+    if (webp.byteLength === 0 || webp.byteLength > MAX_AVATAR_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: "이미지 용량이 너무 큽니다. 다시 시도해 주세요." },
+        { status: 400 },
+      );
+    }
+
+    await saveAvatarWebp(auth.email, webp);
     const user = await buildAuthUser(auth.email);
     return NextResponse.json({
       ok: true,

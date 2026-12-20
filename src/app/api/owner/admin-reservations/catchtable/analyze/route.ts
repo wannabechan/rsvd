@@ -11,17 +11,14 @@ import {
   parseCatchtableMessage,
   type CatchtableReservationDraft,
 } from "@/domain/catchtable-message";
-import { normalizeEmail } from "@/domain/auth";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
-import {
-  createEmptySpaceBooking,
-  type SpaceBookingRules,
-} from "@/domain/reservation-availability";
-import {
-  clampPartySizeWithRsvClubMax,
-  isRsvClubLinkedSpace,
-} from "@/domain/rsvclub-integration";
+import { isRsvClubLinkedSpace } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
+import {
+  actorCanAdminReserveSpace,
+  adminReservationSpaceForbiddenResponse,
+  bookingFromAdminSpace,
+} from "@/lib/admin-reservation-space-access";
 import {
   findCatchtableCancelMatches,
   resolveCatchtableSlotBlock,
@@ -35,40 +32,6 @@ import {
 } from "@/lib/reservation-request-store";
 import { resolveRsvClubSpaceById } from "@/lib/rsvclub-client";
 import { requireStoreOperatorSession } from "@/lib/session";
-import { isActiveSupervisorForSpace } from "@/lib/store-staff";
-
-function bookingFromSpace(space: {
-  bookingBufferDays?: number;
-  maxBookingDays?: number;
-  minPartySize?: number;
-  maxPartySize?: number;
-  rsvClubIntegrationEnabled?: boolean;
-  rsvClubMaxCapacity?: number;
-  weeklyHours: SpaceBookingRules["weeklyHours"];
-  exceptions?: SpaceBookingRules["exceptions"];
-}): SpaceBookingRules {
-  const base = createEmptySpaceBooking();
-  const minPartySize = Math.max(1, Number(space.minPartySize) || base.minPartySize);
-  const maxPartySize = Math.max(
-    minPartySize,
-    Number(space.maxPartySize) || base.maxPartySize,
-  );
-  const party = space.rsvClubIntegrationEnabled
-    ? clampPartySizeWithRsvClubMax(
-        minPartySize,
-        maxPartySize,
-        space.rsvClubMaxCapacity,
-      )
-    : { minPartySize, maxPartySize };
-  return {
-    bookingBufferDays: Number(space.bookingBufferDays) || base.bookingBufferDays,
-    maxBookingDays: Number(space.maxBookingDays) || base.maxBookingDays,
-    minPartySize: party.minPartySize,
-    maxPartySize: party.maxPartySize,
-    weeklyHours: space.weeklyHours ?? base.weeklyHours,
-    exceptions: space.exceptions ?? [],
-  };
-}
 
 /**
  * POST — parse Catchtable Kakao paste (rule → AI fallback) and return
@@ -102,16 +65,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const adminEmail = normalizeEmail(space.adminEmail);
-    const actor = normalizeEmail(auth.email);
-    const isOwner = Boolean(auth.user.ownerVerified && adminEmail === actor);
-    const isSupervisor =
-      !isOwner && (await isActiveSupervisorForSpace(space.id, actor));
-    if (!isOwner && !isSupervisor) {
-      return NextResponse.json(
-        { ok: false, error: "해당 매장에 대한 권한이 없습니다." },
-        { status: 403 },
-      );
+    if (
+      !(await actorCanAdminReserveSpace({
+        space,
+        email: auth.email,
+        user: auth.user,
+      }))
+    ) {
+      return adminReservationSpaceForbiddenResponse();
     }
 
     const parsed = parseCatchtableMessage(message);
@@ -181,7 +142,7 @@ export async function POST(request: Request) {
     if (draft.kind === "cancel") {
       const matches = await findCatchtableCancelMatches({
         spaceId: space.id,
-        adminEmail,
+        adminEmail: space.adminEmail,
         dateKey: draft.dateKey,
         time: draft.time,
         contactPhone: draft.contactPhone,
@@ -203,7 +164,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const booking = bookingFromSpace(space);
+    const booking = bookingFromAdminSpace(space);
     let occupancy;
     let closures;
     if (isRsvClubLinkedSpace(space)) {

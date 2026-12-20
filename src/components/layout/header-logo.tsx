@@ -1,13 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-context";
-import { GuestMemoModal } from "@/components/reservation-chat/guest-memo-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { ReservationChatRoomTitle } from "@/components/reservation-chat/reservation-chat-room-title";
 import { isGuestMemoSelfTarget } from "@/domain/guest-memo";
-import { reservationChatInProgressLabel } from "@/domain/reservation-chat";
+import { reservationChatInProgressLabel } from "@/domain/reservation-chat-in-progress";
 import { brandLogos } from "@/lib/brand-assets";
 import {
   HEADER_LOGO_HEIGHT,
@@ -16,6 +16,14 @@ import {
   HEADER_SYMBOL_NUDGE_Y,
 } from "@/lib/header-logo-layout";
 import { routes } from "@/lib/routes";
+
+const GuestMemoModal = dynamic(
+  () =>
+    import("@/components/reservation-chat/guest-memo-modal").then(
+      (mod) => mod.GuestMemoModal,
+    ),
+  { ssr: false },
+);
 
 const SWAP_INTERVAL_MS = 3000;
 const DISSOLVE_MS = 700;

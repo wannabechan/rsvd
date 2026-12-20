@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -14,7 +15,6 @@ import { useChromeBodyNav } from "@/components/layout/chrome-body-nav-context";
 import { HeaderLogo } from "@/components/layout/header-logo";
 import { useProfileEnter } from "@/components/layout/profile-enter-context";
 import { ProfileHeaderModes } from "@/components/layout/profile-header-modes";
-import { OwnerVerifyModal } from "@/components/profile/owner-verify-modal";
 import { useReservationChat } from "@/components/reservation-chat/reservation-chat-context";
 import { subscribeChatNoticePoller } from "@/lib/chat-notice-poller";
 import {
@@ -32,6 +32,14 @@ import {
   ownerSubBackPath,
   routes,
 } from "@/lib/routes";
+
+const OwnerVerifyModal = dynamic(
+  () =>
+    import("@/components/profile/owner-verify-modal").then(
+      (mod) => mod.OwnerVerifyModal,
+    ),
+  { ssr: false },
+);
 
 const HEADER_ICON_CLASS = "h-[1.65rem] w-[1.65rem]";
 const OWNER_VERIFY_QUERY = "ownerVerify";

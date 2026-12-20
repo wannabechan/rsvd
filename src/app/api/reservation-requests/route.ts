@@ -9,6 +9,7 @@ import {
 import {
   isReservationRequestStoreConfigured,
   listGuestReservationRequests,
+  listGuestReservationRequestsForSpace,
   presentReservationRequestForViewer,
   ReservationSlotSoldOutError,
   upsertReservationRequest,
@@ -34,10 +35,9 @@ export async function GET(request: Request) {
     const spaceId = searchParams.get("spaceId")?.trim() || "";
     const isSummary = searchParams.get("view") === "summary";
 
-    let requests = await listGuestReservationRequests(auth.email);
-    if (spaceId) {
-      requests = requests.filter((record) => record.spaceId === spaceId);
-    }
+    let requests = spaceId
+      ? await listGuestReservationRequestsForSpace(auth.email, spaceId)
+      : await listGuestReservationRequests(auth.email);
     if (isSummary) {
       requests = requests.map(summarizeReservationRequestRecord);
     }

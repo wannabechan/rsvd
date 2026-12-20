@@ -8,9 +8,12 @@ export function getAppOrigin(request: Request): string {
     return configured;
   }
 
-  const host =
-    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") ?? "https";
+  if (process.env.NODE_ENV === "production") {
+    return "https://www.rsvd.at";
+  }
+
+  const host = request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto") ?? "http";
   if (!host) {
     throw new Error("Cannot resolve app origin. Set NEXT_PUBLIC_APP_URL.");
   }

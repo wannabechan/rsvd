@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { AdminExceptionForm } from "@/components/admin/admin-exception-form";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
+import { assertAdminPageAccess } from "@/lib/admin-page-auth";
 
 type EditExceptionPageProps = {
   params: Promise<{ id: string; exceptionId: string }>;
@@ -19,6 +20,7 @@ export default function AdminSpaceExceptionEditPage({
 }
 
 async function EditExceptionContent({ params }: EditExceptionPageProps) {
+  await assertAdminPageAccess();
   const { id, exceptionId } = await params;
   const space = await getCatalogSpaceById(id);
   if (!space) {

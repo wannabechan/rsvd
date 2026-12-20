@@ -232,6 +232,9 @@ export function SpaceImageCarousel({
               <img
                 src={imageUrl}
                 alt={`${spaceName} 이미지 ${index + 1}`}
+                width={750}
+                height={1000}
+                sizes="(max-width: 480px) 100vw, 480px"
                 className="aspect-[3/4] w-full object-cover"
                 loading={index === 0 ? "eager" : "lazy"}
                 decoding={index === 0 ? "sync" : "async"}

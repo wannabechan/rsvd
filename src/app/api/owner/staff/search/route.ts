@@ -3,6 +3,7 @@ import { normalizeEmail } from "@/domain/auth";
 import { STORE_STAFF_NOT_FOUND_MESSAGE } from "@/domain/store-staff";
 import { getOwnedCatalogSpaceById } from "@/lib/admin-catalog";
 import { searchStoreStaffCandidate } from "@/lib/store-staff";
+import { consumeRedisWindowQuota } from "@/lib/request-rate-limit";
 import { requireOwnerSession } from "@/lib/session";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
@@ -18,6 +19,18 @@ export async function POST(request: Request) {
     const auth = await requireOwnerSession();
     if (!auth.ok) {
       return auth.response;
+    }
+    const allowed = await consumeRedisWindowQuota({
+      key: `rsvd:staff-search:${auth.email}`,
+      max: 40,
+      windowSec: 60,
+      failOpen: process.env.NODE_ENV !== "production",
+    });
+    if (!allowed) {
+      return NextResponse.json(
+        { ok: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
+      );
     }
     const body = (await request.json()) as {
       spaceId?: string;

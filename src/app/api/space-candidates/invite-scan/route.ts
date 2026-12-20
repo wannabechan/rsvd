@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { pinCandidateInviteScan } from "@/lib/candidate-invite-token";
+import {
+  consumeRedisWindowQuota,
+  requestClientIp,
+} from "@/lib/request-rate-limit";
 import { isUserStoreConfigured } from "@/lib/user-store";
 
 /**
@@ -12,6 +16,19 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "저장소가 연결되지 않았습니다." },
         { status: 503 },
+      );
+    }
+
+    const allowed = await consumeRedisWindowQuota({
+      key: `rsvd:candidate-invite:scan-ip:${requestClientIp(request)}`,
+      max: 30,
+      windowSec: 10 * 60,
+      failOpen: process.env.NODE_ENV !== "production",
+    });
+    if (!allowed) {
+      return NextResponse.json(
+        { ok: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
       );
     }
 

@@ -10,7 +10,8 @@ import {
   PHONE_OTP_COOKIE,
   phoneOtpCookieOptions,
 } from "@/lib/phone-otp";
-import { getRedis, isRedisConfigured } from "@/lib/redis";
+import { isRedisConfigured } from "@/lib/redis";
+import { consumeRedisWindowQuota } from "@/lib/request-rate-limit";
 import { requireSessionUser } from "@/lib/session";
 import { isSmsConfigured, sendPhoneVerificationCode } from "@/lib/sms-send";
 import {
@@ -53,29 +54,33 @@ export async function POST(request: Request) {
       );
     }
 
-    if (isRedisConfigured()) {
-      const redis = getRedis();
-      const phoneRateKey = `rsvd:otp-req:phone:${phone}`;
-      const userRateKey = `rsvd:otp-req:phone-user:${auth.email}`;
-      const [phoneCount, userCount] = await Promise.all([
-        redis.incr(phoneRateKey),
-        redis.incr(userRateKey),
-      ]);
-      if (phoneCount === 1) {
-        await redis.expire(phoneRateKey, PHONE_OTP_REQUEST_WINDOW_SECONDS);
-      }
-      if (userCount === 1) {
-        await redis.expire(userRateKey, PHONE_OTP_REQUEST_WINDOW_SECONDS);
-      }
-      if (
-        phoneCount > PHONE_OTP_REQUEST_MAX ||
-        userCount > PHONE_OTP_USER_REQUEST_MAX
-      ) {
-        return NextResponse.json(
-          { ok: false, error: "인증 문자 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
-          { status: 429 },
-        );
-      }
+    if (!isRedisConfigured() && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { ok: false, error: "프로필 저장소가 연결되지 않았습니다." },
+        { status: 503 },
+      );
+    }
+
+    const failOpen = process.env.NODE_ENV !== "production" && !isRedisConfigured();
+    const [phoneAllowed, userAllowed] = await Promise.all([
+      consumeRedisWindowQuota({
+        key: `rsvd:otp-req:phone:${phone}`,
+        max: PHONE_OTP_REQUEST_MAX,
+        windowSec: PHONE_OTP_REQUEST_WINDOW_SECONDS,
+        failOpen,
+      }),
+      consumeRedisWindowQuota({
+        key: `rsvd:otp-req:phone-user:${auth.email}`,
+        max: PHONE_OTP_USER_REQUEST_MAX,
+        windowSec: PHONE_OTP_REQUEST_WINDOW_SECONDS,
+        failOpen,
+      }),
+    ]);
+    if (!phoneAllowed || !userAllowed) {
+      return NextResponse.json(
+        { ok: false, error: "인증 문자 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
+      );
     }
 
     const code = generatePhoneCode();

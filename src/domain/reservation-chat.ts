@@ -3,11 +3,14 @@
  * UI shells (web/native) should call these helpers instead of inlining product copy.
  */
 
+import { reservationChatInProgressLabel } from "@/domain/reservation-chat-in-progress";
 import {
   isVisitGuestNoticeMessageId,
   isVisitReviewMessageId,
   isVisitReviewPromptMessageId,
 } from "@/domain/visit-review";
+
+export { reservationChatInProgressLabel };
 
 export type ChatRole = "system" | "restaurant" | "guest";
 
@@ -1365,19 +1368,6 @@ export const RESERVATION_GUEST_WAITING_INPUT_PLACEHOLDER = "응답 대기중";
 
 /** Owner composer while the reject wizard is in progress. */
 export const RESERVATION_OWNER_REJECT_INPUT_PLACEHOLDER = "예약 거절 진행중";
-
-/**
- * Accessible / plain-text room title while a reservation chat is open.
- * Visual UI uses profile-symbol + store-symbol beside the names.
- */
-export function reservationChatInProgressLabel(
-  applicantNickname: string,
-  spaceName: string,
-): string {
-  const name = applicantNickname.trim() || "회원";
-  const store = spaceName.trim() || "매장";
-  return `${name} → ${store}`;
-}
 
 /** @deprecated Prefer ownerReservationRequestsNoticeLabel in header-chat-notices. */
 export function ownerNewReservationRequestLabel(spaceName: string): string {

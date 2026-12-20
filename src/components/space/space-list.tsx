@@ -1,11 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { IconClose, IconSearch } from "@/components/admin/admin-icons";
 import { useAuth } from "@/components/auth/auth-context";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
-import { PhoneVerifyHomePrompt } from "@/components/profile/phone-verify-prompt-modal";
 import { SpaceCard } from "@/components/space/space-card";
 import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
 import { normalizeInterestRegions } from "@/domain/interest-region";
@@ -22,6 +22,14 @@ import {
   type SpaceItem,
 } from "@/domain/space";
 import { usePatchedSpaces } from "@/lib/space-like-state";
+
+const PhoneVerifyHomePrompt = dynamic(
+  () =>
+    import("@/components/profile/phone-verify-prompt-modal").then(
+      (mod) => mod.PhoneVerifyHomePrompt,
+    ),
+  { ssr: false },
+);
 
 type SpaceListProps = {
   spaces: SpaceItem[];

@@ -3,7 +3,8 @@
  * Keep free of React/Next/DOM.
  */
 
-import { isValidPhone, normalizePhone } from "@/domain/auth";
+import { isValidPhone, normalizePhone } from "./auth.ts";
+import { toSeoulDateKey } from "./reservation-availability.ts";
 
 export const RESERVATION_COMPLETED_SMS_TITLE = "[rsvd. 예약 완료 안내]";
 
@@ -13,15 +14,7 @@ export const RESERVATION_REMINDER_SMS_TITLE = "[rsvd. 예약 알람]";
 
 /** `yyyy-mm-dd` calendar date in Asia/Seoul for the given instant. */
 export function seoulDateKey(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const pick = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${pick("year")}-${pick("month")}-${pick("day")}`;
+  return toSeoulDateKey(now);
 }
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;

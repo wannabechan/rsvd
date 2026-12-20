@@ -5,8 +5,7 @@ import {
   parseWeeklyHourSlots,
 } from "@/domain/admin-space";
 import {
-  getCatalogSpaceByAdminEmail,
-  getOwnedCatalogSpaceById,
+  resolveOwnedCatalogSpace,
   updateCatalogSpaceDayHours,
 } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
@@ -36,9 +35,7 @@ export async function PUT(request: Request) {
       typeof body.spaceId === "string"
         ? body.spaceId.trim()
         : (new URL(request.url).searchParams.get("spaceId")?.trim() ?? "");
-    const owned = requestedId
-      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
-      : await getCatalogSpaceByAdminEmail(auth.email);
+    const owned = await resolveOwnedCatalogSpace(auth.email, requestedId);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },

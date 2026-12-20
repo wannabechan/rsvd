@@ -19,6 +19,7 @@ import {
   type OwnerUnlockSource,
 } from "@/domain/owner-onboarding-deadline";
 import {
+  listCatalogSpaces,
   listCatalogUsers,
   syncOnboardedCatalogUser,
 } from "@/lib/admin-catalog";
@@ -243,10 +244,11 @@ export async function ensureUserProfile(email: string): Promise<UserProfile> {
 export async function buildAuthUser(email: string): Promise<AuthUser> {
   const { listStoreStaffForStaffEmail } = await import("@/lib/store-staff");
   const { userHasProfitManagementAccess } = await import("@/lib/admin-catalog");
-  const [profile, canOwnerVerify, staffRows] = await Promise.all([
+  const [profile, canOwnerVerify, staffRows, spaces] = await Promise.all([
     ensureUserProfile(email),
     isEmailMatchedSpaceCandidate(email),
     listStoreStaffForStaffEmail(email),
+    listCatalogSpaces(),
   ]);
   const hasStaffDesk = staffRows.length > 0;
   const activeStaffRows = staffRows.filter((row) => row.status === "active");
@@ -257,6 +259,7 @@ export async function buildAuthUser(email: string): Promise<AuthUser> {
   );
   const hasProfitManagement = await userHasProfitManagementAccess(email, {
     activeStaffSpaceIds,
+    spaces,
   });
   return authUserFromProfile(email, profile, resolveUserRole(email), {
     canOwnerVerify,

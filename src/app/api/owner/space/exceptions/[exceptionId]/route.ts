@@ -7,8 +7,7 @@ import {
 } from "@/domain/admin-space";
 import {
   deleteCatalogSpaceException,
-  getCatalogSpaceByAdminEmail,
-  getOwnedCatalogSpaceById,
+  resolveOwnedCatalogSpace,
   upsertCatalogSpaceException,
 } from "@/lib/admin-catalog";
 import { routes } from "@/lib/routes";
@@ -43,9 +42,7 @@ export async function PUT(request: Request, context: RouteContext) {
 
     const requestedId =
       new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
-    const owned = requestedId
-      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
-      : await getCatalogSpaceByAdminEmail(auth.email);
+    const owned = await resolveOwnedCatalogSpace(auth.email, requestedId);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
@@ -131,9 +128,7 @@ export async function DELETE(request: Request, context: RouteContext) {
 
     const requestedId =
       new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
-    const owned = requestedId
-      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
-      : await getCatalogSpaceByAdminEmail(auth.email);
+    const owned = await resolveOwnedCatalogSpace(auth.email, requestedId);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },

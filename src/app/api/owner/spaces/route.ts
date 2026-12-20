@@ -12,7 +12,6 @@ import {
 import { BUSINESS_REGISTRATION_IN_USE_MESSAGE } from "@/domain/business-registration";
 import {
   createCatalogSpace,
-  getCatalogSpaceById,
   hasDuplicateSpaceName,
   isBusinessRegistrationHeldByOtherAccount,
   listCatalogSpaces,
@@ -22,7 +21,8 @@ import {
 import {
   asNonNegInt,
   asNoticeText,
-  asTrimmedStringArray,
+  asStoredSpaceImageUrl,
+  asStoredSpaceImageUrlArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
 import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
@@ -63,10 +63,14 @@ export async function GET() {
       return NextResponse.json({ ok: true, spaces });
     }
 
-    const supervisedIds = await listActiveSupervisorSpaceIds(auth.email);
-    const spaces = (
-      await Promise.all(supervisedIds.map((id) => getCatalogSpaceById(id)))
-    ).filter((row): row is NonNullable<typeof row> => Boolean(row));
+    const [supervisedIds, catalog] = await Promise.all([
+      listActiveSupervisorSpaceIds(auth.email),
+      listCatalogSpaces(),
+    ]);
+    const byId = new Map(catalog.map((space) => [space.id, space]));
+    const spaces = supervisedIds
+      .map((id) => byId.get(id))
+      .filter((row): row is NonNullable<typeof row> => Boolean(row));
     return NextResponse.json({ ok: true, spaces });
   } catch (error) {
     console.error("owner spaces GET failed", error);
@@ -110,16 +114,15 @@ export async function POST(request: Request) {
       // Always the signed-in owner account.
       adminEmail: auth.email,
       notices: asNoticeText(body.notices),
-      heroImage:
-        typeof body.heroImage === "string" ? body.heroImage.trim() : "",
+      heroImage: asStoredSpaceImageUrl(body.heroImage),
       // Only our own stored images; "" = follow the owner account's image.
       profileImage:
         typeof body.profileImage === "string" &&
         isStoredSpaceImageUrl(body.profileImage)
           ? body.profileImage.trim()
           : "",
-      menuImages: asTrimmedStringArray(body.menuImages),
-      otherImages: asTrimmedStringArray(body.otherImages),
+      menuImages: asStoredSpaceImageUrlArray(body.menuImages),
+      otherImages: asStoredSpaceImageUrlArray(body.otherImages),
       bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),
       maxBookingDays: asNonNegInt(body.maxBookingDays, 30),
       minPartySize: Math.max(1, asNonNegInt(body.minPartySize, 1)),

@@ -7,11 +7,14 @@ import { cache } from "react";
 import {
   getCatalogSpaceById as getCatalogSpaceByIdUncached,
   getPublicSpaceById as getPublicSpaceByIdUncached,
+  listCatalogSpacesCached,
   listPublicSpaces as listPublicSpacesUncached,
 } from "@/lib/admin-catalog";
 
 export const getCatalogSpaceByIdCached = cache(getCatalogSpaceByIdUncached);
 
 export const getPublicSpaceByIdCached = cache(getPublicSpaceByIdUncached);
+
+export { listCatalogSpacesCached };
 
 export const listPublicSpacesCached = cache(listPublicSpacesUncached);

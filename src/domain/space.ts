@@ -5,7 +5,10 @@
 
 import { spaceMatchesAnyInterestRegion } from "@/domain/interest-region";
 import type { OwnerPlaylistLink } from "@/domain/owner-playlist";
-import type { SpaceBookingRules } from "@/domain/reservation-availability";
+import {
+  createEmptySpaceBooking,
+  type SpaceBookingRules,
+} from "@/domain/reservation-availability";
 
 export type SpaceReserver = {
   id: string;
@@ -464,5 +467,22 @@ export function spaceMatchesHomeSearchQuery(
   const name = space.name.trim().toLocaleLowerCase("ko-KR");
   const address = space.address.trim().toLocaleLowerCase("ko-KR");
   return name.includes(needle) || address.includes(needle);
+}
+
+/**
+ * Home list payload: keep ranking, like, avatar, and playlist fields.
+ * Drop detail-only gallery/booking/notice bytes that home cards do not render.
+ */
+export function toHomeFeedSpaceItem(space: SpaceItem): SpaceItem {
+  return {
+    ...space,
+    images: space.images[0] ? [space.images[0]] : [],
+    description: "",
+    contact: "",
+    onlineLink: "",
+    notice: "",
+    weeklyHoursLines: [],
+    booking: createEmptySpaceBooking(),
+  };
 }
 

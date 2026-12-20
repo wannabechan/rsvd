@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/domain/auth";
 import {
+  consumeRedisWindowQuota,
+  requestClientIp,
+} from "@/lib/request-rate-limit";
+import {
   hasPasswordForEmail,
   isUserStoreConfigured,
 } from "@/lib/user-store";
@@ -25,6 +29,27 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "올바른 이메일을 입력해 주세요." },
         { status: 400 },
+      );
+    }
+
+    const [emailAllowed, ipAllowed] = await Promise.all([
+      consumeRedisWindowQuota({
+        key: `rsvd:password-status:email:${email}`,
+        max: 20,
+        windowSec: 10 * 60,
+        failOpen: process.env.NODE_ENV !== "production",
+      }),
+      consumeRedisWindowQuota({
+        key: `rsvd:password-status:ip:${requestClientIp(request)}`,
+        max: 40,
+        windowSec: 10 * 60,
+        failOpen: process.env.NODE_ENV !== "production",
+      }),
+    ]);
+    if (!emailAllowed || !ipAllowed) {
+      return NextResponse.json(
+        { ok: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
       );
     }
 

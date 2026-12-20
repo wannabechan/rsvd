@@ -15,7 +15,8 @@ import {
 import {
   asNonNegInt,
   asNoticeText,
-  asTrimmedStringArray,
+  asStoredSpaceImageUrl,
+  asStoredSpaceImageUrlArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
 import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
@@ -58,8 +59,11 @@ export async function PUT(request: Request, context: RouteContext) {
     const address = typeof body.address === "string" ? body.address.trim() : "";
     const addressDetail =
       typeof body.addressDetail === "string" ? body.addressDetail.trim() : "";
-    const heroImage =
-      typeof body.heroImage === "string" ? body.heroImage.trim() : "";
+    const beforeForImages = await getCatalogSpaceById(id);
+    const heroImage = asStoredSpaceImageUrl(
+      body.heroImage,
+      beforeForImages?.heroImage ?? "",
+    );
 
     const fields: AdminSpaceEditableFields = {
       name,
@@ -70,8 +74,14 @@ export async function PUT(request: Request, context: RouteContext) {
         typeof body.adminEmail === "string" ? body.adminEmail.trim() : "",
       notices: asNoticeText(body.notices),
       heroImage,
-      menuImages: asTrimmedStringArray(body.menuImages),
-      otherImages: asTrimmedStringArray(body.otherImages),
+      menuImages: asStoredSpaceImageUrlArray(
+        body.menuImages,
+        beforeForImages?.menuImages ?? [],
+      ),
+      otherImages: asStoredSpaceImageUrlArray(
+        body.otherImages,
+        beforeForImages?.otherImages ?? [],
+      ),
       bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),
       maxBookingDays: asNonNegInt(body.maxBookingDays, 30),
       minPartySize: Math.max(1, asNonNegInt(body.minPartySize, 1)),
@@ -87,7 +97,7 @@ export async function PUT(request: Request, context: RouteContext) {
     }
 
     try {
-      const before = await getCatalogSpaceById(id);
+      const before = beforeForImages;
       if (before && isOwnerDemotionDeactivated(before)) {
         return NextResponse.json(
           {

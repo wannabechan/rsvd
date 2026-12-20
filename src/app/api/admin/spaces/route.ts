@@ -18,7 +18,8 @@ import {
 import {
   asNonNegInt,
   asNoticeText,
-  asTrimmedStringArray,
+  asStoredSpaceImageUrl,
+  asStoredSpaceImageUrlArray,
 } from "@/lib/admin-space-request";
 import { resolveAutoLikerEmailsForNewStore } from "@/lib/auto-like-new-store";
 import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
@@ -48,8 +49,7 @@ export async function POST(request: Request) {
     const address = typeof body.address === "string" ? body.address.trim() : "";
     const addressDetail =
       typeof body.addressDetail === "string" ? body.addressDetail.trim() : "";
-    const heroImage =
-      typeof body.heroImage === "string" ? body.heroImage.trim() : "";
+    const heroImage = asStoredSpaceImageUrl(body.heroImage);
 
     const fields: AdminSpaceEditableFields = {
       name,
@@ -60,8 +60,8 @@ export async function POST(request: Request) {
         typeof body.adminEmail === "string" ? body.adminEmail.trim() : "",
       notices: asNoticeText(body.notices),
       heroImage,
-      menuImages: asTrimmedStringArray(body.menuImages),
-      otherImages: asTrimmedStringArray(body.otherImages),
+      menuImages: asStoredSpaceImageUrlArray(body.menuImages),
+      otherImages: asStoredSpaceImageUrlArray(body.otherImages),
       bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),
       maxBookingDays: asNonNegInt(body.maxBookingDays, 30),
       minPartySize: Math.max(1, asNonNegInt(body.minPartySize, 1)),

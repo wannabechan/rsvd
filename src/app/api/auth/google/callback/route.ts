@@ -1,10 +1,36 @@
+import { timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
+  GMAIL_OAUTH_STATE_COOKIE,
   getAppOrigin,
   getGmailOAuthClient,
   isGmailOauthSetupAllowed,
 } from "@/lib/gmail-oauth";
 import { requireAdminSession } from "@/lib/session";
+
+function oauthStateMatches(state: string, expected: string): boolean {
+  if (!state || !expected) {
+    return false;
+  }
+  const stateBuf = Buffer.from(state);
+  const expectedBuf = Buffer.from(expected);
+  if (stateBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return timingSafeEqual(stateBuf, expectedBuf);
+}
+
+function clearGmailOauthStateCookie(response: NextResponse): NextResponse {
+  response.cookies.set(GMAIL_OAUTH_STATE_COOKIE, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -28,25 +54,43 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const oauthError = url.searchParams.get("error");
+  const state = url.searchParams.get("state") ?? "";
+  const jar = await cookies();
+  const expectedState = jar.get(GMAIL_OAUTH_STATE_COOKIE)?.value ?? "";
+  if (!oauthStateMatches(state, expectedState)) {
+    return clearGmailOauthStateCookie(
+      new NextResponse("OAuth state가 올바르지 않습니다.", {
+        status: 400,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      }),
+    );
+  }
 
   if (oauthError) {
-    return new NextResponse(`Google 동의 실패: ${oauthError}`, {
-      status: 400,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
+    return clearGmailOauthStateCookie(
+      new NextResponse(`Google 동의 실패: ${oauthError}`, {
+        status: 400,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      }),
+    );
   }
 
   if (!code) {
-    return new NextResponse("code 파라미터가 없습니다.", {
-      status: 400,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
+    return clearGmailOauthStateCookie(
+      new NextResponse("code 파라미터가 없습니다.", {
+        status: 400,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      }),
+    );
   }
 
   try {
@@ -80,15 +124,19 @@ export async function GET(request: Request) {
   </body>
 </html>`;
 
-    return new NextResponse(html, {
-      status: refreshToken ? 200 : 500,
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
+    return clearGmailOauthStateCookie(
+      new NextResponse(html, {
+        status: refreshToken ? 200 : 500,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      }),
+    );
   } catch (error) {
     console.error("gmail oauth callback failed", error);
-    return new NextResponse("Token exchange failed", { status: 500 });
+    return clearGmailOauthStateCookie(
+      new NextResponse("Token exchange failed", { status: 500 }),
+    );
   }
 }

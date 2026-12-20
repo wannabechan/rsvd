@@ -41,9 +41,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const webp = isWebpBytes(buffer)
-      ? buffer
-      : await processSpaceImageToWebp(buffer);
+    const webp = await processSpaceImageToWebp(buffer);
 
     if (webp.byteLength === 0 || webp.byteLength > MAX_STORED_BYTES) {
       return NextResponse.json(

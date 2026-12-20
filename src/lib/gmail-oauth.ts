@@ -15,12 +15,15 @@ export function getGmailOAuthClient(redirectUri: string) {
   return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 }
 
-export function getGmailAuthUrl(redirectUri: string) {
+export const GMAIL_OAUTH_STATE_COOKIE = "rsvd_gmail_oauth_state";
+
+export function getGmailAuthUrl(redirectUri: string, state: string) {
   const client = getGmailOAuthClient(redirectUri);
   return client.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     scope: SCOPES,
+    state,
   });
 }
 

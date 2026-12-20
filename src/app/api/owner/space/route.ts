@@ -4,17 +4,17 @@ import { normalizeEmail } from "@/domain/auth";
 import { ADMIN_SPACE_DUPLICATE_NAME_MESSAGE } from "@/domain/admin-space";
 import { BUSINESS_REGISTRATION_IN_USE_MESSAGE } from "@/domain/business-registration";
 import {
-  getCatalogSpaceByAdminEmail,
-  getOwnedCatalogSpaceById,
   hasDuplicateSpaceName,
   isBusinessRegistrationHeldByOtherAccount,
+  resolveOwnedCatalogSpace,
   updateCatalogSpace,
   type AdminSpaceEditableFields,
 } from "@/lib/admin-catalog";
 import {
   asNonNegInt,
   asNoticeText,
-  asTrimmedStringArray,
+  asStoredSpaceImageUrl,
+  asStoredSpaceImageUrlArray,
   incompleteSpaceErrorMessage,
 } from "@/lib/admin-space-request";
 import { resolveSpaceBusinessRegistration } from "@/lib/business-registration";
@@ -43,9 +43,7 @@ export async function GET(request: Request) {
 
     const requestedId =
       new URL(request.url).searchParams.get("spaceId")?.trim() ?? "";
-    const space = requestedId
-      ? await getOwnedCatalogSpaceById(auth.email, requestedId)
-      : await getCatalogSpaceByAdminEmail(auth.email);
+    const space = await resolveOwnedCatalogSpace(auth.email, requestedId);
     if (!space) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
@@ -86,9 +84,7 @@ export async function PUT(request: Request) {
     };
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
-    const owned = id
-      ? await getOwnedCatalogSpaceById(auth.email, id)
-      : await getCatalogSpaceByAdminEmail(auth.email);
+    const owned = await resolveOwnedCatalogSpace(auth.email, id);
     if (!owned) {
       return NextResponse.json(
         { ok: false, error: "연결된 매장을 찾을 수 없습니다." },
@@ -107,8 +103,7 @@ export async function PUT(request: Request) {
     const address = typeof body.address === "string" ? body.address.trim() : "";
     const addressDetail =
       typeof body.addressDetail === "string" ? body.addressDetail.trim() : "";
-    const heroImage =
-      typeof body.heroImage === "string" ? body.heroImage.trim() : "";
+    const heroImage = asStoredSpaceImageUrl(body.heroImage, owned.heroImage);
 
     const fields: AdminSpaceEditableFields = {
       name,
@@ -127,8 +122,11 @@ export async function PUT(request: Request) {
             ? body.profileImage.trim()
             : ""
           : (owned.profileImage ?? ""),
-      menuImages: asTrimmedStringArray(body.menuImages),
-      otherImages: asTrimmedStringArray(body.otherImages),
+      menuImages: asStoredSpaceImageUrlArray(body.menuImages, owned.menuImages),
+      otherImages: asStoredSpaceImageUrlArray(
+        body.otherImages,
+        owned.otherImages,
+      ),
       bookingBufferDays: asNonNegInt(body.bookingBufferDays, 0),
       maxBookingDays: asNonNegInt(body.maxBookingDays, 30),
       minPartySize: Math.max(1, asNonNegInt(body.minPartySize, 1)),

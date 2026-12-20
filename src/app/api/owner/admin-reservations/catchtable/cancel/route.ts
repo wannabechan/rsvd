@@ -18,8 +18,11 @@ import {
   presentReservationRequestForViewer,
   ReservationCancelSyncFailedError,
 } from "@/lib/reservation-request-store";
+import {
+  actorCanAdminReserveSpace,
+  adminReservationSpaceForbiddenResponse,
+} from "@/lib/admin-reservation-space-access";
 import { requireStoreOperatorSession } from "@/lib/session";
-import { isActiveSupervisorForSpace } from "@/lib/store-staff";
 
 /**
  * POST — cancel a Catchtable admin-registered reservation (same cancel-done path).
@@ -57,18 +60,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const adminEmail = normalizeEmail(space.adminEmail);
-    const actor = normalizeEmail(auth.email);
-    const isOwner = Boolean(auth.user.ownerVerified && adminEmail === actor);
-    const isSupervisor =
-      !isOwner && (await isActiveSupervisorForSpace(space.id, actor));
-    if (!isOwner && !isSupervisor) {
-      return NextResponse.json(
-        { ok: false, error: "해당 매장에 대한 권한이 없습니다." },
-        { status: 403 },
-      );
+    if (
+      !(await actorCanAdminReserveSpace({
+        space,
+        email: auth.email,
+        user: auth.user,
+      }))
+    ) {
+      return adminReservationSpaceForbiddenResponse();
     }
 
+    const actor = normalizeEmail(auth.email);
     const storeGate = await resolveCatchtableStoreGate({
       message,
       selectedStoreName: space.name.trim() || "매장",

@@ -7,9 +7,14 @@ import {
   OTP_COOKIE,
   otpCookieOptions,
 } from "@/lib/otp";
-import { getRedis, isRedisConfigured } from "@/lib/redis";
+import { isRedisConfigured } from "@/lib/redis";
+import {
+  consumeRedisWindowQuota,
+  requestClientIp,
+} from "@/lib/request-rate-limit";
 
 const OTP_REQUEST_MAX = 10;
+const OTP_REQUEST_IP_MAX = 30;
 const OTP_REQUEST_WINDOW_SECONDS = 10 * 60;
 
 export async function POST(request: Request) {
@@ -24,19 +29,33 @@ export async function POST(request: Request) {
       );
     }
 
-    if (isRedisConfigured()) {
-      const redis = getRedis();
-      const rateKey = `rsvd:otp-req:email:${email}`;
-      const count = await redis.incr(rateKey);
-      if (count === 1) {
-        await redis.expire(rateKey, OTP_REQUEST_WINDOW_SECONDS);
-      }
-      if (count > OTP_REQUEST_MAX) {
-        return NextResponse.json(
-          { ok: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
-          { status: 429 },
-        );
-      }
+    if (!isRedisConfigured() && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { ok: false, error: "로그인 코드 발송에 실패했습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 503 },
+      );
+    }
+
+    const failOpen = process.env.NODE_ENV !== "production" && !isRedisConfigured();
+    const [emailAllowed, ipAllowed] = await Promise.all([
+      consumeRedisWindowQuota({
+        key: `rsvd:otp-req:email:${email}`,
+        max: OTP_REQUEST_MAX,
+        windowSec: OTP_REQUEST_WINDOW_SECONDS,
+        failOpen,
+      }),
+      consumeRedisWindowQuota({
+        key: `rsvd:otp-req:ip:${requestClientIp(request)}`,
+        max: OTP_REQUEST_IP_MAX,
+        windowSec: OTP_REQUEST_WINDOW_SECONDS,
+        failOpen,
+      }),
+    ]);
+    if (!emailAllowed || !ipAllowed) {
+      return NextResponse.json(
+        { ok: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
+      );
     }
 
     const code = generateLoginCode();
