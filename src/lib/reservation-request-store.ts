@@ -163,6 +163,9 @@ const OWNER_SELF_CHAT_REPAIR_KEY = "rsvd:rr:repair:owner-self-chats:v1";
 /** Backfill guest visit-outcome notices for already-reviewed historical threads. */
 const VISIT_GUEST_NOTICE_BACKFILL_KEY =
   "rsvd:rr:repair:visit-guest-notices:v1";
+/** Persist owner-reject done copy: "{이름} 님께서" → "{이름} 님,". */
+const OWNER_REJECT_DONE_COPY_BACKFILL_KEY =
+  "rsvd:rr:repair:owner-reject-done-copy:v1";
 /** One-shot wipe of all reservation-chat Redis data for a clean test reset. */
 const RESERVATION_CHAT_WIPE_KEY = "rsvd:rr:wipe-chats:v2026-12-01b";
 
@@ -1423,6 +1426,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       SENT_COPY_REPAIR_KEY,
       OWNER_SELF_CHAT_REPAIR_KEY,
       VISIT_GUEST_NOTICE_BACKFILL_KEY,
+      OWNER_REJECT_DONE_COPY_BACKFILL_KEY,
     )) as Array<string | null>;
     if (markers.every(Boolean)) {
       reservationRepairsSettled = true;
@@ -1441,6 +1445,9 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       markers[3] ? Promise.resolve() : ensureMeetingroomSentCopyRepaired(),
       markers[4] ? Promise.resolve() : ensureOwnerSelfReservationChatsCleared(),
       markers[5] ? Promise.resolve() : ensureVisitGuestNoticesBackfilled(),
+      markers[6]
+        ? Promise.resolve()
+        : ensureOwnerRejectDoneCopyBackfilled(),
     ]);
     reservationRepairsSettled = true;
   })();
@@ -1556,6 +1563,81 @@ async function ensureVisitGuestNoticesBackfilled(): Promise<void> {
   }
 
   await redis.set(VISIT_GUEST_NOTICE_BACKFILL_KEY, new Date().toISOString());
+}
+
+/**
+ * One-shot: rewrite stored owner-reject done lines from "님께서" to "님,".
+ * Display already modernizes on read; this persists the copy for raw Redis rows.
+ */
+async function ensureOwnerRejectDoneCopyBackfilled(): Promise<void> {
+  if (!isRedisConfigured()) {
+    return;
+  }
+  const redis = getRedis();
+  const done = await redis.get<string>(OWNER_REJECT_DONE_COPY_BACKFILL_KEY);
+  if (done) {
+    return;
+  }
+
+  const threadKeys = await scanRedisKeys(`${THREAD_PREFIX}*`);
+  const chunkSize = 50;
+  for (let offset = 0; offset < threadKeys.length; offset += chunkSize) {
+    const chunk = threadKeys.slice(offset, offset + chunkSize);
+    const raws = (await redis.mget(
+      ...chunk,
+    )) as Array<ReservationRequestRecord | null>;
+    for (let index = 0; index < chunk.length; index += 1) {
+      const raw = raws[index];
+      const record = normalizeRecord(raw);
+      if (!record) {
+        continue;
+      }
+      const rawMessages = Array.isArray(raw?.thread?.messages)
+        ? raw.thread.messages
+        : [];
+      const rawTextById = new Map(
+        rawMessages
+          .filter((row) => row && typeof row.id === "string")
+          .map((row) => [row.id, typeof row.text === "string" ? row.text : ""]),
+      );
+      let changed = false;
+      const messages = (record.thread.messages ?? []).map((message) => {
+        const previous = rawTextById.get(message.id) ?? message.text;
+        if (
+          typeof previous !== "string" ||
+          !/ 님께서 .+ \d{1,2}월 \d{1,2}일 예약이 취소되었습니다\.$/.test(
+            previous.trim(),
+          )
+        ) {
+          return message;
+        }
+        const modern = modernizeReservationChatMessageText(previous, {
+          applicantNickname: record.thread.applicantNickname,
+          spaceName: record.spaceName || record.thread.spaceName,
+        });
+        if (modern === previous) {
+          return message;
+        }
+        changed = true;
+        return { ...message, text: modern };
+      });
+      if (!changed) {
+        continue;
+      }
+      await redis.set(threadKey(record.spaceId, record.guestEmail), {
+        ...record,
+        thread: {
+          ...record.thread,
+          messages,
+        },
+      });
+    }
+  }
+
+  await redis.set(
+    OWNER_REJECT_DONE_COPY_BACKFILL_KEY,
+    new Date().toISOString(),
+  );
 }
 
 async function deleteReservationRequestRecord(

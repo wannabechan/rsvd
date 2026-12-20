@@ -33,6 +33,7 @@ import {
   CATCHTABLE_ANALYZE_BUTTON,
   CATCHTABLE_BUTTON_LABEL,
   CATCHTABLE_CANCEL_CONFIRM_BUTTON,
+  CATCHTABLE_CANCEL_DISMISS_BUTTON,
   CATCHTABLE_CANCEL_DONE_TEXT,
   CATCHTABLE_CANCEL_PICK_PROMPT,
   CATCHTABLE_DIRECT_REGISTER_BUTTON,
@@ -1061,7 +1062,7 @@ export function AdminReservationRegisterModal({
                 }
                 className="inline-flex h-11 w-full items-center justify-center rounded-full border border-rsvd-border bg-rsvd-surface text-sm font-medium text-rsvd-text"
               >
-                취소
+                {CATCHTABLE_CANCEL_DISMISS_BUTTON}
               </button>
             </div>
           ) : null}

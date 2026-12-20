@@ -14,6 +14,8 @@ export const CATCHTABLE_PASTE_PROMPT =
 export const CATCHTABLE_ANALYZE_BUTTON = "메세지 분석";
 export const CATCHTABLE_REGISTER_CONFIRM_BUTTON = "등록 확정";
 export const CATCHTABLE_CANCEL_CONFIRM_BUTTON = "취소 확정";
+/** Dismiss Catchtable cancel confirm without cancelling the reservation. */
+export const CATCHTABLE_CANCEL_DISMISS_BUTTON = "닫기";
 export const CATCHTABLE_PARSE_FAIL_TEXT =
   "캐치테이블 예약 데이터 추출에 실패하였습니다.";
 export const CATCHTABLE_PROCESS_ERROR_TEXT =

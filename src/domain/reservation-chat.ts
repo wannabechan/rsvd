@@ -476,14 +476,26 @@ export function modernizeReservationChatMessageText(
   }
 
   // sold_out reject done/final: "...사정의 이유로" → "...부득이한 사정으로"
-  if (trimmed.includes('재료 소진 등의 사정의 이유로')) {
-    return trimmed.replaceAll(
-      '재료 소진 등의 사정의 이유로',
-      '재료 소진 등의 부득이한 사정으로',
+  let next = trimmed;
+  if (next.includes("재료 소진 등의 사정의 이유로")) {
+    next = next.replaceAll(
+      "재료 소진 등의 사정의 이유로",
+      "재료 소진 등의 부득이한 사정으로",
     );
   }
 
-  return text;
+  // Legacy owner-reject done: "{사유} {이름} 님께서 {매장} {날짜} 예약이 취소되었습니다."
+  const rejectDoneKkeseo =
+    /^(.+?) 님께서 (.+?) (\d{1,2}월 \d{1,2}일) 예약이 취소되었습니다\.$/;
+  const rejectDoneMatch = next.match(rejectDoneKkeseo);
+  if (rejectDoneMatch) {
+    const causeAndName = (rejectDoneMatch[1] ?? "").trim();
+    const store = (rejectDoneMatch[2] ?? "").trim() || spaceHint || "매장";
+    const day = (rejectDoneMatch[3] ?? "").trim();
+    return `${causeAndName} 님, ${store} ${day} 예약이 취소되었습니다.`;
+  }
+
+  return next === trimmed ? text : next;
 }
 
 export function formatReservationSummaryDate(dateKey: string): string {
@@ -1316,6 +1328,10 @@ export const RESERVATION_SUMMARY_TITLE = "최종 예약 정보";
 
 /** Heading on the owner-approved confirmation card. */
 export const RESERVATION_CONFIRMED_SUMMARY_TITLE =
+  "예약 내용을 확인하세요.";
+
+/** Chat-list preview when the last row is a confirmed summary card. */
+export const RESERVATION_CONFIRMED_SUMMARY_PREVIEW =
   "아래의 예약이 확정되었습니다.";
 
 /** CTA on the final reservation summary card. */
@@ -1440,7 +1456,7 @@ export function reservationChatPreviewFromMessage(message: {
   showReservationConfirmedSummary?: boolean;
 }): string {
   if (message.showReservationConfirmedSummary) {
-    return RESERVATION_CONFIRMED_SUMMARY_TITLE;
+    return RESERVATION_CONFIRMED_SUMMARY_PREVIEW;
   }
   if (message.showReservationSummary) {
     return RESERVATION_SUMMARY_TITLE;
