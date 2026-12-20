@@ -20,6 +20,11 @@ export const CATCHTABLE_PARSE_FAIL_TEXT =
   "캐치테이블 예약 데이터 추출에 실패하였습니다.";
 export const CATCHTABLE_STORE_CHECK_TITLE = "매장 확인 필요";
 export const CATCHTABLE_STORE_CHECK_DISMISS_BUTTON = "닫기";
+export const CATCHTABLE_STORE_MISMATCH_SELECTED_PREFIX = "현재 선택 매장은 ";
+export const CATCHTABLE_STORE_MISMATCH_MESSAGE_PREFIX =
+  ", 캐치테이블 메세지의 예약 매장은 ";
+export const CATCHTABLE_STORE_MISMATCH_SUFFIX =
+  "입니다. 확인 후 다시 진행해 주세요.";
 export const CATCHTABLE_PROCESS_ERROR_TEXT =
   "캐치테이블 예약 메세지 처리 중 오류가 발생하였습니다. 잠시 후 다시 시도해주세요.";
 export const CATCHTABLE_REGISTER_DONE_TEXT =
@@ -525,13 +530,22 @@ export function catchtableStoreNamesMatch(
   return Boolean(selected && fromMessage && selected === fromMessage);
 }
 
+export function catchtableStoreMismatchNames(input: {
+  selectedStoreName: string;
+  messageStoreName: string;
+}): { selectedStoreName: string; messageStoreName: string } {
+  return {
+    selectedStoreName: input.selectedStoreName.trim() || "매장",
+    messageStoreName: input.messageStoreName.trim() || "매장",
+  };
+}
+
 export function formatCatchtableStoreMismatchBody(input: {
   selectedStoreName: string;
   messageStoreName: string;
 }): string {
-  const selected = input.selectedStoreName.trim() || "매장";
-  const fromMessage = input.messageStoreName.trim() || "매장";
-  return `현재 선택 매장은 ${selected}, 캐치테이블 메세지의 예약 매장은 ${fromMessage}입니다. 확인 후 다시 진행해 주세요.`;
+  const names = catchtableStoreMismatchNames(input);
+  return `${CATCHTABLE_STORE_MISMATCH_SELECTED_PREFIX}${names.selectedStoreName}${CATCHTABLE_STORE_MISMATCH_MESSAGE_PREFIX}${names.messageStoreName}${CATCHTABLE_STORE_MISMATCH_SUFFIX}`;
 }
 
 /** `mm/dd` from a reservation `YYYY-MM-DD` key. */

@@ -44,8 +44,11 @@ import {
   CATCHTABLE_REGISTER_CONFIRM_BUTTON,
   CATCHTABLE_STORE_CHECK_DISMISS_BUTTON,
   CATCHTABLE_STORE_CHECK_TITLE,
+  CATCHTABLE_STORE_MISMATCH_MESSAGE_PREFIX,
+  CATCHTABLE_STORE_MISMATCH_SELECTED_PREFIX,
+  CATCHTABLE_STORE_MISMATCH_SUFFIX,
+  catchtableStoreMismatchNames,
   formatCatchtableSlotBlockedText,
-  formatCatchtableStoreMismatchBody,
   catchtableSlotBlockReasonLabel,
   type CatchtableReservationDraft,
 } from "@/domain/catchtable-message";
@@ -1407,12 +1410,20 @@ export function AdminReservationRegisterModal({
           <div className="w-full max-w-[456px] rounded-2xl border border-rsvd-border bg-rsvd-surface px-4 py-4 shadow-2xl">
             <h2
               id="catchtable-store-check-title"
-              className="text-sm font-medium text-rsvd-text"
+              className="text-center text-sm font-medium text-rsvd-text"
             >
               {CATCHTABLE_STORE_CHECK_TITLE}
             </h2>
             <p className="mt-3 text-sm text-rsvd-text">
-              {formatCatchtableStoreMismatchBody(storeMismatch)}
+              {CATCHTABLE_STORE_MISMATCH_SELECTED_PREFIX}
+              <strong className="font-bold">
+                {catchtableStoreMismatchNames(storeMismatch).selectedStoreName}
+              </strong>
+              {CATCHTABLE_STORE_MISMATCH_MESSAGE_PREFIX}
+              <strong className="font-bold">
+                {catchtableStoreMismatchNames(storeMismatch).messageStoreName}
+              </strong>
+              {CATCHTABLE_STORE_MISMATCH_SUFFIX}
             </p>
             <button
               type="button"
