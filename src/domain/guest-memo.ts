@@ -423,28 +423,37 @@ export function planCatchtableMemoBackfill(
   return patches;
 }
 
-const CATCHTABLE_MEMO_STORE_DATE_BULLET_RE = /^• .+ \d{2}월 \d{2}일 건$/;
+const CATCHTABLE_MEMO_STORE_DATE_BULLET_RE = /^• .+ \d{2}\/\d{2} 건$/;
+const CATCHTABLE_MEMO_STORE_DATE_LEGACY_BULLET_RE =
+  /^• (.+) (\d{2})월 (\d{2})일 건$/;
 const CATCHTABLE_MEMO_EMPTY_EXTRA_LINE = "• (부가 정보 없음)";
 
 /**
- * Insert `{매장} mm월 dd일 건` as the first Catchtable memo bullet.
- * Returns null when the memo is not a Catchtable auto memo or already has the line.
+ * Insert or rewrite the first Catchtable memo bullet as `{매장} mm/dd 건`.
+ * Returns null when the memo is not a Catchtable auto memo or already current.
  */
 export function insertCatchtableMemoStoreDateLine(
   text: string,
   spaceName: string,
   dateKey: string,
 ): string | null {
-  const bullet = formatCatchtableMemoStoreDateBullet(spaceName, dateKey);
-  if (!bullet) {
-    return null;
-  }
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   if ((lines[0] ?? "").trim() !== GUEST_MEMO_CATCHTABLE_HEADER) {
     return null;
   }
   const firstBullet = (lines[1] ?? "").trim();
   if (CATCHTABLE_MEMO_STORE_DATE_BULLET_RE.test(firstBullet)) {
+    return null;
+  }
+  const legacy = CATCHTABLE_MEMO_STORE_DATE_LEGACY_BULLET_RE.exec(firstBullet);
+  if (legacy) {
+    const rewritten = `• ${legacy[1]} ${legacy[2]}/${legacy[3]} 건`;
+    return [lines[0] ?? GUEST_MEMO_CATCHTABLE_HEADER, rewritten, ...lines.slice(2)].join(
+      "\n",
+    );
+  }
+  const bullet = formatCatchtableMemoStoreDateBullet(spaceName, dateKey);
+  if (!bullet) {
     return null;
   }
   const next = [lines[0] ?? GUEST_MEMO_CATCHTABLE_HEADER, bullet, ...lines.slice(1)];

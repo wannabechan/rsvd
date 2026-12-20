@@ -187,11 +187,11 @@ describe("catchtable-message parse", () => {
     );
     assert.equal(
       memo.split("\n")[1],
-      "• 너울 12월 24일 건",
+      "• 너울 12/24 건",
     );
     assert.match(memo, /고객 태그: 신규/);
     assert.match(memo, /테이블: 홀/);
-    assert.equal(formatCatchtableMemoDateLabel("2026-03-05"), "03월 05일");
+    assert.equal(formatCatchtableMemoDateLabel("2026-03-05"), "03/05");
   });
 
   it("parses am/pm times", () => {

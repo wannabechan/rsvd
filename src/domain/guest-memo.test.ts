@@ -229,7 +229,7 @@ describe("guest-memo Catchtable cancel mark", () => {
         "너울",
         "2026-12-24",
       ),
-      "[캐치테이블 예약 메모]\n• 너울 12월 24일 건\n• 고객 태그: 신규\n• 테이블: 홀 중앙석 (4)",
+      "[캐치테이블 예약 메모]\n• 너울 12/24 건\n• 고객 태그: 신규\n• 테이블: 홀 중앙석 (4)",
     );
     assert.equal(
       insertCatchtableMemoStoreDateLine(
@@ -237,11 +237,19 @@ describe("guest-memo Catchtable cancel mark", () => {
         "엘쁠라또",
         "2026-03-05",
       ),
-      "[캐치테이블 예약 메모]\n• 엘쁠라또 03월 05일 건",
+      "[캐치테이블 예약 메모]\n• 엘쁠라또 03/05 건",
     );
     assert.equal(
       insertCatchtableMemoStoreDateLine(
         "[캐치테이블 예약 메모]\n• 너울 12월 24일 건\n• 고객 태그: 신규",
+        "너울",
+        "2026-12-24",
+      ),
+      "[캐치테이블 예약 메모]\n• 너울 12/24 건\n• 고객 태그: 신규",
+    );
+    assert.equal(
+      insertCatchtableMemoStoreDateLine(
+        "[캐치테이블 예약 메모]\n• 너울 12/24 건\n• 고객 태그: 신규",
         "너울",
         "2026-12-24",
       ),

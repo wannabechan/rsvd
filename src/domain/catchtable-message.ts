@@ -534,16 +534,16 @@ export function formatCatchtableStoreMismatchBody(input: {
   return `현재 선택 매장은 ${selected}, 캐치테이블 메세지의 예약 매장은 ${fromMessage}입니다. 확인 후 다시 진행해 주세요.`;
 }
 
-/** `mm월 dd일` from a reservation `YYYY-MM-DD` key. */
+/** `mm/dd` from a reservation `YYYY-MM-DD` key. */
 export function formatCatchtableMemoDateLabel(dateKey: string): string {
   const key = dateKey.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
     return "";
   }
-  return `${key.slice(5, 7)}월 ${key.slice(8, 10)}일`;
+  return `${key.slice(5, 7)}/${key.slice(8, 10)}`;
 }
 
-/** First Catchtable memo bullet: `{매장명칭} mm월 dd일 건`. */
+/** First Catchtable memo bullet: `{매장명칭} mm/dd 건`. */
 export function formatCatchtableMemoStoreDateBullet(
   spaceName: string,
   dateKey: string,

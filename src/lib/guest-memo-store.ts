@@ -27,9 +27,9 @@ const THREAD_PREFIX = "rsvd:rr:thread:";
 /** One-shot: stamp cancelled Catchtable auto-memos from remaining chat history. */
 const CATCHTABLE_CANCEL_MEMO_BACKFILL_KEY =
   "rsvd:guest-memo:repair:catchtable-cancel-mark:v1";
-/** One-shot: insert store + reservation-date bullet on Catchtable auto-memos. */
+/** One-shot: insert/rewrite store + reservation-date bullet on Catchtable auto-memos. */
 const CATCHTABLE_STORE_DATE_MEMO_BACKFILL_KEY =
-  "rsvd:guest-memo:repair:catchtable-store-date-line:v1";
+  "rsvd:guest-memo:repair:catchtable-store-date-line:v2";
 
 let catchtableCancelMemoBackfillSettled = false;
 let catchtableCancelMemoBackfillInFlight: Promise<void> | null = null;
@@ -436,7 +436,7 @@ export async function ensureCatchtableCancelMemoBackfilled(): Promise<void> {
 }
 
 /**
- * One-shot backfill: add `{매장} mm월 dd일 건` to Catchtable auto-memos.
+ * One-shot backfill: add or rewrite `{매장} mm/dd 건` on Catchtable auto-memos.
  * Missing reservation date or store name is left unchanged.
  */
 export async function ensureCatchtableStoreDateMemoBackfilled(): Promise<void> {
@@ -493,10 +493,7 @@ export async function ensureCatchtableStoreDateMemoBackfilled(): Promise<void> {
         if (!row || row.deletedAt || !isGuestMemoSystemAuthor(row)) {
           return row;
         }
-        const dateKey = dates.get(row.id);
-        if (!dateKey) {
-          return row;
-        }
+        const dateKey = dates.get(row.id) ?? "";
         const text = insertCatchtableMemoStoreDateLine(
           typeof row.text === "string" ? row.text : "",
           spaceName,
@@ -509,7 +506,9 @@ export async function ensureCatchtableStoreDateMemoBackfilled(): Promise<void> {
         return {
           ...row,
           text,
-          ...(row.catchtableDateKey ? {} : { catchtableDateKey: dateKey }),
+          ...(!row.catchtableDateKey && dateKey
+            ? { catchtableDateKey: dateKey }
+            : {}),
         };
       });
       if (changed) {
