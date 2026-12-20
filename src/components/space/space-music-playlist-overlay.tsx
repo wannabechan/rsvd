@@ -45,13 +45,16 @@ function MaskSymbol({
   );
 }
 
+const PROVIDER_CONTROL =
+  "pointer-events-auto inline-flex -translate-x-[5px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow";
+
 type SpaceMusicPlaylistOverlayProps = {
   playlist: OwnerPlaylistLink;
   /**
-   * Owner home: record opens the save modal.
-   * Detail: omit with interactive record → both open the playlist URL.
+   * Owner home: record and provider logo both open the save modal.
+   * Detail: omit → both open the playlist URL (music app).
    */
-  onRecordClick?: () => void;
+  onPlaylistClick?: () => void;
   /** Home “내가 애정하는 단골집”: record only, no tap action. */
   recordOnly?: boolean;
   /** When false, hide the provider wordmark (home favorites). Default true. */
@@ -61,7 +64,7 @@ type SpaceMusicPlaylistOverlayProps = {
 /** Thumbnail bottom-left: spinning record (+ optional provider wordmark). */
 export function SpaceMusicPlaylistOverlay({
   playlist,
-  onRecordClick,
+  onPlaylistClick,
   recordOnly = false,
   showProviderLogo = true,
 }: SpaceMusicPlaylistOverlayProps) {
@@ -86,12 +89,12 @@ export function SpaceMusicPlaylistOverlay({
         {recordGlyph}
       </span>
     );
-  } else if (onRecordClick) {
+  } else if (onPlaylistClick) {
     recordNode = (
       <button
         type="button"
-        aria-label="playlist"
-        onClick={onRecordClick}
+        aria-label="플레이리스트 설정"
+        onClick={onPlaylistClick}
         className={`pointer-events-auto ${RECORD_CONTROL}`}
       >
         {recordGlyph}
@@ -111,20 +114,38 @@ export function SpaceMusicPlaylistOverlay({
     );
   }
 
-  return (
-    <div className="flex items-center gap-1.5">
-      {recordNode}
-      {showProviderLogo && !recordOnly ? (
+  let providerNode: ReactNode = null;
+  if (showProviderLogo && !recordOnly) {
+    if (onPlaylistClick) {
+      providerNode = (
+        <button
+          type="button"
+          aria-label="플레이리스트 설정"
+          onClick={onPlaylistClick}
+          className={PROVIDER_CONTROL}
+        >
+          {providerGlyph}
+        </button>
+      );
+    } else {
+      providerNode = (
         <a
           href={playlist.url}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`${playlist.provider} 플레이리스트 열기`}
-          className="pointer-events-auto inline-flex -translate-x-[5px] items-center justify-center text-rsvd-on-brand opacity-75 drop-shadow"
+          className={PROVIDER_CONTROL}
         >
           {providerGlyph}
         </a>
-      ) : null}
+      );
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {recordNode}
+      {providerNode}
     </div>
   );
 }

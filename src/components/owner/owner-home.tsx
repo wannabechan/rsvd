@@ -466,7 +466,7 @@ export function OwnerHome() {
             view.musicPlaylist ? (
               <SpaceMusicPlaylistOverlay
                 playlist={view.musicPlaylist}
-                onRecordClick={() => {
+                onPlaylistClick={() => {
                   setPlaylistModalOpen(true);
                 }}
               />
