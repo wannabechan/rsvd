@@ -6,6 +6,7 @@ import {
   OWNER_DAY_MODAL_SPACE_NAME_PREFIX,
   formatOwnerDayReservationsTitle,
 } from "@/domain/profile-calendar";
+import { ownerDayModalDividerKind } from "@/domain/owner-day-modal";
 import { toTelHref } from "@/domain/space";
 import { brandLogos } from "@/lib/brand-assets";
 
@@ -36,6 +37,8 @@ type OwnerDayReservationsModalProps = {
   onClose: () => void;
   /** Staff store view: hide messenger; party size stays at the trailing edge. */
   showMessenger?: boolean;
+  /** Owner 예약 N팀 modal: darker lines between stores, lighter within a store. */
+  spaceGroupDividers?: boolean;
 };
 
 function DayModalCallIcon() {
@@ -66,6 +69,7 @@ export function OwnerDayReservationsModal({
   onSelectNickname,
   onClose,
   showMessenger = true,
+  spaceGroupDividers = false,
 }: OwnerDayReservationsModalProps) {
   return (
     <div
@@ -82,15 +86,31 @@ export function OwnerDayReservationsModal({
           {formatOwnerDayReservationsTitle(dateKey)}
         </h2>
 
-        <ul className="mt-3 min-h-0 flex-1 divide-y divide-rsvd-border overflow-y-auto">
-          {rows.map((row) => {
+        <ul
+          className={`mt-3 min-h-0 flex-1 overflow-y-auto ${
+            spaceGroupDividers ? "" : "divide-y divide-rsvd-border"
+          }`}
+        >
+          {rows.map((row, index) => {
             const callHref = row.fromClub
               ? toTelHref(row.contactPhone ?? "")
               : "";
+            const divider = spaceGroupDividers
+              ? ownerDayModalDividerKind(
+                  index === 0 ? null : (rows[index - 1]?.spaceName ?? null),
+                  row.spaceName,
+                )
+              : null;
+            const dividerClass =
+              divider === "store"
+                ? "border-t border-rsvd-text-muted"
+                : divider === "within"
+                  ? "border-t border-rsvd-border"
+                  : "";
             return (
               <li
                 key={row.key}
-                className="flex items-center gap-3 py-2"
+                className={`flex items-center gap-3 py-2 ${dividerClass}`}
               >
                 <span className="w-12 shrink-0 text-sm font-medium tabular-nums text-rsvd-text">
                   {row.time}

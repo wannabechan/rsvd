@@ -67,6 +67,7 @@ import {
   upcomingReservationDateKeySet,
   type UpcomingReservationSpaceCard,
 } from "@/domain/profile-calendar";
+import { compareOwnerDayModalReservations } from "@/domain/owner-day-modal";
 import {
   clubHoldGuestEmail,
   defaultRsvClubHoldsDateRange,
@@ -348,7 +349,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
       listOwnerStoreReservationsForDate(ownerRecords, dayModalDateKey),
       clubNativeHolds,
       dayModalDateKey,
-    );
+    ).sort(compareOwnerDayModalReservations);
   }, [dayModalDateKey, ownerRecords, clubNativeHolds]);
 
   /** Owner-calendar mode: today's store + Club-native holds (one-line list). */
@@ -691,6 +692,7 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           onSelectNickname={openOwnerGuestMemo}
           onClose={() => setDayModalDateKey(null)}
           showMessenger={!isDayModalPast && storeDayShowMessenger}
+          spaceGroupDividers
         />
       ) : null}
       {guestDayModalDateKey && guestDayRows.length > 0 ? (
