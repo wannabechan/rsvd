@@ -3,11 +3,16 @@ import {
   CATCHTABLE_CANCEL_DONE_TEXT,
   CATCHTABLE_CANCEL_NONE_TEXT,
   CATCHTABLE_PARSE_FAIL_TEXT,
+  isCatchtableCancelCompleted,
   isCatchtableRegisteredReservation,
 } from "@/domain/catchtable-message";
 import { normalizeEmail } from "@/domain/auth";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
-import { RESERVATION_CANCEL_SYNC_FAILURE_TEXT } from "@/domain/reservation-chat";
+import {
+  isReservationCancelCutoffReached,
+  reservationAdminCancelCutoffBlockedText,
+  RESERVATION_CANCEL_SYNC_FAILURE_TEXT,
+} from "@/domain/reservation-chat";
 import { RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import { resolveCatchtableStoreGate } from "@/lib/catchtable-admin";
@@ -107,6 +112,28 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
+    if (isCatchtableCancelCompleted(existing)) {
+      return NextResponse.json(
+        { ok: false, error: CATCHTABLE_CANCEL_NONE_TEXT },
+        { status: 404 },
+      );
+    }
+
+    const cutoffBlocked = isReservationCancelCutoffReached({
+      selectedDate: existing.thread.selectedDate,
+      selectedTime: existing.thread.selectedTime,
+      adminRegistered: true,
+    });
+    if (cutoffBlocked) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: reservationAdminCancelCutoffBlockedText(space.name),
+          cancelCutoffReached: true,
+        },
+        { status: 409 },
+      );
+    }
 
     try {
       const record = await applyGuestReservationCancelFlowStep({
@@ -120,6 +147,19 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { ok: false, error: "예약 취소를 처리할 수 없습니다." },
           { status: 404 },
+        );
+      }
+      // Cutoff can land between the pre-check and persist; never report done
+      // while the approved admin-registered booking is still live.
+      if (!isCatchtableCancelCompleted(record)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: reservationAdminCancelCutoffBlockedText(space.name),
+            cancelCutoffReached: true,
+            request: presentReservationRequestForViewer(record, "owner"),
+          },
+          { status: 409 },
         );
       }
       return NextResponse.json({

@@ -13,6 +13,7 @@ import {
   formatCatchtableSlotBlockedText,
   formatCatchtableStoreMismatchBody,
   isCatchtableAdminNickname,
+  isCatchtableCancelCompleted,
   isCatchtableRegisteredReservation,
   isCatchtableDraftComplete,
   mergeCatchtableDrafts,
@@ -169,6 +170,20 @@ describe("catchtable-message parse", () => {
         guestNickname: "최서희 | 캐치테이블",
       } as { catchtableRegistered?: boolean }),
       false,
+    );
+    assert.equal(
+      isCatchtableCancelCompleted({
+        ownerDecision: "approved",
+        thread: { ownerDecision: "approved" },
+      }),
+      false,
+    );
+    assert.equal(
+      isCatchtableCancelCompleted({
+        ownerDecision: null,
+        thread: { ownerDecision: null },
+      }),
+      true,
     );
     const memo = formatCatchtableMemoText(
       {
