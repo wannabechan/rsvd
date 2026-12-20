@@ -5,6 +5,7 @@
 import {
   CATCHTABLE_AI_SYSTEM_PROMPT,
   draftFromCatchtableAiJson,
+  storeNameFromCatchtableAiJson,
   type CatchtableMessageKind,
   type CatchtableReservationDraft,
 } from "@/domain/catchtable-message";
@@ -18,11 +19,16 @@ function resolveOpenAiApiKey(): string {
   );
 }
 
-export async function enrichCatchtableDraftWithAi(input: {
+export type CatchtableAiNotice = {
+  draft: CatchtableReservationDraft | null;
+  storeName: string;
+};
+
+export async function enrichCatchtableNoticeWithAi(input: {
   message: string;
   fallbackKind?: CatchtableMessageKind | null;
   signal?: AbortSignal;
-}): Promise<CatchtableReservationDraft | null> {
+}): Promise<CatchtableAiNotice | null> {
   const apiKey = resolveOpenAiApiKey();
   if (!apiKey) {
     return null;
@@ -52,11 +58,23 @@ export async function enrichCatchtableDraftWithAi(input: {
     if (kind === "unknown") {
       return null;
     }
-    return draftFromCatchtableAiJson(json, input.fallbackKind ?? null);
+    return {
+      draft: draftFromCatchtableAiJson(json, input.fallbackKind ?? null),
+      storeName: storeNameFromCatchtableAiJson(json),
+    };
   } catch (error) {
-    console.error("enrichCatchtableDraftWithAi failed", error);
+    console.error("enrichCatchtableNoticeWithAi failed", error);
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function enrichCatchtableDraftWithAi(input: {
+  message: string;
+  fallbackKind?: CatchtableMessageKind | null;
+  signal?: AbortSignal;
+}): Promise<CatchtableReservationDraft | null> {
+  const notice = await enrichCatchtableNoticeWithAi(input);
+  return notice?.draft ?? null;
 }

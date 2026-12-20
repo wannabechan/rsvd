@@ -7,6 +7,7 @@ import {
   formatCatchtableSlotBlockedText,
   isCatchtableDraftComplete,
   mergeCatchtableDrafts,
+  extractCatchtableStoreName,
   parseCatchtableMessage,
   type CatchtableReservationDraft,
 } from "@/domain/catchtable-message";
@@ -24,8 +25,9 @@ import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import {
   findCatchtableCancelMatches,
   resolveCatchtableSlotBlock,
+  resolveCatchtableStoreGate,
 } from "@/lib/catchtable-admin";
-import { enrichCatchtableDraftWithAi } from "@/lib/catchtable-message-ai";
+import { enrichCatchtableNoticeWithAi } from "@/lib/catchtable-message-ai";
 import {
   getSpaceOccupancyWithClosures,
   getSpaceOccupancyWithClosuresForCatchtable,
@@ -115,21 +117,33 @@ export async function POST(request: Request) {
     const parsed = parseCatchtableMessage(message);
     let draft: CatchtableReservationDraft | null = parsed.ok ? parsed.draft : null;
     let confidence = parsed.ok ? parsed.confidence : ("low" as const);
+    let aiStoreName = "";
+    let aiAttempted = false;
 
-    if (!draft || !isCatchtableDraftComplete(draft) || confidence === "low") {
-      const aiDraft = await enrichCatchtableDraftWithAi({
+    if (
+      !draft ||
+      !isCatchtableDraftComplete(draft) ||
+      confidence === "low" ||
+      !extractCatchtableStoreName(message)
+    ) {
+      aiAttempted = true;
+      const aiNotice = await enrichCatchtableNoticeWithAi({
         message,
         fallbackKind: draft?.kind ?? null,
       });
-      if (aiDraft) {
-        draft = draft ? mergeCatchtableDrafts(draft, aiDraft) : aiDraft;
-        if (!isCatchtableDraftComplete(draft)) {
-          const repaired = draftFromCatchtableAiJson(aiDraft, draft.kind);
-          if (repaired && isCatchtableDraftComplete(repaired)) {
-            draft = repaired;
+      if (aiNotice) {
+        aiStoreName = aiNotice.storeName;
+        const aiDraft = aiNotice.draft;
+        if (aiDraft) {
+          draft = draft ? mergeCatchtableDrafts(draft, aiDraft) : aiDraft;
+          if (!isCatchtableDraftComplete(draft)) {
+            const repaired = draftFromCatchtableAiJson(aiDraft, draft.kind);
+            if (repaired && isCatchtableDraftComplete(repaired)) {
+              draft = repaired;
+            }
           }
+          confidence = isCatchtableDraftComplete(draft) ? "high" : "low";
         }
-        confidence = isCatchtableDraftComplete(draft) ? "high" : "low";
       }
     }
 
@@ -142,6 +156,27 @@ export async function POST(request: Request) {
     }
 
     const spaceName = space.name.trim() || "매장";
+    const storeGate = await resolveCatchtableStoreGate({
+      message,
+      selectedStoreName: spaceName,
+      aiStoreName,
+      aiAttempted,
+    });
+    if (!storeGate.ok) {
+      if ("storeMismatch" in storeGate) {
+        return NextResponse.json({
+          ok: false,
+          storeMismatch: true,
+          selectedStoreName: storeGate.selectedStoreName,
+          messageStoreName: storeGate.messageStoreName,
+        });
+      }
+      return NextResponse.json({
+        ok: false,
+        error: CATCHTABLE_PARSE_FAIL_TEXT,
+        parseFailed: true,
+      });
+    }
 
     if (draft.kind === "cancel") {
       const matches = await findCatchtableCancelMatches({

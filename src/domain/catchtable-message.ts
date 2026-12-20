@@ -18,6 +18,8 @@ export const CATCHTABLE_CANCEL_CONFIRM_BUTTON = "취소 확정";
 export const CATCHTABLE_CANCEL_DISMISS_BUTTON = "닫기";
 export const CATCHTABLE_PARSE_FAIL_TEXT =
   "캐치테이블 예약 데이터 추출에 실패하였습니다.";
+export const CATCHTABLE_STORE_CHECK_TITLE = "매장 확인 필요";
+export const CATCHTABLE_STORE_CHECK_DISMISS_BUTTON = "닫기";
 export const CATCHTABLE_PROCESS_ERROR_TEXT =
   "캐치테이블 예약 메세지 처리 중 오류가 발생하였습니다. 잠시 후 다시 시도해주세요.";
 export const CATCHTABLE_REGISTER_DONE_TEXT =
@@ -481,6 +483,57 @@ export function draftFromCatchtableAiJson(
   };
 }
 
+/** Greeting store name from `{매장명} 담당자님`. Empty when unread. */
+export function extractCatchtableStoreName(raw: string): string {
+  const message = raw.replace(/\r\n/g, "\n").trim();
+  if (!message) {
+    return "";
+  }
+  const match = /(?:^|\n)\s*([^\n]+?)\s*담당자님/u.exec(message);
+  const name = (match?.[1] ?? "").trim().replace(/\s+/g, " ");
+  if (!name || /^\[/.test(name)) {
+    return "";
+  }
+  return name;
+}
+
+export function normalizeCatchtableStoreName(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+}
+
+export function storeNameFromCatchtableAiJson(raw: unknown): string {
+  if (!raw || typeof raw !== "object") {
+    return "";
+  }
+  return normalizeCatchtableStoreName(
+    (raw as { storeName?: unknown }).storeName,
+  );
+}
+
+/** Same key as RSVD store-name compare: strip whitespace + lowercase. */
+function catchtableStoreNameCompareKey(name: string): string {
+  return name.replace(/\s+/g, "").toLowerCase();
+}
+
+/** Whitespace-insensitive exact match against the currently selected RSVD store. */
+export function catchtableStoreNamesMatch(
+  selectedStoreName: string,
+  messageStoreName: string,
+): boolean {
+  const selected = catchtableStoreNameCompareKey(selectedStoreName);
+  const fromMessage = catchtableStoreNameCompareKey(messageStoreName);
+  return Boolean(selected && fromMessage && selected === fromMessage);
+}
+
+export function formatCatchtableStoreMismatchBody(input: {
+  selectedStoreName: string;
+  messageStoreName: string;
+}): string {
+  const selected = input.selectedStoreName.trim() || "매장";
+  const fromMessage = input.messageStoreName.trim() || "매장";
+  return `현재 선택 매장은 ${selected}, 캐치테이블 메세지의 예약 매장은 ${fromMessage}입니다. 확인 후 다시 진행해 주세요.`;
+}
+
 /** Bullet memo body for guest-memo chat after Catchtable register. */
 export function formatCatchtableMemoText(draft: CatchtableReservationDraft): string {
   const lines: string[] = ["[캐치테이블 예약 메모]"];
@@ -505,6 +558,7 @@ export function formatCatchtableMemoText(draft: CatchtableReservationDraft): str
 export const CATCHTABLE_AI_SYSTEM_PROMPT = `You extract Catchtable (캐치테이블) Kakao reservation notices into JSON.
 Return ONLY a JSON object with keys:
 kind: "create" | "cancel"
+storeName: string (store name from the greeting before 담당자님, without 담당자님)
 dateKey: "YYYY-MM-DD"
 time: "HH:mm" (24-hour)
 partySize: number

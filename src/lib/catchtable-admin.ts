@@ -3,9 +3,13 @@
  */
 
 import {
+  catchtableStoreNamesMatch,
+  extractCatchtableStoreName,
   formatCatchtableGuestNickname,
   isCatchtableRegisteredReservation,
+  normalizeCatchtableStoreName,
 } from "@/domain/catchtable-message";
+import { enrichCatchtableNoticeWithAi } from "@/lib/catchtable-message-ai";
 import {
   evaluateCatchtableCreateGate,
   type CatchtableLeadDayException,
@@ -170,4 +174,48 @@ export async function findCatchtableCancelMatches(input: {
     });
   }
   return matches;
+}
+
+export type CatchtableStoreGateResult =
+  | { ok: true; messageStoreName: string }
+  | { ok: false; parseFailed: true }
+  | {
+      ok: false;
+      storeMismatch: true;
+      selectedStoreName: string;
+      messageStoreName: string;
+    };
+
+/**
+ * Rule-first store name, then AI. Missing name is parse failure;
+ * a readable mismatch is a hard store-check stop.
+ */
+export async function resolveCatchtableStoreGate(input: {
+  message: string;
+  selectedStoreName: string;
+  aiStoreName?: string | null;
+  aiAttempted?: boolean;
+}): Promise<CatchtableStoreGateResult> {
+  const selectedStoreName = input.selectedStoreName.trim() || "매장";
+  let messageStoreName =
+    extractCatchtableStoreName(input.message) ||
+    normalizeCatchtableStoreName(input.aiStoreName);
+  if (!messageStoreName && !input.aiAttempted) {
+    const aiNotice = await enrichCatchtableNoticeWithAi({
+      message: input.message,
+    });
+    messageStoreName = normalizeCatchtableStoreName(aiNotice?.storeName);
+  }
+  if (!messageStoreName) {
+    return { ok: false, parseFailed: true };
+  }
+  if (!catchtableStoreNamesMatch(selectedStoreName, messageStoreName)) {
+    return {
+      ok: false,
+      storeMismatch: true,
+      selectedStoreName,
+      messageStoreName,
+    };
+  }
+  return { ok: true, messageStoreName };
 }

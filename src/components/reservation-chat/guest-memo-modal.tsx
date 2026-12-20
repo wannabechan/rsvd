@@ -7,6 +7,7 @@ import {
   GUEST_MEMO_EDITED_TAG,
   GUEST_MEMO_EMPTY_TEXT,
   GUEST_MEMO_INPUT_PLACEHOLDER,
+  formatGuestMemoCatchtableCancelledText,
   guestMemoAuthorDisplayName,
   guestMemoLoyaltyTitleSuffix,
   guestMemoModalTitle,
@@ -334,12 +335,9 @@ export function GuestMemoModal({
           <h2 className="flex min-w-0 flex-1 items-baseline overflow-hidden text-sm font-medium text-rsvd-text">
             <span className="min-w-0 truncate">{titleBase}</span>
             {loyaltyTitleSuffix ? (
-              <>
-                {" "}
-                <span className="shrink-0 font-normal text-rsvd-text-muted">
-                  {loyaltyTitleSuffix}
-                </span>
-              </>
+              <span className="shrink-0 font-normal text-rsvd-text-muted">
+                {` ${loyaltyTitleSuffix}`}
+              </span>
             ) : null}
           </h2>
           <button
@@ -439,6 +437,13 @@ export function GuestMemoModal({
                           <span className="ml-1.5 text-[0.6875rem] text-rsvd-text-muted">
                             {GUEST_MEMO_EDITED_TAG}
                           </span>
+                        ) : null}
+                        {memo.catchtableCancelledOn ? (
+                          <div className="mt-2 border-t border-rsvd-border pt-2 text-rsvd-text-muted">
+                            {formatGuestMemoCatchtableCancelledText(
+                              memo.catchtableCancelledOn,
+                            )}
+                          </div>
                         ) : null}
                       </>
                     )}

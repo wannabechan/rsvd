@@ -42,7 +42,10 @@ import {
   CATCHTABLE_PASTE_PROMPT,
   CATCHTABLE_PARSE_FAIL_TEXT,
   CATCHTABLE_REGISTER_CONFIRM_BUTTON,
+  CATCHTABLE_STORE_CHECK_DISMISS_BUTTON,
+  CATCHTABLE_STORE_CHECK_TITLE,
   formatCatchtableSlotBlockedText,
+  formatCatchtableStoreMismatchBody,
   catchtableSlotBlockReasonLabel,
   type CatchtableReservationDraft,
 } from "@/domain/catchtable-message";
@@ -182,6 +185,10 @@ export function AdminReservationRegisterModal({
     null,
   );
   const [catchtableIgnoreLeadDays, setCatchtableIgnoreLeadDays] = useState(false);
+  const [storeMismatch, setStoreMismatch] = useState<{
+    selectedStoreName: string;
+    messageStoreName: string;
+  } | null>(null);
 
   function resetCatchtableState() {
     setCatchtableMessage("");
@@ -192,6 +199,7 @@ export function AdminReservationRegisterModal({
     setCatchtableSelectedMatch(null);
     setCatchtableLeadPrompt(null);
     setCatchtableIgnoreLeadDays(false);
+    setStoreMismatch(null);
   }
 
   function resetToConfirm(notice?: string | null) {
@@ -661,12 +669,22 @@ export function AdminReservationRegisterModal({
         error?: string;
         parseFailed?: boolean;
         slotBlocked?: boolean;
+        storeMismatch?: boolean;
+        selectedStoreName?: string;
+        messageStoreName?: string;
         kind?: "create" | "cancel";
         draft?: CatchtableReservationDraft;
         summary?: ReservationSummaryFields;
         matches?: CatchtableCancelMatch[];
         leadDayException?: { prompt?: string };
       };
+      if (data.storeMismatch) {
+        setStoreMismatch({
+          selectedStoreName: data.selectedStoreName?.trim() || spaceName,
+          messageStoreName: data.messageStoreName?.trim() || "매장",
+        });
+        return;
+      }
       if (!response.ok || !data.ok) {
         resetToConfirm(data.error ?? CATCHTABLE_PARSE_FAIL_TEXT);
         return;
@@ -723,6 +741,7 @@ export function AdminReservationRegisterModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             spaceId,
+            message: catchtableMessage,
             ...catchtableDraft,
             ...(catchtableIgnoreLeadDays ? { ignoreLeadDays: true } : {}),
           }),
@@ -731,12 +750,22 @@ export function AdminReservationRegisterModal({
       const data = (await response.json()) as {
         ok?: boolean;
         error?: string;
+        storeMismatch?: boolean;
+        selectedStoreName?: string;
+        messageStoreName?: string;
         request?: {
           guestEmail?: string;
           guestNickname?: string;
           spaceName?: string;
         };
       };
+      if (data.storeMismatch) {
+        setStoreMismatch({
+          selectedStoreName: data.selectedStoreName?.trim() || spaceName,
+          messageStoreName: data.messageStoreName?.trim() || "매장",
+        });
+        return;
+      }
       if (!response.ok || !data.ok || !data.request?.guestEmail) {
         resetToConfirm(data.error ?? ADMIN_RESERVATION_CREATE_ERROR);
         return;
@@ -776,6 +805,7 @@ export function AdminReservationRegisterModal({
           body: JSON.stringify({
             spaceId,
             guestEmail: match.guestEmail,
+            message: catchtableMessage,
           }),
         },
       );
@@ -783,7 +813,17 @@ export function AdminReservationRegisterModal({
         ok?: boolean;
         error?: string;
         doneText?: string;
+        storeMismatch?: boolean;
+        selectedStoreName?: string;
+        messageStoreName?: string;
       };
+      if (data.storeMismatch) {
+        setStoreMismatch({
+          selectedStoreName: data.selectedStoreName?.trim() || spaceName,
+          messageStoreName: data.messageStoreName?.trim() || "매장",
+        });
+        return;
+      }
       if (!response.ok || !data.ok) {
         resetToConfirm(data.error ?? "예약 취소를 처리할 수 없습니다.");
         return;
@@ -1357,6 +1397,33 @@ export function AdminReservationRegisterModal({
           </div>
         ) : null}
       </div>
+      {storeMismatch ? (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 px-3"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="catchtable-store-check-title"
+        >
+          <div className="w-full max-w-[456px] rounded-2xl border border-rsvd-border bg-rsvd-surface px-4 py-4 shadow-2xl">
+            <h2
+              id="catchtable-store-check-title"
+              className="text-sm font-medium text-rsvd-text"
+            >
+              {CATCHTABLE_STORE_CHECK_TITLE}
+            </h2>
+            <p className="mt-3 text-sm text-rsvd-text">
+              {formatCatchtableStoreMismatchBody(storeMismatch)}
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-full bg-rsvd-brand text-sm font-medium text-rsvd-on-brand hover:bg-rsvd-brand-strong"
+            >
+              {CATCHTABLE_STORE_CHECK_DISMISS_BUTTON}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

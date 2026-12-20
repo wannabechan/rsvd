@@ -5,14 +5,28 @@
 import { normalizeEmail } from "@/domain/auth";
 import {
   createGuestMemoId,
+  findCatchtableRegisterMemoForCancel,
   guestMemoAuthorDisplayName,
   isGuestMemoSystemAuthor,
+  listCatchtableMemoCycles,
+  normalizeGuestMemoCatchtableDateKey,
+  normalizeGuestMemoCatchtableTime,
   normalizeGuestMemoText,
+  planCatchtableMemoBackfill,
+  type CatchtableMemoBackfillMessage,
   type GuestMemoEntry,
 } from "@/domain/guest-memo";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
+import { scanRedisKeys } from "@/lib/redis-scan";
 
 const KEY_PREFIX = "rsvd:guest-memo:v1:";
+const THREAD_PREFIX = "rsvd:rr:thread:";
+/** One-shot: stamp cancelled Catchtable auto-memos from remaining chat history. */
+const CATCHTABLE_CANCEL_MEMO_BACKFILL_KEY =
+  "rsvd:guest-memo:repair:catchtable-cancel-mark:v1";
+
+let catchtableCancelMemoBackfillSettled = false;
+let catchtableCancelMemoBackfillInFlight: Promise<void> | null = null;
 
 function keyForGuest(spaceId: string, guestEmail: string): string {
   return `${KEY_PREFIX}${spaceId.trim()}:${normalizeEmail(guestEmail)}`;
@@ -151,6 +165,8 @@ export async function createGuestMemo(input: {
   authorEmail: string;
   authorNickname: string;
   text: string;
+  catchtableDateKey?: string;
+  catchtableTime?: string;
 }): Promise<{ memo: GuestMemoEntry; memos: GuestMemoEntry[] } | null> {
   if (!isRedisConfigured()) {
     return null;
@@ -162,6 +178,10 @@ export async function createGuestMemo(input: {
   if (!sid || !guest || !author || !text) {
     return null;
   }
+  const catchtableDateKey = normalizeGuestMemoCatchtableDateKey(
+    input.catchtableDateKey,
+  );
+  const catchtableTime = normalizeGuestMemoCatchtableTime(input.catchtableTime);
   const rows = await listGuestMemos(sid, guest);
   const memo: GuestMemoEntry = {
     id: createGuestMemoId(),
@@ -173,6 +193,8 @@ export async function createGuestMemo(input: {
     createdAt: new Date().toISOString(),
     editedAt: null,
     deletedAt: null,
+    ...(catchtableDateKey ? { catchtableDateKey } : {}),
+    ...(catchtableTime ? { catchtableTime } : {}),
   };
   const next = [...rows, memo];
   await writeGuestMemos(sid, guest, next);
@@ -251,4 +273,156 @@ export async function softDeleteGuestMemo(input: {
   next[index] = deleted;
   await writeGuestMemos(sid, guest, next);
   return { memo: deleted, memos: next };
+}
+
+/**
+ * Stamp the Catchtable auto-memo that belongs to the cancelled booking.
+ * Best-effort: missing/already-marked memos are left unchanged.
+ */
+export async function markCatchtableGuestMemoCancelled(input: {
+  spaceId: string;
+  guestEmail: string;
+  dateKey: string;
+  time: string;
+  cancelledOn: string;
+}): Promise<GuestMemoEntry | null> {
+  if (!isRedisConfigured()) {
+    return null;
+  }
+  const sid = input.spaceId.trim();
+  const guest = normalizeEmail(input.guestEmail);
+  const cancelledOn = normalizeGuestMemoCatchtableDateKey(input.cancelledOn);
+  if (!sid || !guest || !cancelledOn) {
+    return null;
+  }
+  const rows = await listGuestMemos(sid, guest);
+  const target = findCatchtableRegisterMemoForCancel(rows, {
+    spaceId: sid,
+    dateKey: input.dateKey,
+    time: input.time,
+  });
+  if (!target) {
+    return null;
+  }
+  const index = rows.findIndex((row) => row.id === target.id);
+  if (index < 0) {
+    return null;
+  }
+  const updated: GuestMemoEntry = {
+    ...rows[index],
+    catchtableCancelledOn: cancelledOn,
+  };
+  const next = [...rows];
+  next[index] = updated;
+  await writeGuestMemos(sid, guest, next);
+  return updated;
+}
+
+function threadKey(spaceId: string, guestEmail: string): string {
+  return `${THREAD_PREFIX}${spaceId.trim()}:${normalizeEmail(guestEmail)}`;
+}
+
+function readThreadBackfillMessages(
+  raw: unknown,
+): CatchtableMemoBackfillMessage[] {
+  if (!raw || typeof raw !== "object") {
+    return [];
+  }
+  const thread = (raw as { thread?: { messages?: unknown } }).thread;
+  const messages = Array.isArray(thread?.messages) ? thread.messages : [];
+  return messages.filter(
+    (row): row is CatchtableMemoBackfillMessage =>
+      Boolean(row) && typeof row === "object",
+  );
+}
+
+/**
+ * One-shot backfill: mark Catchtable auto-memos whose reservation chat still
+ * shows a Catchtable cancel. Missing chat history is left unchanged.
+ */
+export async function ensureCatchtableCancelMemoBackfilled(): Promise<void> {
+  if (!isRedisConfigured() || catchtableCancelMemoBackfillSettled) {
+    return;
+  }
+  if (catchtableCancelMemoBackfillInFlight) {
+    return catchtableCancelMemoBackfillInFlight;
+  }
+
+  const run = (async () => {
+    const redis = getRedis();
+    const done = await redis.get<string>(CATCHTABLE_CANCEL_MEMO_BACKFILL_KEY);
+    if (done) {
+      catchtableCancelMemoBackfillSettled = true;
+      return;
+    }
+
+    const memoKeys = await scanRedisKeys(`${KEY_PREFIX}*`);
+    for (const key of memoKeys) {
+      const rows = (await redis.get<GuestMemoEntry[]>(key)) ?? [];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        continue;
+      }
+      const anchor = rows.find(
+        (row) =>
+          row &&
+          typeof row.spaceId === "string" &&
+          typeof row.guestEmail === "string",
+      );
+      if (!anchor) {
+        continue;
+      }
+      const spaceId = anchor.spaceId.trim();
+      const guestEmail = normalizeEmail(anchor.guestEmail);
+      if (!spaceId || !guestEmail) {
+        continue;
+      }
+      const threadRaw = await redis.get(threadKey(spaceId, guestEmail));
+      if (!threadRaw) {
+        continue;
+      }
+      const cycles = listCatchtableMemoCycles(
+        readThreadBackfillMessages(threadRaw),
+      );
+      if (cycles.length === 0) {
+        continue;
+      }
+      const patches = planCatchtableMemoBackfill(rows, cycles);
+      if (patches.length === 0) {
+        continue;
+      }
+      const patchById = new Map(patches.map((patch) => [patch.memoId, patch]));
+      const next = rows.map((row) => {
+        const patch = patchById.get(row.id);
+        if (!patch) {
+          return row;
+        }
+        return {
+          ...row,
+          ...(patch.catchtableDateKey
+            ? { catchtableDateKey: patch.catchtableDateKey }
+            : {}),
+          ...(patch.catchtableTime ? { catchtableTime: patch.catchtableTime } : {}),
+          ...(patch.catchtableCancelledOn
+            ? { catchtableCancelledOn: patch.catchtableCancelledOn }
+            : {}),
+        };
+      });
+      await redis.set(key, next);
+    }
+
+    await redis.set(
+      CATCHTABLE_CANCEL_MEMO_BACKFILL_KEY,
+      new Date().toISOString(),
+    );
+    catchtableCancelMemoBackfillSettled = true;
+  })();
+
+  catchtableCancelMemoBackfillInFlight = run;
+  try {
+    await run;
+  } finally {
+    if (catchtableCancelMemoBackfillInFlight === run) {
+      catchtableCancelMemoBackfillInFlight = null;
+    }
+  }
 }

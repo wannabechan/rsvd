@@ -4,10 +4,13 @@ import {
   catchtableDaysAhead,
   catchtableLeadDaysEarlyBy,
   catchtableSlotBlockReasonLabel,
+  catchtableStoreNamesMatch,
+  extractCatchtableStoreName,
   formatCatchtableGuestNickname,
   formatCatchtableLeadDayExceptionPrompt,
   formatCatchtableMemoText,
   formatCatchtableSlotBlockedText,
+  formatCatchtableStoreMismatchBody,
   isCatchtableAdminNickname,
   isCatchtableRegisteredReservation,
   isCatchtableDraftComplete,
@@ -80,6 +83,7 @@ describe("catchtable-message parse", () => {
     assert.equal(result.draft.contactPhone, "01033237679");
     assert.equal(result.draft.tableType, "홀 중앙석 (4)");
     assert.equal(result.draft.deposit, "100000원 (결제 완료)");
+    assert.equal(extractCatchtableStoreName(CREATE_SAMPLE), "엘쁠라또");
   });
 
   it("ignores bullet characters when reading labeled fields", () => {
@@ -105,6 +109,7 @@ describe("catchtable-message parse", () => {
       return;
     }
     assert.equal(result.draft.kind, "cancel");
+    assert.equal(extractCatchtableStoreName(CANCEL_SAMPLE), "엘쁠라또");
     assert.equal(result.draft.guestName, "김재혁");
     assert.equal(result.draft.guestNameTags, "신규, 알러지");
     assert.equal(result.draft.contactPhone, "01076540997");
@@ -115,6 +120,24 @@ describe("catchtable-message parse", () => {
   it("rejects unrelated text", () => {
     const result = parseCatchtableMessage("안녕하세요 예약하고 싶어요");
     assert.equal(result.ok, false);
+  });
+
+  it("reads the greeting store name and matches the selected store", () => {
+    assert.equal(extractCatchtableStoreName(CREATE_SAMPLE), "엘쁠라또");
+    assert.equal(
+      extractCatchtableStoreName("엘쁠 라또 담당자님 안녕하세요,"),
+      "엘쁠 라또",
+    );
+    assert.equal(extractCatchtableStoreName("[예약 접수 안내]\n안녕하세요"), "");
+    assert.equal(catchtableStoreNamesMatch("엘쁠라또", "엘쁠 라또"), true);
+    assert.equal(catchtableStoreNamesMatch("엘쁠라또", "다른매장"), false);
+    assert.equal(
+      formatCatchtableStoreMismatchBody({
+        selectedStoreName: "엘쁠라또",
+        messageStoreName: "다른매장",
+      }),
+      "현재 선택 매장은 엘쁠라또, 캐치테이블 메세지의 예약 매장은 다른매장입니다. 확인 후 다시 진행해 주세요.",
+    );
   });
 
   it("formats nickname suffix and memo bullets", () => {

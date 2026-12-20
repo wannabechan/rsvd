@@ -9,6 +9,7 @@ import { loyaltyIndexDisplayForRecord } from "@/domain/loyalty-index";
 import { listCatalogSpaces } from "@/lib/admin-catalog";
 import {
   createGuestMemo,
+  ensureCatchtableCancelMemoBackfilled,
   listGuestMemosForSpaces,
   softDeleteGuestMemo,
   updateGuestMemo,
@@ -122,6 +123,7 @@ export async function GET(request: Request) {
         { status: 403 },
       );
     }
+    await ensureCatchtableCancelMemoBackfilled();
     const memos = await listGuestMemosForSpaces(
       scope.visibleSpaceIds,
       guestEmail,

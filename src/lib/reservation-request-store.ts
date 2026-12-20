@@ -85,6 +85,7 @@ import {
   isBookableStartTimeTooSoon,
   parseDateKey,
   toDateKey,
+  toSeoulDateKey,
   type ReservationOccupancyMap,
   type ReservationSlotClosureMap,
   type SpaceBookingRules,
@@ -1427,6 +1428,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       OWNER_SELF_CHAT_REPAIR_KEY,
       VISIT_GUEST_NOTICE_BACKFILL_KEY,
       OWNER_REJECT_DONE_COPY_BACKFILL_KEY,
+      "rsvd:guest-memo:repair:catchtable-cancel-mark:v1",
     )) as Array<string | null>;
     if (markers.every(Boolean)) {
       reservationRepairsSettled = true;
@@ -1448,6 +1450,11 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       markers[6]
         ? Promise.resolve()
         : ensureOwnerRejectDoneCopyBackfilled(),
+      markers[7]
+        ? Promise.resolve()
+        : import("@/lib/guest-memo-store").then((mod) =>
+            mod.ensureCatchtableCancelMemoBackfilled(),
+          ),
     ]);
     reservationRepairsSettled = true;
   })();
@@ -2477,6 +2484,22 @@ export async function applyGuestReservationCancelFlowStep(input: {
         time,
       }),
     );
+    if (isCatchtableRegistered) {
+      try {
+        const { markCatchtableGuestMemoCancelled } = await import(
+          "@/lib/guest-memo-store"
+        );
+        await markCatchtableGuestMemoCancelled({
+          spaceId: authz.spaceId,
+          guestEmail: authz.guestEmail,
+          dateKey,
+          time,
+          cancelledOn: toSeoulDateKey(),
+        });
+      } catch (error) {
+        console.error("catchtable cancel memo mark failed", error);
+      }
+    }
     return updated;
   }
 

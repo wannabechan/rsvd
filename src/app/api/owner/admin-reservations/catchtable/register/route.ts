@@ -6,6 +6,7 @@ import {
   buildAdminGuestEmail,
 } from "@/domain/admin-reservation-register";
 import {
+  CATCHTABLE_PARSE_FAIL_TEXT,
   CATCHTABLE_PROCESS_ERROR_TEXT,
   formatCatchtableGuestNickname,
   formatCatchtableMemoText,
@@ -17,6 +18,7 @@ import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
 import { GUEST_MEMO_SYSTEM_AUTHOR_NICKNAME } from "@/domain/guest-memo";
 import { formatRsvClubReservationSyncError } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
+import { resolveCatchtableStoreGate } from "@/lib/catchtable-admin";
 import { createGuestMemo } from "@/lib/guest-memo-store";
 import {
   createAdminRegisteredReservation,
@@ -100,6 +102,27 @@ export async function POST(request: Request) {
       );
     }
 
+    const message = typeof body.message === "string" ? body.message : "";
+    const storeGate = await resolveCatchtableStoreGate({
+      message,
+      selectedStoreName: space.name.trim() || "매장",
+    });
+    if (!storeGate.ok) {
+      if ("storeMismatch" in storeGate) {
+        return NextResponse.json({
+          ok: false,
+          storeMismatch: true,
+          selectedStoreName: storeGate.selectedStoreName,
+          messageStoreName: storeGate.messageStoreName,
+        });
+      }
+      return NextResponse.json({
+        ok: false,
+        error: CATCHTABLE_PARSE_FAIL_TEXT,
+        parseFailed: true,
+      });
+    }
+
     const guestNickname = formatCatchtableGuestNickname(draft.guestName);
     const guestEmail = buildAdminGuestEmail(draft.guestName, draft.contactPhone);
     const contactPhone = formatPhoneDisplay(draft.contactPhone);
@@ -169,6 +192,8 @@ export async function POST(request: Request) {
         authorEmail: actor,
         authorNickname: GUEST_MEMO_SYSTEM_AUTHOR_NICKNAME,
         text: formatCatchtableMemoText(draft),
+        catchtableDateKey: draft.dateKey,
+        catchtableTime: draft.time,
       });
     } catch (error) {
       console.error("catchtable register memo failed", error);

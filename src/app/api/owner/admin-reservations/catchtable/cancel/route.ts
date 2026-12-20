@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   CATCHTABLE_CANCEL_DONE_TEXT,
   CATCHTABLE_CANCEL_NONE_TEXT,
+  CATCHTABLE_PARSE_FAIL_TEXT,
   isCatchtableRegisteredReservation,
 } from "@/domain/catchtable-message";
 import { normalizeEmail } from "@/domain/auth";
@@ -9,6 +10,7 @@ import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
 import { RESERVATION_CANCEL_SYNC_FAILURE_TEXT } from "@/domain/reservation-chat";
 import { RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
+import { resolveCatchtableStoreGate } from "@/lib/catchtable-admin";
 import {
   applyGuestReservationCancelFlowStep,
   getReservationRequest,
@@ -40,11 +42,13 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       spaceId?: unknown;
       guestEmail?: unknown;
+      message?: unknown;
     };
     const spaceId = typeof body.spaceId === "string" ? body.spaceId.trim() : "";
     const guestEmail = normalizeEmail(
       typeof body.guestEmail === "string" ? body.guestEmail : "",
     );
+    const message = typeof body.message === "string" ? body.message : "";
     const space = spaceId ? await getCatalogSpaceById(spaceId) : null;
     if (!space || !isOwnerSpaceInfoComplete(space) || !guestEmail) {
       return NextResponse.json(
@@ -63,6 +67,26 @@ export async function POST(request: Request) {
         { ok: false, error: "해당 매장에 대한 권한이 없습니다." },
         { status: 403 },
       );
+    }
+
+    const storeGate = await resolveCatchtableStoreGate({
+      message,
+      selectedStoreName: space.name.trim() || "매장",
+    });
+    if (!storeGate.ok) {
+      if ("storeMismatch" in storeGate) {
+        return NextResponse.json({
+          ok: false,
+          storeMismatch: true,
+          selectedStoreName: storeGate.selectedStoreName,
+          messageStoreName: storeGate.messageStoreName,
+        });
+      }
+      return NextResponse.json({
+        ok: false,
+        error: CATCHTABLE_PARSE_FAIL_TEXT,
+        parseFailed: true,
+      });
     }
 
     const existing = await getReservationRequest(space.id, guestEmail);
