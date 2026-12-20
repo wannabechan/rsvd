@@ -14,6 +14,7 @@ import {
 } from "@/domain/catchtable-message";
 import { formatPhoneDisplay, isValidPhone, normalizeEmail } from "@/domain/auth";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
+import { GUEST_MEMO_SYSTEM_AUTHOR_NICKNAME } from "@/domain/guest-memo";
 import { formatRsvClubReservationSyncError } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import { createGuestMemo } from "@/lib/guest-memo-store";
@@ -166,7 +167,7 @@ export async function POST(request: Request) {
         spaceId: space.id,
         guestEmail,
         authorEmail: actor,
-        authorNickname: "시스템",
+        authorNickname: GUEST_MEMO_SYSTEM_AUTHOR_NICKNAME,
         text: formatCatchtableMemoText(draft),
       });
     } catch (error) {

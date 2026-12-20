@@ -7,6 +7,7 @@ import {
   GUEST_MEMO_EDITED_TAG,
   GUEST_MEMO_EMPTY_TEXT,
   GUEST_MEMO_INPUT_PLACEHOLDER,
+  guestMemoAuthorDisplayName,
   guestMemoLoyaltyTitleSuffix,
   guestMemoModalTitle,
   type GuestMemoEntry,
@@ -391,7 +392,7 @@ export function GuestMemoModal({
                     }`}
                   >
                     <span className="font-medium text-rsvd-text">
-                      {memo.authorNickname}
+                      {guestMemoAuthorDisplayName(memo)}
                     </span>
                     {isMine && !isDeleted ? (
                       <span className="inline-flex items-center gap-1">

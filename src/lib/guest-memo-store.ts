@@ -5,6 +5,8 @@
 import { normalizeEmail } from "@/domain/auth";
 import {
   createGuestMemoId,
+  guestMemoAuthorDisplayName,
+  isGuestMemoSystemAuthor,
   normalizeGuestMemoText,
   type GuestMemoEntry,
 } from "@/domain/guest-memo";
@@ -33,13 +35,18 @@ export async function listGuestMemos(
   if (!Array.isArray(rows)) {
     return [];
   }
-  return rows.filter(
-    (row): row is GuestMemoEntry =>
-      Boolean(row) &&
-      typeof row.id === "string" &&
-      typeof row.authorEmail === "string" &&
-      typeof row.createdAt === "string",
-  );
+  return rows
+    .filter(
+      (row): row is GuestMemoEntry =>
+        Boolean(row) &&
+        typeof row.id === "string" &&
+        typeof row.authorEmail === "string" &&
+        typeof row.createdAt === "string",
+    )
+    .map((row) => ({
+      ...row,
+      authorNickname: guestMemoAuthorDisplayName(row),
+    }));
 }
 
 /**
@@ -119,6 +126,9 @@ export async function syncGuestMemoAuthorNickname(
     let changed = false;
     const next = rows.map((row) => {
       if (!row || normalizeEmail(row.authorEmail) !== author) {
+        return row;
+      }
+      if (isGuestMemoSystemAuthor(row)) {
         return row;
       }
       if (row.authorNickname === nextName) {
