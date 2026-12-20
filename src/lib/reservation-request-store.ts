@@ -1429,6 +1429,7 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
       VISIT_GUEST_NOTICE_BACKFILL_KEY,
       OWNER_REJECT_DONE_COPY_BACKFILL_KEY,
       "rsvd:guest-memo:repair:catchtable-cancel-mark:v1",
+      "rsvd:guest-memo:repair:catchtable-store-date-line:v1",
     )) as Array<string | null>;
     if (markers.every(Boolean)) {
       reservationRepairsSettled = true;
@@ -1454,6 +1455,11 @@ export async function ensureReservationRequestBackfills(): Promise<void> {
         ? Promise.resolve()
         : import("@/lib/guest-memo-store").then((mod) =>
             mod.ensureCatchtableCancelMemoBackfilled(),
+          ),
+      markers[8]
+        ? Promise.resolve()
+        : import("@/lib/guest-memo-store").then((mod) =>
+            mod.ensureCatchtableStoreDateMemoBackfilled(),
           ),
     ]);
     reservationRepairsSettled = true;

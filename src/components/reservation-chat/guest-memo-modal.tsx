@@ -336,7 +336,7 @@ export function GuestMemoModal({
             <span className="min-w-0 truncate">{titleBase}</span>
             {loyaltyTitleSuffix ? (
               <span className="shrink-0 font-normal text-rsvd-text-muted">
-                {` ${loyaltyTitleSuffix}`}
+                {`\u00A0${loyaltyTitleSuffix}`}
               </span>
             ) : null}
           </h2>

@@ -7,6 +7,7 @@ import { normalizeEmail } from "./auth.ts";
 import {
   CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT,
   CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
+  formatCatchtableMemoStoreDateBullet,
   isCatchtableAdminNickname,
 } from "./catchtable-message.ts";
 
@@ -420,4 +421,99 @@ export function planCatchtableMemoBackfill(
   }
 
   return patches;
+}
+
+const CATCHTABLE_MEMO_STORE_DATE_BULLET_RE = /^• .+ \d{2}월 \d{2}일 건$/;
+const CATCHTABLE_MEMO_EMPTY_EXTRA_LINE = "• (부가 정보 없음)";
+
+/**
+ * Insert `{매장} mm월 dd일 건` as the first Catchtable memo bullet.
+ * Returns null when the memo is not a Catchtable auto memo or already has the line.
+ */
+export function insertCatchtableMemoStoreDateLine(
+  text: string,
+  spaceName: string,
+  dateKey: string,
+): string | null {
+  const bullet = formatCatchtableMemoStoreDateBullet(spaceName, dateKey);
+  if (!bullet) {
+    return null;
+  }
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  if ((lines[0] ?? "").trim() !== GUEST_MEMO_CATCHTABLE_HEADER) {
+    return null;
+  }
+  const firstBullet = (lines[1] ?? "").trim();
+  if (CATCHTABLE_MEMO_STORE_DATE_BULLET_RE.test(firstBullet)) {
+    return null;
+  }
+  const next = [lines[0] ?? GUEST_MEMO_CATCHTABLE_HEADER, bullet, ...lines.slice(1)];
+  const extras = next
+    .slice(1)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (
+    extras.length === 2 &&
+    extras[0] === bullet &&
+    extras[1] === CATCHTABLE_MEMO_EMPTY_EXTRA_LINE
+  ) {
+    return [next[0], bullet].join("\n");
+  }
+  return next.join("\n");
+}
+
+/**
+ * Resolve each Catchtable auto-memo's reservation date from stamped slots
+ * or remaining chat cycles. Unmatched memos are omitted.
+ */
+export function resolveCatchtableMemoDateKeys(
+  memos: readonly GuestMemoEntry[],
+  cycles: readonly CatchtableMemoCycle[],
+): Map<string, string> {
+  const dates = new Map<string, string>();
+  const autoMemos = catchtableAutoMemosChronological(memos);
+  const used = new Set<string>();
+  for (const memo of autoMemos) {
+    const stamped = normalizeGuestMemoCatchtableDateKey(memo.catchtableDateKey);
+    if (stamped) {
+      dates.set(memo.id, stamped);
+      used.add(memo.id);
+    }
+  }
+  for (let index = 0; index < cycles.length; index += 1) {
+    const cycle = cycles[index]!;
+    const nextRegisteredAt = cycles[index + 1]?.registeredAt ?? "";
+    const cycleStartMs = Date.parse(cycle.registeredAt) || 0;
+    const nextStartMs = nextRegisteredAt ? Date.parse(nextRegisteredAt) || 0 : 0;
+    const slotDate = normalizeGuestMemoCatchtableDateKey(cycle.dateKey);
+    const slotTime = normalizeGuestMemoCatchtableTime(cycle.time);
+    if (!slotDate) {
+      continue;
+    }
+    const unused = autoMemos.filter((memo) => !used.has(memo.id));
+    const slotMatch = unused.find((memo) => {
+      const memoDate = normalizeGuestMemoCatchtableDateKey(memo.catchtableDateKey);
+      const memoTime = normalizeGuestMemoCatchtableTime(memo.catchtableTime);
+      return Boolean(slotTime && memoDate === slotDate && memoTime === slotTime);
+    });
+    const timedMatch = unused.find((memo) => {
+      const createdMs = Date.parse(memo.createdAt) || 0;
+      if (cycleStartMs && createdMs + MEMO_REGISTER_SKEW_MS < cycleStartMs) {
+        return false;
+      }
+      if (nextStartMs && createdMs >= nextStartMs) {
+        return false;
+      }
+      return true;
+    });
+    const match = slotMatch ?? timedMatch;
+    if (!match) {
+      continue;
+    }
+    used.add(match.id);
+    if (!dates.has(match.id)) {
+      dates.set(match.id, slotDate);
+    }
+  }
+  return dates;
 }

@@ -10,6 +10,7 @@ import { listCatalogSpaces } from "@/lib/admin-catalog";
 import {
   createGuestMemo,
   ensureCatchtableCancelMemoBackfilled,
+  ensureCatchtableStoreDateMemoBackfilled,
   listGuestMemosForSpaces,
   softDeleteGuestMemo,
   updateGuestMemo,
@@ -124,6 +125,7 @@ export async function GET(request: Request) {
       );
     }
     await ensureCatchtableCancelMemoBackfilled();
+    await ensureCatchtableStoreDateMemoBackfilled();
     const memos = await listGuestMemosForSpaces(
       scope.visibleSpaceIds,
       guestEmail,

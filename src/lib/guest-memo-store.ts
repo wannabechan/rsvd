@@ -8,14 +8,17 @@ import {
   findCatchtableRegisterMemoForCancel,
   guestMemoAuthorDisplayName,
   isGuestMemoSystemAuthor,
+  insertCatchtableMemoStoreDateLine,
   listCatchtableMemoCycles,
   normalizeGuestMemoCatchtableDateKey,
   normalizeGuestMemoCatchtableTime,
   normalizeGuestMemoText,
   planCatchtableMemoBackfill,
+  resolveCatchtableMemoDateKeys,
   type CatchtableMemoBackfillMessage,
   type GuestMemoEntry,
 } from "@/domain/guest-memo";
+import { listCatalogSpaces } from "@/lib/admin-catalog";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 import { scanRedisKeys } from "@/lib/redis-scan";
 
@@ -24,9 +27,14 @@ const THREAD_PREFIX = "rsvd:rr:thread:";
 /** One-shot: stamp cancelled Catchtable auto-memos from remaining chat history. */
 const CATCHTABLE_CANCEL_MEMO_BACKFILL_KEY =
   "rsvd:guest-memo:repair:catchtable-cancel-mark:v1";
+/** One-shot: insert store + reservation-date bullet on Catchtable auto-memos. */
+const CATCHTABLE_STORE_DATE_MEMO_BACKFILL_KEY =
+  "rsvd:guest-memo:repair:catchtable-store-date-line:v1";
 
 let catchtableCancelMemoBackfillSettled = false;
 let catchtableCancelMemoBackfillInFlight: Promise<void> | null = null;
+let catchtableStoreDateMemoBackfillSettled = false;
+let catchtableStoreDateMemoBackfillInFlight: Promise<void> | null = null;
 
 function keyForGuest(spaceId: string, guestEmail: string): string {
   return `${KEY_PREFIX}${spaceId.trim()}:${normalizeEmail(guestEmail)}`;
@@ -423,6 +431,105 @@ export async function ensureCatchtableCancelMemoBackfilled(): Promise<void> {
   } finally {
     if (catchtableCancelMemoBackfillInFlight === run) {
       catchtableCancelMemoBackfillInFlight = null;
+    }
+  }
+}
+
+/**
+ * One-shot backfill: add `{매장} mm월 dd일 건` to Catchtable auto-memos.
+ * Missing reservation date or store name is left unchanged.
+ */
+export async function ensureCatchtableStoreDateMemoBackfilled(): Promise<void> {
+  if (!isRedisConfigured() || catchtableStoreDateMemoBackfillSettled) {
+    return;
+  }
+  if (catchtableStoreDateMemoBackfillInFlight) {
+    return catchtableStoreDateMemoBackfillInFlight;
+  }
+
+  const run = (async () => {
+    await ensureCatchtableCancelMemoBackfilled();
+    const redis = getRedis();
+    const done = await redis.get<string>(CATCHTABLE_STORE_DATE_MEMO_BACKFILL_KEY);
+    if (done) {
+      catchtableStoreDateMemoBackfillSettled = true;
+      return;
+    }
+
+    const spaceNameById = new Map(
+      (await listCatalogSpaces()).map((space) => [
+        space.id,
+        space.name.trim() || "매장",
+      ]),
+    );
+    const memoKeys = await scanRedisKeys(`${KEY_PREFIX}*`);
+    for (const key of memoKeys) {
+      const rows = (await redis.get<GuestMemoEntry[]>(key)) ?? [];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        continue;
+      }
+      const anchor = rows.find(
+        (row) =>
+          row &&
+          typeof row.spaceId === "string" &&
+          typeof row.guestEmail === "string",
+      );
+      if (!anchor) {
+        continue;
+      }
+      const spaceId = anchor.spaceId.trim();
+      const guestEmail = normalizeEmail(anchor.guestEmail);
+      const spaceName = spaceNameById.get(spaceId) ?? "";
+      if (!spaceId || !guestEmail || !spaceName) {
+        continue;
+      }
+      const threadRaw = await redis.get(threadKey(spaceId, guestEmail));
+      const cycles = threadRaw
+        ? listCatchtableMemoCycles(readThreadBackfillMessages(threadRaw))
+        : [];
+      const dates = resolveCatchtableMemoDateKeys(rows, cycles);
+      let changed = false;
+      const next = rows.map((row) => {
+        if (!row || row.deletedAt || !isGuestMemoSystemAuthor(row)) {
+          return row;
+        }
+        const dateKey = dates.get(row.id);
+        if (!dateKey) {
+          return row;
+        }
+        const text = insertCatchtableMemoStoreDateLine(
+          typeof row.text === "string" ? row.text : "",
+          spaceName,
+          dateKey,
+        );
+        if (!text) {
+          return row;
+        }
+        changed = true;
+        return {
+          ...row,
+          text,
+          ...(row.catchtableDateKey ? {} : { catchtableDateKey: dateKey }),
+        };
+      });
+      if (changed) {
+        await redis.set(key, next);
+      }
+    }
+
+    await redis.set(
+      CATCHTABLE_STORE_DATE_MEMO_BACKFILL_KEY,
+      new Date().toISOString(),
+    );
+    catchtableStoreDateMemoBackfillSettled = true;
+  })();
+
+  catchtableStoreDateMemoBackfillInFlight = run;
+  try {
+    await run;
+  } finally {
+    if (catchtableStoreDateMemoBackfillInFlight === run) {
+      catchtableStoreDateMemoBackfillInFlight = null;
     }
   }
 }

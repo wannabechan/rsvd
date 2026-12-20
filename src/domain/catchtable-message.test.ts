@@ -8,6 +8,7 @@ import {
   extractCatchtableStoreName,
   formatCatchtableGuestNickname,
   formatCatchtableLeadDayExceptionPrompt,
+  formatCatchtableMemoDateLabel,
   formatCatchtableMemoText,
   formatCatchtableSlotBlockedText,
   formatCatchtableStoreMismatchBody,
@@ -169,20 +170,28 @@ describe("catchtable-message parse", () => {
       } as { catchtableRegistered?: boolean }),
       false,
     );
-    const memo = formatCatchtableMemoText({
-      kind: "create",
-      dateKey: "2026-12-24",
-      time: "18:30",
-      partySize: 2,
-      guestName: "최서희",
-      guestNameTags: "신규",
-      contactPhone: "01033237679",
-      tableType: "홀",
-      deposit: "100000원",
-      requestNote: "창가",
-    });
+    const memo = formatCatchtableMemoText(
+      {
+        kind: "create",
+        dateKey: "2026-12-24",
+        time: "18:30",
+        partySize: 2,
+        guestName: "최서희",
+        guestNameTags: "신규",
+        contactPhone: "01033237679",
+        tableType: "홀",
+        deposit: "100000원",
+        requestNote: "창가",
+      },
+      "너울",
+    );
+    assert.equal(
+      memo.split("\n")[1],
+      "• 너울 12월 24일 건",
+    );
     assert.match(memo, /고객 태그: 신규/);
     assert.match(memo, /테이블: 홀/);
+    assert.equal(formatCatchtableMemoDateLabel("2026-03-05"), "03월 05일");
   });
 
   it("parses am/pm times", () => {

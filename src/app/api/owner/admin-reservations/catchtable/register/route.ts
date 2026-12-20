@@ -191,7 +191,7 @@ export async function POST(request: Request) {
         guestEmail,
         authorEmail: actor,
         authorNickname: GUEST_MEMO_SYSTEM_AUTHOR_NICKNAME,
-        text: formatCatchtableMemoText(draft),
+        text: formatCatchtableMemoText(draft, space.name.trim() || "매장"),
         catchtableDateKey: draft.dateKey,
         catchtableTime: draft.time,
       });

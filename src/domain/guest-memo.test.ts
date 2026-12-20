@@ -7,8 +7,10 @@ import {
 import {
   findCatchtableRegisterMemoForCancel,
   formatGuestMemoCatchtableCancelledText,
+  insertCatchtableMemoStoreDateLine,
   listCatchtableMemoCycles,
   planCatchtableMemoBackfill,
+  resolveCatchtableMemoDateKeys,
   type GuestMemoEntry,
 } from "./guest-memo.ts";
 
@@ -218,5 +220,65 @@ describe("guest-memo Catchtable cancel mark", () => {
         catchtableTime: "17:30",
       },
     ]);
+  });
+
+  it("inserts the store and reservation-date bullet under the Catchtable header", () => {
+    assert.equal(
+      insertCatchtableMemoStoreDateLine(
+        "[캐치테이블 예약 메모]\n• 고객 태그: 신규\n• 테이블: 홀 중앙석 (4)",
+        "너울",
+        "2026-12-24",
+      ),
+      "[캐치테이블 예약 메모]\n• 너울 12월 24일 건\n• 고객 태그: 신규\n• 테이블: 홀 중앙석 (4)",
+    );
+    assert.equal(
+      insertCatchtableMemoStoreDateLine(
+        "[캐치테이블 예약 메모]\n• (부가 정보 없음)",
+        "엘쁠라또",
+        "2026-03-05",
+      ),
+      "[캐치테이블 예약 메모]\n• 엘쁠라또 03월 05일 건",
+    );
+    assert.equal(
+      insertCatchtableMemoStoreDateLine(
+        "[캐치테이블 예약 메모]\n• 너울 12월 24일 건\n• 고객 태그: 신규",
+        "너울",
+        "2026-12-24",
+      ),
+      null,
+    );
+  });
+
+  it("resolves memo reservation dates from stamps first, then chat cycles", () => {
+    const stamped = memo({
+      id: "gm-stamped",
+      text: "[캐치테이블 예약 메모]\n• 고객 태그: 신규",
+      createdAt: "2026-12-20T01:00:02.000Z",
+      catchtableDateKey: "2026-12-24",
+    });
+    const legacy = memo({
+      id: "gm-legacy",
+      text: "[캐치테이블 예약 메모]\n• 요청사항: 창가",
+      createdAt: "2026-12-22T01:00:02.000Z",
+    });
+    const dates = resolveCatchtableMemoDateKeys(
+      [stamped, legacy],
+      [
+        {
+          registeredAt: "2026-12-20T01:00:01.000Z",
+          dateKey: "2026-12-24",
+          time: "18:30",
+          cancelledAt: null,
+        },
+        {
+          registeredAt: "2026-12-22T01:00:01.000Z",
+          dateKey: "2026-12-29",
+          time: "17:30",
+          cancelledAt: null,
+        },
+      ],
+    );
+    assert.equal(dates.get("gm-stamped"), "2026-12-24");
+    assert.equal(dates.get("gm-legacy"), "2026-12-29");
   });
 });

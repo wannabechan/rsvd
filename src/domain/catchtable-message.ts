@@ -534,9 +534,41 @@ export function formatCatchtableStoreMismatchBody(input: {
   return `현재 선택 매장은 ${selected}, 캐치테이블 메세지의 예약 매장은 ${fromMessage}입니다. 확인 후 다시 진행해 주세요.`;
 }
 
+/** `mm월 dd일` from a reservation `YYYY-MM-DD` key. */
+export function formatCatchtableMemoDateLabel(dateKey: string): string {
+  const key = dateKey.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return "";
+  }
+  return `${key.slice(5, 7)}월 ${key.slice(8, 10)}일`;
+}
+
+/** First Catchtable memo bullet: `{매장명칭} mm월 dd일 건`. */
+export function formatCatchtableMemoStoreDateBullet(
+  spaceName: string,
+  dateKey: string,
+): string {
+  const dateLabel = formatCatchtableMemoDateLabel(dateKey);
+  if (!dateLabel) {
+    return "";
+  }
+  const store = spaceName.trim() || "매장";
+  return `• ${store} ${dateLabel} 건`;
+}
+
 /** Bullet memo body for guest-memo chat after Catchtable register. */
-export function formatCatchtableMemoText(draft: CatchtableReservationDraft): string {
+export function formatCatchtableMemoText(
+  draft: CatchtableReservationDraft,
+  spaceName: string,
+): string {
   const lines: string[] = ["[캐치테이블 예약 메모]"];
+  const storeDateBullet = formatCatchtableMemoStoreDateBullet(
+    spaceName,
+    draft.dateKey,
+  );
+  if (storeDateBullet) {
+    lines.push(storeDateBullet);
+  }
   if (draft.guestNameTags) {
     lines.push(`• 고객 태그: ${draft.guestNameTags}`);
   }
