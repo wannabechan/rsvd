@@ -10,7 +10,9 @@ import {
   parseRsvClubSpaceOptions,
   RSV_CLUB_INTEGRATION_DEFAULT_ENABLED,
   RSV_CLUB_INTEGRATION_CONFIRM_DISABLE,
+  formatRsvClubReservationSyncError,
   sortRsvClubSpaceOptions,
+  summarizeRsvClubReservationSyncCause,
 } from "./rsvclub-integration.ts";
 
 describe("rsvclub-integration settings", () => {
@@ -131,6 +133,31 @@ describe("rsvclub-integration settings", () => {
         { id: "club-1", name: "하나" },
         { id: "club-9", name: "아홉" },
       ],
+    );
+  });
+
+  it("formats reservation sync errors with a cause summary", () => {
+    assert.equal(
+      formatRsvClubReservationSyncError("해당 시간이 마감됨"),
+      "RSV Club 예약 연동에 실패했습니다. (해당 시간이 마감됨) 잠시 후 다시 시도해 주세요.",
+    );
+    assert.equal(
+      summarizeRsvClubReservationSyncCause({ timedOut: true }),
+      "응답 시간 초과",
+    );
+    assert.equal(
+      summarizeRsvClubReservationSyncCause({
+        status: 409,
+        clubError: "sold_out",
+      }),
+      "해당 시간이 마감됨",
+    );
+    assert.equal(
+      summarizeRsvClubReservationSyncCause({
+        status: 400,
+        clubError: "연락처를 확인해 주세요",
+      }),
+      "연락처를 확인해 주세요",
     );
   });
 });

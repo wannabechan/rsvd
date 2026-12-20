@@ -62,7 +62,13 @@ export function isRsvClubApiConfigured(): boolean {
 
 type PartnerJson =
   | { ok: true; data: Record<string, unknown>; status: number }
-  | { ok: false; error: string; status: number };
+  | {
+      ok: false;
+      error: string;
+      status: number;
+      timedOut?: boolean;
+      unreachable?: boolean;
+    };
 
 async function partnerFetchJson(
   path: string,
@@ -107,7 +113,16 @@ async function partnerFetchJson(
     return { ok: true, data, status: response.status };
   } catch (error) {
     console.error(`rsvclub partner ${path} failed`, error);
-    return { ok: false, error: init.fallbackError, status: 502 };
+    const timedOut =
+      (error instanceof Error && error.name === "TimeoutError") ||
+      (error instanceof Error && error.name === "AbortError");
+    return {
+      ok: false,
+      error: init.fallbackError,
+      status: 502,
+      timedOut,
+      unreachable: !timedOut,
+    };
   }
 }
 
@@ -222,7 +237,14 @@ export async function createRsvClubPartnerReservation(
   input: CreateRsvClubPartnerReservationInput,
 ): Promise<
   | { ok: true; reservation: CreateRsvClubPartnerReservationResult }
-  | { ok: false; error: string; status?: number }
+  | {
+      ok: false;
+      error: string;
+      status?: number;
+      timedOut?: boolean;
+      unreachable?: boolean;
+      missingReservationId?: boolean;
+    }
 > {
   const result = await partnerFetchJson("/api/partner/rsvd/reservations", {
     method: "POST",
@@ -252,6 +274,7 @@ export async function createRsvClubPartnerReservation(
       ok: false,
       error: RSV_CLUB_RESERVATION_SYNC_ERROR,
       status: result.status,
+      missingReservationId: true,
     };
   }
   return { ok: true, reservation };

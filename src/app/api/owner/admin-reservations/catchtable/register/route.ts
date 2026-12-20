@@ -14,7 +14,7 @@ import {
 } from "@/domain/catchtable-message";
 import { formatPhoneDisplay, isValidPhone, normalizeEmail } from "@/domain/auth";
 import { isOwnerSpaceInfoComplete } from "@/domain/admin-space";
-import { RSV_CLUB_RESERVATION_SYNC_ERROR } from "@/domain/rsvclub-integration";
+import { formatRsvClubReservationSyncError } from "@/domain/rsvclub-integration";
 import { getCatalogSpaceById } from "@/lib/admin-catalog";
 import { createGuestMemo } from "@/lib/guest-memo-store";
 import {
@@ -146,7 +146,11 @@ export async function POST(request: Request) {
       }
       if (result.error === "rsvclub") {
         return NextResponse.json(
-          { ok: false, error: RSV_CLUB_RESERVATION_SYNC_ERROR },
+          {
+            ok: false,
+            error:
+              result.message?.trim() || formatRsvClubReservationSyncError(),
+          },
           { status: 502 },
         );
       }

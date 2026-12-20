@@ -57,13 +57,113 @@ export type RsvClubSpaceOption = {
   reservationLeadDays?: number;
 };
 
+export const RSV_CLUB_RESERVATION_SYNC_CAUSE_FALLBACK = "일시적인 오류";
+
+/** `RSV Club 예약 연동에 실패했습니다. ({원인}) 잠시 후 다시 시도해 주세요.` */
+export function formatRsvClubReservationSyncError(
+  cause: string = RSV_CLUB_RESERVATION_SYNC_CAUSE_FALLBACK,
+): string {
+  const summary =
+    cause.trim() || RSV_CLUB_RESERVATION_SYNC_CAUSE_FALLBACK;
+  return `RSV Club 예약 연동에 실패했습니다. (${summary}) 잠시 후 다시 시도해 주세요.`;
+}
+
 export const RSV_CLUB_RESERVATION_SYNC_ERROR =
-  "RSV Club 예약 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.";
+  formatRsvClubReservationSyncError();
 export const RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR =
   "RSV Club 예약 취소 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.";
 /** Store linked but platform RSV Club toggle is off. */
 export const RSV_CLUB_PLATFORM_OFF_FOR_LINKED_SPACE_ERROR =
   "기본설정에서 RSV Club 연동을 켜 주세요.";
+
+export const RSV_CLUB_SYNC_CAUSE_PLATFORM_OFF = "연동이 꺼져 있음";
+export const RSV_CLUB_SYNC_CAUSE_SETTINGS_UNAVAILABLE =
+  "연동 설정을 확인할 수 없음";
+export const RSV_CLUB_SYNC_CAUSE_API_UNCONFIGURED = "API 설정이 없음";
+export const RSV_CLUB_SYNC_CAUSE_TIMEOUT = "응답 시간 초과";
+export const RSV_CLUB_SYNC_CAUSE_UNREACHABLE = "서버에 연결하지 못함";
+export const RSV_CLUB_SYNC_CAUSE_AUTH = "인증에 실패함";
+export const RSV_CLUB_SYNC_CAUSE_SPACE_MISSING = "연동 매장을 찾을 수 없음";
+export const RSV_CLUB_SYNC_CAUSE_SLOT_CLOSED = "해당 시간이 마감됨";
+export const RSV_CLUB_SYNC_CAUSE_PARTY_SIZE = "인원이 맞지 않음";
+export const RSV_CLUB_SYNC_CAUSE_LEAD_DAYS = "예약 가능 기간이 아님";
+export const RSV_CLUB_SYNC_CAUSE_INVALID_INPUT = "예약 정보를 확인해 주세요";
+export const RSV_CLUB_SYNC_CAUSE_MISSING_RESULT = "예약 결과를 확인하지 못함";
+export const RSV_CLUB_SYNC_CAUSE_REJECTED = "Club에서 예약을 거절함";
+
+const CLUB_CAUSE_SECRET_RE =
+  /https?:|bearer|secret|api[_-]?key|password|authorization/i;
+
+function clipClubCauseText(raw: string): string | null {
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (!text || text.length > 40 || CLUB_CAUSE_SECRET_RE.test(text)) {
+    return null;
+  }
+  return /[가-힣]/.test(text) ? text : null;
+}
+
+/**
+ * Map Club create failures to a short user-facing cause phrase.
+ * Never returns secrets, URLs, or raw stack text.
+ */
+export function summarizeRsvClubReservationSyncCause(input: {
+  status?: number;
+  clubError?: string;
+  timedOut?: boolean;
+  unreachable?: boolean;
+  missingReservationId?: boolean;
+}): string {
+  if (input.timedOut) {
+    return RSV_CLUB_SYNC_CAUSE_TIMEOUT;
+  }
+  if (input.unreachable) {
+    return RSV_CLUB_SYNC_CAUSE_UNREACHABLE;
+  }
+  if (input.missingReservationId) {
+    return RSV_CLUB_SYNC_CAUSE_MISSING_RESULT;
+  }
+  const status = Number(input.status) || 0;
+  const clubError = String(input.clubError ?? "").trim();
+  const lower = clubError.toLowerCase();
+
+  if (status === 401 || status === 403) {
+    return RSV_CLUB_SYNC_CAUSE_AUTH;
+  }
+  if (
+    status === 404 ||
+    /space not found|매장을 찾을 수 없|not found/.test(lower)
+  ) {
+    return RSV_CLUB_SYNC_CAUSE_SPACE_MISSING;
+  }
+  if (
+    status === 409 ||
+    /sold[_ ]?out|만석|마감|unavailable|full|occup/.test(lower)
+  ) {
+    return RSV_CLUB_SYNC_CAUSE_SLOT_CLOSED;
+  }
+  if (/capacity|guestcount|party|인원/.test(lower)) {
+    return RSV_CLUB_SYNC_CAUSE_PARTY_SIZE;
+  }
+  if (/lead|buffer|여유|too soon|기간|window/.test(lower)) {
+    return RSV_CLUB_SYNC_CAUSE_LEAD_DAYS;
+  }
+  if (status === 400 || status === 422) {
+    return (
+      clipClubCauseText(clubError) ?? RSV_CLUB_SYNC_CAUSE_INVALID_INPUT
+    );
+  }
+  const clipped = clipClubCauseText(clubError);
+  if (clipped) {
+    return clipped;
+  }
+  if (status >= 500 || status === 502 || status === 503) {
+    return RSV_CLUB_SYNC_CAUSE_UNREACHABLE;
+  }
+  if (clubError) {
+    return RSV_CLUB_SYNC_CAUSE_REJECTED;
+  }
+  return RSV_CLUB_RESERVATION_SYNC_CAUSE_FALLBACK;
+}
 
 /** True when per-store Club link fields are set (platform gate checked separately). */
 export function isRsvClubLinkedSpace(space: {

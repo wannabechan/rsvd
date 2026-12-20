@@ -1203,7 +1203,7 @@ export function reservationOwnerRejectDoneText(
   const name = nickname.trim() || "회원";
   const store = spaceName.trim() || "매장";
   const day = formatReservationSlotDateLabel(dateKey) ?? dateKey;
-  return `${ownerRejectReasonCausePhrase(reason)} ${name} 님께서 ${store} ${day} 예약이 취소되었습니다.`;
+  return `${ownerRejectReasonCausePhrase(reason)} ${name} 님, ${store} ${day} 예약이 취소되었습니다.`;
 }
 
 /** Active in-chat prompt for owner reject buttons under that system row. */

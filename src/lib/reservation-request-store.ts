@@ -2772,6 +2772,7 @@ export async function createAdminRegisteredReservation(input: {
         | "inactive"
         | "rsvclub"
         | "club_unavailable";
+      message?: string;
     }
 > {
   const actorEmail = normalizeEmail(input.actorEmail);
@@ -2896,7 +2897,11 @@ export async function createAdminRegisteredReservation(input: {
     }
   } catch (error) {
     console.error("admin-register Club sync failed", error);
-    return { ok: false, error: "rsvclub" };
+    const message =
+      error instanceof Error && error.message.trim()
+        ? error.message.trim()
+        : undefined;
+    return { ok: false, error: "rsvclub", ...(message ? { message } : {}) };
   }
 
   const confirmedFields = reservationSummaryFieldsFromBooking({

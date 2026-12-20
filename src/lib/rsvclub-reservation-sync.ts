@@ -3,11 +3,14 @@
  */
 
 import {
+  formatRsvClubReservationSyncError,
   formatRsvClubSyncedGuestName,
   isRsvClubLinkedSpace,
-  RSV_CLUB_PLATFORM_OFF_FOR_LINKED_SPACE_ERROR,
   RSV_CLUB_RESERVATION_CANCEL_SYNC_ERROR,
-  RSV_CLUB_RESERVATION_SYNC_ERROR,
+  RSV_CLUB_SYNC_CAUSE_API_UNCONFIGURED,
+  RSV_CLUB_SYNC_CAUSE_PLATFORM_OFF,
+  RSV_CLUB_SYNC_CAUSE_SETTINGS_UNAVAILABLE,
+  summarizeRsvClubReservationSyncCause,
 } from "@/domain/rsvclub-integration";
 import {
   cancelRsvClubPartnerReservation,
@@ -15,6 +18,7 @@ import {
   isRsvClubApiConfigured,
 } from "@/lib/rsvclub-client";
 import { isRsvClubIntegrationEnabled } from "@/lib/rsvclub-integration-store";
+import { isRedisConfigured } from "@/lib/redis";
 
 export class RsvClubSyncError extends Error {
   constructor(message: string) {
@@ -47,8 +51,17 @@ export async function requireRsvClubSyncIfLinked(space: {
   if (!isRsvClubLinkedSpace(space)) {
     return false;
   }
+  if (!isRedisConfigured()) {
+    throw new RsvClubSyncError(
+      formatRsvClubReservationSyncError(
+        RSV_CLUB_SYNC_CAUSE_SETTINGS_UNAVAILABLE,
+      ),
+    );
+  }
   if (!(await isRsvClubIntegrationEnabled())) {
-    throw new RsvClubSyncError(RSV_CLUB_PLATFORM_OFF_FOR_LINKED_SPACE_ERROR);
+    throw new RsvClubSyncError(
+      formatRsvClubReservationSyncError(RSV_CLUB_SYNC_CAUSE_PLATFORM_OFF),
+    );
   }
   return true;
 }
@@ -66,7 +79,9 @@ export async function createSyncedRsvClubReservation(input: {
   ignoreLeadDays?: boolean;
 }): Promise<string> {
   if (!isRsvClubApiConfigured()) {
-    throw new RsvClubSyncError(RSV_CLUB_RESERVATION_SYNC_ERROR);
+    throw new RsvClubSyncError(
+      formatRsvClubReservationSyncError(RSV_CLUB_SYNC_CAUSE_API_UNCONFIGURED),
+    );
   }
   const created = await createRsvClubPartnerReservation({
     spaceId: input.clubSpaceId.trim(),
@@ -79,13 +94,23 @@ export async function createSyncedRsvClubReservation(input: {
     ...(input.ignoreLeadDays ? { ignoreLeadDays: true } : {}),
   });
   if (!created.ok) {
-    // Log Club detail server-side; never forward raw partner errors to clients.
+    // Log Club detail server-side; clients only see a short cause summary.
     console.error(
       "createSyncedRsvClubReservation failed",
       created.status,
       created.error,
     );
-    throw new RsvClubSyncError(RSV_CLUB_RESERVATION_SYNC_ERROR);
+    throw new RsvClubSyncError(
+      formatRsvClubReservationSyncError(
+        summarizeRsvClubReservationSyncCause({
+          status: created.status,
+          clubError: created.error,
+          timedOut: created.timedOut,
+          unreachable: created.unreachable,
+          missingReservationId: created.missingReservationId,
+        }),
+      ),
+    );
   }
   return created.reservation.id;
 }
