@@ -14,6 +14,7 @@ import {
   formatProfitPlStoreDetailLabel,
   isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
+  shouldLockOthersUnpaidProfitCostPurchaseInfo,
   isProfitCostExcludedFromSimplePlTotal,
   isValidOptionalPurchaseLink,
   listProfitCostPeriodOptions,
@@ -193,6 +194,63 @@ describe("profit-management pure helpers", () => {
     );
     assert.equal(
       isProfitCostEntryOwnedByEmail({ authorEmail: "" }, "owner@example.com"),
+      false,
+    );
+  });
+
+  it("locks purchase info on others unpaid payment-request rows for the owner", () => {
+    assert.equal(
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: false,
+        authorEmail: "supervisor@example.com",
+        viewerEmail: "owner@example.com",
+        viewerIsStoreOwner: true,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: false,
+        authorEmail: "staff@example.com",
+        viewerEmail: "owner@example.com",
+        viewerIsStoreOwner: true,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: false,
+        authorEmail: "owner@example.com",
+        viewerEmail: "owner@example.com",
+        viewerIsStoreOwner: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: false,
+        authorEmail: "",
+        viewerEmail: "owner@example.com",
+        viewerIsStoreOwner: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: true,
+        authorEmail: "supervisor@example.com",
+        viewerEmail: "owner@example.com",
+        viewerIsStoreOwner: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: false,
+        authorEmail: "supervisor@example.com",
+        viewerEmail: "supervisor@example.com",
+        viewerIsStoreOwner: false,
+      }),
       false,
     );
   });

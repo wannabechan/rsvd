@@ -9,7 +9,9 @@ import {
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   parseProfitCostAmount,
+  PROFIT_COST_OTHERS_UNPAID_PURCHASE_LOCKED_MESSAGE,
   redactProfitCostEntriesForViewer,
+  shouldLockOthersUnpaidProfitCostPurchaseInfo,
   type ProfitCostEntry,
   type ProfitCostPaymentMethod,
 } from "@/domain/profit-management";
@@ -361,6 +363,27 @@ export async function PATCH(request: Request) {
       patch.paymentCompleted = body.paymentCompleted;
     }
     // Ignore client storeName / stampedAt on PATCH — catalog + create stamp own those.
+
+    // Owner cannot change purchase info on someone else's unpaid 결제요청.
+    if (
+      shouldLockOthersUnpaidProfitCostPurchaseInfo({
+        paymentCompleted: existing.paymentCompleted,
+        authorEmail: existing.authorEmail,
+        viewerEmail: auth.email,
+        viewerIsStoreOwner: access.role === "owner",
+      })
+    ) {
+      if (
+        typeof patch.purchaseLink === "string" &&
+        patch.purchaseLink !== existing.purchaseLink
+      ) {
+        return NextResponse.json(
+          { ok: false, error: PROFIT_COST_OTHERS_UNPAID_PURCHASE_LOCKED_MESSAGE },
+          { status: 409 },
+        );
+      }
+      delete patch.purchaseLink;
+    }
 
     // Paid rows: owner may patch amount / tax / paid payment method / account
     // (and paymentCompleted toggle). Staff stay view-only. 결제요청 is blocked.

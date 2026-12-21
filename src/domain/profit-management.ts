@@ -41,6 +41,10 @@ export const PROFIT_COST_NOT_OWN_ENTRY_MESSAGE =
 /** How long to flash {@link PROFIT_COST_NOT_OWN_ENTRY_MESSAGE}. */
 export const PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS = 2000;
 
+/** Owner tried to change purchase info on someone else's unpaid 결제요청. */
+export const PROFIT_COST_OTHERS_UNPAID_PURCHASE_LOCKED_MESSAGE =
+  "다른 사람이 등록한 결제요청 비용의 구매 정보는 수정할 수 없습니다.";
+
 export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록일시 ";
 
 export const PROFIT_COST_NAME_PLACEHOLDER = "결제 업체 이름 등록 (필수)";
@@ -439,6 +443,30 @@ export function isProfitCostEntryOwnedByEmail(
   const author = entry.authorEmail.trim().toLowerCase();
   const self = email.trim().toLowerCase();
   return Boolean(author.includes("@") && self.includes("@") && author === self);
+}
+
+/**
+ * Owner cannot rewrite purchase info on unpaid 결제요청 rows registered by
+ * someone else (supervisor/staff). Own unpaid rows stay editable. Legacy rows
+ * without `authorEmail` count as owner-authored.
+ */
+export function shouldLockOthersUnpaidProfitCostPurchaseInfo(input: {
+  paymentCompleted: boolean;
+  authorEmail: string;
+  viewerEmail: string;
+  viewerIsStoreOwner: boolean;
+}): boolean {
+  if (!input.viewerIsStoreOwner || input.paymentCompleted) {
+    return false;
+  }
+  const author = input.authorEmail.trim();
+  if (!author.includes("@")) {
+    return false;
+  }
+  return !isProfitCostEntryOwnedByEmail(
+    { authorEmail: input.authorEmail },
+    input.viewerEmail,
+  );
 }
 
 export function isProfitCostLaborAccount(account: string): boolean {

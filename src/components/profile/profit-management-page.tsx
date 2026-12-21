@@ -86,6 +86,7 @@ import {
   PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS,
   PROFIT_COST_NOT_OWN_ENTRY_MESSAGE,
   isProfitCostEntryOwnedByEmail,
+  shouldLockOthersUnpaidProfitCostPurchaseInfo,
   normalizeProfitCostBusinessRegistrationNumber,
   PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
@@ -745,6 +746,22 @@ export function ProfitManagementPage() {
     return Boolean(isOwnerDesk && draft?.editingId && draft.paymentCompleted);
   }
 
+  /** Paid rows lock purchase info; owner also cannot rewrite others' unpaid 결제요청 purchase info. */
+  function isPurchaseInfoLocked(): boolean {
+    if (areImmutablePaidFieldsLocked()) {
+      return true;
+    }
+    if (!isOwnerDesk || !draft?.editingId) {
+      return false;
+    }
+    return shouldLockOthersUnpaidProfitCostPurchaseInfo({
+      paymentCompleted: draft.paymentCompleted,
+      authorEmail: draft.authorEmail,
+      viewerEmail: user?.email ?? "",
+      viewerIsStoreOwner: true,
+    });
+  }
+
   function openNewCostForm() {
     if (!selectedStore) {
       clearSelectStoreHintTimer();
@@ -1116,6 +1133,7 @@ export function ProfitManagementPage() {
       stampedAt: entry.stampedAt,
       storeName: entry.storeName,
       authorNickname: entry.authorNickname,
+      authorEmail: entry.authorEmail,
       name: entry.name,
       amount: String(entry.amount),
       taxType: entry.taxType,
@@ -1244,6 +1262,7 @@ export function ProfitManagementPage() {
       return;
     }
     const ownerPaidPartial = isOwnerPaidPartialEdit();
+    const purchaseInfoLocked = isPurchaseInfoLocked();
     if (
       ownerPaidPartial &&
       isProfitCostPaymentRequestMethod(draft.paymentMethod)
@@ -1299,7 +1318,7 @@ export function ProfitManagementPage() {
               account: draft.account,
               appliedPeriod: draft.appliedPeriod,
               businessRegistrationNumber,
-              purchaseLink: link,
+              ...(purchaseInfoLocked ? {} : { purchaseLink: link }),
             };
         if (resolvedPaymentCompleted !== undefined) {
           body.paymentCompleted = resolvedPaymentCompleted;
@@ -1712,6 +1731,7 @@ export function ProfitManagementPage() {
 
   const formFieldsLocked = areFormFieldsLocked();
   const immutablePaidFieldsLocked = areImmutablePaidFieldsLocked();
+  const purchaseInfoLocked = isPurchaseInfoLocked();
   const ownerPaidPartialEdit = isOwnerPaidPartialEdit();
   const paymentMethodOptions = ownerPaidPartialEdit
     ? PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS
@@ -2401,9 +2421,9 @@ export function ProfitManagementPage() {
                 inputMode="url"
                 value={draft.purchaseLink}
                 maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
-                disabled={immutablePaidFieldsLocked}
+                disabled={purchaseInfoLocked}
                 onChange={(event) => {
-                  if (immutablePaidFieldsLocked) {
+                  if (purchaseInfoLocked) {
                     return;
                   }
                   setFormError(null);

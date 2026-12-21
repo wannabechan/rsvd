@@ -138,6 +138,8 @@ export type DraftState = {
   stampedAt: string;
   storeName: string;
   authorNickname: string;
+  /** Creator email; empty on a new draft. */
+  authorEmail: string;
   name: string;
   amount: string;
   taxType: ProfitCostTaxType | "";
@@ -159,6 +161,7 @@ export function emptyDraft(
     stampedAt: formatProfitCostStamp(now),
     storeName,
     authorNickname: authorNickname.trim() || "회원",
+    authorEmail: "",
     name: "",
     amount: "",
     taxType: "",
