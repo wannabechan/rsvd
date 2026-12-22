@@ -12,6 +12,16 @@ export const RESERVATION_CANCELLED_SMS_TITLE = "[rsvd. 예약 취소 안내]";
 
 export const RESERVATION_REMINDER_SMS_TITLE = "[rsvd. 예약 알람]";
 
+/**
+ * Day-of RSVD reminder SMS. Catchtable-analyze bookings skip this notice
+ * the same way they skip register/cancel SMS.
+ */
+export function shouldSendReservationDayReminderSms(input: {
+  catchtableRegistered?: boolean;
+}): boolean {
+  return input.catchtableRegistered !== true;
+}
+
 /** `yyyy-mm-dd` calendar date in Asia/Seoul for the given instant. */
 export function seoulDateKey(now: Date = new Date()): string {
   return toSeoulDateKey(now);

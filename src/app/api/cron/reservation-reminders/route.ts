@@ -6,6 +6,7 @@ import { sendTodayReservationReminders } from "@/lib/reservation-reminder-sms";
 /**
  * Daily 09:50 (Asia/Seoul) cron — see vercel.json.
  * Requires CRON_SECRET (`Authorization: Bearer …`).
+ * Catchtable-analyze bookings are omitted from the day-of reminder SMS.
  */
 export async function GET(request: Request) {
   const unauthorized = unauthorizedCronResponse(request);

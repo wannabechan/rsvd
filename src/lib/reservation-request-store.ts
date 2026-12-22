@@ -1273,6 +1273,8 @@ export type ApprovedReservationOnDate = {
   dateKey: string;
   time: string;
   partySize: number;
+  /** Catchtable analyze→register; reminder SMS skips these rows. */
+  catchtableRegistered?: boolean;
 };
 
 /**
@@ -1321,6 +1323,9 @@ export async function listApprovedReservationsOnDate(
         dateKey: key,
         time: record.thread.selectedTime ?? "",
         partySize: record.thread.selectedPartySize ?? 0,
+        ...(isCatchtableRegisteredReservation(record)
+          ? { catchtableRegistered: true }
+          : {}),
       });
     }
   }

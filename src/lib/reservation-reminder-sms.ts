@@ -2,6 +2,7 @@
  * Reservation-day reminder SMS (guest only), sent by the daily cron.
  * A missing or non-Korean mobile is skipped; each reservation is texted at
  * most once per date even if the cron fires twice.
+ * Catchtable-analyze bookings skip this notice (same as register/cancel SMS).
  */
 
 import {
@@ -9,6 +10,7 @@ import {
   reservationSmsPhoneOrNull,
   RESERVATION_REMINDER_SMS_TITLE,
   seoulDateKey,
+  shouldSendReservationDayReminderSms,
 } from "@/domain/reservation-sms";
 import { isNhnSmsConfigured, sendNhnSmsText } from "@/lib/nhn-sms";
 import { savedProfilePhone } from "@/lib/reservation-completion-sms";
@@ -25,6 +27,7 @@ export type ReservationReminderRunResult = {
   sent: number;
   skippedNoPhone: number;
   skippedAlreadySent: number;
+  skippedCatchtable: number;
   failed: number;
 };
 
@@ -38,6 +41,7 @@ export async function sendTodayReservationReminders(
     sent: 0,
     skippedNoPhone: 0,
     skippedAlreadySent: 0,
+    skippedCatchtable: 0,
     failed: 0,
   };
   if (!isNhnSmsConfigured()) {
@@ -50,6 +54,14 @@ export async function sendTodayReservationReminders(
   const redis = getRedis();
 
   for (const reservation of reservations) {
+    if (
+      !shouldSendReservationDayReminderSms({
+        catchtableRegistered: reservation.catchtableRegistered,
+      })
+    ) {
+      result.skippedCatchtable += 1;
+      continue;
+    }
     const phone =
       (await savedProfilePhone(reservation.guestEmail)) ??
       reservationSmsPhoneOrNull(reservation.guestContactPhone);
