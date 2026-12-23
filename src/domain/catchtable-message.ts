@@ -49,6 +49,10 @@ export function isCatchtableCancelCompleted(record: {
 
 /** Chat system row after Catchtable admin-register confirm. */
 export const CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT =
+  "본 신규 예약 건은 관리자의 요청으로 캐치테이블 메세지 분석을 통해 등록되었습니다. rsvd 에서 확인 가능합니다. 참고로 캐치테이블 플랫폼에서의 예약 현황 관리와는 무관합니다.";
+
+/** Prior register disclaimer still stored on existing chat rows. */
+export const CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT_LEGACY =
   "본 신규 예약 건은 캐치테이블 메세지 분석을 통해 등록된 내역으로서 rsvd. 내에서 해당 예약이 등록됩니다. 캐치테이블 플랫폼의 내역 관리와는 무관합니다.";
 
 /** Chat system row after Catchtable admin-reservation cancel (chip or CT cancel). */

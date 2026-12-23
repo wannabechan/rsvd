@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT,
   CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
+  CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT_LEGACY,
 } from "./catchtable-message.ts";
 import {
   findCatchtableRegisterMemoForCancel,
@@ -177,6 +178,18 @@ describe("guest-memo Catchtable cancel mark", () => {
     assert.equal(cycles[0]?.time, "18:30");
     assert.equal(cycles[0]?.cancelledAt, "2026-12-21T02:00:01.000Z");
     assert.equal(cycles[1]?.cancelledAt, null);
+  });
+
+  it("still treats the previous register disclaimer copy as a Catchtable cycle", () => {
+    const cycles = listCatchtableMemoCycles([
+      {
+        id: "sys-legacy-register",
+        text: CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT_LEGACY,
+        createdAt: "2026-12-20T01:00:01.000Z",
+      },
+    ]);
+    assert.equal(cycles.length, 1);
+    assert.equal(cycles[0]?.cancelledAt, null);
   });
 
   it("marks only the cancelled cycle memo and leaves a later live memo open", () => {

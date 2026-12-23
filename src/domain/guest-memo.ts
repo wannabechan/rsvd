@@ -8,6 +8,7 @@ import { toSeoulDateKey } from "./reservation-availability.ts";
 import {
   CATCHTABLE_CANCEL_PLATFORM_DISCLAIMER_TEXT,
   CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
+  CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT_LEGACY,
   formatCatchtableMemoStoreDateBullet,
   isCatchtableAdminNickname,
 } from "./catchtable-message.ts";
@@ -228,7 +229,8 @@ function isCatchtableRegisterDisclaimer(
   const text = typeof message.text === "string" ? message.text.trim() : "";
   return (
     id.startsWith(REGISTER_DISCLAIMER_PREFIX) ||
-    text === CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT
+    text === CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT ||
+    text === CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT_LEGACY
   );
 }
 

@@ -6,6 +6,7 @@ import {
   catchtableSlotBlockReasonLabel,
   catchtableStoreNamesMatch,
   extractCatchtableStoreName,
+  CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
   formatCatchtableGuestNickname,
   formatCatchtableLeadDayExceptionPrompt,
   formatCatchtableMemoDateLabel,
@@ -139,6 +140,13 @@ describe("catchtable-message parse", () => {
         messageStoreName: "다른매장",
       }),
       "현재 선택 매장은 엘쁠라또, 캐치테이블 메세지의 예약 매장은 다른매장입니다. 확인 후 다시 진행해 주세요.",
+    );
+  });
+
+  it("uses the updated Catchtable register disclaimer copy", () => {
+    assert.equal(
+      CATCHTABLE_REGISTER_PLATFORM_DISCLAIMER_TEXT,
+      "본 신규 예약 건은 관리자의 요청으로 캐치테이블 메세지 분석을 통해 등록되었습니다. rsvd 에서 확인 가능합니다. 참고로 캐치테이블 플랫폼에서의 예약 현황 관리와는 무관합니다.",
     );
   });
 
