@@ -11,22 +11,21 @@ import { HeartIcon } from "@/components/ui/heart-icon";
 import { AUTO_LIKE_NEW_STORES_LABEL } from "@/domain/auto-like-new-stores";
 import {
   fetchBookmarkLoyaltyRanks,
-  fetchGuestReservationRequestThreads,
+  fetchGuestBookmarkReservations,
 } from "@/data/reservation-request-client";
-import { normalizeInterestRegions } from "@/domain/interest-region";
-import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import {
-  hasInProgressReservation,
-  UNLIKE_IN_PROGRESS_HINT,
-  type ReservationRequestRecord,
-} from "@/domain/reservation-request";
+  guestBookmarkLoyaltyDisplay,
+  guestBookmarkSnapshotBySpaceId,
+  type GuestBookmarkReservationSnapshot,
+} from "@/domain/guest-reservation-list";
+import { normalizeInterestRegions } from "@/domain/interest-region";
+import { UNLIKE_IN_PROGRESS_HINT } from "@/domain/reservation-request";
 import {
   BOOKMARK_EMPTY_MESSAGE,
-  buildSpaceLoyaltyIndexDisplay,
   formatBookmarkReservationLine,
   formatLoyaltyIndexInlineLabel,
   formatLoyaltyRankBadgeLabel,
-  sortBookmarkSpacesByLoyalty,
+  sortBookmarkSpacesByLoyaltySnapshots,
 } from "@/domain/space-reservation-summary";
 import {
   canViewerRegisterSpaceLike,
@@ -69,15 +68,15 @@ export function ProfileBookmarkPage({
       normalizeInterestRegions(user?.interestRegions),
     ).map((space) => space.id),
   );
-  const [records, setRecords] = useState<ReservationRequestRecord[] | null>(
-    null,
-  );
+  const [snapshots, setSnapshots] = useState<
+    GuestBookmarkReservationSnapshot[] | null
+  >(null);
   const [ranks, setRanks] = useState<Record<string, number> | null>(null);
   // Embedded: parent 내 정보 page ends chrome nav; avoid stalling on ranks.
   useEndChromeBodyNavWhen(
     embedded
       ? true
-      : Boolean(isReady && isLoggedIn && records !== null && ranks !== null),
+      : Boolean(isReady && isLoggedIn && snapshots !== null && ranks !== null),
   );
 
   useEffect(() => {
@@ -93,11 +92,11 @@ export function ProfileBookmarkPage({
     let cancelled = false;
     async function load() {
       const [result, ranksResult] = await Promise.all([
-        fetchGuestReservationRequestThreads({ view: "summary" }),
+        fetchGuestBookmarkReservations(),
         fetchBookmarkLoyaltyRanks(),
       ]);
       if (!cancelled) {
-        setRecords(result.ok ? result.requests : []);
+        setSnapshots(result.ok ? result.snapshots : []);
         setRanks(ranksResult.ok ? (ranksResult.ranks ?? {}) : {});
       }
     }
@@ -107,7 +106,7 @@ export function ProfileBookmarkPage({
     };
   }, [isReady, isLoggedIn]);
 
-  if (!isReady || !isLoggedIn || records === null || ranks === null) {
+  if (!isReady || !isLoggedIn || snapshots === null || ranks === null) {
     return (
       <ChromeBodyLoadingMessage
         className={embedded ? "px-0 pt-4" : "px-4 pt-4"}
@@ -128,12 +127,7 @@ export function ProfileBookmarkPage({
     }
   }
 
-  const now = new Date();
-  const upcomingBySpaceId = new Map(
-    listUpcomingApprovedGuestReservations(records, now).map(
-      (row) => [row.spaceId, row] as const,
-    ),
-  );
+  const snapshotBySpaceId = guestBookmarkSnapshotBySpaceId(snapshots);
 
   const favorites = sessionFavoriteIds
     .map((id) => patchedSpaces.find((space) => space.id === id))
@@ -141,7 +135,10 @@ export function ProfileBookmarkPage({
 
   // 단골지수 → 최근 예약 → 최근 like → 가나다 (membership stays session-based,
   // so un-liked cards keep their slot until the next visit).
-  const sortedFavorites = sortBookmarkSpacesByLoyalty(favorites, records, now);
+  const sortedFavorites = sortBookmarkSpacesByLoyaltySnapshots(
+    favorites,
+    snapshots,
+  );
 
   if (favorites.length === 0) {
     return (
@@ -164,21 +161,19 @@ export function ProfileBookmarkPage({
         aria-label="내 단골집"
       >
         {sortedFavorites.map((space) => {
-        const recordForSpace =
-          records.find((record) => record.spaceId === space.id) ?? null;
-        const inProgress = hasInProgressReservation(recordForSpace, now);
-        const lockHint = inProgress ? UNLIKE_IN_PROGRESS_HINT : null;
+        const snapshot = snapshotBySpaceId.get(space.id);
+        const lockHint = snapshot?.inProgress ? UNLIKE_IN_PROGRESS_HINT : null;
         return (
           <li key={space.id}>
             <BookmarkSpaceCard
               space={space}
               loyaltyLabel={formatLoyaltyIndexInlineLabel(
-                buildSpaceLoyaltyIndexDisplay(records, space.id),
+                guestBookmarkLoyaltyDisplay(snapshot),
               )}
               rankLabel={formatLoyaltyRankBadgeLabel(ranks[space.id])}
               lockHint={lockHint}
               reservationLine={formatBookmarkReservationLine(
-                upcomingBySpaceId.get(space.id) ?? null,
+                snapshot?.upcoming ?? null,
               )}
             />
           </li>

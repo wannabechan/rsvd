@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { summarizeReservationRequestRecord } from "@/domain/reservation-request";
 import {
+  getStoreOperatorReservationListRevision,
   isReservationRequestStoreConfigured,
   listStoreOperatorReservationRequests,
   listStoreOperatorUnreadReservationNotices,
@@ -22,13 +23,20 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
+    if (searchParams.get("view") === "rev") {
+      const rev = await getStoreOperatorReservationListRevision(auth.email);
+      return NextResponse.json({ ok: true, rev });
+    }
     if (searchParams.get("scope") === "all") {
+      // Capture rev first so a write during the list read cannot latch a newer
+      // revision onto an older snapshot.
+      const rev = await getStoreOperatorReservationListRevision(auth.email);
       const raw = await listStoreOperatorReservationRequests(auth.email);
       const requests =
         searchParams.get("view") === "summary"
           ? raw.map(summarizeReservationRequestRecord)
           : raw;
-      return NextResponse.json({ ok: true, requests });
+      return NextResponse.json({ ok: true, requests, rev });
     }
 
     const requests = await listStoreOperatorUnreadReservationNotices(auth.email);

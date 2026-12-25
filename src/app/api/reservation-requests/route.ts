@@ -1,13 +1,17 @@
 import { after, NextResponse } from "next/server";
 import { notifyNewReservationRequest } from "@/lib/reservation-chat-push";
 import { normalizeEmail } from "@/domain/auth";
+import { guestBookmarkReservationSnapshots } from "@/domain/guest-reservation-list";
+import { listUpcomingApprovedGuestReservations } from "@/domain/profile-calendar";
 import { summarizeReservationRequestRecord } from "@/domain/reservation-request";
 import {
   reviveReservationChatThread,
   serializeReservationChatThread,
 } from "@/domain/reservation-chat-persistence";
 import {
+  getGuestReservationListRevision,
   isReservationRequestStoreConfigured,
+  listGuestReservationChatRequests,
   listGuestReservationRequests,
   listGuestReservationRequestsForSpace,
   presentReservationRequestForViewer,
@@ -33,12 +37,43 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const spaceId = searchParams.get("spaceId")?.trim() || "";
-    const isSummary = searchParams.get("view") === "summary";
+    const view = searchParams.get("view")?.trim() || "";
+
+    if (view === "rev") {
+      const rev = await getGuestReservationListRevision(auth.email);
+      return NextResponse.json({ ok: true, rev });
+    }
+
+    if (!spaceId && view === "chat") {
+      // Capture rev first so a write during the list read cannot latch a newer
+      // revision onto an older snapshot.
+      const rev = await getGuestReservationListRevision(auth.email);
+      const requests = (await listGuestReservationChatRequests(auth.email)).map(
+        summarizeReservationRequestRecord,
+      );
+      return NextResponse.json({ ok: true, requests, rev });
+    }
+
+    if (!spaceId && view === "upcoming") {
+      const records = await listGuestReservationRequests(auth.email);
+      return NextResponse.json({
+        ok: true,
+        upcoming: listUpcomingApprovedGuestReservations(records),
+      });
+    }
+
+    if (!spaceId && view === "bookmark") {
+      const records = await listGuestReservationRequests(auth.email);
+      return NextResponse.json({
+        ok: true,
+        snapshots: guestBookmarkReservationSnapshots(records),
+      });
+    }
 
     let requests = spaceId
       ? await listGuestReservationRequestsForSpace(auth.email, spaceId)
       : await listGuestReservationRequests(auth.email);
-    if (isSummary) {
+    if (view === "summary") {
       requests = requests.map(summarizeReservationRequestRecord);
     }
     return NextResponse.json({ ok: true, requests });

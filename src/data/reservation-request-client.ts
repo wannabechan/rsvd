@@ -2,7 +2,9 @@
  * Browser adapter for reservation-request APIs.
  */
 
+import type { GuestBookmarkReservationSnapshot } from "@/domain/guest-reservation-list";
 import type { HeaderChatNotice } from "@/domain/header-chat-notices";
+import type { UpcomingGuestReservation } from "@/domain/profile-calendar";
 import type {
   ReservationOccupancyMap,
   ReservationSlotClosureMap,
@@ -112,7 +114,7 @@ export async function fetchReservationChatHeaderNotice(): Promise<
 
 export async function fetchOwnerReservationRequestThreads(options?: {
   view?: "summary";
-}): Promise<ApiResult<{ requests: ReservationRequestRecord[] }>> {
+}): Promise<ApiResult<{ requests: ReservationRequestRecord[]; rev?: string }>> {
   try {
     const params = new URLSearchParams({ scope: "all" });
     if (options?.view) {
@@ -127,7 +129,22 @@ export async function fetchOwnerReservationRequestThreads(options?: {
     );
     return (await response.json()) as ApiResult<{
       requests: ReservationRequestRecord[];
+      rev?: string;
     }>;
+  } catch {
+    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function fetchOwnerReservationListRevision(): Promise<
+  ApiResult<{ rev: string }>
+> {
+  try {
+    const response = await fetch("/api/owner/reservation-requests?view=rev", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{ rev: string }>;
   } catch {
     return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
   }
@@ -187,9 +204,9 @@ export async function fetchSpaceReservationOccupancy(
 }
 
 export async function fetchGuestReservationRequestThreads(options?: {
-  view?: "summary";
+  view?: "summary" | "chat";
   spaceId?: string;
-}): Promise<ApiResult<{ requests: ReservationRequestRecord[] }>> {
+}): Promise<ApiResult<{ requests: ReservationRequestRecord[]; rev?: string }>> {
   try {
     const params = new URLSearchParams();
     if (options?.view) {
@@ -208,7 +225,54 @@ export async function fetchGuestReservationRequestThreads(options?: {
     );
     return (await response.json()) as ApiResult<{
       requests: ReservationRequestRecord[];
+      rev?: string;
     }>;
+  } catch {
+    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function fetchGuestUpcomingReservations(): Promise<
+  ApiResult<{ upcoming: UpcomingGuestReservation[] }>
+> {
+  try {
+    const response = await fetch("/api/reservation-requests?view=upcoming", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{
+      upcoming: UpcomingGuestReservation[];
+    }>;
+  } catch {
+    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function fetchGuestBookmarkReservations(): Promise<
+  ApiResult<{ snapshots: GuestBookmarkReservationSnapshot[] }>
+> {
+  try {
+    const response = await fetch("/api/reservation-requests?view=bookmark", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{
+      snapshots: GuestBookmarkReservationSnapshot[];
+    }>;
+  } catch {
+    return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
+  }
+}
+
+export async function fetchGuestReservationListRevision(): Promise<
+  ApiResult<{ rev: string }>
+> {
+  try {
+    const response = await fetch("/api/reservation-requests?view=rev", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    return (await response.json()) as ApiResult<{ rev: string }>;
   } catch {
     return { ok: false, error: "예약 요청을 불러오지 못했습니다." };
   }

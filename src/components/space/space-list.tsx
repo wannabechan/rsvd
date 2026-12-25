@@ -7,11 +7,10 @@ import { useAuth } from "@/components/auth/auth-context";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
 import { FloatingAddButton } from "@/components/layout/floating-add-button";
 import { SpaceCard } from "@/components/space/space-card";
-import { fetchGuestReservationRequestThreads } from "@/data/reservation-request-client";
+import { fetchGuestUpcomingReservations } from "@/data/reservation-request-client";
 import { normalizeInterestRegions } from "@/domain/interest-region";
 import {
   homeFavoriteReservationLabelsBySpaceId,
-  listUpcomingApprovedGuestReservations,
   shouldBlinkUpcomingReservationSlot,
 } from "@/domain/profile-calendar";
 import {
@@ -70,9 +69,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
     let cancelled = false;
 
     async function loadFavoriteReservations() {
-      const result = await fetchGuestReservationRequestThreads({
-        view: "summary",
-      });
+      const result = await fetchGuestUpcomingReservations();
       if (cancelled) {
         return;
       }
@@ -82,7 +79,7 @@ export function SpaceList({ spaces }: SpaceListProps) {
         setFavoriteUpcomingStartsAtBySpaceId({});
         return;
       }
-      const upcoming = listUpcomingApprovedGuestReservations(result.requests);
+      const upcoming = result.upcoming;
       const labels = homeFavoriteReservationLabelsBySpaceId(upcoming);
       const blinks: Record<string, boolean> = {};
       const startsAt: Record<string, number> = {};

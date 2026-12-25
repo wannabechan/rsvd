@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ChromeBodyLoadingMessage } from "@/components/layout/chrome-body-loading";
 import { useEndChromeBodyNavWhen } from "@/components/layout/chrome-body-nav-context";
@@ -13,8 +13,11 @@ import {
   ensureReservationChatClientWipeOnce,
 } from "@/data/reservation-chat-client";
 import {
+  fetchGuestReservationListRevision,
   fetchGuestReservationRequestThreads,
+  fetchOwnerReservationListRevision,
   fetchOwnerReservationRequestThreads,
+  fetchReservationChatHeaderNotice,
 } from "@/data/reservation-request-client";
 import { normalizeEmail } from "@/domain/auth";
 import { listUnreadPeerMessagesFromThread } from "@/domain/header-chat-notices";
@@ -41,6 +44,7 @@ export function ReservationChatDashboard() {
   const { startChat } = useReservationChat();
   const [items, setItems] = useState<ReservationChatDashboardItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const listRevRef = useRef({ guest: "", owner: "" });
   useEndChromeBodyNavWhen(
     Boolean(isReady && isLoggedIn && showProfileBody && !loading),
   );
@@ -54,6 +58,7 @@ export function ReservationChatDashboard() {
   useEffect(() => {
     let cancelled = false;
     let initialLoadDone = false;
+    let loadInFlight = false;
 
     async function load(options?: { soft?: boolean }) {
       if (!user?.email) {
@@ -63,8 +68,38 @@ export function ReservationChatDashboard() {
       }
 
       const soft = Boolean(options?.soft) && initialLoadDone;
-      if (!soft) {
-        setLoading(true);
+      if (soft && loadInFlight) {
+        return;
+      }
+      loadInFlight = true;
+      try {
+        if (!soft) {
+          setLoading(true);
+        }
+
+      const watchesOwnerList = Boolean(
+        user.ownerVerified || user.hasActiveSupervisorDesk,
+      );
+      // Header notices are off on profile. Hydrate due day-morning /
+      // visit-review rows before the first paint and on later polls.
+      await fetchReservationChatHeaderNotice();
+      if (soft) {
+        const [guestRevResult, ownerRevResult] = await Promise.all([
+          fetchGuestReservationListRevision(),
+          watchesOwnerList
+            ? fetchOwnerReservationListRevision()
+            : Promise.resolve(null),
+        ]);
+        const guestRev = guestRevResult.ok ? guestRevResult.rev : "";
+        const ownerRev = ownerRevResult?.ok ? ownerRevResult.rev : "";
+        if (
+          guestRev &&
+          guestRev === listRevRef.current.guest &&
+          (!watchesOwnerList ||
+            (ownerRev && ownerRev === listRevRef.current.owner))
+        ) {
+          return;
+        }
       }
 
       const viewerEmail = normalizeEmail(user.email);
@@ -74,7 +109,7 @@ export function ReservationChatDashboard() {
       // Own-space clear and inboxes are independent — overlap them.
       const ownedSpaceTask = (async () => {
         if (!(user.ownerVerified || user.canOwnerVerify)) {
-          return "";
+          return new Set<string>();
         }
         try {
           const ownerResponse = await fetch("/api/owner/spaces", {
@@ -92,12 +127,12 @@ export function ReservationChatDashboard() {
             for (const id of ids) {
               clearReservationChatThread(user.email, id);
             }
-            return ids.join(",");
+            return new Set(ids);
           }
         } catch {
           // Ignore — Redis repair still clears server-side self chats.
         }
-        return "";
+        return new Set<string>();
       })();
 
       const staffedSpaceTask = (async () => {
@@ -129,7 +164,7 @@ export function ReservationChatDashboard() {
       })();
 
       const guestThreadsTask = fetchGuestReservationRequestThreads({
-        view: "summary",
+        view: "chat",
       });
       const ownerThreadsTask =
         user.ownerVerified || user.hasActiveSupervisorDesk
@@ -153,8 +188,7 @@ export function ReservationChatDashboard() {
       if (guestResult.ok) {
         for (const request of guestResult.requests) {
           if (
-            (ownedSpaceIds &&
-              ownedSpaceIds.split(",").includes(request.spaceId)) ||
+            ownedSpaceIds.has(request.spaceId) ||
             staffedSpaceIds.has(request.spaceId)
           ) {
             continue;
@@ -190,9 +224,7 @@ export function ReservationChatDashboard() {
               lastMessage?.showReservationConfirmedSummary,
             ),
           });
-          const isOwnedByViewer = Boolean(
-            ownedSpaceIds && ownedSpaceIds.split(",").includes(request.spaceId),
-          );
+          const isOwnedByViewer = ownedSpaceIds.has(request.spaceId);
           const ownerEmailFallback = isOwnedByViewer ? viewerEmail : undefined;
           const operatorSeenAt = getOperatorSeenAt(
             request,
@@ -258,8 +290,16 @@ export function ReservationChatDashboard() {
         return;
       }
       setItems(sortReservationChatDashboardItems([...merged.values()]));
+      listRevRef.current = {
+        guest: guestResult.ok && guestResult.rev ? guestResult.rev : "",
+        owner:
+          ownerResult?.ok && ownerResult.rev ? ownerResult.rev : listRevRef.current.owner,
+      };
       setLoading(false);
       initialLoadDone = true;
+      } finally {
+        loadInFlight = false;
+      }
     }
 
     void load();

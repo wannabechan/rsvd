@@ -4,6 +4,10 @@
  */
 
 import {
+  guestBookmarkLoyaltyRaw,
+  type GuestBookmarkReservationSnapshot,
+} from "@/domain/guest-reservation-list";
+import {
   loyaltyIndexDisplayForRecord,
   loyaltyIndexRawForRecord,
 } from "@/domain/loyalty-index";
@@ -279,6 +283,26 @@ export function sortBookmarkSpacesByLoyalty(
       records.find((row) => row.spaceId === space.id) ?? null;
     rawBySpaceId.set(space.id, loyaltyIndexRawForRecord(record, now));
   }
+  return sortBookmarkSpacesByRawLoyalty(spaces, rawBySpaceId);
+}
+
+/** Same 단골집 관리 order, using precomputed loyalty snapshots. */
+export function sortBookmarkSpacesByLoyaltySnapshots(
+  spaces: readonly SpaceItem[],
+  snapshots: readonly GuestBookmarkReservationSnapshot[],
+): SpaceItem[] {
+  const bySpaceId = new Map(snapshots.map((row) => [row.spaceId, row]));
+  const rawBySpaceId = new Map<string, number>();
+  for (const space of spaces) {
+    rawBySpaceId.set(space.id, guestBookmarkLoyaltyRaw(bySpaceId.get(space.id)));
+  }
+  return sortBookmarkSpacesByRawLoyalty(spaces, rawBySpaceId);
+}
+
+function sortBookmarkSpacesByRawLoyalty(
+  spaces: readonly SpaceItem[],
+  rawBySpaceId: ReadonlyMap<string, number>,
+): SpaceItem[] {
   return [...spaces].sort((a, b) => {
     const aScore = rawBySpaceId.get(a.id) ?? 0;
     const bScore = rawBySpaceId.get(b.id) ?? 0;

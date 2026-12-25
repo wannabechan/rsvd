@@ -34,7 +34,7 @@ const GuestMemoModal = dynamic(
 import { SpaceCard } from "@/components/space/space-card";
 import { HeartIcon } from "@/components/ui/heart-icon";
 import {
-  fetchGuestReservationRequestThreads,
+  fetchGuestUpcomingReservations,
   fetchOwnerReservationRequestThreads,
   fetchOwnerRsvClubHolds,
   fetchStaffReservationRequestThreads,
@@ -61,7 +61,6 @@ import {
   listProfileCalendarMonthKeys,
   profileCalendarCurrentMonthKey,
   type UpcomingGuestReservation,
-  listUpcomingApprovedGuestReservations,
   monthStartFromKey,
   ownerStoreReservationTeamCountsByDate,
   upcomingReservationDateKeySet,
@@ -175,16 +174,14 @@ export function ProfileCalendarPage({ spaces }: ProfileCalendarPageProps) {
           ? fetchStaffReservationRequestThreads({ view: "summary" })
           : Promise.resolve(null);
       const [guestResult, storeResult] = await Promise.all([
-        fetchGuestReservationRequestThreads({ view: "summary" }),
+        fetchGuestUpcomingReservations(),
         storeThreadsTask,
       ]);
       if (cancelled) {
         return;
       }
 
-      const upcoming = guestResult.ok
-        ? listUpcomingApprovedGuestReservations(guestResult.requests)
-        : [];
+      const upcoming = guestResult.ok ? guestResult.upcoming : [];
       const visitKeys = upcomingReservationDateKeySet(upcoming);
       const storeRecords = storeResult?.ok ? storeResult.requests : [];
       const rsvdCounts = storeResult?.ok

@@ -121,6 +121,12 @@ import {
   type ReservationRequestRecord,
 } from "@/domain/reservation-request";
 import {
+  GUEST_RESERVATION_CHAT_LIST_LIMIT,
+  guestInboxIdsFromLiveRecords,
+  guestThreadActivityScore,
+  takeGuestReservationChatListRecords,
+} from "@/domain/guest-reservation-list";
+import {
   computeLoyaltyIndexRaw,
   computeLoyaltyRankFromRawScores,
   listLoyaltyIndexEventsFromRecord,
@@ -148,11 +154,20 @@ import {
   sendReservationCompletedNotices,
 } from "@/lib/reservation-completion-sms";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
-import { scanRedisKeys } from "@/lib/redis-scan";
+import { scanRedisKeys, scanRedisKeysWithAffixes } from "@/lib/redis-scan";
 
 const THREAD_PREFIX = "rsvd:rr:thread:";
 const INBOX_PREFIX = "rsvd:rr:inbox:";
 const GUEST_INBOX_PREFIX = "rsvd:rr:guest-inbox:";
+/** Complete guest thread ids (uncapped). Chat list takes the newest 100 live rows. */
+const GUEST_THREADS_PREFIX = "rsvd:rr:guest-threads:";
+const GUEST_THREADS_Z_PREFIX = "rsvd:rr:guest-threads-z:";
+const GUEST_THREADS_READY_PREFIX = "rsvd:rr:guest-threads-ready:";
+const GUEST_THREADS_Z_READY_PREFIX = "rsvd:rr:guest-threads-z-ready:";
+const GUEST_THREADS_LOCK_PREFIX = "rsvd:rr:guest-threads-lock:";
+const GUEST_LIST_REV_PREFIX = "rsvd:rr:guest-list-rev:";
+const OWNER_LIST_REV_PREFIX = "rsvd:rr:owner-list-rev:";
+const GUEST_THREADS_LOCK_TTL_SECONDS = 15;
 /** One-shot seed for the live rsvd.now → 미팅룸 request that predated Redis inbox. */
 const BACKFILL_KEY = "rsvd:rr:backfill:meetingroom-rsvdnow:v1";
 /** Bump to re-mirror owner-inbox ids into guest inboxes on prod. */
@@ -180,6 +195,60 @@ function inboxKey(adminEmail: string): string {
 
 function guestInboxKey(guestEmail: string): string {
   return `${GUEST_INBOX_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function guestThreadsKey(guestEmail: string): string {
+  return `${GUEST_THREADS_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function guestThreadsZKey(guestEmail: string): string {
+  return `${GUEST_THREADS_Z_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function guestThreadsReadyKey(guestEmail: string): string {
+  return `${GUEST_THREADS_READY_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function guestThreadsZReadyKey(guestEmail: string): string {
+  return `${GUEST_THREADS_Z_READY_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function guestThreadKeySuffix(guestEmail: string): string {
+  return `:${normalizeEmail(guestEmail)}`;
+}
+
+async function scanGuestThreadKeys(guestEmail: string): Promise<string[]> {
+  const suffix = guestThreadKeySuffix(guestEmail);
+  if (suffix === ":") {
+    return [];
+  }
+  return scanRedisKeysWithAffixes(THREAD_PREFIX, suffix);
+}
+
+async function scanSpaceThreadKeys(spaceId: string): Promise<string[]> {
+  const id = spaceId.trim();
+  if (!id) {
+    return [];
+  }
+  return scanRedisKeysWithAffixes(`${THREAD_PREFIX}${id}:`);
+}
+
+function guestThreadsLockKey(guestEmail: string): string {
+  return `${GUEST_THREADS_LOCK_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function guestListRevKey(guestEmail: string): string {
+  return `${GUEST_LIST_REV_PREFIX}${normalizeEmail(guestEmail)}`;
+}
+
+function ownerListRevKey(adminEmail: string): string {
+  return `${OWNER_LIST_REV_PREFIX}${normalizeEmail(adminEmail)}`;
 }
 
 /**
@@ -317,10 +386,17 @@ export async function clearAllReservationRequestData(): Promise<{
     `${THREAD_PREFIX}*`,
     `${INBOX_PREFIX}*`,
     `${GUEST_INBOX_PREFIX}*`,
+    `${GUEST_THREADS_PREFIX}*`,
+    `${GUEST_THREADS_Z_PREFIX}*`,
+    `${GUEST_THREADS_READY_PREFIX}*`,
+    `${GUEST_THREADS_Z_READY_PREFIX}*`,
+    `${GUEST_THREADS_LOCK_PREFIX}*`,
+    `${GUEST_LIST_REV_PREFIX}*`,
+    `${OWNER_LIST_REV_PREFIX}*`,
   ] as const;
-  const counts = [0, 0, 0];
+  const counts = patterns.map(() => 0);
   for (let index = 0; index < patterns.length; index += 1) {
-    const keys = await redis.keys(patterns[index]);
+    const keys = await scanRedisKeys(patterns[index]!);
     counts[index] = keys.length;
     if (keys.length === 0) {
       continue;
@@ -457,10 +533,9 @@ export async function upsertReservationRequest(input: {
             existing.thread.applicantNickname,
         },
       };
-      const redis = getRedis();
-      await redis.set(threadKey(space.id, guestEmail), touched);
+      await persistReservationThread(touched);
       await addInboxId(adminEmail, id);
-      await addInboxIdToKey(guestInboxKey(guestEmail), id);
+      await rememberGuestThread(guestEmail, id);
       return touched;
     }
   }
@@ -480,10 +555,9 @@ export async function upsertReservationRequest(input: {
           existing.thread.applicantNickname,
       },
     };
-    const redis = getRedis();
-    await redis.set(threadKey(space.id, guestEmail), touched);
+    await persistReservationThread(touched);
     await addInboxId(adminEmail, id);
-    await addInboxIdToKey(guestInboxKey(guestEmail), id);
+    await rememberGuestThread(guestEmail, id);
     return touched;
   }
 
@@ -595,10 +669,9 @@ export async function upsertReservationRequest(input: {
     },
   };
 
-  const redis = getRedis();
-  await redis.set(threadKey(space.id, guestEmail), record);
+  await persistReservationThread(record);
   await addInboxId(adminEmail, id);
-  await addInboxIdToKey(guestInboxKey(guestEmail), id);
+  await rememberGuestThread(guestEmail, id);
   return record;
 }
 
@@ -695,10 +768,9 @@ export async function upsertGuestReservationChatDraft(input: {
     },
   };
 
-  const redis = getRedis();
-  await redis.set(threadKey(space.id, guestEmail), record);
+  await persistReservationThread(record);
   // Guest list only — owner learns of this chat on real submit.
-  await addInboxIdToKey(guestInboxKey(guestEmail), id);
+  await rememberGuestThread(guestEmail, id);
   return record;
 }
 
@@ -791,7 +863,7 @@ export async function getGuestBookmarkLoyaltyRanks(
           if (!email) {
             return LOYALTY_INDEX_BASE;
           }
-          const record = await hydrateThreadRecord(
+          const record = await snapshotThreadRecord(
             rawByEmail.get(email) ?? null,
             email,
           );
@@ -1056,6 +1128,7 @@ export async function listOwnerReservationRequests(
 
 async function listInboxRecordsForStoreOperator(
   actorEmail: string,
+  repair = false,
 ): Promise<{
   records: ReservationRequestRecord[];
   ownerEmailBySpaceId: Map<string, string>;
@@ -1069,7 +1142,12 @@ async function listInboxRecordsForStoreOperator(
     listCatalogSpaces(),
   ]);
   const { supervisorSinceBySpaceId, staffedSpaceIds } = staffSets;
-  const ownedRecords = await listInboxRecordsForOwner(actor, spaces);
+  const ownedRecords = await listInboxRecordsForOwner(
+    actor,
+    spaces,
+    undefined,
+    repair,
+  );
   const ownerEmailBySpaceId = new Map<string, string>();
   for (const space of spaces) {
     ownerEmailBySpaceId.set(space.id, normalizeEmail(space.adminEmail));
@@ -1096,7 +1174,7 @@ async function listInboxRecordsForStoreOperator(
     }
     if (ownerEmails.size > 0) {
       const inboxes = await Promise.all(
-        [...ownerEmails].map((owner) => listInboxRecords(owner)),
+        [...ownerEmails].map((owner) => listInboxRecords(owner, undefined, repair)),
       );
       for (const records of inboxes) {
         for (const record of records) {
@@ -1211,7 +1289,7 @@ export async function listStaffManagedReservationRequests(
   const byId = new Map<string, ReservationRequestRecord>();
   // Read every owner inbox in parallel; merge in the original owner order.
   const inboxes = await Promise.all(
-    [...ownerEmails].map((owner) => listInboxRecords(owner)),
+    [...ownerEmails].map((owner) => listInboxRecords(owner, undefined, false)),
   );
   for (const [index, owner] of [...ownerEmails].entries()) {
     const records = inboxes[index];
@@ -1238,7 +1316,7 @@ export async function listGuestReservationRequestsForSpace(
   spaceId: string,
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
-  const record = await getReservationRequest(spaceId, guestEmail);
+  const record = await readThreadRecordSnapshot(spaceId, guestEmail);
   if (!record) {
     return [];
   }
@@ -1250,9 +1328,7 @@ export async function listGuestReservationRequests(
   guestEmail: string,
 ): Promise<ReservationRequestRecord[]> {
   await ensureReservationRequestBackfills();
-  // Scan + repair guest-inbox and reuse the already-hydrated records directly
-  // (avoids a second MGET + hydrate pass via listGuestInboxRecords).
-  const records = await ensureGuestInboxForEmail(guestEmail);
+  const records = await listGuestThreadRecords(guestEmail);
   return records
     .map((record) => presentReservationRequestForViewer(record, "guest"))
     .sort((a, b) => {
@@ -1260,6 +1336,56 @@ export async function listGuestReservationRequests(
       const bMs = Date.parse(b.thread.lastActivityAt || b.requestedAt) || 0;
       return bMs - aMs;
     });
+}
+
+/** Reservation-chat dashboard guest rows: newest live threads, max 100. */
+export async function listGuestReservationChatRequests(
+  guestEmail: string,
+): Promise<ReservationRequestRecord[]> {
+  await ensureReservationRequestBackfills();
+  const records = await listGuestRecentLiveThreadRecords(guestEmail);
+  return takeGuestReservationChatListRecords(
+    records
+      .map((record) => presentReservationRequestForViewer(record, "guest"))
+      .filter((record) => (record.thread.messages?.length ?? 0) > 0),
+  );
+}
+
+export async function getGuestReservationListRevision(
+  guestEmail: string,
+): Promise<string> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return "0";
+  }
+  const rev = await getRedis().get<string | number | null>(
+    guestListRevKey(normalized),
+  );
+  return rev == null ? "0" : String(rev);
+}
+
+export async function getStoreOperatorReservationListRevision(
+  actorEmail: string,
+): Promise<string> {
+  const actor = normalizeEmail(actorEmail);
+  if (!actor) {
+    return "0";
+  }
+  const ownerEmails = await listStoreOperatorOwnerEmails(actor);
+  if (ownerEmails.length === 0) {
+    return "0";
+  }
+  const redis = getRedis();
+  const raws = (await redis.mget(
+    ...ownerEmails.map((email) => ownerListRevKey(email)),
+  )) as Array<string | number | null>;
+  return ownerEmails
+    .map((email, index) => {
+      const rev = raws[index];
+      return `${email}:${rev == null ? "0" : String(rev)}`;
+    })
+    .sort()
+    .join("|");
 }
 
 /** Owner-approved reservation on one calendar date (read-only snapshot). */
@@ -1288,15 +1414,12 @@ export async function listApprovedReservationsOnDate(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
     return [];
   }
-  const redis = getRedis();
-  const threadKeys = await redis.keys(`${THREAD_PREFIX}*`);
+  const threadKeys = await scanRedisKeys(`${THREAD_PREFIX}*`);
   const found: ApprovedReservationOnDate[] = [];
   const chunkSize = 50;
   for (let offset = 0; offset < threadKeys.length; offset += chunkSize) {
     const chunk = threadKeys.slice(offset, offset + chunkSize);
-    const raws = (await redis.mget(
-      ...chunk,
-    )) as Array<ReservationRequestRecord | null>;
+    const raws = await mgetThreadRecords(chunk);
     for (const raw of raws) {
       const record = normalizeRecord(raw);
       if (!record) {
@@ -1312,10 +1435,7 @@ export async function listApprovedReservationsOnDate(
       found.push({
         id: record.id,
         spaceId: record.spaceId,
-        spaceName:
-          (await currentSpaceNameById(record.spaceId)) ||
-          record.spaceName ||
-          record.thread.spaceName,
+        spaceName: record.spaceName || record.thread.spaceName,
         guestEmail: record.guestEmail,
         guestNickname:
           record.thread.applicantNickname || record.guestNickname || "회원",
@@ -1329,46 +1449,351 @@ export async function listApprovedReservationsOnDate(
       });
     }
   }
+  if (found.length === 0) {
+    return found;
+  }
+  await currentSpaceNameById(found[0]!.spaceId);
+  for (const row of found) {
+    row.spaceName =
+      (await currentSpaceNameById(row.spaceId)) || row.spaceName;
+  }
   return found;
 }
 
+async function readGuestThreadIndexIds(guestEmail: string): Promise<string[]> {
+  const ids = await getRedis().smembers(guestThreadsKey(guestEmail));
+  return Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === "string" && id.includes(":"))
+    : [];
+}
+
+async function indexGuestThreadRecord(
+  record: ReservationRequestRecord,
+): Promise<void> {
+  const guestEmail = normalizeEmail(record.guestEmail);
+  if (!guestEmail || !record.id.trim()) {
+    return;
+  }
+  const redis = getRedis();
+  await Promise.all([
+    redis.sadd(guestThreadsKey(guestEmail), record.id),
+    redis.zadd(guestThreadsZKey(guestEmail), {
+      score: guestThreadActivityScore(record),
+      member: record.id,
+    }),
+  ]);
+}
+
+async function rebuildGuestThreadActivityIndex(
+  guestEmail: string,
+  records: readonly ReservationRequestRecord[],
+): Promise<void> {
+  const live = records.filter(
+    (record) => (record.thread.messages?.length ?? 0) > 0,
+  );
+  const redis = getRedis();
+  const zKey = guestThreadsZKey(guestEmail);
+  const existing = await redis.zrange(zKey, 0, -1);
+  const existingIds = Array.isArray(existing)
+    ? existing.filter((id): id is string => typeof id === "string" && id.includes(":"))
+    : [];
+  const liveIds = new Set(live.map((record) => record.id));
+  if (live.length > 0) {
+    await redis.zadd(
+      zKey,
+      {
+        score: guestThreadActivityScore(live[0]!),
+        member: live[0]!.id,
+      },
+      ...live.slice(1).map((record) => ({
+        score: guestThreadActivityScore(record),
+        member: record.id,
+      })),
+    );
+  }
+  const stale = existingIds.filter((id) => !liveIds.has(id));
+  if (stale.length > 0) {
+    await redis.zrem(zKey, stale[0]!, ...stale.slice(1));
+  }
+}
+
+async function ensureGuestThreadActivityIndex(guestEmail: string): Promise<void> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return;
+  }
+  const redis = getRedis();
+  if (await redis.get<string>(guestThreadsZReadyKey(normalized))) {
+    return;
+  }
+  const live = await snapshotGuestThreadsByIds(
+    normalized,
+    await readGuestThreadIndexIds(normalized),
+  );
+  await rebuildGuestThreadActivityIndex(normalized, live);
+  await redis.set(guestThreadsZReadyKey(normalized), new Date().toISOString());
+}
+
+async function readGuestRecentThreadIds(
+  guestEmail: string,
+  offset: number,
+  limit: number,
+): Promise<string[]> {
+  const start = Math.max(0, offset);
+  const stop = start + Math.max(0, limit) - 1;
+  if (stop < start) {
+    return [];
+  }
+  const ids = await getRedis().zrange(guestThreadsZKey(guestEmail), start, stop, {
+    rev: true,
+  });
+  return Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === "string" && id.includes(":"))
+    : [];
+}
+
+/** Newest live chats, walking past expired zset rows until the cap is filled. */
+async function listGuestRecentLiveThreadRecords(
+  guestEmail: string,
+  limit: number = GUEST_RESERVATION_CHAT_LIST_LIMIT,
+): Promise<ReservationRequestRecord[]> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return [];
+  }
+  await ensureGuestThreadIndexes(normalized);
+  const live: ReservationRequestRecord[] = [];
+  const pageSize = Math.max(limit, 1);
+  let offset = 0;
+  while (live.length < limit) {
+    const page = await readGuestRecentThreadIds(normalized, offset, pageSize);
+    if (page.length === 0) {
+      break;
+    }
+    const snapshots = await snapshotGuestThreadsByIds(normalized, page);
+    for (const record of snapshots) {
+      if ((record.thread.messages?.length ?? 0) > 0) {
+        live.push(record);
+        if (live.length >= limit) {
+          break;
+        }
+      }
+    }
+    offset += page.length;
+    if (page.length < pageSize) {
+      break;
+    }
+  }
+  return live;
+}
+
+function guestDayMorningStillDue(record: ReservationRequestRecord): boolean {
+  if (record.adminRegistered || record.thread.adminRegistered) {
+    return false;
+  }
+  if (record.ownerDecision !== "approved") {
+    return false;
+  }
+  const dateKey = record.thread.selectedDate;
+  if (!dateKey || !isReservationDayMorningDue(dateKey)) {
+    return false;
+  }
+  const messageId = reservationDayMorningMessageId(dateKey);
+  return !(record.thread.messages ?? []).some((row) => row.id === messageId);
+}
+
+async function hydrateGuestRecentAndDueMorningThreads(
+  guestEmail: string,
+  history: readonly ReservationRequestRecord[],
+): Promise<ReservationRequestRecord[]> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return [];
+  }
+  const recent = takeGuestReservationChatListRecords(
+    history.filter((record) => (record.thread.messages?.length ?? 0) > 0),
+  );
+  const hydratedRecent = (
+    await Promise.all(
+      recent.map((record) => readThreadRecord(record.spaceId, normalized)),
+    )
+  ).filter((record): record is ReservationRequestRecord => Boolean(record));
+  const recentIds = new Set(hydratedRecent.map((record) => record.id));
+  const dueOutside = history.filter(
+    (record) => !recentIds.has(record.id) && guestDayMorningStillDue(record),
+  );
+  const hydratedDue = (
+    await Promise.all(
+      dueOutside.map((record) =>
+        readThreadRecord(record.spaceId, normalized),
+      ),
+    )
+  ).filter((record): record is ReservationRequestRecord => Boolean(record));
+  return [...hydratedRecent, ...hydratedDue];
+}
+
+async function snapshotGuestThreadsByIds(
+  guestEmail: string,
+  ids: readonly string[],
+): Promise<ReservationRequestRecord[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const pairs = ids.map((id) => {
+    const separator = id.indexOf(":");
+    return {
+      spaceId: id.slice(0, separator),
+      guestEmail: id.slice(separator + 1),
+    };
+  });
+  const raws = await mgetThreadRecords(
+    pairs.map(({ spaceId, guestEmail: email }) => threadKey(spaceId, email)),
+  );
+  return raws
+    .map((raw, index) =>
+      snapshotThreadRecord(raw, pairs[index]?.guestEmail ?? guestEmail),
+    )
+    .filter((record): record is ReservationRequestRecord => Boolean(record));
+}
+
+/** Keep the notice inbox on the newest live chats without dropping concurrent ids. */
+async function syncGuestInboxFromLiveThreads(guestEmail: string): Promise<void> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return;
+  }
+  const redis = getRedis();
+  const indexedIds = await readGuestThreadIndexIds(normalized);
+  const currentInbox =
+    ((await redis.get<string[] | null>(guestInboxKey(normalized))) ?? []).filter(
+      (id): id is string => typeof id === "string" && id.includes(":"),
+    );
+  const loadIds = [...new Set([...indexedIds, ...currentInbox])];
+  const live = (await snapshotGuestThreadsByIds(normalized, loadIds)).filter(
+    (record) => (record.thread.messages?.length ?? 0) > 0,
+  );
+  await redis.set(
+    guestInboxKey(normalized),
+    guestInboxIdsFromLiveRecords(live),
+  );
+}
+
 /**
- * Ensure every live thread for this guest is indexed in their guest inbox
- * (list UI reads the inbox; space detail reads the thread key directly).
+ * One-time SCAN backfill of the complete guest thread set.
+ * Later reads use the set; space detail still reads the thread key.
  */
-async function ensureGuestInboxForEmail(
+async function ensureGuestThreadIndexes(guestEmail: string): Promise<void> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return;
+  }
+  const redis = getRedis();
+  const ready = await redis.get<string>(guestThreadsReadyKey(normalized));
+  if (ready) {
+    await ensureGuestThreadActivityIndex(normalized);
+    return;
+  }
+
+  const lockKey = guestThreadsLockKey(normalized);
+  const claimed = await redis.set(lockKey, new Date().toISOString(), {
+    nx: true,
+    ex: GUEST_THREADS_LOCK_TTL_SECONDS,
+  });
+  if (!claimed) {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await sleep(50);
+      if (await redis.get<string>(guestThreadsReadyKey(normalized))) {
+        await ensureGuestThreadActivityIndex(normalized);
+        return;
+      }
+    }
+  }
+
+  try {
+    if (await redis.get<string>(guestThreadsReadyKey(normalized))) {
+      await ensureGuestThreadActivityIndex(normalized);
+      return;
+    }
+
+    const keys = await scanGuestThreadKeys(normalized);
+    const raws = keys.length > 0 ? await mgetThreadRecords(keys) : [];
+    const live = raws
+      .map((raw) => snapshotThreadRecord(raw, normalized))
+      .filter((record): record is ReservationRequestRecord => Boolean(record))
+      .filter((record) => (record.thread.messages?.length ?? 0) > 0);
+    const scannedIds = live.map((record) => record.id);
+    if (scannedIds.length > 0) {
+      await redis.sadd(
+        guestThreadsKey(normalized),
+        scannedIds[0]!,
+        ...scannedIds.slice(1),
+      );
+    }
+    const indexed = await snapshotGuestThreadsByIds(
+      normalized,
+      await readGuestThreadIndexIds(normalized),
+    );
+    await rebuildGuestThreadActivityIndex(normalized, indexed);
+    await redis.set(guestThreadsZReadyKey(normalized), new Date().toISOString());
+    // Re-read the set so a thread remembered during SCAN stays in the inbox.
+    await syncGuestInboxFromLiveThreads(normalized);
+    await redis.set(guestThreadsReadyKey(normalized), new Date().toISOString());
+  } finally {
+    if (claimed) {
+      await redis.del(lockKey);
+    }
+  }
+}
+
+async function ensureGuestThreadIndex(guestEmail: string): Promise<string[]> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized) {
+    return [];
+  }
+  await ensureGuestThreadIndexes(normalized);
+  return readGuestThreadIndexIds(normalized);
+}
+
+async function listGuestThreadRecords(
   guestEmail: string,
 ): Promise<ReservationRequestRecord[]> {
   const normalized = normalizeEmail(guestEmail);
   if (!normalized) {
     return [];
   }
-  // Thread keys are `rsvd:rr:thread:{spaceId}:{email}` — discover by email suffix
-  // instead of listing every catalog space (O(spaces) Redis MGET on every read).
-  const keys = await scanRedisKeys(`${THREAD_PREFIX}*:${normalized}`);
-  if (keys.length === 0) {
+  const ids = await ensureGuestThreadIndex(normalized);
+  return snapshotGuestThreadsByIds(normalized, ids);
+}
+
+async function listStoreOperatorOwnerEmails(
+  actorEmail: string,
+): Promise<string[]> {
+  const actor = normalizeEmail(actorEmail);
+  if (!actor) {
     return [];
   }
-  const raws = await mgetThreadRecords(keys);
-  const hydrated = (
-    await Promise.all(
-      raws.map((raw) => (raw ? hydrateThreadRecord(raw, normalized) : null)),
-    )
-  ).filter((record): record is ReservationRequestRecord => Boolean(record));
-  const missingIds = hydrated
-    .filter((record) => (record.thread.messages?.length ?? 0) > 0)
-    .map((record) => record.id);
-  if (missingIds.length > 0) {
-    const inbox = guestInboxKey(normalized);
-    const redis = getRedis();
-    const current = (await redis.get<string[] | null>(inbox)) ?? [];
-    const currentSet = new Set(current);
-    const toAdd = missingIds.filter((id) => !currentSet.has(id));
-    if (toAdd.length > 0) {
-      await redis.set(inbox, [...toAdd, ...current].slice(0, 100));
+  const { getViewerStaffSpaceSets } = await import("@/lib/store-staff");
+  const [staffSets, spaces] = await Promise.all([
+    getViewerStaffSpaceSets(actor),
+    listCatalogSpaces(),
+  ]);
+  const emails = new Set<string>();
+  if (spaces.some((space) => normalizeEmail(space.adminEmail) === actor)) {
+    emails.add(actor);
+  }
+  for (const space of spaces) {
+    if (
+      !staffSets.supervisorSinceBySpaceId.has(space.id) ||
+      isOwnerDemotionDeactivated(space)
+    ) {
+      continue;
+    }
+    const owner = normalizeEmail(space.adminEmail);
+    if (owner) {
+      emails.add(owner);
     }
   }
-  return hydrated;
+  return [...emails];
 }
 
 /** Hide counterpart-private cancel/reject mid-wizard rows in API payloads. */
@@ -1418,12 +1843,13 @@ async function listInboxRecordsForOwner(
   adminEmail: string,
   preloadedSpaces?: readonly AdminSpace[],
   spaceId?: string,
+  repair = false,
 ): Promise<ReservationRequestRecord[]> {
   const normalized = normalizeEmail(adminEmail);
   if (!normalized) {
     return [];
   }
-  const records = await listInboxRecords(normalized, spaceId);
+  const records = await listInboxRecords(normalized, spaceId, repair);
   if (records.length === 0) {
     return [];
   }
@@ -1681,7 +2107,7 @@ async function ensureOwnerRejectDoneCopyBackfilled(): Promise<void> {
       if (!changed) {
         continue;
       }
-      await redis.set(threadKey(record.spaceId, record.guestEmail), {
+      await persistReservationThread({
         ...record,
         thread: {
           ...record.thread,
@@ -1706,6 +2132,9 @@ async function deleteReservationRequestRecord(
   await redis.del(threadKey(record.spaceId, guestEmail));
   await removeInboxIdFromKey(inboxKey(adminEmail), record.id);
   await removeInboxIdFromKey(guestInboxKey(guestEmail), record.id);
+  await forgetGuestThread(guestEmail, record.id);
+  await syncGuestInboxFromLiveThreads(guestEmail);
+  await bumpReservationListRevisions(guestEmail, adminEmail);
 }
 
 /**
@@ -1737,7 +2166,7 @@ export async function purgeReservationChatsForSpace(
   }
   const redis = getRedis();
   const id = spaceId.trim();
-  const threadKeys = await redis.keys(`rsvd:rr:thread:${id}:*`);
+  const threadKeys = await scanSpaceThreadKeys(id);
   let deleted = 0;
   for (const key of threadKeys) {
     const raw = await redis.get<ReservationRequestRecord | null>(key);
@@ -1752,6 +2181,9 @@ export async function purgeReservationChatsForSpace(
         const guestEmail = normalizeEmail(record.guestEmail);
         await redis.del(threadKey(id, guestEmail));
         await removeInboxIdFromKey(guestInboxKey(guestEmail), record.id);
+        await forgetGuestThread(guestEmail, record.id);
+        await syncGuestInboxFromLiveThreads(guestEmail);
+        await bumpReservationListRevisions(guestEmail, "");
       }
       deleted += 1;
       continue;
@@ -1852,7 +2284,7 @@ async function ensureMeetingroomSentCopyRepaired(): Promise<void> {
         applicantNickname: nickname,
       },
     };
-    await redis.set(threadKey(space.id, guestEmail), updated);
+    await persistReservationThread(updated);
   }
 
   await redis.set(SENT_COPY_REPAIR_KEY, new Date().toISOString());
@@ -1876,7 +2308,7 @@ async function ensureGuestInboxRepaired(): Promise<void> {
   for (const adminEmail of adminEmails) {
     const records = await listInboxRecords(adminEmail);
     for (const record of records) {
-      await addInboxIdToKey(guestInboxKey(record.guestEmail), record.id);
+      await rememberGuestThread(record.guestEmail, record.id);
     }
   }
   await redis.set(GUEST_INBOX_REPAIR_KEY, new Date().toISOString());
@@ -1904,7 +2336,7 @@ async function backfillMeetingroomRsvdNowRequest(): Promise<void> {
   if (existing) {
     const admin = ownerEmail || normalizeEmail(space.adminEmail);
     await addInboxId(admin, existing.id);
-    await addInboxIdToKey(guestInboxKey(guestEmail), existing.id);
+    await rememberGuestThread(guestEmail, existing.id);
     return;
   }
 
@@ -2034,7 +2466,7 @@ export async function markReservationRequestSeen(input: {
     operatorSeenAtByEmail: nextSeenMap,
     operatorLastReadAtByEmail: nextReadMap,
   };
-  await getRedis().set(threadKey(auth.space.id, guestEmail), updated);
+  await persistReservationThread(updated);
   return updated;
 }
 
@@ -2071,8 +2503,8 @@ export async function markReservationRequestReadByGuest(input: {
     ...fresh,
     guestLastReadAt: watermarkIso,
   };
-  await getRedis().set(threadKey(fresh.spaceId, guestEmail), updated);
-  await addInboxIdToKey(guestInboxKey(guestEmail), fresh.id);
+  await persistReservationThread(updated);
+  await rememberGuestThread(guestEmail, fresh.id);
   return updated;
 }
 
@@ -2232,9 +2664,9 @@ export async function appendApprovedReservationChatMessage(input: {
       : createdIso,
     thread,
   };
-  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await persistReservationThread(updated);
   await addInboxId(authz.adminEmail, updated.id);
-  await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  await rememberGuestThread(authz.guestEmail, updated.id);
   return updated;
 }
 
@@ -2404,15 +2836,9 @@ export async function applyGuestReservationCancelFlowStep(input: {
             ...(isCatchtableRegistered ? { catchtableRegistered: true } : {}),
           },
         };
-        await getRedis().set(
-          threadKey(authz.spaceId, authz.guestEmail),
-          noticeRecord,
-        );
+        await persistReservationThread(noticeRecord);
         if (asStoreOperator) {
-          await addInboxIdToKey(
-            guestInboxKey(authz.guestEmail),
-            noticeRecord.id,
-          );
+          await rememberGuestThread(authz.guestEmail, noticeRecord.id);
         } else {
           await bumpGuestAndOwnerInboxes(
             authz.adminEmail,
@@ -2498,10 +2924,10 @@ export async function applyGuestReservationCancelFlowStep(input: {
     if (isAdminRegistered && asStoreOperator) {
       updated = withoutAdminRegisteredFlags(updated);
     }
-    await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+    await persistReservationThread(updated);
     if (asStoreOperator) {
       // Store already knows; notify guest inbox only.
-      await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+      await rememberGuestThread(authz.guestEmail, updated.id);
     } else {
       await bumpGuestAndOwnerInboxes(
         authz.adminEmail,
@@ -2580,9 +3006,9 @@ export async function applyGuestReservationCancelFlowStep(input: {
       ...(isCatchtableRegistered ? { catchtableRegistered: true } : {}),
     },
   };
-  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await persistReservationThread(updated);
   if (!asStoreOperator) {
-    await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+    await rememberGuestThread(authz.guestEmail, updated.id);
   }
   return updated;
 }
@@ -2681,7 +3107,7 @@ async function applyGuestPendingRequestCancel(input: {
       applicantNickname: record.thread.applicantNickname,
     },
   };
-  await getRedis().set(threadKey(space.id, guestEmail), updated);
+  await persistReservationThread(updated);
   await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
   return updated;
 }
@@ -2790,7 +3216,7 @@ export async function applyOwnerReservationRejectFlowStep(input: {
         applicantNickname: record.thread.applicantNickname,
       },
     };
-    await getRedis().set(threadKey(space.id, guestEmail), updated);
+    await persistReservationThread(updated);
     await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
     return updated;
   }
@@ -2811,7 +3237,7 @@ export async function applyOwnerReservationRejectFlowStep(input: {
       messages,
     },
   };
-  await getRedis().set(threadKey(space.id, guestEmail), updated);
+  await persistReservationThread(updated);
   await addInboxId(adminEmail, updated.id);
   return updated;
 }
@@ -2881,9 +3307,9 @@ export async function syncApprovedReservationChatThread(input: {
   ) {
     updated = withoutAdminRegisteredFlags(updated);
   }
-  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await persistReservationThread(updated);
   await addInboxId(authz.adminEmail, updated.id);
-  await addInboxIdToKey(guestInboxKey(authz.guestEmail), updated.id);
+  await rememberGuestThread(authz.guestEmail, updated.id);
   return updated;
 }
 
@@ -3171,7 +3597,7 @@ export async function createAdminRegisteredReservation(input: {
   };
 
   try {
-    await getRedis().set(threadKey(space.id, guestEmail), record);
+    await persistReservationThread(record);
     await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, record.id);
   } catch (error) {
     // Club create already succeeded — compensate so retries stay consistent.
@@ -3315,7 +3741,7 @@ async function persistApproveFailureReset(input: {
       applicantNickname: input.record.thread.applicantNickname,
     },
   };
-  await getRedis().set(threadKey(input.spaceId, input.guestEmail), updated);
+  await persistReservationThread(updated);
   await bumpGuestAndOwnerInboxes(
     input.adminEmail,
     input.guestEmail,
@@ -3577,7 +4003,7 @@ export async function setReservationOwnerDecision(input: {
     thread,
   };
   try {
-    await getRedis().set(threadKey(space.id, guestEmail), updated);
+    await persistReservationThread(updated);
     await bumpGuestAndOwnerInboxes(adminEmail, guestEmail, updated.id);
   } catch (error) {
     if (input.decision === "approved" && rsvClubReservationId) {
@@ -3651,22 +4077,28 @@ export async function getHeaderChatNoticeSummaryForUser(input: {
   const isStoreOperator = Boolean(
     input.ownerVerified || input.hasActiveSupervisorDesk,
   );
-  const [operatorInbox, guestRecords, nonOperatorStaffedIds] = await Promise.all([
-    isStoreOperator
-      ? listInboxRecordsForStoreOperator(email)
-      : Promise.resolve({
-          records: [] as ReservationRequestRecord[],
-          ownerEmailBySpaceId: new Map<string, string>(),
-          supervisorSinceBySpaceId: new Map<string, string>(),
-          staffedSpaceIds: new Set<string>(),
-        }),
-    listGuestInboxRecords(email),
-    isStoreOperator
-      ? Promise.resolve<string[] | null>(null)
-      : import("@/lib/store-staff").then((m) =>
-          m.listActiveStoreStaffSpaceIds(email),
-        ),
-  ]);
+  const [operatorInbox, guestNoticeLoad, nonOperatorStaffedIds] =
+    await Promise.all([
+      isStoreOperator
+        ? listInboxRecordsForStoreOperator(email, true)
+        : Promise.resolve({
+            records: [] as ReservationRequestRecord[],
+            ownerEmailBySpaceId: new Map<string, string>(),
+            supervisorSinceBySpaceId: new Map<string, string>(),
+            staffedSpaceIds: new Set<string>(),
+          }),
+      listGuestThreadRecords(email).then(async (history) => ({
+        history,
+        hydrated: await hydrateGuestRecentAndDueMorningThreads(email, history),
+      })),
+      isStoreOperator
+        ? Promise.resolve<string[] | null>(null)
+        : import("@/lib/store-staff").then((m) =>
+            m.listActiveStoreStaffSpaceIds(email),
+          ),
+    ]);
+  const guestRecords = guestNoticeLoad.hydrated;
+  const guestHistory = guestNoticeLoad.history;
   const staffedSpaceIdSet =
     nonOperatorStaffedIds !== null
       ? new Set(nonOperatorStaffedIds)
@@ -3817,7 +4249,7 @@ export async function getHeaderChatNoticeSummaryForUser(input: {
     );
   }
 
-  const upcomingFavorites = listUpcomingApprovedGuestReservations(guestRecords);
+  const upcomingFavorites = listUpcomingApprovedGuestReservations(guestHistory);
   const upcomingFavoriteSpaceIds = [
     ...new Set(upcomingFavorites.map((row) => row.spaceId)),
   ];
@@ -3894,7 +4326,7 @@ async function ensureReservationDayMorningMessage(
       lastActivityAt: new Date(activityMs).toISOString(),
     },
   };
-  await getRedis().set(threadKey(record.spaceId, record.guestEmail), updated);
+  await persistReservationThread(updated);
   return updated;
 }
 
@@ -3957,7 +4389,7 @@ async function ensureVisitReviewPromptMessage(
       lastActivityAt: new Date(activityMs).toISOString(),
     },
   };
-  await getRedis().set(threadKey(record.spaceId, record.guestEmail), updated);
+  await persistReservationThread(updated);
   return updated;
 }
 
@@ -4039,7 +4471,7 @@ export async function applyOwnerVisitReviewChoice(input: {
       },
     },
   };
-  await getRedis().set(threadKey(authz.spaceId, authz.guestEmail), updated);
+  await persistReservationThread(updated);
   return updated;
 }
 
@@ -4062,6 +4494,35 @@ async function mgetThreadRecords(
   return results;
 }
 
+async function persistReservationThread(
+  record: ReservationRequestRecord,
+): Promise<void> {
+  await getRedis().set(
+    threadKey(record.spaceId, record.guestEmail),
+    record,
+  );
+  await indexGuestThreadRecord(record);
+  const space = await getCatalogSpaceById(record.spaceId);
+  await bumpReservationListRevisions(
+    record.guestEmail,
+    normalizeEmail(space?.adminEmail ?? ""),
+  );
+}
+
+async function readThreadRecordSnapshot(
+  spaceId: string,
+  guestEmail: string,
+): Promise<ReservationRequestRecord | null> {
+  const normalizedGuest = normalizeEmail(guestEmail);
+  if (!normalizedGuest || !spaceId.trim()) {
+    return null;
+  }
+  const raw = await getRedis().get<ReservationRequestRecord | null>(
+    threadKey(spaceId, normalizedGuest),
+  );
+  return snapshotThreadRecord(raw, normalizedGuest);
+}
+
 async function readThreadRecord(
   spaceId: string,
   guestEmail: string,
@@ -4074,6 +4535,35 @@ async function readThreadRecord(
     threadKey(spaceId, normalizedGuest),
   );
   return hydrateThreadRecord(raw, normalizedGuest);
+}
+
+/** Read-only thread snapshot for list screens. Expired rows are hidden, not deleted. */
+function snapshotThreadRecord(
+  raw: ReservationRequestRecord | null | undefined,
+  normalizedGuest: string,
+): ReservationRequestRecord | null {
+  const record = normalizeRecord(raw);
+  if (!record) {
+    return null;
+  }
+  const lastActivityAt = new Date(record.thread.lastActivityAt);
+  const sessionEndedAt = record.thread.sessionEndedAt
+    ? new Date(record.thread.sessionEndedAt)
+    : null;
+  if (
+    Number.isNaN(lastActivityAt.getTime()) ||
+    isReservationChatThreadExpired({
+      lastActivityAt,
+      sessionEndedAt:
+        sessionEndedAt && !Number.isNaN(sessionEndedAt.getTime())
+          ? sessionEndedAt
+          : null,
+    })
+  ) {
+    return null;
+  }
+  void normalizedGuest;
+  return record;
 }
 
 async function hydrateThreadRecord(
@@ -4107,13 +4597,33 @@ async function hydrateThreadRecord(
       const redis = getRedis();
       await redis.del(threadKey(record.spaceId, normalizedGuest));
       await removeInboxIdFromKey(guestInboxKey(normalizedGuest), record.id);
+      await forgetGuestThread(normalizedGuest, record.id);
+      await syncGuestInboxFromLiveThreads(normalizedGuest);
+      await bumpReservationListRevisions(normalizedGuest, "");
     }
     return null;
   }
 
   const reconciled = await reconcileRecordSpaceName(record);
   const withMorning = await ensureReservationDayMorningMessage(reconciled);
-  return ensureVisitReviewPromptMessage(withMorning);
+  const hydrated = await ensureVisitReviewPromptMessage(withMorning);
+  const redis = getRedis();
+  const [indexed, score] = await Promise.all([
+    redis.sismember(guestThreadsKey(normalizedGuest), hydrated.id),
+    redis.zscore(guestThreadsZKey(normalizedGuest), hydrated.id),
+  ]);
+  const nextScore = guestThreadActivityScore(hydrated);
+  const currentScore = score == null ? null : Number(score);
+  if (!indexed) {
+    await indexGuestThreadRecord(hydrated);
+    await bumpReservationListRevisions(normalizedGuest, "");
+  } else if (currentScore == null || currentScore !== nextScore) {
+    await redis.zadd(guestThreadsZKey(normalizedGuest), {
+      score: nextScore,
+      member: hydrated.id,
+    });
+  }
+  return hydrated;
 }
 
 /** Process-local catalog name lookup (short TTL) for stale-name repair on read. */
@@ -4214,7 +4724,7 @@ async function persistRenamedThread(
   if (!next) {
     return record;
   }
-  await redis.set(key, next);
+  await persistReservationThread(next);
   return next;
 }
 
@@ -4259,7 +4769,7 @@ export async function syncGuestNicknameAcrossReservations(
   if (!normalized.includes("@") || !nextName) {
     return 0;
   }
-  const keys = await scanRedisKeys(`${THREAD_PREFIX}*:${normalized}`);
+  const keys = await scanGuestThreadKeys(normalized);
   if (keys.length === 0) {
     return 0;
   }
@@ -4272,7 +4782,7 @@ export async function syncGuestNicknameAcrossReservations(
         const record = normalizeRecord(
           await redis.get<ReservationRequestRecord | null>(key),
         );
-        if (!record) {
+        if (!record || normalizeEmail(record.guestEmail) !== normalized) {
           return;
         }
         const previous =
@@ -4322,7 +4832,7 @@ export async function syncGuestNicknameAcrossReservations(
           },
         };
         // `normalizeRecord` already returns a persisted thread shape.
-        await redis.set(key, next);
+        await persistReservationThread(next);
         updatedCount += 1;
       }),
     );
@@ -4352,9 +4862,7 @@ export async function syncReservationRequestsForSpaceChange(input: {
   }
 
   if (spaceName) {
-    const keys =
-      ((await redis.keys(`${THREAD_PREFIX}${spaceId}:*`)) as string[] | null) ??
-      [];
+    const keys = await scanSpaceThreadKeys(spaceId);
     for (let offset = 0; offset < keys.length; offset += 25) {
       await Promise.all(
         keys
@@ -4396,19 +4904,15 @@ export async function syncReservationRequestsForSpaceChange(input: {
 async function listInboxRecords(
   adminEmail: string,
   spaceId?: string,
+  repair = false,
 ): Promise<ReservationRequestRecord[]> {
-  return listRecordsByInboxKey(inboxKey(adminEmail), spaceId);
-}
-
-async function listGuestInboxRecords(
-  guestEmail: string,
-): Promise<ReservationRequestRecord[]> {
-  return listRecordsByInboxKey(guestInboxKey(guestEmail));
+  return listRecordsByInboxKey(inboxKey(adminEmail), spaceId, repair);
 }
 
 async function listRecordsByInboxKey(
   key: string,
   spaceId?: string,
+  repair = false,
 ): Promise<ReservationRequestRecord[]> {
   const ids = await getRedis().get<string[] | null>(key);
   if (!Array.isArray(ids) || ids.length === 0) {
@@ -4442,9 +4946,12 @@ async function listRecordsByInboxKey(
     pairs.map(({ guestEmail }, index) => {
       const raw = raws[index];
       const normalizedGuest = normalizeEmail(guestEmail);
-      return raw && normalizedGuest
+      if (!raw || !normalizedGuest) {
+        return null;
+      }
+      return repair
         ? hydrateThreadRecord(raw, normalizedGuest)
-        : null;
+        : snapshotThreadRecord(raw, normalizedGuest);
     }),
   );
   return hydrated.filter((record): record is ReservationRequestRecord =>
@@ -4479,7 +4986,54 @@ async function bumpGuestAndOwnerInboxes(
 ): Promise<void> {
   await Promise.all([
     addInboxId(adminEmail, id),
-    addInboxIdToKey(guestInboxKey(guestEmail), id),
+    rememberGuestThread(guestEmail, id),
+  ]);
+}
+
+async function rememberGuestThread(
+  guestEmail: string,
+  id: string,
+): Promise<void> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized || !id.trim()) {
+    return;
+  }
+  await addInboxIdToKey(guestInboxKey(normalized), id);
+  const raw = await getRedis().get<ReservationRequestRecord | null>(
+    threadKey(id.slice(0, id.indexOf(":")), normalized),
+  );
+  const record = snapshotThreadRecord(raw, normalized) ?? normalizeRecord(raw);
+  if (record) {
+    await indexGuestThreadRecord(record);
+    return;
+  }
+  await getRedis().sadd(guestThreadsKey(normalized), id);
+}
+
+async function forgetGuestThread(
+  guestEmail: string,
+  id: string,
+): Promise<void> {
+  const normalized = normalizeEmail(guestEmail);
+  if (!normalized || !id.trim()) {
+    return;
+  }
+  await Promise.all([
+    getRedis().srem(guestThreadsKey(normalized), id),
+    getRedis().zrem(guestThreadsZKey(normalized), id),
+  ]);
+}
+
+async function bumpReservationListRevisions(
+  guestEmail: string,
+  adminEmail: string,
+): Promise<void> {
+  const redis = getRedis();
+  const guest = normalizeEmail(guestEmail);
+  const owner = normalizeEmail(adminEmail);
+  await Promise.all([
+    guest ? redis.incr(guestListRevKey(guest)) : Promise.resolve(),
+    owner ? redis.incr(ownerListRevKey(owner)) : Promise.resolve(),
   ]);
 }
 

@@ -2,7 +2,29 @@
  * Bounded SCAN wrapper for Upstash Redis (prefer over KEYS on large sets).
  */
 
+import { escapeGlobPattern } from "@/domain/glob-escape";
 import { getRedis } from "@/lib/redis";
+
+/** Escape Redis glob metacharacters so user input cannot widen a MATCH. */
+export function escapeRedisGlob(value: string): string {
+  return escapeGlobPattern(value);
+}
+
+/**
+ * SCAN keys that start with `prefix` and end with `suffix`.
+ * MATCH uses escaped literals; results are filtered again so glob leftovers
+ * cannot leak another user's keys.
+ */
+export async function scanRedisKeysWithAffixes(
+  prefix: string,
+  suffix = "",
+): Promise<string[]> {
+  const match = `${escapeRedisGlob(prefix)}*${escapeRedisGlob(suffix)}`;
+  const keys = await scanRedisKeys(match);
+  return keys.filter(
+    (key) => key.startsWith(prefix) && (suffix === "" || key.endsWith(suffix)),
+  );
+}
 
 /** Collect keys matching `match` via SCAN (falls back to KEYS if SCAN fails). */
 export async function scanRedisKeys(
