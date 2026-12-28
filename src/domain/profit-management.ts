@@ -1563,12 +1563,12 @@ export function normalizePurchaseOption(raw: string): string | null {
   return trimmed || null;
 }
 
-/** Desktop cost-list suffix: ` - {구매옵션}`. Empty option → null. */
+/** Desktop cost-list suffix: `: {구매옵션}`. Empty option → null. */
 export function formatProfitCostListPurchaseOptionSuffix(
   purchaseOption: string,
 ): string | null {
   const option = normalizePurchaseOption(purchaseOption);
-  return option ? ` - ${option}` : null;
+  return option ? `: ${option}` : null;
 }
 
 /** True when the stored purchase value is an http(s) URL with a host. */

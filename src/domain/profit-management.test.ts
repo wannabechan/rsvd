@@ -56,7 +56,7 @@ describe("profit-management pure helpers", () => {
     assert.equal(formatProfitCostListPurchaseOptionSuffix("   "), null);
     assert.equal(
       formatProfitCostListPurchaseOptionSuffix("  빨강  L  "),
-      " - 빨강 L",
+      ": 빨강 L",
     );
   });
 

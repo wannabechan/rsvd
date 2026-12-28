@@ -2683,7 +2683,15 @@ export function ProfitManagementPage() {
                         </span>
                       ) : (
                         <>
-                          <span className="min-w-0 truncate">{entry.name}</span>
+                          <span
+                            className={
+                              purchaseOptionSuffix
+                                ? "min-w-0 truncate md:min-w-max md:shrink-0 md:overflow-visible"
+                                : "min-w-0 truncate"
+                            }
+                          >
+                            {entry.name}
+                          </span>
                           <span className="shrink-0 tabular-nums">
                             {formatProfitCostEntryListAmountDisplay(entry)}
                           </span>
