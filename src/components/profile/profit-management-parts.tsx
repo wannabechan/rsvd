@@ -148,6 +148,7 @@ export type DraftState = {
   appliedPeriod: string;
   businessRegistrationNumber: string;
   purchaseLink: string;
+  purchaseOption: string;
   paymentCompleted: boolean;
 };
 
@@ -170,6 +171,7 @@ export function emptyDraft(
     appliedPeriod: "",
     businessRegistrationNumber: "",
     purchaseLink: "",
+    purchaseOption: "",
     paymentCompleted: false,
   };
 }

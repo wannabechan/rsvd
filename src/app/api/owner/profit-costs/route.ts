@@ -8,6 +8,7 @@ import {
   normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
+  normalizePurchaseOption,
   parseProfitCostAmount,
   PROFIT_COST_OTHERS_UNPAID_PURCHASE_LOCKED_MESSAGE,
   redactProfitCostEntriesForViewer,
@@ -143,6 +144,8 @@ export async function POST(request: Request) {
     );
     const purchaseLinkRaw =
       typeof body.purchaseLink === "string" ? body.purchaseLink : "";
+    const purchaseOptionRaw =
+      typeof body.purchaseOption === "string" ? body.purchaseOption : "";
     const businessRegistrationNumber =
       typeof body.businessRegistrationNumber === "string"
         ? normalizeProfitCostBusinessRegistrationNumber(
@@ -193,6 +196,7 @@ export async function POST(request: Request) {
       appliedPeriod,
       businessRegistrationNumber,
       purchaseLink: normalizePurchaseLink(purchaseLinkRaw) ?? "",
+      purchaseOption: normalizePurchaseOption(purchaseOptionRaw) ?? "",
       paymentCompleted,
     });
     if (!entry) {
@@ -359,6 +363,9 @@ export async function PATCH(request: Request) {
     if (typeof body.purchaseLink === "string") {
       patch.purchaseLink = normalizePurchaseLink(body.purchaseLink) ?? "";
     }
+    if (typeof body.purchaseOption === "string") {
+      patch.purchaseOption = normalizePurchaseOption(body.purchaseOption) ?? "";
+    }
     if (typeof body.paymentCompleted === "boolean") {
       patch.paymentCompleted = body.paymentCompleted;
     }
@@ -374,8 +381,10 @@ export async function PATCH(request: Request) {
       })
     ) {
       if (
-        typeof patch.purchaseLink === "string" &&
-        patch.purchaseLink !== existing.purchaseLink
+        (typeof patch.purchaseLink === "string" &&
+          patch.purchaseLink !== existing.purchaseLink) ||
+        (typeof patch.purchaseOption === "string" &&
+          patch.purchaseOption !== existing.purchaseOption)
       ) {
         return NextResponse.json(
           { ok: false, error: PROFIT_COST_OTHERS_UNPAID_PURCHASE_LOCKED_MESSAGE },
@@ -383,6 +392,7 @@ export async function PATCH(request: Request) {
         );
       }
       delete patch.purchaseLink;
+      delete patch.purchaseOption;
     }
 
     // Paid rows: owner may patch amount / tax / paid payment method / account

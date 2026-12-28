@@ -41,9 +41,9 @@ export const PROFIT_COST_NOT_OWN_ENTRY_MESSAGE =
 /** How long to flash {@link PROFIT_COST_NOT_OWN_ENTRY_MESSAGE}. */
 export const PROFIT_COST_NOT_OWN_ENTRY_FLASH_MS = 2000;
 
-/** Owner tried to change purchase info on someone else's unpaid 결제요청. */
+/** Owner tried to change purchase link/option on someone else's unpaid 결제요청. */
 export const PROFIT_COST_OTHERS_UNPAID_PURCHASE_LOCKED_MESSAGE =
-  "다른 사람이 등록한 결제요청 비용의 구매 정보는 수정할 수 없습니다.";
+  "다른 사람이 등록한 결제요청 비용의 구매 링크와 구매 옵션은 수정할 수 없습니다.";
 
 export const PROFIT_COST_REGISTER_STAMP_PREFIX = "등록일시 ";
 
@@ -157,6 +157,9 @@ export const PROFIT_COST_NAME_MAX_LENGTH = 80;
 /** Max purchase-link URL length. */
 export const PROFIT_COST_PURCHASE_LINK_MAX_LENGTH = 2048;
 
+/** Max one-line purchase-option length. */
+export const PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH = 200;
+
 /** Cap names sent to the name-match LLM (ranked by local similarity). */
 export const PROFIT_COST_NAME_MATCH_LLM_CANDIDATE_MAX = 40;
 
@@ -193,7 +196,9 @@ export const PROFIT_COST_BIZ_REG_SUGGEST_TIMEOUT_MS =
 export const PROFIT_COST_BIZ_REG_SUGGEST_CONFIDENCE_MIN =
   PROFIT_COST_ACCOUNT_SUGGEST_CONFIDENCE_MIN;
 
-export const PROFIT_COST_LINK_PLACEHOLDER = "구매 정보 (생략 가능)";
+export const PROFIT_COST_LINK_PLACEHOLDER = "구매 링크 (생략 가능)";
+
+export const PROFIT_COST_OPTION_PLACEHOLDER = "구매 옵션 (생략 가능)";
 
 export const PROFIT_COST_LINK_INVALID_MESSAGE = "올바른 링크가 아닙니다.";
 
@@ -424,6 +429,8 @@ export type ProfitCostEntry = {
    */
   businessRegistrationNumber: string;
   purchaseLink: string;
+  /** Optional one-line purchase option / memo. Empty on legacy rows until migrated. */
+  purchaseOption: string;
   paymentCompleted: boolean;
   /**
    * Response-only: amount was redacted for this viewer.
@@ -1006,6 +1013,21 @@ export function normalizeProfitCostEntry(
     typeof raw.purchaseLink === "string"
       ? raw.purchaseLink.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH)
       : "";
+  const hasPurchaseOptionField = typeof raw.purchaseOption === "string";
+  const purchaseOption = hasPurchaseOptionField
+    ? (raw.purchaseOption ?? "")
+        .trim()
+        .slice(0, PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH)
+    : "";
+  const migratedPurchase = hasPurchaseOptionField
+    ? {
+        purchaseLink: normalizePurchaseLink(purchaseLink) ?? "",
+        purchaseOption: normalizePurchaseOption(purchaseOption) ?? "",
+      }
+    : migrateLegacyPurchaseMemo({
+        purchaseLink,
+        purchaseOption,
+      });
   const amountRaw = (raw as { amount?: unknown }).amount;
   const businessRegistrationNumber =
     normalizeProfitCostBusinessRegistrationNumber(
@@ -1052,7 +1074,8 @@ export function normalizeProfitCostEntry(
     account,
     appliedPeriod,
     businessRegistrationNumber,
-    purchaseLink: normalizePurchaseLink(purchaseLink) ?? "",
+    purchaseLink: migratedPurchase.purchaseLink,
+    purchaseOption: migratedPurchase.purchaseOption,
     paymentCompleted: Boolean(raw.paymentCompleted),
   };
 }
@@ -1482,6 +1505,53 @@ export function isValidOptionalPurchaseLink(raw: string): boolean {
 export function normalizePurchaseLink(raw: string): string | null {
   const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);
   return trimmed || null;
+}
+
+/** Trim + length-cap for optional one-line purchase option. */
+export function normalizePurchaseOption(raw: string): string | null {
+  const trimmed = raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH);
+  return trimmed || null;
+}
+
+/** True when the stored purchase value is an http(s) URL with a host. */
+export function isPurchaseLinkLike(raw: string): boolean {
+  const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+    return false;
+  }
+  try {
+    const url = new URL(trimmed);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      Boolean(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Legacy 구매 정보 memos lived in `purchaseLink`.
+ * Non-link values move to `purchaseOption` when the option is still empty.
+ */
+export function migrateLegacyPurchaseMemo(input: {
+  purchaseLink: string;
+  purchaseOption: string;
+}): { purchaseLink: string; purchaseOption: string } {
+  const purchaseLink = normalizePurchaseLink(input.purchaseLink) ?? "";
+  const purchaseOption = normalizePurchaseOption(input.purchaseOption) ?? "";
+  if (purchaseOption || !purchaseLink || isPurchaseLinkLike(purchaseLink)) {
+    return { purchaseLink, purchaseOption };
+  }
+  return {
+    purchaseLink: "",
+    purchaseOption:
+      normalizePurchaseOption(purchaseLink) ??
+      purchaseLink.slice(0, PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH),
+  };
 }
 
 /**

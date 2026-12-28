@@ -31,20 +31,27 @@ async function readSpace(spaceId: string): Promise<ProfitCostEntry[]> {
   const rows =
     (await getRedis().get<Array<Partial<ProfitCostEntry>>>(keyForSpace(id))) ??
     [];
-  let needsPaymentMethodBackfill = false;
+  let needsBackfill = false;
   const normalized: ProfitCostEntry[] = [];
   for (const row of rows) {
     const rawMethod =
       typeof row?.paymentMethod === "string" ? row.paymentMethod.trim() : "";
     if (!isKnownProfitCostPaymentMethod(rawMethod)) {
-      needsPaymentMethodBackfill = true;
+      needsBackfill = true;
     }
+    const rawLink =
+      typeof row?.purchaseLink === "string" ? row.purchaseLink.trim() : "";
+    const rawOption =
+      typeof row?.purchaseOption === "string" ? row.purchaseOption.trim() : "";
     const entry = normalizeProfitCostEntry(row);
     if (entry) {
+      if (entry.purchaseLink !== rawLink || entry.purchaseOption !== rawOption) {
+        needsBackfill = true;
+      }
       normalized.push(entry);
     }
   }
-  if (needsPaymentMethodBackfill && normalized.length > 0) {
+  if (needsBackfill && normalized.length > 0) {
     await writeSpace(id, normalized);
   }
   return normalized;
@@ -162,6 +169,7 @@ export async function updateProfitCostEntry(
       | "appliedPeriod"
       | "businessRegistrationNumber"
       | "purchaseLink"
+      | "purchaseOption"
       | "paymentCompleted"
       | "storeName"
       | "stampedAt"

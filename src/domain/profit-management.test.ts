@@ -23,7 +23,10 @@ import {
   profitCostListPeriodFilterFromSharedYm,
   resolveProfitDeskPeriodYm,
   normalizeProfitCostNameForStorage,
+  normalizeProfitCostEntry,
+  migrateLegacyPurchaseMemo,
   normalizePurchaseLink,
+  normalizePurchaseOption,
   PROFIT_COST_ACCOUNT_LABOR,
   PROFIT_COST_ACCOUNT_OUTSIDE_TRANSFER,
   PROFIT_COST_AMOUNT_MASKED_DISPLAY,
@@ -72,6 +75,7 @@ describe("profit-management pure helpers", () => {
       appliedPeriod: "2026-03",
       businessRegistrationNumber: "",
       purchaseLink: "",
+      purchaseOption: "",
       paymentCompleted: true,
     };
     const summary = buildProfitPlAllStoresSummary({
@@ -162,6 +166,54 @@ describe("profit-management pure helpers", () => {
     assert.equal(purchaseInfoHttpHref("example.com/item"), null);
     assert.equal(purchaseInfoHttpHref("메모만 적음"), null);
     assert.equal(purchaseInfoHttpHref("javascript:alert(1)"), null);
+    assert.equal(normalizePurchaseOption("  블랙  /  2개  "), "블랙 / 2개");
+    assert.deepEqual(
+      migrateLegacyPurchaseMemo({
+        purchaseLink: "메모만 적음",
+        purchaseOption: "",
+      }),
+      { purchaseLink: "", purchaseOption: "메모만 적음" },
+    );
+    assert.deepEqual(
+      migrateLegacyPurchaseMemo({
+        purchaseLink: "https://example.com/item",
+        purchaseOption: "",
+      }),
+      { purchaseLink: "https://example.com/item", purchaseOption: "" },
+    );
+    assert.deepEqual(
+      migrateLegacyPurchaseMemo({
+        purchaseLink: "http://example.com/item",
+        purchaseOption: "",
+      }),
+      { purchaseLink: "http://example.com/item", purchaseOption: "" },
+    );
+    const legacy = normalizeProfitCostEntry({
+      id: "c-legacy",
+      spaceId: "s1",
+      storeName: "매장",
+      stampedAt: "260314 12:00",
+      authorNickname: "사장님",
+      authorEmail: "owner@example.com",
+      name: "재료",
+      amount: 1000,
+      taxType: "과세",
+      paymentMethod: "현금결제",
+      account: "식자재",
+      appliedPeriod: "2026-03",
+      businessRegistrationNumber: "",
+      purchaseLink: "메모만 적음",
+      paymentCompleted: false,
+    });
+    assert.equal(legacy?.purchaseLink, "");
+    assert.equal(legacy?.purchaseOption, "메모만 적음");
+    const keptMemo = normalizeProfitCostEntry({
+      ...legacy!,
+      purchaseLink: "메모만 적음",
+      purchaseOption: "",
+    });
+    assert.equal(keptMemo?.purchaseLink, "메모만 적음");
+    assert.equal(keptMemo?.purchaseOption, "");
   });
 
   it("matches month and range period filters accurately", () => {
@@ -317,6 +369,7 @@ describe("profit-management pure helpers", () => {
       appliedPeriod: "2026-03",
       businessRegistrationNumber: "",
       purchaseLink: "",
+      purchaseOption: "",
       paymentCompleted: false,
     };
     const entries: ProfitCostEntry[] = [
@@ -358,6 +411,7 @@ describe("profit-management pure helpers", () => {
       appliedPeriod: "2026-03",
       businessRegistrationNumber: "",
       purchaseLink: "",
+      purchaseOption: "",
       paymentCompleted: true,
     };
     assert.equal(

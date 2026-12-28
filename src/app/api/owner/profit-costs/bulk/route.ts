@@ -129,6 +129,7 @@ export async function POST(request: Request) {
         appliedPeriod,
         businessRegistrationNumber: "",
         purchaseLink: "",
+        purchaseOption: "",
         paymentCompleted,
       });
     }

@@ -36,6 +36,7 @@ function makeEntry(overrides: Partial<ProfitCostEntry> = {}): ProfitCostEntry {
     appliedPeriod: "2026-03",
     businessRegistrationNumber: "1234567890",
     purchaseLink: "",
+    purchaseOption: "",
     paymentCompleted: true,
     ...overrides,
   };

@@ -52,6 +52,7 @@ import {
   missingProfitCostRequiredFields,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
+  normalizePurchaseOption,
   parseProfitCostAmount,
   purchaseInfoHttpHref,
   PROFIT_COST_ACCOUNT_CHECKING_LABEL,
@@ -75,6 +76,7 @@ import {
   matchesOwnerEmailConfirmation,
   PROFIT_COST_REGISTERED_PERIOD_PREFIX,
   PROFIT_COST_LINK_PLACEHOLDER,
+  PROFIT_COST_OPTION_PLACEHOLDER,
   PROFIT_COST_LIST_FILTER_ARIA_LABEL,
   PROFIT_COST_LIST_FILTER_BASIS_LABEL,
   PROFIT_COST_LIST_FILTER_FROM_1Y_LABEL,
@@ -90,6 +92,7 @@ import {
   normalizeProfitCostBusinessRegistrationNumber,
   PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
+  PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH,
   PROFIT_COST_PAID_METHOD_MODAL_MESSAGE,
   PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS,
   PROFIT_COST_PAYMENT_METHOD_OPTIONS,
@@ -1144,6 +1147,7 @@ export function ProfitManagementPage() {
       appliedPeriod: entry.appliedPeriod,
       businessRegistrationNumber: entry.businessRegistrationNumber || "",
       purchaseLink: entry.purchaseLink,
+      purchaseOption: entry.purchaseOption,
       paymentCompleted: entry.paymentCompleted,
     });
   }
@@ -1202,6 +1206,7 @@ export function ProfitManagementPage() {
       return false;
     }
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
+    const option = normalizePurchaseOption(draft.purchaseOption) ?? "";
     const businessRegistrationNumber =
       normalizeProfitCostBusinessRegistrationNumber(
         draft.businessRegistrationNumber,
@@ -1226,6 +1231,7 @@ export function ProfitManagementPage() {
           appliedPeriod: draft.appliedPeriod,
           businessRegistrationNumber,
           purchaseLink: link,
+          purchaseOption: option,
           paymentCompleted: input.paymentCompleted,
         }),
       });
@@ -1292,6 +1298,7 @@ export function ProfitManagementPage() {
     setRequiredHints(emptyRequiredHints());
     setSaving(true);
     const link = normalizePurchaseLink(draft.purchaseLink) ?? "";
+    const option = normalizePurchaseOption(draft.purchaseOption) ?? "";
     const businessRegistrationNumber =
       normalizeProfitCostBusinessRegistrationNumber(
         draft.businessRegistrationNumber,
@@ -1318,7 +1325,9 @@ export function ProfitManagementPage() {
               account: draft.account,
               appliedPeriod: draft.appliedPeriod,
               businessRegistrationNumber,
-              ...(purchaseInfoLocked ? {} : { purchaseLink: link }),
+              ...(purchaseInfoLocked
+                ? {}
+                : { purchaseLink: link, purchaseOption: option }),
             };
         if (resolvedPaymentCompleted !== undefined) {
           body.paymentCompleted = resolvedPaymentCompleted;
@@ -2417,7 +2426,7 @@ export function ProfitManagementPage() {
             <label className="block">
               <span className="sr-only">{PROFIT_COST_LINK_PLACEHOLDER}</span>
               <input
-                type="url"
+                type="text"
                 inputMode="url"
                 value={draft.purchaseLink}
                 maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
@@ -2434,6 +2443,29 @@ export function ProfitManagementPage() {
                   );
                 }}
                 placeholder={PROFIT_COST_LINK_PLACEHOLDER}
+                className={`${fieldInputClass(Boolean(draft.editingId))} disabled:opacity-100`}
+              />
+            </label>
+
+            <label className="block">
+              <span className="sr-only">{PROFIT_COST_OPTION_PLACEHOLDER}</span>
+              <input
+                type="text"
+                value={draft.purchaseOption}
+                maxLength={PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH}
+                disabled={purchaseInfoLocked}
+                onChange={(event) => {
+                  if (purchaseInfoLocked) {
+                    return;
+                  }
+                  setFormError(null);
+                  setDraft((current) =>
+                    current
+                      ? { ...current, purchaseOption: event.target.value }
+                      : current,
+                  );
+                }}
+                placeholder={PROFIT_COST_OPTION_PLACEHOLDER}
                 className={`${fieldInputClass(Boolean(draft.editingId))} disabled:opacity-100`}
               />
             </label>
