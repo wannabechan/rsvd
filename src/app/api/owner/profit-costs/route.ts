@@ -4,6 +4,7 @@ import {
   isKnownProfitCostPaymentMethod,
   isKnownProfitCostTaxType,
   isProfitCostEntryOwnedByEmail,
+  isProfitCostOwnerPaidEditableField,
   isProfitCostPaymentRequestMethod,
   normalizeProfitCostBusinessRegistrationNumber,
   normalizeProfitCostNameForStorage,
@@ -395,8 +396,8 @@ export async function PATCH(request: Request) {
       delete patch.purchaseOption;
     }
 
-    // Paid rows: owner may patch amount / tax / paid payment method / account
-    // (and paymentCompleted toggle). Staff stay view-only. 결제요청 is blocked.
+    // Paid rows: owner may patch name / amount / tax / paid payment method /
+    // account (and paymentCompleted toggle). Staff stay view-only. 결제요청 is blocked.
     if (existing.paymentCompleted) {
       if (access.role !== "owner") {
         return NextResponse.json(
@@ -404,15 +405,8 @@ export async function PATCH(request: Request) {
           { status: 409 },
         );
       }
-      const allowedPaidKeys = new Set([
-        "amount",
-        "taxType",
-        "paymentMethod",
-        "account",
-        "paymentCompleted",
-      ]);
       const fieldKeys = Object.keys(patch);
-      if (fieldKeys.some((key) => !allowedPaidKeys.has(key))) {
+      if (fieldKeys.some((key) => !isProfitCostOwnerPaidEditableField(key))) {
         return NextResponse.json(
           { ok: false, error: "결제완료된 비용은 수정할 수 없습니다." },
           { status: 409 },

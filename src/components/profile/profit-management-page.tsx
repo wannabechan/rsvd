@@ -89,6 +89,7 @@ import {
   PROFIT_COST_NOT_OWN_ENTRY_MESSAGE,
   isProfitCostEntryOwnedByEmail,
   shouldLockOthersUnpaidProfitCostPurchaseInfo,
+  shouldLockPaidProfitCostName,
   normalizeProfitCostBusinessRegistrationNumber,
   PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
@@ -731,7 +732,7 @@ export function ProfitManagementPage() {
   );
 
   /**
-   * Paid entries: staff view-only. Owner may still edit amount / tax /
+   * Paid entries: staff view-only. Owner may still edit name / amount / tax /
    * payment method (no 결제요청) / account.
    */
   function areFormFieldsLocked(): boolean {
@@ -740,9 +741,17 @@ export function ProfitManagementPage() {
     );
   }
 
-  /** Name / period / link / bizreg stay locked on paid rows for everyone. */
+  /** Period / link / bizreg stay locked on paid rows for everyone. */
   function areImmutablePaidFieldsLocked(): boolean {
     return Boolean(draft?.editingId && draft.paymentCompleted);
+  }
+
+  function isCostNameLocked(): boolean {
+    return shouldLockPaidProfitCostName({
+      editing: Boolean(draft?.editingId),
+      paymentCompleted: Boolean(draft?.paymentCompleted),
+      viewerIsStoreOwner: isOwnerDesk,
+    });
   }
 
   function isOwnerPaidPartialEdit(): boolean {
@@ -1310,6 +1319,7 @@ export function ProfitManagementPage() {
           ? {
               id: editingId,
               spaceId: selectedStore.id,
+              name,
               amount,
               taxType: draft.taxType,
               paymentMethod: draft.paymentMethod,
@@ -1740,6 +1750,7 @@ export function ProfitManagementPage() {
 
   const formFieldsLocked = areFormFieldsLocked();
   const immutablePaidFieldsLocked = areImmutablePaidFieldsLocked();
+  const costNameLocked = isCostNameLocked();
   const purchaseInfoLocked = isPurchaseInfoLocked();
   const ownerPaidPartialEdit = isOwnerPaidPartialEdit();
   const paymentMethodOptions = ownerPaidPartialEdit
@@ -2035,9 +2046,9 @@ export function ProfitManagementPage() {
                 type="text"
                 value={draft.name}
                 maxLength={PROFIT_COST_NAME_MAX_LENGTH}
-                disabled={immutablePaidFieldsLocked}
+                disabled={costNameLocked}
                 onChange={(event) => {
-                  if (immutablePaidFieldsLocked) {
+                  if (costNameLocked) {
                     return;
                   }
                   setFormError(null);
@@ -2050,7 +2061,7 @@ export function ProfitManagementPage() {
                   );
                 }}
                 onBlur={() => {
-                  if (immutablePaidFieldsLocked) {
+                  if (costNameLocked || immutablePaidFieldsLocked) {
                     return;
                   }
                   void suggestBizRegForName();

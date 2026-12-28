@@ -15,6 +15,8 @@ import {
   isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
   shouldLockOthersUnpaidProfitCostPurchaseInfo,
+  shouldLockPaidProfitCostName,
+  isProfitCostOwnerPaidEditableField,
   isProfitCostExcludedFromSimplePlTotal,
   isValidOptionalPurchaseLink,
   listProfitCostPeriodOptions,
@@ -306,6 +308,41 @@ describe("profit-management pure helpers", () => {
       }),
       false,
     );
+  });
+
+  it("lets the owner rewrite paid cost names and keeps other paid identity fields locked", () => {
+    assert.equal(
+      shouldLockPaidProfitCostName({
+        editing: true,
+        paymentCompleted: true,
+        viewerIsStoreOwner: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldLockPaidProfitCostName({
+        editing: true,
+        paymentCompleted: true,
+        viewerIsStoreOwner: false,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldLockPaidProfitCostName({
+        editing: true,
+        paymentCompleted: false,
+        viewerIsStoreOwner: false,
+      }),
+      false,
+    );
+    assert.equal(isProfitCostOwnerPaidEditableField("name"), true);
+    assert.equal(isProfitCostOwnerPaidEditableField("amount"), true);
+    assert.equal(isProfitCostOwnerPaidEditableField("appliedPeriod"), false);
+    assert.equal(
+      isProfitCostOwnerPaidEditableField("businessRegistrationNumber"),
+      false,
+    );
+    assert.equal(isProfitCostOwnerPaidEditableField("purchaseLink"), false);
   });
 
   it("locks selection to the only eligible store", () => {
