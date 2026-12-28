@@ -24,6 +24,7 @@ import {
   resolveProfitDeskPeriodYm,
   normalizeProfitCostNameForStorage,
   normalizeProfitCostEntry,
+  sortProfitCostEntriesForList,
   migrateLegacyPurchaseMemo,
   normalizePurchaseLink,
   normalizePurchaseOption,
@@ -560,5 +561,84 @@ describe("profit-management pure helpers", () => {
       "테스트매장 (1/2)",
     );
     assert.equal(formatProfitCostStoreChipLabel("테스트매장", null), "테스트매장");
+  });
+
+  it("sorts the cost list by applied period, unpaid, then registration datetime", () => {
+    const base = {
+      spaceId: "s1",
+      storeName: "매장",
+      authorNickname: "사장님",
+      authorEmail: "owner@example.com",
+      amount: 1000,
+      taxType: "비과세" as const,
+      paymentMethod: "현금결제" as const,
+      account: "식자재",
+      businessRegistrationNumber: "",
+      purchaseLink: "",
+      purchaseOption: "",
+    };
+    const entries: ProfitCostEntry[] = [
+      {
+        ...base,
+        id: "older-same-month",
+        name: "가나다",
+        stampedAt: "260301 09:00",
+        appliedPeriod: "2026-03",
+        paymentCompleted: true,
+      },
+      {
+        ...base,
+        id: "newer-applied",
+        name: "하늘",
+        stampedAt: "260101 08:00",
+        appliedPeriod: "2026-04",
+        paymentCompleted: true,
+      },
+      {
+        ...base,
+        id: "unpaid-later-name",
+        name: "하늘",
+        stampedAt: "260310 10:00",
+        appliedPeriod: "2026-03",
+        paymentCompleted: false,
+        paymentMethod: "결제요청",
+      },
+      {
+        ...base,
+        id: "same-minute-later-name",
+        name: "하늘",
+        stampedAt: "260328 18:30",
+        appliedPeriod: "2026-03",
+        paymentCompleted: true,
+      },
+      {
+        ...base,
+        id: "newer-stamp-earlier-name",
+        name: "가나다",
+        stampedAt: "260328 18:30",
+        appliedPeriod: "2026-03",
+        paymentCompleted: true,
+      },
+      {
+        ...base,
+        id: "later-hour",
+        name: "하늘",
+        stampedAt: "260328 19:00",
+        appliedPeriod: "2026-03",
+        paymentCompleted: true,
+      },
+    ];
+
+    assert.deepEqual(
+      sortProfitCostEntriesForList(entries).map((entry) => entry.id),
+      [
+        "newer-applied",
+        "unpaid-later-name",
+        "later-hour",
+        "newer-stamp-earlier-name",
+        "same-minute-later-name",
+        "older-same-month",
+      ],
+    );
   });
 });

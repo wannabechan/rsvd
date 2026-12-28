@@ -952,7 +952,7 @@ export function formatProfitCostFormHeader(input: {
  * Cost list order:
  * 1) 적용연월 newest
  * 2) unpaid (결제요청) before paid
- * 3) 등록연월 (from stampedAt) newest
+ * 3) 등록일시 (`stampedAt` `yymmdd hh:mm`) newest
  * 4) name 가나다
  * then id as tie-break.
  */
@@ -967,11 +967,9 @@ export function sortProfitCostEntriesForList(
     if (a.paymentCompleted !== b.paymentCompleted) {
       return a.paymentCompleted ? 1 : -1;
     }
-    const aReg = registrationPeriodFromStamp(a.stampedAt) ?? "";
-    const bReg = registrationPeriodFromStamp(b.stampedAt) ?? "";
-    const byReg = bReg.localeCompare(aReg);
-    if (byReg !== 0) {
-      return byReg;
+    const byStamp = b.stampedAt.localeCompare(a.stampedAt);
+    if (byStamp !== 0) {
+      return byStamp;
     }
     const byName = a.name.localeCompare(b.name, "ko");
     if (byName !== 0) {
