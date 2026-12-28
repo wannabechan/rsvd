@@ -478,7 +478,7 @@ export function shouldLockOthersUnpaidProfitCostPurchaseInfo(input: {
 
 /**
  * Paid-row fields the store owner may still patch.
- * Staff stay view-only on 결제완료. Period / bizreg / purchase info stay locked.
+ * Staff stay view-only on 결제완료. Period / bizreg / purchase link stay locked.
  */
 export const PROFIT_COST_OWNER_PAID_EDITABLE_FIELDS = [
   "name",
@@ -486,6 +486,7 @@ export const PROFIT_COST_OWNER_PAID_EDITABLE_FIELDS = [
   "taxType",
   "paymentMethod",
   "account",
+  "purchaseOption",
   "paymentCompleted",
 ] as const;
 
@@ -500,6 +501,21 @@ export function isProfitCostOwnerPaidEditableField(key: string): boolean {
  * rewrite the name, including costs registered by supervisor/staff.
  */
 export function shouldLockPaidProfitCostName(input: {
+  editing: boolean;
+  paymentCompleted: boolean;
+  viewerIsStoreOwner: boolean;
+}): boolean {
+  return (
+    input.editing && input.paymentCompleted && !input.viewerIsStoreOwner
+  );
+}
+
+/**
+ * 구매 옵션 locks on 결제완료 for staff. The store owner may still
+ * rewrite the option, including costs registered by supervisor/staff.
+ * 구매 링크 stays locked on every paid row.
+ */
+export function shouldLockPaidProfitCostPurchaseOption(input: {
   editing: boolean;
   paymentCompleted: boolean;
   viewerIsStoreOwner: boolean;

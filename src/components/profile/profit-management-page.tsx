@@ -90,6 +90,7 @@ import {
   isProfitCostEntryOwnedByEmail,
   shouldLockOthersUnpaidProfitCostPurchaseInfo,
   shouldLockPaidProfitCostName,
+  shouldLockPaidProfitCostPurchaseOption,
   normalizeProfitCostBusinessRegistrationNumber,
   PROFIT_COST_BIZ_REG_MAX_DIGITS,
   PROFIT_COST_PURCHASE_LINK_MAX_LENGTH,
@@ -733,7 +734,7 @@ export function ProfitManagementPage() {
 
   /**
    * Paid entries: staff view-only. Owner may still edit name / amount / tax /
-   * payment method (no 결제요청) / account.
+   * payment method (no 결제요청) / account / purchase option.
    */
   function areFormFieldsLocked(): boolean {
     return Boolean(
@@ -754,13 +755,40 @@ export function ProfitManagementPage() {
     });
   }
 
+  function isPaidPurchaseOptionLocked(): boolean {
+    return shouldLockPaidProfitCostPurchaseOption({
+      editing: Boolean(draft?.editingId),
+      paymentCompleted: Boolean(draft?.paymentCompleted),
+      viewerIsStoreOwner: isOwnerDesk,
+    });
+  }
+
   function isOwnerPaidPartialEdit(): boolean {
     return Boolean(isOwnerDesk && draft?.editingId && draft.paymentCompleted);
   }
 
-  /** Paid rows lock purchase info; owner also cannot rewrite others' unpaid 결제요청 purchase info. */
-  function isPurchaseInfoLocked(): boolean {
+  /** Paid rows lock purchase link; owner also cannot rewrite others' unpaid 결제요청 purchase info. */
+  function isPurchaseLinkLocked(): boolean {
     if (areImmutablePaidFieldsLocked()) {
+      return true;
+    }
+    if (!isOwnerDesk || !draft?.editingId) {
+      return false;
+    }
+    return shouldLockOthersUnpaidProfitCostPurchaseInfo({
+      paymentCompleted: draft.paymentCompleted,
+      authorEmail: draft.authorEmail,
+      viewerEmail: user?.email ?? "",
+      viewerIsStoreOwner: true,
+    });
+  }
+
+  /**
+   * Owner may rewrite 구매 옵션 on paid rows. Others' unpaid 결제요청
+   * purchase option stays locked for the owner.
+   */
+  function isPurchaseOptionLocked(): boolean {
+    if (isPaidPurchaseOptionLocked()) {
       return true;
     }
     if (!isOwnerDesk || !draft?.editingId) {
@@ -1277,7 +1305,8 @@ export function ProfitManagementPage() {
       return;
     }
     const ownerPaidPartial = isOwnerPaidPartialEdit();
-    const purchaseInfoLocked = isPurchaseInfoLocked();
+    const purchaseLinkLocked = isPurchaseLinkLocked();
+    const purchaseOptionLocked = isPurchaseOptionLocked();
     if (
       ownerPaidPartial &&
       isProfitCostPaymentRequestMethod(draft.paymentMethod)
@@ -1324,6 +1353,7 @@ export function ProfitManagementPage() {
               taxType: draft.taxType,
               paymentMethod: draft.paymentMethod,
               account: draft.account,
+              purchaseOption: option,
             }
           : {
               id: editingId,
@@ -1335,9 +1365,8 @@ export function ProfitManagementPage() {
               account: draft.account,
               appliedPeriod: draft.appliedPeriod,
               businessRegistrationNumber,
-              ...(purchaseInfoLocked
-                ? {}
-                : { purchaseLink: link, purchaseOption: option }),
+              ...(purchaseLinkLocked ? {} : { purchaseLink: link }),
+              ...(purchaseOptionLocked ? {} : { purchaseOption: option }),
             };
         if (resolvedPaymentCompleted !== undefined) {
           body.paymentCompleted = resolvedPaymentCompleted;
@@ -1751,7 +1780,8 @@ export function ProfitManagementPage() {
   const formFieldsLocked = areFormFieldsLocked();
   const immutablePaidFieldsLocked = areImmutablePaidFieldsLocked();
   const costNameLocked = isCostNameLocked();
-  const purchaseInfoLocked = isPurchaseInfoLocked();
+  const purchaseLinkLocked = isPurchaseLinkLocked();
+  const purchaseOptionLocked = isPurchaseOptionLocked();
   const ownerPaidPartialEdit = isOwnerPaidPartialEdit();
   const paymentMethodOptions = ownerPaidPartialEdit
     ? PROFIT_COST_PAID_PAYMENT_METHOD_OPTIONS
@@ -2441,9 +2471,9 @@ export function ProfitManagementPage() {
                 inputMode="url"
                 value={draft.purchaseLink}
                 maxLength={PROFIT_COST_PURCHASE_LINK_MAX_LENGTH}
-                disabled={purchaseInfoLocked}
+                disabled={purchaseLinkLocked}
                 onChange={(event) => {
-                  if (purchaseInfoLocked) {
+                  if (purchaseLinkLocked) {
                     return;
                   }
                   setFormError(null);
@@ -2464,9 +2494,9 @@ export function ProfitManagementPage() {
                 type="text"
                 value={draft.purchaseOption}
                 maxLength={PROFIT_COST_PURCHASE_OPTION_MAX_LENGTH}
-                disabled={purchaseInfoLocked}
+                disabled={purchaseOptionLocked}
                 onChange={(event) => {
-                  if (purchaseInfoLocked) {
+                  if (purchaseOptionLocked) {
                     return;
                   }
                   setFormError(null);

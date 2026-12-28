@@ -397,7 +397,8 @@ export async function PATCH(request: Request) {
     }
 
     // Paid rows: owner may patch name / amount / tax / paid payment method /
-    // account (and paymentCompleted toggle). Staff stay view-only. 결제요청 is blocked.
+    // account / purchase option (and paymentCompleted toggle). Staff stay
+    // view-only. 결제요청 is blocked. Purchase link stays locked.
     if (existing.paymentCompleted) {
       if (access.role !== "owner") {
         return NextResponse.json(

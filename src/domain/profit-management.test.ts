@@ -16,6 +16,7 @@ import {
   isProfitCostEntryOwnedByEmail,
   shouldLockOthersUnpaidProfitCostPurchaseInfo,
   shouldLockPaidProfitCostName,
+  shouldLockPaidProfitCostPurchaseOption,
   isProfitCostOwnerPaidEditableField,
   isProfitCostExcludedFromSimplePlTotal,
   isValidOptionalPurchaseLink,
@@ -342,6 +343,35 @@ describe("profit-management pure helpers", () => {
       isProfitCostOwnerPaidEditableField("businessRegistrationNumber"),
       false,
     );
+    assert.equal(isProfitCostOwnerPaidEditableField("purchaseLink"), false);
+  });
+
+  it("lets the owner rewrite paid purchase options and keeps the purchase link locked", () => {
+    assert.equal(
+      shouldLockPaidProfitCostPurchaseOption({
+        editing: true,
+        paymentCompleted: true,
+        viewerIsStoreOwner: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldLockPaidProfitCostPurchaseOption({
+        editing: true,
+        paymentCompleted: true,
+        viewerIsStoreOwner: false,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldLockPaidProfitCostPurchaseOption({
+        editing: true,
+        paymentCompleted: false,
+        viewerIsStoreOwner: false,
+      }),
+      false,
+    );
+    assert.equal(isProfitCostOwnerPaidEditableField("purchaseOption"), true);
     assert.equal(isProfitCostOwnerPaidEditableField("purchaseLink"), false);
   });
 
