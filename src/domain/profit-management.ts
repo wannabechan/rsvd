@@ -1563,6 +1563,14 @@ export function normalizePurchaseOption(raw: string): string | null {
   return trimmed || null;
 }
 
+/** Desktop cost-list suffix: ` - {구매옵션}`. Empty option → null. */
+export function formatProfitCostListPurchaseOptionSuffix(
+  purchaseOption: string,
+): string | null {
+  const option = normalizePurchaseOption(purchaseOption);
+  return option ? ` - ${option}` : null;
+}
+
 /** True when the stored purchase value is an http(s) URL with a host. */
 export function isPurchaseLinkLike(raw: string): boolean {
   const trimmed = raw.trim().slice(0, PROFIT_COST_PURCHASE_LINK_MAX_LENGTH);

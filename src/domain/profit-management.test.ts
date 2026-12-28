@@ -7,6 +7,7 @@ import {
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostAppliedYyMm,
+  formatProfitCostListPurchaseOptionSuffix,
   formatProfitCostEntryListAmountDisplay,
   formatProfitCostListAmountSummary,
   formatProfitCostStoreChipLabel,
@@ -48,6 +49,15 @@ describe("profit-management pure helpers", () => {
     assert.equal(formatProfitCostAmountDisplay(1234567), "1,234,567");
     assert.equal(formatProfitCostAppliedYyMm("2026-03"), "26/03");
     assert.equal(formatProfitCostAppliedYyMm("2026-12"), "26/12");
+  });
+
+  it("formats a desktop cost-list purchase option suffix", () => {
+    assert.equal(formatProfitCostListPurchaseOptionSuffix(""), null);
+    assert.equal(formatProfitCostListPurchaseOptionSuffix("   "), null);
+    assert.equal(
+      formatProfitCostListPurchaseOptionSuffix("  빨강  L  "),
+      " - 빨강 L",
+    );
   });
 
   it("lists single-cost applied period options newest first", () => {

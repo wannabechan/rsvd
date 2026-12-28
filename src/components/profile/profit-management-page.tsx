@@ -35,6 +35,7 @@ import {
   entryMatchesProfitCostListPeriodFilter,
   formatProfitCostAmountDisplay,
   formatProfitCostEntryListAmountDisplay,
+  formatProfitCostListPurchaseOptionSuffix,
   formatProfitCostFormHeader,
   formatProfitPlSalesDisplay,
   summarizeProfitCostListAmounts,
@@ -2661,6 +2662,8 @@ export function ProfitManagementPage() {
             >
               {visibleEntries.map((entry) => {
                 const purchaseHref = purchaseInfoHttpHref(entry.purchaseLink);
+                const purchaseOptionSuffix =
+                  formatProfitCostListPurchaseOptionSuffix(entry.purchaseOption);
                 return (
                 <li
                   key={entry.id}
@@ -2696,6 +2699,11 @@ export function ProfitManagementPage() {
                           <ProfitCostPaymentMethodSymbol
                             method={entry.paymentMethod}
                           />
+                          {purchaseOptionSuffix ? (
+                            <span className="hidden min-w-0 truncate text-xs font-normal text-rsvd-text-muted md:block">
+                              {purchaseOptionSuffix}
+                            </span>
+                          ) : null}
                         </>
                       )}
                     </span>
