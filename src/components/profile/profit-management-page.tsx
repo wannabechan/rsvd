@@ -1811,41 +1811,43 @@ export function ProfitManagementPage() {
           <h2 className="shrink-0 text-sm font-medium leading-5 text-rsvd-text">
             {PROFIT_COST_REGISTER_TITLE}
           </h2>
-          <div className="relative min-w-0 flex-1">
-            <label className="sr-only" htmlFor="profit-cost-name-search">
-              {PROFIT_COST_SEARCH_ARIA_LABEL}
-            </label>
-            <input
-              id="profit-cost-name-search"
-              type="text"
-              value={costNameSearchQuery}
-              onChange={(event) => {
-                setCostNameSearchQuery(event.target.value);
-              }}
-              autoComplete="off"
-              enterKeyHint="search"
-              aria-label={PROFIT_COST_SEARCH_ARIA_LABEL}
-              className="h-8 w-full min-w-0 rounded-2xl border border-rsvd-border bg-rsvd-surface py-1 pl-2.5 pr-8 text-sm leading-snug text-rsvd-text outline-none"
-            />
-            {costNameSearchActive ? (
-              <button
-                type="button"
-                aria-label={PROFIT_COST_SEARCH_CLEAR_ARIA_LABEL}
-                onClick={() => {
-                  setCostNameSearchQuery("");
+          <div className="flex min-w-0 flex-1 justify-center">
+            <div className="relative w-[85%] min-w-0">
+              <label className="sr-only" htmlFor="profit-cost-name-search">
+                {PROFIT_COST_SEARCH_ARIA_LABEL}
+              </label>
+              <input
+                id="profit-cost-name-search"
+                type="text"
+                value={costNameSearchQuery}
+                onChange={(event) => {
+                  setCostNameSearchQuery(event.target.value);
                 }}
-                className="absolute inset-y-0 right-0 inline-flex w-8 items-center justify-center text-rsvd-text"
-              >
-                <IconRefresh className="h-4 w-4" />
-              </button>
-            ) : (
-              <span
-                className="pointer-events-none absolute inset-y-0 right-0 inline-flex w-8 items-center justify-center text-rsvd-text"
-                aria-hidden="true"
-              >
-                <IconSearch className="h-4 w-4" />
-              </span>
-            )}
+                autoComplete="off"
+                enterKeyHint="search"
+                aria-label={PROFIT_COST_SEARCH_ARIA_LABEL}
+                className="h-8 w-full min-w-0 rounded-2xl border border-rsvd-border bg-rsvd-surface py-1 pl-2.5 pr-8 text-sm leading-snug text-rsvd-text outline-none"
+              />
+              {costNameSearchActive ? (
+                <button
+                  type="button"
+                  aria-label={PROFIT_COST_SEARCH_CLEAR_ARIA_LABEL}
+                  onClick={() => {
+                    setCostNameSearchQuery("");
+                  }}
+                  className="absolute inset-y-0 right-0 inline-flex w-8 items-center justify-center text-rsvd-text"
+                >
+                  <IconRefresh className="h-4 w-4" />
+                </button>
+              ) : (
+                <span
+                  className="pointer-events-none absolute inset-y-0 right-0 inline-flex w-8 items-center justify-center text-rsvd-text"
+                  aria-hidden="true"
+                >
+                  <IconSearch className="h-4 w-4" />
+                </span>
+              )}
+            </div>
           </div>
           {isOwnerDesk ? (
             <div className="flex shrink-0 items-center gap-3">
