@@ -1826,7 +1826,7 @@ export function ProfitManagementPage() {
                 autoComplete="off"
                 enterKeyHint="search"
                 aria-label={PROFIT_COST_SEARCH_ARIA_LABEL}
-                className="h-8 w-full min-w-0 rounded-2xl border border-rsvd-border bg-rsvd-surface py-1 pl-2.5 pr-8 text-sm leading-snug text-rsvd-text outline-none"
+                className="reservation-chat-input h-8 w-full min-w-0 rounded-2xl border border-rsvd-border bg-rsvd-surface py-1 pl-2.5 pr-8 text-sm leading-snug text-rsvd-text outline-none"
               />
               {costNameSearchActive ? (
                 <button
