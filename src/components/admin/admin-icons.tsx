@@ -84,6 +84,15 @@ export function IconSearch({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
+export function IconRefresh({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M20 12a8 8 0 1 1-2.2-5.5" strokeLinecap="round" />
+      <path d="M20 5v5h-5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function IconShuffle({ className = "h-4 w-4" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>

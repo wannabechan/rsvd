@@ -17,6 +17,7 @@ import {
   useChromeBodyNav,
   useEndChromeBodyNavWhen,
 } from "@/components/layout/chrome-body-nav-context";
+import { IconRefresh, IconSearch } from "@/components/admin/admin-icons";
 import { ButtonSpinner } from "@/components/ui/button-spinner";
 import {
   ProfitCostAuthorAvatar,
@@ -48,6 +49,7 @@ import {
   listProfitCostStoreOptions,
   monthYmFromProfitCostListPeriodFilter,
   nextProfitSelectedSpaceId,
+  profitCostNameMatchesSearchQuery,
   profitCostListPeriodFilterFromSharedYm,
   resolveProfitSelectedSpaceId,
   missingProfitCostRequiredFields,
@@ -106,6 +108,9 @@ import {
   PROFIT_COST_PERIOD_PLACEHOLDER,
   PROFIT_COST_REGISTER_SUBMIT_LABEL,
   PROFIT_COST_REGISTER_TITLE,
+  PROFIT_COST_SEARCH_ARIA_LABEL,
+  PROFIT_COST_SEARCH_CLEAR_ARIA_LABEL,
+  PROFIT_COST_SEARCH_EMPTY_MESSAGE,
   PROFIT_SIMPLE_PL_LINK_LABEL,
   PROFIT_TAX_INVOICE_LINK_LABEL,
   paymentCompletedFromPaymentMethod,
@@ -186,6 +191,7 @@ export function ProfitManagementPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [requiredHints, setRequiredHints] = useState(emptyRequiredHints);
   const [entries, setEntries] = useState<ProfitCostEntry[]>([]);
+  const [costNameSearchQuery, setCostNameSearchQuery] = useState("");
   /** Per-store cost rows for chip (x/y) — loaded for every desk store. */
   const [chipEntriesBySpaceId, setChipEntriesBySpaceId] = useState<
     Record<string, ProfitCostEntry[]>
@@ -713,7 +719,7 @@ export function ProfitManagementPage() {
     [entries, selectedSpaceId],
   );
 
-  const visibleEntries = useMemo(
+  const periodVisibleEntries = useMemo(
     () =>
       selectedSpaceId == null
         ? []
@@ -728,10 +734,20 @@ export function ProfitManagementPage() {
     [listPeriodFilter, selectedSpaceEntries, selectedSpaceId],
   );
 
-  const visibleListAmountSummary = useMemo(
-    () => summarizeProfitCostListAmounts(visibleEntries),
-    [visibleEntries],
+  const visibleEntries = useMemo(
+    () =>
+      periodVisibleEntries.filter((row) =>
+        profitCostNameMatchesSearchQuery(row.name, costNameSearchQuery),
+      ),
+    [costNameSearchQuery, periodVisibleEntries],
   );
+
+  const visibleListAmountSummary = useMemo(
+    () => summarizeProfitCostListAmounts(periodVisibleEntries),
+    [periodVisibleEntries],
+  );
+
+  const costNameSearchActive = Boolean(costNameSearchQuery.trim());
 
   /**
    * Paid entries: staff view-only. Owner may still edit name / amount / tax /
@@ -1791,10 +1807,46 @@ export function ProfitManagementPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-rsvd-surface">
       <div className="px-4 pb-24 pt-4">
-        <div className="mt-[3px] flex items-center justify-between gap-3">
-          <h2 className="min-w-0 text-sm font-medium leading-5 text-rsvd-text">
+        <div className="mt-[3px] flex min-w-0 items-center gap-2">
+          <h2 className="shrink-0 text-sm font-medium leading-5 text-rsvd-text">
             {PROFIT_COST_REGISTER_TITLE}
           </h2>
+          <div className="relative min-w-0 flex-1">
+            <label className="sr-only" htmlFor="profit-cost-name-search">
+              {PROFIT_COST_SEARCH_ARIA_LABEL}
+            </label>
+            <input
+              id="profit-cost-name-search"
+              type="text"
+              value={costNameSearchQuery}
+              onChange={(event) => {
+                setCostNameSearchQuery(event.target.value);
+              }}
+              autoComplete="off"
+              enterKeyHint="search"
+              aria-label={PROFIT_COST_SEARCH_ARIA_LABEL}
+              className="h-8 w-full min-w-0 rounded-2xl border border-rsvd-border bg-rsvd-surface py-1 pl-2.5 pr-8 text-sm leading-snug text-rsvd-text outline-none"
+            />
+            {costNameSearchActive ? (
+              <button
+                type="button"
+                aria-label={PROFIT_COST_SEARCH_CLEAR_ARIA_LABEL}
+                onClick={() => {
+                  setCostNameSearchQuery("");
+                }}
+                className="absolute inset-y-0 right-0 inline-flex w-8 items-center justify-center text-rsvd-text"
+              >
+                <IconRefresh className="h-4 w-4" />
+              </button>
+            ) : (
+              <span
+                className="pointer-events-none absolute inset-y-0 right-0 inline-flex w-8 items-center justify-center text-rsvd-text"
+                aria-hidden="true"
+              >
+                <IconSearch className="h-4 w-4" />
+              </span>
+            )}
+          </div>
           {isOwnerDesk ? (
             <div className="flex shrink-0 items-center gap-3">
               <button
@@ -2653,7 +2705,9 @@ export function ProfitManagementPage() {
               role="status"
               aria-live="polite"
             >
-              {PROFIT_RESULT_EMPTY_MESSAGE}
+              {costNameSearchActive && periodVisibleEntries.length > 0
+                ? PROFIT_COST_SEARCH_EMPTY_MESSAGE
+                : PROFIT_RESULT_EMPTY_MESSAGE}
             </p>
           ) : (
             <ul
@@ -2811,7 +2865,7 @@ export function ProfitManagementPage() {
               })}
             </ul>
           )}
-          {isOwnerDesk && visibleEntries.length > 0 ? (
+          {isOwnerDesk && periodVisibleEntries.length > 0 ? (
             <>
               <hr
                 className="mx-4 mt-4 border-0 border-t border-rsvd-border"

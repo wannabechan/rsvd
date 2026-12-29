@@ -27,6 +27,7 @@ import {
   profitCostListPeriodFilterFromSharedYm,
   resolveProfitDeskPeriodYm,
   normalizeProfitCostNameForStorage,
+  profitCostNameMatchesSearchQuery,
   normalizeProfitCostEntry,
   sortProfitCostEntriesForList,
   migrateLegacyPurchaseMemo,
@@ -161,6 +162,14 @@ describe("profit-management pure helpers", () => {
     assert.equal(summary.totalSales, 50000);
     assert.equal(summary.totalCost, 10000);
     assert.equal(summary.simpleProfit, 40000);
+  });
+
+  it("matches cost vendor names by partial query, ignoring spaces and case", () => {
+    assert.equal(profitCostNameMatchesSearchQuery("쿠팡 이츠", ""), true);
+    assert.equal(profitCostNameMatchesSearchQuery("쿠팡 이츠", "   "), true);
+    assert.equal(profitCostNameMatchesSearchQuery("쿠팡 이츠", "쿠팡이"), true);
+    assert.equal(profitCostNameMatchesSearchQuery("Coupang Mart", "coupang"), true);
+    assert.equal(profitCostNameMatchesSearchQuery("쿠팡 이츠", "배민"), false);
   });
 
   it("normalizes cost names for storage", () => {

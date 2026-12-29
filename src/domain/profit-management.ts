@@ -3,7 +3,7 @@
  * Keep free of React/Next/DOM.
  */
 
-export const PROFIT_COST_REGISTER_TITLE = "비용을 등록하세요.";
+export const PROFIT_COST_REGISTER_TITLE = "비용 등록";
 
 /** Text link beside the cost desk title → tax invoice check (하위 페이지). */
 export const PROFIT_TAX_INVOICE_LINK_LABEL = "증빙자료확인 →|";
@@ -33,6 +33,13 @@ export const PROFIT_COST_STORES_EMPTY_MESSAGE = "비용 관리 대상이 없습�
 
 /** Empty filtered result region (cost desk / simple P&L). */
 export const PROFIT_RESULT_EMPTY_MESSAGE = "표시할 항목이 없습니다.";
+
+/** Cost desk list search: vendor-name query matched nothing. */
+export const PROFIT_COST_SEARCH_EMPTY_MESSAGE = "검색 결과가 없습니다.";
+
+export const PROFIT_COST_SEARCH_ARIA_LABEL = "결제 업체 이름 검색";
+
+export const PROFIT_COST_SEARCH_CLEAR_ARIA_LABEL = "검색 초기화";
 
 /** Staff tapped a cost row they did not create (flashed ~2s on name/amount/vat). */
 export const PROFIT_COST_NOT_OWN_ENTRY_MESSAGE =
@@ -687,6 +694,26 @@ export function listProfitCostAccountsForSuggest(): string[] {
 /** Persist / validate cost names with all whitespace removed. */
 export function normalizeProfitCostNameForStorage(name: string): string {
   return name.replace(/\s+/g, "").slice(0, PROFIT_COST_NAME_MAX_LENGTH);
+}
+
+/**
+ * Cost-desk vendor search: partial match, ignore spaces, case-insensitive.
+ * Empty query matches every name.
+ */
+export function profitCostNameMatchesSearchQuery(
+  name: string,
+  query: string,
+): boolean {
+  const needle = normalizeProfitCostNameForStorage(query).toLocaleLowerCase(
+    "ko-KR",
+  );
+  if (!needle) {
+    return true;
+  }
+  const haystack = normalizeProfitCostNameForStorage(name).toLocaleLowerCase(
+    "ko-KR",
+  );
+  return haystack.includes(needle);
 }
 
 /** Cache / suggest key: same as storage (no whitespace). */
