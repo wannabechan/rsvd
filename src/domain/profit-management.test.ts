@@ -16,6 +16,7 @@ import {
   isKnownProfitCostAccount,
   isProfitCostEntryOwnedByEmail,
   shouldLockOthersUnpaidProfitCostPurchaseInfo,
+  shouldOwnerMarkUnpaidProfitCostPaidOnSave,
   shouldLockPaidProfitCostName,
   shouldLockPaidProfitCostPurchaseOption,
   isProfitCostOwnerPaidEditableField,
@@ -269,6 +270,49 @@ describe("profit-management pure helpers", () => {
     );
     assert.equal(
       isProfitCostEntryOwnedByEmail({ authorEmail: "" }, "owner@example.com"),
+      false,
+    );
+  });
+
+  it("marks an unpaid cost paid when the owner saves a paid payment method", () => {
+    assert.equal(
+      shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+        viewerIsStoreOwner: true,
+        paymentCompleted: false,
+        paymentMethod: "현금결제",
+      }),
+      true,
+    );
+    assert.equal(
+      shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+        viewerIsStoreOwner: true,
+        paymentCompleted: false,
+        paymentMethod: "카드결제",
+      }),
+      true,
+    );
+    assert.equal(
+      shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+        viewerIsStoreOwner: true,
+        paymentCompleted: false,
+        paymentMethod: "기타결제",
+      }),
+      true,
+    );
+    assert.equal(
+      shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+        viewerIsStoreOwner: true,
+        paymentCompleted: false,
+        paymentMethod: "결제요청",
+      }),
+      false,
+    );
+    assert.equal(
+      shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+        viewerIsStoreOwner: false,
+        paymentCompleted: false,
+        paymentMethod: "현금결제",
+      }),
       false,
     );
   });

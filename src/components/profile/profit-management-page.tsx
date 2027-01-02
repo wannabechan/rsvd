@@ -114,6 +114,7 @@ import {
   PROFIT_SIMPLE_PL_LINK_LABEL,
   PROFIT_TAX_INVOICE_LINK_LABEL,
   paymentCompletedFromPaymentMethod,
+  shouldOwnerMarkUnpaidProfitCostPaidOnSave,
   profitCostTaxTypeUsesStrikeThrough,
   PROFIT_COST_SELECT_STORE_MESSAGE,
   PROFIT_COST_STORES_EMPTY_MESSAGE,
@@ -1342,12 +1343,19 @@ export function ProfitManagementPage() {
     if (amount == null || !draft.taxType || !draft.paymentMethod) {
       return;
     }
-    // Create: classify from payment method. Edit: only when explicitly passed.
+    // Create: classify from payment method.
+    // Owner edit of unpaid 결제요청: paid method → 결제완료; 결제요청 stays unpaid.
     const resolvedPaymentCompleted =
       paymentCompleted !== undefined
         ? paymentCompleted
         : draft.editingId
-          ? undefined
+          ? shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+              viewerIsStoreOwner: isOwnerDesk,
+              paymentCompleted: Boolean(draft.paymentCompleted),
+              paymentMethod: draft.paymentMethod,
+            })
+            ? true
+            : undefined
           : paymentCompletedFromPaymentMethod(draft.paymentMethod);
     setFormError(null);
     setRequiredHints(emptyRequiredHints());

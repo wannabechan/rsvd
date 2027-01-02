@@ -112,6 +112,22 @@ export function paymentCompletedFromPaymentMethod(
 }
 
 /**
+ * Owner saving an unpaid 결제요청 as 카드/현금/기타 marks it 결제완료.
+ * Leaving 결제요청 keeps the row unpaid. Staff/supervisor do not auto-complete.
+ */
+export function shouldOwnerMarkUnpaidProfitCostPaidOnSave(input: {
+  viewerIsStoreOwner: boolean;
+  paymentCompleted: boolean;
+  paymentMethod: string | null | undefined;
+}): boolean {
+  return (
+    input.viewerIsStoreOwner &&
+    !input.paymentCompleted &&
+    paymentCompletedFromPaymentMethod(input.paymentMethod)
+  );
+}
+
+/**
  * Normalize stored/imported payment method.
  * Maps bulk short labels (`카드`/`현금`/`기타`) and backfills legacy rows to `현금결제`.
  */

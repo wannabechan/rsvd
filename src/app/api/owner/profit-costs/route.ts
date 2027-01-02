@@ -7,6 +7,7 @@ import {
   isProfitCostOwnerPaidEditableField,
   isProfitCostPaymentRequestMethod,
   normalizeProfitCostBusinessRegistrationNumber,
+  shouldOwnerMarkUnpaidProfitCostPaidOnSave,
   normalizeProfitCostNameForStorage,
   normalizePurchaseLink,
   normalizePurchaseOption,
@@ -369,6 +370,25 @@ export async function PATCH(request: Request) {
     }
     if (typeof body.paymentCompleted === "boolean") {
       patch.paymentCompleted = body.paymentCompleted;
+    }
+    // Owner 수정완료: unpaid 결제요청 saved as 카드/현금/기타 becomes 결제완료.
+    // Others' unpaid purchase link/option stay locked by the checks below.
+    if (
+      shouldOwnerMarkUnpaidProfitCostPaidOnSave({
+        viewerIsStoreOwner: access.role === "owner",
+        paymentCompleted: existing.paymentCompleted,
+        paymentMethod: patch.paymentMethod ?? existing.paymentMethod,
+      })
+    ) {
+      patch.paymentCompleted = true;
+    } else if (
+      access.role === "owner" &&
+      !existing.paymentCompleted &&
+      isProfitCostPaymentRequestMethod(
+        patch.paymentMethod ?? existing.paymentMethod,
+      )
+    ) {
+      patch.paymentCompleted = false;
     }
     // Ignore client storeName / stampedAt on PATCH — catalog + create stamp own those.
 
